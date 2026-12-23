@@ -28,8 +28,8 @@ export function goTo(city: City, v: Viewpoint) {
 const LIMIT = Number(new URLSearchParams(location.search).get('frames'))
 
 /** ?time=20.5 lights the street for half past eight in the evening, for screenshots. */
-const HOUR = Number(new URLSearchParams(location.search).get('time'))
-if (HOUR) daytime.minutes = HOUR * 60
+const HOUR = parseFloat(new URLSearchParams(location.search).get('time') ?? '')
+if (Number.isFinite(HOUR)) daytime.minutes = HOUR * 60
 
 /** #view-3 opens the third viewpoint with no controls, for screenshots. */
 function openHash(city: City) {

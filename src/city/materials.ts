@@ -87,7 +87,7 @@ const HELPERS = /* glsl */ `
       }
       if (t == far.y && d.y > 0.0) {
         vec2 lamp = abs(fract(hit.xz * vec2(2.0, 3.0)) - 0.5);
-        c += smoothstep(0.12, 0.07, max(lamp.x, lamp.y)) * vec3(5.0, 4.2, 3.1);
+        c += (1.0 - smoothstep(0.07, 0.12, max(lamp.x, lamp.y))) * vec3(5.0, 4.2, 3.1);
       }
       light *= 0.55 + 0.7 * r2;
       light *= 1.0 + 0.5 * lamps;
@@ -228,7 +228,7 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
             vec3 to = lit[i].xyz - vPlace;
             float d2 = dot(to, to);
             if (d2 > 900.0) continue;
-            float drop = lit[i].w * smoothstep(900.0, 300.0, d2) / (d2 + 1.5);
+            float drop = lit[i].w * (1.0 - smoothstep(300.0, 900.0, d2)) / (d2 + 1.5);
             // Lamps point down, and soft light wraps a little round shapes.
             sum += vec3(1.0, 0.62, 0.3) * drop * saturate(dot(facingOut, to) / sqrt(d2) * 0.8 + 0.2) * (0.25 + 0.75 * saturate(to.y / sqrt(d2)));
           }

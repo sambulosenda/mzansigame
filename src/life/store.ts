@@ -1,5 +1,6 @@
 /** Holds the running life, saves it in the browser, and turns taps into rules. */
 import { create } from 'zustand'
+import { isOpen } from '../city/venue'
 import type { Pt } from '../shared/geometry'
 import { daytime, player, useGame, view } from '../store'
 import type { Answer } from './haggle'
@@ -13,7 +14,7 @@ type Save = { life: Life; at: Pt }
 function readSave(): Save | null {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null'), life = rules.readLife(JSON.stringify(raw?.life ?? null))
-    return life && { life, at: Array.isArray(raw.at) && raw.at.every(Number.isFinite) ? raw.at : [0, 0] }
+    return life && { life, at: Array.isArray(raw.at) && raw.at.length === 2 && raw.at.every(Number.isFinite) ? raw.at : [0, 0] }
   } catch { return null }
 }
 
@@ -27,6 +28,8 @@ type State = {
   saved: Save | null
   /** False when the browser refuses to store anything. */
   canSave: boolean
+  /** The week was opened in another tab, so this one stopped. */
+  elsewhere: boolean
   panel: Panel
   /** The spot in reach, and its distance pointer. */
   near: SpotId | null
@@ -49,17 +52,25 @@ type State = {
 }
 
 export const useLife = create<State>(() => ({
-  ready: false, life: null, saved: readSave(), canSave: true, panel: null, near: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, note: null, dawn: null, reply: '', seat: -1, order: null,
+  ready: false, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, note: null, dawn: null, reply: '', seat: -1, order: null,
 }))
 const get = useLife.getState, set = useLife.setState
 
 let ids = 0
-export const say = (text: string) => set({ note: { text, id: ++ids } })
+/** Shows a message, and forgets it once it has faded, so it can't come back when the screen is redrawn. */
+export function say(text: string) {
+  const id = ++ids
+  set({ note: { text, id } })
+  setTimeout(() => { if (get().note?.id === id) set({ note: null }) }, 5000)
+}
+
+/** How things stood when the player got into a taxi. Kept as the save until the ride ends, so leaving halfway costs nothing. */
+let beforeRide: Save | null = null
 
 export function save() {
   const { life } = get()
   if (!life) return
-  const record: Save = { life, at: [player.x, player.z] }
+  const record: Save = get().riding >= 0 && beforeRide ? beforeRide : { life, at: [player.x, player.z] }
   try {
     localStorage.setItem(KEY, JSON.stringify(record))
     set({ saved: record, canSave: true })
@@ -74,6 +85,7 @@ export const world: { put: (at: Pt, face?: Pt) => void; go: (id: SpotId) => void
 export const rank: { board: (stop: number) => void } = { board: () => {} }
 
 export function begin(fresh: boolean) {
+  set({ elsewhere: false })
   const { saved } = get()
   if (fresh || !saved) {
     set({ life: rules.newLife(Date.now()) })
@@ -90,6 +102,10 @@ export function begin(fresh: boolean) {
 
 export function leave() {
   save()
+  close()
+}
+
+function close() {
   view.shot = null
   view.ride = false
   daytime.reset()
@@ -114,8 +130,9 @@ const nights: Record<'rough' | 'dorm' | 'room', string> = {
 export function bed(rough = false) {
   const { life } = get()
   if (!life) return
-  const next = rules.sleep(life, rough)
-  set({ panel: null, seat: -1, order: null, waiting: -1, taxiHere: false, dawn: { text: `${rules.DAYS[next.day - 1]}, ${rules.clock(next.time)}`, id: ++ids } })
+  const next = rules.sleep(life, rough), id = ++ids
+  set({ panel: null, seat: -1, order: null, waiting: -1, taxiHere: false, dawn: { text: `${rules.DAYS[next.day - 1]}, ${rules.clock(next.time)}`, id } })
+  setTimeout(() => { if (get().dawn?.id === id) set({ dawn: null }) }, 2600)
   apply(next)
   world.go(next.lodging === 'room' ? 'home' : 'dorm')
   say(nights[rough ? 'rough' : life.lodging])
@@ -136,7 +153,7 @@ export function use(id: SpotId) {
   }
   if (id === 'dorm') return life.lodging === 'dorm' ? set({ panel: 'dorm' }) : say('You have your own room up the road.')
   if (id === 'cafe' || id === 'fruit') {
-    if (life.time < 7 * 60 || life.time > 21 * 60) return say('Closed. It opens from 07:00 to 21:00.')
+    if (!rules.shopOpen(life.time)) return say('Closed. It opens from 07:00 to 21:00.')
     return set({ panel: id })
   }
   if (id.startsWith('table')) return set({ panel: 'table', seat: Number(id.slice(5)), order: null })
@@ -157,6 +174,13 @@ export function buy(meal: Meal) {
   apply(rules.eat(life, meal))
 }
 
+/** Buys over a counter. Eating takes time, so the shop may shut before there is time for more. */
+export function shop(meal: Meal) {
+  buy(meal)
+  const { life } = get()
+  if (life && !rules.shopOpen(life.time)) { closePanel(); say('They’re closing up for the night.') }
+}
+
 /** At a table: ask for a dish, have it put down, and finish it. The bill is paid at the end. */
 export function order(meal: Meal) {
   const { life, order } = get()
@@ -168,6 +192,8 @@ export function finishMeal() {
   if (!order) return
   buy(order.meal)
   set({ order: null })
+  const { life } = get()
+  if (life && !isOpen(life.time)) { closePanel(); say('Mama Zola’s is closing. Thank you, come again!') }
 }
 
 const SOLD = ['Sharp, I’ll take it.', 'Deal. Thank you!', 'Lovely. Can you wrap it for me?']
@@ -199,9 +225,16 @@ export const closePanel = () => { set({ panel: null, seat: -1, order: null }); s
 export function board(taxi: number) {
   const { life } = get()
   if (!life || life.cash < rules.FARE) return
-  apply(rules.boardTaxi(life))
-  set({ riding: taxi, waiting: -1, taxiHere: false, off: -1 })
+  beforeRide = { life, at: [player.x, player.z] }
+  set({ life: rules.boardTaxi(life), riding: taxi, waiting: -1, taxiHere: false, off: -1 })
+  save()
 }
 
 addEventListener('pagehide', save)
+// The tab that opened the week last keeps it. Any other stops, so an old copy never overwrites a newer one.
+addEventListener('storage', (e) => {
+  if (e.key !== KEY && e.key !== null) return
+  set({ saved: readSave() })
+  if (get().life) { close(); set({ elsewhere: true }) }
+})
 document.addEventListener('visibilitychange', () => { if (document.hidden) save() })

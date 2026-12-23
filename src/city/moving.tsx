@@ -10,7 +10,7 @@ const UP = new Vector3(0, 1, 0)
 const patch = new ShaderMaterial({
   transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12,
   vertexShader: 'varying vec2 at; void main() { at = uv - 0.5; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'varying vec2 at; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, smoothstep(0.5, 0.12, length(at)) * 0.62); }',
+  fragmentShader: 'varying vec2 at; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(0.12, 0.5, length(at))) * 0.62); }',
 })
 export function Patches({ of, count, size }: { of: RefObject<InstancedMesh | null>; count: number; size: [number, number] }) {
   const ref = useRef<InstancedMesh>(null)

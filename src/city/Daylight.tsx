@@ -21,7 +21,7 @@ const PHOTO = 318
 export function Light({ city, assets }: { city: City; assets: Assets }) {
   const { gl, scene } = useThree()
   const light = useRef<DirectionalLight>(null)
-  const last = useRef({ at: [Infinity, 0] as Pt, sun: new Vector3(), shot: false })
+  const last = useRef({ at: [Infinity, 0] as Pt, sun: new Vector3(), shot: false, open: false })
   const reach = assets.phone ? 70 : 110
   const posts = useMemo(() => lampPosts(city), [city])
   const noon = Math.asin(assets.sky.sun.y), way = useMemo(() => new Vector3(), [])
@@ -59,10 +59,11 @@ export function Light({ city, assets }: { city: City; assets: Assets }) {
     l.color.setRGB(...now.sun)
     l.intensity = now.power
     const walked = Math.hypot(player.x - was.at[0], player.z - was.at[1]) > 12
-    if (!walked && was.sun.distanceTo(way) < 0.03 && was.shot === !!view.shot) return
+    if (!walked && was.sun.distanceTo(way) < 0.03 && was.shot === !!view.shot && was.open === isOpen()) return
     was.at = [player.x, player.z]
     was.sun.copy(way)
     was.shot = !!view.shot
+    was.open = isOpen()
     // Look a little ahead of the player, where most of the picture is.
     l.target.position.set(player.x + Math.sin(player.facing) * reach * 0.45, player.y, player.z - Math.cos(player.facing) * reach * 0.45)
     l.position.copy(l.target.position).addScaledVector(way, 300)
@@ -92,7 +93,7 @@ const WARM = [1, 0.62, 0.28] as const
 const halo = (colour: readonly number[], size: number) => new ShaderMaterial({
   transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false, uniforms: { lamps: SKY.lamps, tone: { value: new Color(...(colour as [number, number, number])) }, size: { value: size } },
   vertexShader: `uniform float size; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = min(size * projectionMatrix[1][1] / -p.z, 220.0); }`,
-  fragmentShader: `uniform vec3 tone; uniform float lamps; void main() { float d = length(gl_PointCoord - 0.5) * 2.0, k = max(0.0, 1.0 - d); gl_FragColor = vec4(tone * (k * k * k * 0.55 + smoothstep(0.16, 0.06, d) * 5.0) * lamps, 1.0); }`,
+  fragmentShader: `uniform vec3 tone; uniform float lamps; void main() { float d = length(gl_PointCoord - 0.5) * 2.0, k = max(0.0, 1.0 - d); gl_FragColor = vec4(tone * (k * k * k * 0.55 + (1.0 - smoothstep(0.06, 0.16, d)) * 5.0) * lamps, 1.0); }`,
 })
 
 /** The bright lamp heads themselves. */

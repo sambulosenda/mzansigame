@@ -182,6 +182,10 @@ export function sleep(s: Life, rough = false): Life {
   return s.day === 7 ? closeWeek(morning) : { ...morning, day: s.day + 1 }
 }
 
+/** The café and the fruit stall. */
+export const SHOPS = { opens: 7 * 60, closes: 21 * 60 }
+export const shopOpen = (time: number) => time >= SHOPS.opens && time <= SHOPS.closes
+
 export type Goal = { text: string; spot: 'stall' | 'cafe' | 'home' }
 /** The next useful thing to do, for the pointer on screen. */
 export function goal(s: Life): Goal {
@@ -199,13 +203,22 @@ export const clock = (time: number) => {
 }
 export const rand = (v: number) => `R${Math.round(v)}`
 
+const numbers = (o: unknown, keys: string[]) => !!o && typeof o === 'object' && keys.every((k) => Number.isFinite((o as Record<string, unknown>)[k]))
+const goodShift = (s: Shift) =>
+  numbers(s, ['served', 'lost']) && Array.isArray(s.sales) && s.sales.every(Number.isFinite)
+  && numbers(s.customer, ['good', 'offer', 'most', 'patience', 'ask']) && !!GOODS[s.customer.good] && typeof s.customer.line === 'string'
+
 /** Reads a save back, or null when it is missing, damaged or from another version. */
 export function readLife(text: string | null): Life | null {
   try {
     const s = JSON.parse(text ?? 'null') as Life | null, blank = newLife(0)
     if (!s || s.v !== 1) return null
     for (const k of ['seed', 'week', 'day', 'time', 'cash', 'food', 'energy', 'mood'] as const) if (!Number.isFinite(s[k])) return null
-    if (s.day < 1 || s.day > 7 || s.cash < 0 || !Array.isArray(s.ledger)) return null
+    if (s.day < 1 || s.day > 7 || s.cash < 0 || s.time < 0 || s.time > MIDNIGHT || !Array.isArray(s.ledger)) return null
+    if (!s.ledger.every((e) => numbers(e, ['day', 'amount']) && typeof e.kind === 'string')) return null
+    if (s.lodging !== undefined && s.lodging !== 'room' && s.lodging !== 'dorm') return null
+    if (s.shift && !goodShift(s.shift)) return null
+    if (s.report && !numbers(s.report, ['week', 'earned', 'food', 'taxi', 'rent', 'bed', 'cash'])) return null
     return { ...blank, ...s }
   } catch { return null }
 }

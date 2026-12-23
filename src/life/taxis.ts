@@ -62,7 +62,9 @@ export function moveTaxis(loop: Loop, taxis: Taxi[], dt: number, want: Demand, s
       if (left < 0.6) { t.halt = 9; t.last = stop; t.speed = 0; return }
       room = Math.min(room, left)
     }
-    if (t.last >= 0 && ahead(loop, loop.stops[t.last].d, t.d) > 20) t.last = -1
+    // Well past the stop. A taxi that halted just short of it is nearly a whole loop ahead, which doesn't count.
+    const past = t.last < 0 ? 0 : ahead(loop, loop.stops[t.last].d, t.d)
+    if (past > 20 && past < loop.path.length / 2) t.last = -1
     if (want.blocked(i)) room = 0
     drive(loop, taxis, i, room, mine ? HURRY : CRUISE, dt)
   })

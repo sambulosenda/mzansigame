@@ -6,7 +6,7 @@ import { useGame } from '../store'
 export function Intro({ ready: loaded, progress, error, retry }: { ready: boolean; progress: number; error: string; retry: () => void }) {
   const touch = matchMedia('(pointer: coarse)').matches
   const ready = useLife((s) => s.ready) && loaded
-  const saved = useLife((s) => s.saved)
+  const saved = useLife((s) => s.saved), canSave = useLife((s) => s.canSave), elsewhere = useLife((s) => s.elsewhere)
   const [sure, setSure] = useState(false)
   const main = 'mt-6 h-14 w-fit rounded-full bg-sun px-10 text-lg font-bold text-ink disabled:opacity-60'
   const other = 'h-12 rounded-full bg-white/20 px-6 font-semibold text-white'
@@ -33,6 +33,8 @@ export function Intro({ ready: loaded, progress, error, retry }: { ready: boolea
         <>
           <button className={main} onClick={() => begin(!saved)}>{saved ? 'Continue' : 'Start your week'}</button>
           {saved && <p className="mt-2 text-white/85">Week {saved.life.week}, {DAYS[saved.life.day - 1]}, {rand(saved.life.cash)}</p>}
+          {saved && !canSave && <p className="mt-1 text-white/85">This browser won’t save your progress. Keep this page open to carry on.</p>}
+          {elsewhere && <p className="mt-1 text-white/85">You opened your week in another tab, so it stopped here.</p>}
           <div className="mt-4 flex flex-wrap gap-3">
             {saved && <button className={other} onClick={() => setSure(true)}>Start again</button>}
             <button className={other} onClick={() => useGame.getState().set({ started: true })}>Just look around</button>

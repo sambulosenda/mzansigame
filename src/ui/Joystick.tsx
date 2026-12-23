@@ -7,6 +7,8 @@ export function Joystick() {
   const [knob, setKnob] = useState<[number, number]>([0, 0])
   const [run, setRun] = useState(false)
   useEffect(() => { input.run = run; return () => { input.run = false } }, [run])
+  // It can vanish under a thumb, when a panel opens.
+  useEffect(() => () => { input.x = input.y = 0 }, [])
   const id = useRef(-1)
   const base = useRef<HTMLDivElement>(null)
 

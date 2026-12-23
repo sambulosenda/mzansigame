@@ -7,6 +7,7 @@ import { strideTurn } from '../city/gait'
 import { parkedCars } from '../city/parked'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { HIGH } from '../city/venue'
+import { paused, useLife } from '../life/store'
 import { STRIDE, input, player, useGame, view } from '../store'
 
 /** Metres a second: a brisk walk, a steady run, and an easy walk between tables. */
@@ -45,7 +46,10 @@ export function Player({ city }: { city: City }) {
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05)
-    const push = view.shot || view.ride ? 0 : Math.min(1, Math.hypot(input.x, input.y))
+    // Standing still while the clock does: no strolling off with a menu open.
+    const held = !!useLife.getState().life && paused()
+    if (held) pace.current = 0
+    const push = held || view.shot || view.ride ? 0 : Math.min(1, Math.hypot(input.x, input.y))
     // Build up to speed and slow down over a few steps, like a body with weight.
     const indoors = !!city.venue?.holds(player.x, player.z)
     const aim = (indoors ? STROLL : input.run ? RUN : WALK) * push

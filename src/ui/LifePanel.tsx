@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { GOODS, middle } from '../life/haggle'
 import { DAYS, DORM, MENUS, RENT, STALL, canSleep, clock, rand, shiftOver, shiftPay } from '../life/rules'
 import type { Meal } from '../life/rules'
-import { bed, buy, closePanel, doneReading, finishShift, nap, order, phone, rent, serve, useLife } from '../life/store'
+import { bed, closePanel, doneReading, finishShift, nap, order, phone, rent, serve, shop, useLife } from '../life/store'
+import { useGame } from '../store'
 import { BUTTON } from './LifeHud'
 
 /** A sheet along the bottom on phones and down the right on wide screens, so the 3D scene stays in view. */
@@ -12,7 +13,7 @@ function Sheet({ title, close, closeLabel, children }: { title: string; close?: 
   leave.current = close
   useEffect(() => {
     ref.current?.focus()
-    const key = (e: KeyboardEvent) => { if (e.code === 'Escape' && leave.current) { e.preventDefault(); leave.current() } }
+    const key = (e: KeyboardEvent) => { if (e.code === 'Escape' && leave.current && !useGame.getState().menu) { e.preventDefault(); leave.current() } }
     addEventListener('keydown', key, true)
     return () => removeEventListener('keydown', key, true)
   }, [])
@@ -43,7 +44,7 @@ export function LifePanel() {
 }
 
 function Food({ kind }: { kind: 'cafe' | 'fruit' }) {
-  return <Sheet title={kind === 'cafe' ? 'Corner café' : 'Fruit and snacks'} close={closePanel} closeLabel="Leave"><Menu meals={MENUS[kind]} choose={buy} /></Sheet>
+  return <Sheet title={kind === 'cafe' ? 'Corner café' : 'Fruit and snacks'} close={closePanel} closeLabel="Leave"><Menu meals={MENUS[kind]} choose={shop} /></Sheet>
 }
 
 function Table() {
@@ -125,7 +126,7 @@ function Stall() {
 }
 
 function Report() {
-  const { report, lodging } = useLife((s) => s.life)!, r = report!
+  const { report, lodging, time } = useLife((s) => s.life)!, r = report!, canSave = useLife((s) => s.canSave)
   const lines: [string, number][] = [['Earned', r.earned], ['Food', -r.food], ['Taxis', -r.taxi], ['Dorm', -r.bed], ['Rent', -r.rent]]
   return (
     <Sheet title={r.kept ? `You made it through week ${r.week}` : `Week ${r.week}: you lost the room`}>
@@ -135,7 +136,7 @@ function Report() {
         <dt className="border-t border-slate-300 pt-1 text-lg font-extrabold">In your pocket</dt><dd className="border-t border-slate-300 pt-1 text-right text-lg font-extrabold">{rand(r.cash)}</dd>
       </dl>
       <button className={`${BUTTON} mt-4 w-full`} onClick={doneReading}>{lodging === 'room' ? `Start week ${r.week + 1}` : 'Try to get it back'}</button>
-      <p className="mt-2 text-center text-sm text-slate-600">It’s {DAYS[0]}, {clock(7 * 60)}. Your progress is saved in this browser.</p>
+      <p className="mt-2 text-center text-sm text-slate-600">It’s {DAYS[0]}, {clock(time)}. {canSave ? 'Your progress is saved in this browser.' : 'This browser won’t save your progress.'}</p>
     </Sheet>
   )
 }

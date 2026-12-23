@@ -25,7 +25,7 @@ const CREASES = /* glsl */ `
       float size = reach / -c.z * k;
       vec3 v = place(at + vec2(cos(a) * pixel.x / pixel.y, sin(a)) * size) - c;
       float far = dot(v, v);
-      dark += max(0.0, dot(v, n) - 0.012 * -c.z * 0.15 - 0.02) / (far + 0.03) * smoothstep(5.0, 0.6, far);
+      dark += max(0.0, dot(v, n) - 0.012 * -c.z * 0.15 - 0.02) / (far + 0.03) * (1.0 - smoothstep(0.6, 5.0, far));
     }
     float open = clamp(1.0 - dark / 14.0 * 1.25, 0.0, 1.0);
     gl_FragColor = vec4(mix(open, 1.0, smoothstep(90.0, 160.0, -c.z)), -c.z / 200.0, 0.0, 1.0);

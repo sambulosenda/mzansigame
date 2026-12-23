@@ -43,14 +43,14 @@ export const GAIT = `
       vec2 upper = vec2(0.0, hip) + spun(p.xy - vec2(0.0, HIP), thigh), knee = vec2(0.0, hip) + spun(vec2(0.0, -THIGH), thigh);
       vec2 lower = knee + spun(p.xy - vec2(0.0, KNEE), shin), ankle = knee + spun(vec2(0.0, -SHIN), shin);
       vec2 sole = ankle + spun(p.xy - vec2(0.0, ANKLE), tip);
-      float below = smoothstep(KNEE + 0.07, KNEE - 0.07, p.y), flat_ = smoothstep(0.14, 0.08, p.y);
+      float below = (1.0 - smoothstep(KNEE - 0.07, KNEE + 0.07, p.y)), flat_ = (1.0 - smoothstep(0.08, 0.14, p.y));
       n.xy = spun(n.xy, mix(mix(thigh, shin, below), tip, flat_));
       p.xy = mix(mix(upper, lower, below), sole, flat_);
       return;
     }
     if (kind > 2.5) {
       // A skirt spreads with the legs under it.
-      float low = smoothstep(0.95, 0.5, p.y);
+      float low = (1.0 - smoothstep(0.5, 0.95, p.y));
       p.x += low * swing * (0.04 * cos(phase) * sign(p.z) + clamp(p.x * 12.0, -1.0, 1.0) * (0.09 + 0.03 * abs(cos(phase))));
       p.y += hip - HIP;
       return;
@@ -61,7 +61,7 @@ export const GAIT = `
       float lift = 0.05 + swing * (mix(0.0, -0.25, run) - swinging * mix(0.4, 0.8, run)), bend = 0.12 + swing * (mix(0.12, 1.5, run) - swinging * mix(0.12, 0.2, run));
       vec2 upper = vec2(0.0, SHOULDER) + spun(p.xy - vec2(0.0, SHOULDER), lift), elbow = vec2(0.0, SHOULDER) + spun(vec2(0.0, ELBOW - SHOULDER), lift);
       vec2 lower = elbow + spun(p.xy - vec2(0.0, ELBOW), lift + bend);
-      float below = smoothstep(ELBOW + 0.06, ELBOW - 0.06, p.y);
+      float below = (1.0 - smoothstep(ELBOW - 0.06, ELBOW + 0.06, p.y));
       n.xy = spun(n.xy, lift + bend * below);
       p.xy = mix(upper, lower, below);
       turned = 1.0;

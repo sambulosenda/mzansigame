@@ -84,7 +84,7 @@ describe('a week on Long Street', () => {
   it('reads its own save, and refuses a damaged one', () => {
     const s = r.startShift({ ...r.newLife(3), time: 600 })
     expect(r.readLife(JSON.stringify(s))).toEqual(s)
-    for (const bad of [null, '', '{', '{"v":1}', JSON.stringify({ ...s, cash: -4 }), JSON.stringify({ ...s, day: 9 })]) expect(r.readLife(bad)).toBeNull()
+    for (const bad of [null, '', '{', '{"v":1}', JSON.stringify({ ...s, cash: -4 }), JSON.stringify({ ...s, day: 9 }), JSON.stringify({ ...s, ledger: [null] }), JSON.stringify({ ...s, shift: { served: 0, customer: null, sales: [], lost: 0 } })]) expect(r.readLife(bad)).toBeNull()
   })
 })
 
@@ -100,7 +100,7 @@ describe('bargaining', () => {
         expect(middle(c)).toBeGreaterThanOrEqual(c.offer)
         const out = answer(c, (['middle', 'hold', 'take'] as const)[Math.floor(random() * 3)])
         if ('customer' in out) { expect(out.customer.offer).toBeGreaterThanOrEqual(c.offer); c = out.customer; continue }
-        if ('sold' in out) { expect(out.sold).toBeGreaterThan(good.cost); expect(out.sold).toBeLessThanOrEqual(Math.max(most, good.tag)) }
+        if ('sold' in out) { expect(out.sold).toBeGreaterThan(good.cost); expect(out.sold).toBeLessThanOrEqual(Math.min(most, good.tag)) }
         break
       }
     }
@@ -121,6 +121,13 @@ describe('the taxi loop', () => {
       expect(near.some((n) => inside(s.at, n.ring))).toBe(false)
       for (const o of spots) if (o !== s) expect(distance(s.at, o.at)).toBeGreaterThan(7)
     }
+  })
+  it('leaves a stop once it has served it, even when it halted just short', () => {
+    const taxis = startTaxis(loop).slice(0, 1)
+    Object.assign(taxis[0], { d: loop.stops[1].d - 0.5, speed: 0, halt: 0.1, last: 1 })
+    for (let t = 0; t < 8; t += 0.05) moveTaxis(loop, taxis, 0.05, { waiting: 1, riding: -1, off: -1, blocked: () => false }, 0)
+    expect(ahead(loop, loop.stops[1].d, taxis[0].d)).toBeLessThan(80)
+    expect(taxis[0].halt).toBeLessThanOrEqual(0)
   })
   it('picks the player up at any stop within a minute, and drops them at the next', () => {
     loop.stops.forEach((stop, k) => {

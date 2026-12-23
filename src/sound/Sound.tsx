@@ -70,7 +70,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     const yaw = view.shot ? Math.atan2(view.shot.look[0] - view.shot.eye[0], view.shot.eye[2] - view.shot.look[2]) : input.yaw
     listen(d, { x: player.x, y: player.y + EARS, z: player.z }, yaw)
     muffle(d, !started ? 0 : inRoom ? 0.45 : dining ? 0.55 : riding >= 0 ? 0.6 : 1)
-    if (!started) return
+    if (!started) { all.forEach((v) => v.stop()); all.clear(); return }
 
     /** Keeps a repeating sound going at this loudness. Starts it when first heard. */
     const keep = (id: string, name: SoundName, gain: number, more: Parameters<typeof play>[1] = {}) => {

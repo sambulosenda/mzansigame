@@ -133,11 +133,11 @@ function Dome({ assets }: { assets: Assets }) {
           c = mix(haze, c, smoothstep(-0.01, 0.12, n.y));
           float toward = max(dot(normalize(n.xz + 1e-4), level), 0.0);
           c += dusk * (0.18 + 0.82 * pow(toward, 3.0)) * exp(-max(n.y, 0.0) * 5.0);
-          c += mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 0.45, 0.15), smoothstep(0.35, 0.05, sun.y)) * pow(max(dot(n, sun), 0.0), 1200.0) * 18.0 * smoothstep(-0.05, 0.0, sun.y);
+          c += mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 0.45, 0.15), (1.0 - smoothstep(0.05, 0.35, sun.y))) * pow(max(dot(n, sun), 0.0), 1200.0) * 18.0 * smoothstep(-0.05, 0.0, sun.y);
           // Stars, thinned out near the horizon by the city's own light.
           vec3 cell = floor(n * 170.0);
-          float star = step(0.9965, hash(cell)) * smoothstep(0.45, 0.1, length(fract(n * 170.0) - 0.5));
-          c += star * hash(cell + 7.0) * 0.5 * smoothstep(0.75, 1.0, lamps) * smoothstep(0.08, 0.5, n.y) * smoothstep(0.1, 0.02, tint.g);
+          float star = step(0.9965, hash(cell)) * (1.0 - smoothstep(0.1, 0.45, length(fract(n * 170.0) - 0.5)));
+          c += star * hash(cell + 7.0) * 0.5 * smoothstep(0.75, 1.0, lamps) * smoothstep(0.08, 0.5, n.y) * (1.0 - smoothstep(0.02, 0.1, tint.g));
           gl_FragColor = vec4(c, 1.0);
         }`,
     }),
@@ -309,7 +309,7 @@ function Tablecloth({ city }: { city: City }) {
         void main() {
           vec2 p = at - 0.5, q = at * vec2(5.0, 2.4) + s + vec2(time * 0.05, time * 0.02);
           float n = noise(q) * 0.5 + noise(q * 2.3) * 0.3 + noise(q * 5.1) * 0.2;
-          float a = smoothstep(0.5, 0.1, length(p) + (n - 0.5) * 0.45) * 0.75;
+          float a = (1.0 - smoothstep(0.1, 0.5, length(p) + (n - 0.5) * 0.45)) * 0.75;
           vec3 c = mix(vec3(0.5, 0.57, 0.68), vec3(1.0, 0.98, 0.94), smoothstep(-0.35, 0.3, p.y + (n - 0.5) * 0.6));
           gl_FragColor = vec4(mix(c * max(tint, vec3(0.03, 0.035, 0.05)), haze, 0.22), a);
         }`,
