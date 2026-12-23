@@ -35,7 +35,8 @@ function streetName(city: City, x: number, z: number) {
       if (d < best) { best = d; name = s.name }
     }
   }
-  return name
+  // As people here write it.
+  return name.replace('Saint ', 'St ')
 }
 
 export function Player({ city }: { city: City }) {
