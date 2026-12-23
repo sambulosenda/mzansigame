@@ -69,7 +69,7 @@ VITE_PLAY_LINK=https://your-game.example npx vite build
 
 ## Playing with friends
 
-Up to eight people on one street with a private link. They see each other walk, run, wave and use ready-made phrases, with the same time, weather, taxis and passers-by. There is no typing, no money and no accounts. It is off unless the build is told where its server is, so the one-player game doesn't change.
+Up to eight people on one street with a private link. They see each other walk, run, wave and use ready-made phrases, with the same time, weather, taxis and passers-by. They can take the taxi to Sea Point together: it stands at Long and Castle, waits a minute for others (`WAITS` in `src/friends/protocol.ts`), and leaves sooner if everyone is in or someone taps Go now. There is no typing, no money and no accounts. It is off unless the build is told where its server is, so the one-player game doesn't change.
 
 ```sh
 npm run friends:server                       # the server, on port 2567
@@ -86,7 +86,9 @@ npx tsx server/pretend.ts <street code> 7    # seven pretend players for that st
 | Smooth movement from ten updates a second | `src/friends/motion.ts` |
 | Friends' bodies and screens | `src/friends/Friends.tsx`, `src/ui/FriendsHud.tsx`, `src/ui/FriendsStart.tsx` |
 
-The server refuses anyone moving faster than a run, and any name, phrase or garment that isn't on the lists. It doesn't yet check walls, taxis can't be ridden together, and the cars on Adderley Street are each player's own.
+The server refuses anyone moving faster than a run, and any name, phrase or garment that isn't on the lists. It doesn't yet check walls, the minibuses that drive round Long Street can't be ridden, and the cars on Adderley Street and Beach Road are each player's own.
+
+Raise `VERSION` in `src/friends/protocol.ts` when the messages change, so a page from before is asked to refresh.
 
 ### Putting it online
 

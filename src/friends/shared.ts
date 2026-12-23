@@ -6,16 +6,23 @@ import type { Frame, Nick, Person } from './protocol'
 /** Changes every frame, so it lives outside React. `now` is the moment being drawn. */
 export const shared: { motion: Motion | null; now: Frame | null; /** The street's clock in seconds, for anything that keeps time. */ seconds: number; /** Metres round the taxis' loop and the cars', set by the 3D world. */ lengths: [number, number] } = { motion: null, now: null, seconds: 0, lengths: [0, 0] }
 
+/** Distance and direction of the taxi to the other part of the city. Changes every frame too. */
+export const taxiWay = { gap: 0, bearing: 0 }
+
 type State = {
   phase: 'off' | 'joining' | 'on' | 'lost'
   code: string
   slot: number
   people: Person[]
+  /** When the taxi in each part of the city leaves, by the street's clock in milliseconds, or 0. */
+  leaves: number[]
+  /** Standing beside the taxi to the other part. */
+  near: boolean
   /** The last thing each person said, by their slot. */
   said: Record<number, { what: number; id: number }>
   error: string
 }
-export const useFriends = create<State>(() => ({ phase: 'off', code: '', slot: -1, people: [], said: {}, error: '' }))
+export const useFriends = create<State>(() => ({ phase: 'off', code: '', slot: -1, people: [], leaves: [0, 0], near: false, said: {}, error: '' }))
 
 /** Where the server is. Empty, as in the one-player build, leaves the whole feature out. `/` means the address the game itself came from. */
 const SET: string = import.meta.env.VITE_FRIENDS_SERVER ?? ''

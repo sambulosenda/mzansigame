@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Client } from '@colyseus/sdk'
 import { readCity } from '../src/city/data'
-import { PHRASES, ROOM, WAVE, newCode, packMe, unpack } from '../src/friends/protocol'
-import type { Welcome } from '../src/friends/protocol'
+import { PHRASES, ROOM, VERSION, WAVE, newCode, packMe, unpack } from '../src/friends/protocol'
+import type { Put, Welcome } from '../src/friends/protocol'
 import { findPlaces } from '../src/life/places'
 import { THINGS } from '../src/life/things'
 
@@ -17,15 +17,16 @@ const city = readCity({ ground: read('ground'), mountain: read('mountain'), buil
 const { loop } = findPlaces(city), lengths: [number, number] = [loop.path.length, loop.cars.path.length]
 const pick = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)]
 const wear = (slot: string) => pick(THINGS.filter((t) => t.slot === slot)).id
-const tally = { frames: 0, bytes: 0, sentBack: 0, said: 0, dropped: 0, returned: 0, ended: 0, latest: 0 }
+const tally = { frames: 0, bytes: 0, sentBack: 0, said: 0, dropped: 0, returned: 0, ended: 0, driven: 0, latest: 0 }
 
 async function pretend(i: number) {
-  const ask = { code, nick: [(i * 5) % 12, (i * 7 + 2) % 12], outfit: { top: wear('top'), legs: wear('legs'), shoes: wear('shoes'), hat: wear('hat') }, self: { shape: pick(['man', 'woman']), skin: i % 4 } }
+  const ask = { version: VERSION, code, nick: [(i * 5) % 12, (i * 7 + 2) % 12], outfit: { top: wear('top'), legs: wear('legs'), shoes: wear('shoes'), hat: wear('hat') }, self: { shape: pick(['man', 'woman']), skin: i % 4 } }
   const room = await new Client(process.env.SERVER ?? 'http://localhost:2567').joinOrCreate(ROOM, ask)
   Object.assign(room.reconnection, { minUptime: 0, maxEnqueuedMessages: 0 })
-  let me: { x: number; z: number; facing: number } | null = null, d = 0, off = 0, way = i % 2 ? 1 : -1, last = 0
+  let me: { x: number; z: number; facing: number } | null = null, area = 0, d = 0, off = 0, way = i % 2 ? 1 : -1, last = 0
   const pace = i % 4 === 3 ? 4.6 : 1.5
   room.onMessage('welcome', (w: Welcome) => {
+    area = w.area
     if (me) return
     me = { x: w.at[0], z: w.at[1], facing: w.facing }
     d = loop.stops[1].d
@@ -42,7 +43,9 @@ async function pretend(i: number) {
   })
   room.onMessage('back', ([x, z]: [number, number]) => { tally.sentBack++; if (me) { me.x = x; me.z = z } })
   room.onMessage('said', () => { tally.said++ })
-  room.onMessage('people', () => {})
+  room.onMessage('company', () => {})
+  // They only know the way about on Long Street, so by the sea they stand still.
+  room.onMessage('put', (p: Put) => { area = p.area; tally.driven++; me = { x: p.at[0], z: p.at[1], facing: p.facing } })
   room.onDrop(() => { tally.dropped++; last = 0 })
   room.onReconnect(() => { tally.returned++; room.send('ready') })
   room.onLeave(() => { tally.ended++ })
@@ -50,14 +53,14 @@ async function pretend(i: number) {
   const steps = setInterval(() => {
     if (!me || room.reconnection.isReconnecting) return
     // Stand still a third of the time, as people do.
-    const t = Date.now() / 1000 + i * 3, walking = t % 15 > 5
+    const t = Date.now() / 1000 + i * 3, walking = !area && t % 15 > 5
     if (walking) {
       d += pace * 0.1 * way
       if (Math.abs(d - loop.stops[1].d) > 16 + i) way = d > loop.stops[1].d ? -1 : 1
       const at = loop.path.sample(d), x = at.x - at.dz * off, z = at.z + at.dx * off
       me = { x, z, facing: Math.atan2(at.dx * way, -at.dz * way) }
     }
-    room.sendBytes('me', packMe(me.x, me.z, me.facing, walking ? pace : 0))
+    room.sendBytes('me', packMe(area, me.x, me.z, me.facing, walking ? pace : 0))
   }, 100)
   const talk = setInterval(() => room.send('say', Math.random() < 0.4 ? WAVE : Math.floor(Math.random() * PHRASES.length)), 4000 + i * 700)
   const cut = i % 4 === 1 ? setInterval(() => (room.connection.transport as unknown as { ws: WebSocket }).ws.close(4010), 17000) : undefined

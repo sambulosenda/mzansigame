@@ -2,8 +2,11 @@ import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { createStreet, readAsk } from '../server/street'
 import { readCity } from '../src/city/data'
+import { boundsOf } from '../src/player/bounds'
+import { readSeaPoint } from '../src/seapoint/load'
+import { rank } from '../src/seapoint/rank'
 import { createMotion } from '../src/friends/motion'
-import { CODE, MOST, PHRASES, WAVE, newCode, pack, packMe, timeOn, unpack, unpackMe } from '../src/friends/protocol'
+import { AREAS, CODE, GOES, MOST, PHRASES, WAITS, WAVE, newCode, pack, packMe, timeOn, unpack, unpackMe } from '../src/friends/protocol'
 import type { Frame } from '../src/friends/protocol'
 import { ahead } from '../src/life/route'
 import { findPlaces } from '../src/life/places'
@@ -11,8 +14,11 @@ import { inRoad } from '../src/life/taxis'
 
 const read = (name: string) => JSON.parse(readFileSync(`public/city/${name}.json`, 'utf8'))
 const city = readCity({ ground: read('ground'), mountain: read('mountain'), buildings: read('buildings'), streets: read('streets'), props: read('props') })
-const places = findPlaces(city), { ground: g } = city
-const open = () => createStreet(places, { x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1 })
+const places = findPlaces(city)
+const wet = (name: string) => JSON.parse(readFileSync(`public/seapoint/${name}.json`, 'utf8'))
+const sea = readSeaPoint({ ground: wet('ground'), mountain: wet('mountain'), buildings: wet('buildings'), streets: wet('streets'), props: wet('props') }, wet('shore'))
+const parts = [{ ...city.ground, rank: places.spot('seapoint') }, { ...sea.city.ground, rank: rank(sea) }]
+const open = () => createStreet(places, parts)
 const run = (s: ReturnType<typeof open>, seconds: number) => { for (let i = 0; i < seconds * 10; i++) s.pass(100) }
 
 it('lets eight friends in, clear of walls and each other, and turns the ninth away', () => {
@@ -28,7 +34,7 @@ it('lets eight friends in, clear of walls and each other, and turns the ninth aw
 })
 
 it('stops anyone moving faster than a person can run, or leaving the map', () => {
-  const s = open(), p = s.enter({})!, go = (x: number, z: number) => s.move(0, { x, z, facing: 0, speed: 5 })
+  const s = open(), p = s.enter({})!, go = (x: number, z: number) => s.move(0, { area: 0, x, z, facing: 0, speed: 5 })
   run(s, 2)
   let ok = true
   for (let i = 0; i < 100; i++) { s.pass(100); ok &&= go(p.x + 0.5, p.z) }
@@ -54,7 +60,7 @@ it('takes nothing from a player that is not on the lists', () => {
   expect(s.say(0, 0)).toBe(false)
   run(s, 1)
   expect(s.say(0, 0)).toBe(true)
-  for (const b of [new Uint8Array(3), 'x', null, packMe(NaN, 0, 0, 0)]) expect(unpackMe(b)).toBeNull()
+  for (const b of [new Uint8Array(3), 'x', null, packMe(0, NaN, 0, 0, 0)]) expect(unpackMe(b)).toBeNull()
 })
 
 it('sends the street in small packets that arrive as they left', () => {
@@ -98,7 +104,7 @@ it('makes links nobody could guess', () => {
 
 it('shows smooth movement from uneven packets, and round the end of the loop', () => {
   const lengths: [number, number] = [1000, 1000], m = createMotion(lengths)
-  const frame = (ms: number): Frame => ({ ms, taxis: [{ d: (990 + ms * 0.01) % 1000, speed: 10, blocked: false }], cars: [], walkers: [{ slot: 2, x: ms * 0.005, z: 0, facing: 0, speed: 5 }] })
+  const frame = (ms: number): Frame => ({ ms, taxis: [{ d: (990 + ms * 0.01) % 1000, speed: 10, blocked: false }], cars: [], walkers: [{ slot: 2, area: 0, x: ms * 0.005, z: 0, facing: 0, speed: 5 }] })
   let r = 7, last: Frame | null = null
   const due: [number, number][] = Array.from({ length: 60 }, (_, i) => { r = (r * 16807) % 2147483647; return [i * 100 + 5040 + (r % 90), i * 100] })
   for (let now = 5040; now < 11000; now += 16) {
@@ -115,4 +121,73 @@ it('shows smooth movement from uneven packets, and round the end of the loop', (
   // Nothing more arrives: people stop rather than walk on for ever.
   const a = m.at(12000)!, b = m.at(20000)!
   expect(b.walkers[0].x).toBe(a.walkers[0].x)
+})
+
+/** Stands someone at the taxi, as if they had walked there. */
+const queue = (s: ReturnType<typeof open>, slot: number) => { const p = s.get(slot)!, [x, z] = parts[p.area].rank.at; Object.assign(p, { x, z }) }
+
+it('drives friends to Sea Point and back together, and puts them where they can stand', () => {
+  const s = open()
+  for (let i = 0; i < MOST; i++) s.enter({})
+  s.board(0, true)
+  expect(s.get(0)!.aboard, 'too far away to get in').toBe(false)
+  for (let i = 0; i < MOST - 1; i++) { queue(s, i); s.board(i, true) }
+  // One person is still outside, so it waits.
+  expect(s.pass(GOES + 100)).toEqual([])
+  queue(s, 7)
+  s.board(7, true)
+  let gone: number[] = []
+  for (let t = 0; t < GOES + 200; t += 100) gone = [...gone, ...s.pass(100)]
+  expect(gone.sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+  const f = unpack(s.frame(), s.lengths)!, at = boundsOf(sea.city)
+  for (const w of f.walkers) {
+    expect(AREAS[w.area]).toBe('seapoint')
+    const [x, z] = at.free(w.x, w.z)
+    expect(Math.hypot(x - w.x, z - w.z), `slot ${w.slot}`).toBeLessThan(2)
+  }
+  // Places on the other map mean nothing here, and are no reason to send anyone back.
+  const p = s.get(2)!, { x } = p
+  expect(s.move(2, { area: 0, x: 0, z: 0, facing: 0, speed: 0 })).toBe(true)
+  expect(p.x).toBe(x)
+  expect(s.move(2, { area: 1, x: x + 0.3, z: p.z, facing: 0, speed: 1 })).toBe(true)
+  queue(s, 2)
+  s.board(2, true)
+  s.go(2)
+  gone = []
+  for (let t = 0; t < GOES + 200; t += 100) gone = [...gone, ...s.pass(100)]
+  expect(gone).toEqual([2])
+  expect(p.area).toBe(0)
+  const [u, v] = boundsOf(city).free(p.x, p.z)
+  expect(Math.hypot(u - p.x, v - p.z)).toBeLessThan(2)
+})
+
+it('leaves after a minute without those who stay, and lets people change their minds', () => {
+  const s = open(), wait = (ms: number) => { const gone: number[] = []; for (let t = 0; t < ms; t += 100) gone.push(...s.pass(100)); return gone }
+  s.enter({}); s.enter({}); s.enter({})
+  queue(s, 0)
+  s.board(0, true)
+  expect(s.company().leaves).toEqual([s.ms + WAITS, 0])
+  wait(5000)
+  // Walking off is getting out.
+  for (let i = 0; i < 20; i++) { const p = s.get(0)!; s.pass(100); s.move(0, { area: 0, x: p.x + 0.5, z: p.z, facing: 0, speed: 5 }) }
+  expect(s.get(0)!.aboard).toBe(false)
+  expect(s.company().leaves).toEqual([0, 0])
+  queue(s, 1)
+  s.board(1, true)
+  expect(wait(WAITS - 1000)).toEqual([])
+  expect(wait(2000)).toEqual([1])
+  // The last ones here leave the street, one of them with a dropped connection: nothing waits for them.
+  queue(s, 0)
+  s.board(0, true)
+  s.away(2, true)
+  expect(wait(GOES + 200)).toEqual([0])
+  s.leave(0); s.leave(1); s.leave(2)
+  expect(s.company()).toEqual({ people: [], leaves: [0, 0] })
+})
+
+it('doesn’t stop Long Street’s traffic for someone who is by the sea', () => {
+  const s = open(), p = s.enter({})!, at = places.loop.path.sample(40)
+  Object.assign(p, { area: 1, x: at.x, z: at.z })
+  run(s, 30)
+  expect(unpack(s.frame(), s.lengths)!.taxis.some((t) => t.blocked)).toBe(false)
 })

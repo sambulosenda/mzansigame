@@ -11,14 +11,19 @@ import express from 'express'
 import { readCity } from '../src/city/data'
 import { ROOM } from '../src/friends/protocol'
 import { findPlaces } from '../src/life/places'
+import { readSeaPoint } from '../src/seapoint/load'
+import { rank } from '../src/seapoint/rank'
 import { StreetRoom, host } from './room'
 import { createStreet } from './street'
+import type { Part } from './street'
 
-const read = (name: string) => JSON.parse(readFileSync(fileURLToPath(new URL(`../public/city/${name}.json`, import.meta.url)), 'utf8'))
-const city = readCity({ ground: read('ground'), mountain: read('mountain'), buildings: read('buildings'), streets: read('streets'), props: read('props') })
-const places = findPlaces(city), { ground: g } = city
+const read = (name: string, from: string) => JSON.parse(readFileSync(fileURLToPath(new URL(`../public/${from}/${name}.json`, import.meta.url)), 'utf8'))
+const files = (from: string) => ({ ground: read('ground', from), mountain: read('mountain', from), buildings: read('buildings', from), streets: read('streets', from), props: read('props', from) })
+const city = readCity(files('city')), places = findPlaces(city), sea = readSeaPoint(files('seapoint'), read('shore', 'seapoint'))
 // The same edge the player's own browser keeps to, and a little slack for rounding.
-host.street = () => createStreet(places, { x0: g.x0 + 44, x1: g.x1 - 44, z0: g.z0 + 44, z1: g.z1 - 44 })
+const part = ({ ground: g }: Pick<typeof city, 'ground'>, { at, face }: Part['rank']): Part => ({ x0: g.x0 + 44, x1: g.x1 - 44, z0: g.z0 + 44, z1: g.z1 - 44, rank: { at, face } })
+const parts = [part(city, places.spot('seapoint')), part(sea.city, rank(sea))]
+host.street = () => createStreet(places, parts)
 host.most = Number(process.env.STREETS) || 20
 
 const sites = (process.env.SITES ?? process.env.RENDER_EXTERNAL_URL ?? '').split(',').map((s) => s.trim()).filter(Boolean)

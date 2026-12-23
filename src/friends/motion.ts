@@ -45,8 +45,8 @@ export function createMotion(lengths: [number, number]) {
       const walkers = b.walkers.map((w): Walker => {
         const from = a.walkers.find((o) => o.slot === w.slot)
         // Someone put somewhere else appears there rather than sliding.
-        if (!from || Math.hypot(w.x - from.x, w.z - from.z) > 12) return w
-        return { slot: w.slot, x: mix(from.x, w.x, k), z: mix(from.z, w.z, k), facing: turn(from.facing, w.facing, Math.min(1, k)), speed: mix(from.speed, w.speed, Math.min(1, k)) }
+        if (!from || from.area !== w.area || Math.hypot(w.x - from.x, w.z - from.z) > 12) return w
+        return { slot: w.slot, area: w.area, x: mix(from.x, w.x, k), z: mix(from.z, w.z, k), facing: turn(from.facing, w.facing, Math.min(1, k)), speed: mix(from.speed, w.speed, Math.min(1, k)) }
       })
       return { ms, taxis: vehicles(a.taxis, b.taxis, k, lengths[0]), cars: vehicles(a.cars, b.cars, k, lengths[1]), walkers }
     },
