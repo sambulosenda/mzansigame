@@ -12,11 +12,13 @@ type State = {
   street: string
   /** Lining up a picture: the camera looks back at the player and everything else on the screen is out of the way. */
   photo: boolean
+  /** Timing how smoothly the game runs on this device. */
+  testing: boolean
   set: (patch: Partial<Omit<State, 'set'>>) => void
 }
 
 export const useGame = create<State>((set) => ({
-  started: false, menu: false, stats: false, bare: false, hidden: false, photo: false, street: '',
+  started: false, menu: false, stats: false, bare: false, hidden: false, photo: false, testing: false, street: '',
   set,
 }))
 
@@ -41,4 +43,6 @@ export const daytime = {
 }
 /** The camera while a picture is lined up. `take` is handed the finished picture as soon as it is drawn. */
 export const lens: { away: number; wave: boolean; take: ((picture: HTMLCanvasElement) => void) | null } = { away: 2.6, wave: false, take: null }
+/** "Test my phone": the frames timed so far, in milliseconds, and the seconds still to go. */
+export const trial: { frames: number[]; left: number; /** How sharply the game was drawn by the end. */ drawn: number; done: () => void } = { frames: [], left: 0, drawn: 1, done: () => {} }
 export const stats = { fps: 0, calls: 0, triangles: 0 }

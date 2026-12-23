@@ -63,6 +63,10 @@ The camera button turns the view round to the player. The picture is drawn sharp
 VITE_PLAY_LINK=https://your-game.example npx vite build
 ```
 
+## Testing a phone
+
+"Test my phone" in the menu runs up Long Street for 30 seconds and times every frame (`src/player/Trial.tsx`). It shows a plain result and asks three questions (`src/ui/PhoneTest.tsx`), then writes a message the player can send on WhatsApp or copy (`src/ui/verdict.ts`). Nothing is stored or sent by the game. Smooth means 45 frames a second or more with hardly any late ones; okay means 25 or more.
+
 ## Playing with friends
 
 Up to eight people on one street with a private link. They see each other walk, run, wave and use ready-made phrases, with the same time, weather, taxis and passers-by. There is no typing, no money and no accounts. It is off unless the build is told where its server is, so the one-player game doesn't change.

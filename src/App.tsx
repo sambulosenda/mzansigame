@@ -10,6 +10,7 @@ import { landed, lost, move, useLife, world } from './life/store'
 import { Scene } from './city/Scene'
 import { useKeyboard, useLook } from './player/controls'
 import { Player } from './player/Player'
+import { Trial } from './player/Trial'
 import { distance, nearestOnSegment } from './shared/geometry'
 import { toWorld } from './shared/projection'
 import { daytime, input, player, stats, useGame } from './store'
@@ -97,7 +98,7 @@ export function App() {
   const [city, setCity] = useState<City | null>(null)
   const [error, setError] = useState('')
   const [assets, setAssets] = useState<Assets | null>(null), [progress, setProgress] = useState(0)
-  const started = useGame((s) => s.started), bare = useGame((s) => s.bare)
+  const started = useGame((s) => s.started), bare = useGame((s) => s.bare), testing = useGame((s) => s.testing)
   const stage = useRef<HTMLDivElement>(null)
   // Other parts of the city are fetched when someone goes there, and Long Street stays up until they are.
   const area = useLife((s) => s.area), journey = useLife((s) => s.journey), [shore, setShore] = useState<Shore | null>(null), to = journey?.to, [dark, setDark] = useState(false)
@@ -149,6 +150,7 @@ export function App() {
           >
             {at === 'seapoint' && shore ? <shore.Promenade place={shore.place} assets={assets} /> : <Scene city={city} assets={assets} />}
             <Player key={at} city={at === 'seapoint' && shore ? shore.place.city : city} />
+            {testing && at === 'town' && <Trial city={city} />}
             <Landing />
             <Meter />
           </Canvas>
