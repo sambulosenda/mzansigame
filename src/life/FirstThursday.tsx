@@ -1,5 +1,7 @@
 /** First Thursdays on Church Street: pictures on show, strings of lights, a band, a braai and everyone who came. */
 import { boundsOf } from '../player/bounds'
+import { createPath } from '../city/props'
+import { createLane, weave } from '../city/weave'
 import { footings } from '../city/footing'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -236,8 +238,10 @@ function Guests({ city, places, material, phone }: { city: City; places: Places;
 /** Everyone of one build. They stand, talk, watch and stroll, and make room for the player. */
 function Group({ kind, city, material, all, beyond }: { kind: number; city: City; material: Material; all: Guest[]; beyond: number }) {
   const whole = useRef<InstancedMesh>(null), plain = useRef<InstancedMesh>(null)
+  // Those who stroll go round the band, the braai and whatever else stands on the mall.
+  const lane = useMemo(() => { const { fits, version } = boundsOf(city); return createLane(createPath([mallAt(0, 0), mallAt(70, 0)]), 0, fits, () => version() * 2 + (full() > 0 ? 1 : 0)) }, [city])
   const { people, levels, m, gaze } = useMemo(() => {
-    const people = all.map((g, i) => ({ ...g, i, here: null as boolean | null, phase: i * 1.7, pushS: 0, pushT: 0, size: 0.93 + ((i * 5) % 7) * 0.012 })).filter((g) => g.i % WALKERS.length === kind)
+    const people = all.map((g, i) => ({ ...g, i, here: null as boolean | null, phase: i * 1.7, pushS: 0, pushT: 0, wish: g.t, weaver: { off: g.t, aim: g.t, cell: -1 }, size: 0.93 + ((i * 5) % 7) * 0.012 })).filter((g) => g.i % WALKERS.length === kind)
     const levels = [false, true].map((far) => {
       const geometry = personGeometry(WALKERS[kind], false, undefined, far), gait = new InstancedBufferAttribute(new Float32Array(people.length * 4), 4)
       gait.setUsage(DynamicDrawUsage)
@@ -260,6 +264,7 @@ function Group({ kind, city, material, all, beyond }: { kind: number; city: City
         if (g.s > 67 || g.s < 3) { g.ds = -g.ds; g.s = Math.min(67, Math.max(3, g.s)) }
         g.phase = (g.phase + strideTurn((1.15 * dt) / g.size, 1.15)) % (Math.PI * 2)
       } else if (g.role === 'play') g.phase = (now * 7.4 + g.i) % (Math.PI * 2)
+      if (walks) g.t = weave(g.weaver, lane, g.s, Math.sign(g.ds), g.wish, 1.15 * dt)
       let [x, z] = mallAt(g.s + g.pushS, g.t + g.pushT)
       // Step out of the player's way, and drift back once they have passed.
       const px = x - player.x, pz = z - player.z, gap = Math.hypot(px, pz) || 0.01, push = !looking && gap < 0.85 && g.role !== 'play' && g.role !== 'cook' ? (0.85 - gap) / gap : 0

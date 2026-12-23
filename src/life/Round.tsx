@@ -12,6 +12,7 @@ import { Patches, place } from '../city/moving'
 import { DROP, seatedGeometry } from '../city/seated'
 import { PAVEMENT, ROAD } from '../city/streets'
 import type { Pt } from '../shared/geometry'
+import { boundsOf } from '../player/bounds'
 import { player, useGame, view } from '../store'
 import { seated as countSeated } from './gaatjie'
 import { stopAt } from './places'
@@ -89,7 +90,7 @@ function Riders({ city, places, material }: { city: City; places: Places; materi
     const outOf = (f: StopFrame) => { const [x0, z0] = f.at(0, 0); return (x: number, z: number) => (x - x0) * f.way[1] - (z - z0) * f.way[0] }
     const walkOff = (w: Rider, f: StopFrame, i: number) => {
       const out = f.kerb + 0.15 + (i % 2) * 0.5, back = i % 3 !== 2
-      w.path = [f.at(DOOR + (back ? -1 : 1) * 1.6, Math.min(f.wall - 0.45, out)), ...[8, 18, 30, 45].map((k) => f.along((back ? -1 : 1) * k, Math.min(f.wall - 0.45, out)))]
+      w.path = [f.at(DOOR + (back ? -1 : 1) * 1.6, Math.min(f.wall - 0.45, out)), ...[8, 18, 30, 45].map((k) => boundsOf(city).free(...f.along((back ? -1 : 1) * k, Math.min(f.wall - 0.45, out))))]
       w.state = 'away'
     }
     crowd.stand = (stop, groups) => {
@@ -100,7 +101,7 @@ function Riders({ city, places, material }: { city: City; places: Places; materi
         const id = ++kit.groups, base = [-2.1, -3.6, 1.7, -5.1, -6.6][g] ?? -8
         for (let i = 0; i < people; i++) {
           const w = spare(), out = Math.min(f.wall - 0.45, f.kerb + (i % 2) * 0.55 + (g % 2) * 0.2)
-          const [x, z] = city.walls.resolve(...f.at(base - i * 0.5, out), 0.35), [tx, tz] = f.at(DOOR, 0.9), gap = Math.hypot(tx - x, tz - z)
+          const [x, z] = boundsOf(city).free(...f.at(base - i * 0.5, out)), [tx, tz] = f.at(DOOR, 0.9), gap = Math.hypot(tx - x, tz - z)
           Object.assign(w, { state: 'stand', x, z, dx: (tx - x) / gap, dz: (tz - z) / gap, path: [], hold: 0, speed: 0, swing: 0, up: PAVEMENT, group: id, people, out: outOf(f) })
         }
       })
@@ -163,7 +164,14 @@ function Riders({ city, places, material }: { city: City; places: Places; materi
           const tx = w.dx + (gx / gap - w.dx) * k, tz = w.dz + (gz / gap - w.dz) * k, len = Math.hypot(tx, tz) || 1
           w.dx = tx / len; w.dz = tz / len
           const step = Math.min(gap, w.speed * dt)
+          const [fromX, fromZ] = [w.x, w.z]
           w.x += (gx / gap) * step; w.z += (gz / gap) * step
+          // Off on their own, they go round poles and trees. Walking dead straight at one, they pick a side.
+          if (w.state === 'away' && w.out(w.x, w.z) > 2.6) {
+            const { fits, beside } = boundsOf(city)
+            if (!fits(w.x, w.z, 0.3)) [w.x, w.z] = beside(w.x, w.z, 0.3)
+            if (Math.hypot(w.x - fromX, w.z - fromZ) < step * 0.4) [w.x, w.z] = beside(fromX - (gz / gap) * step, fromZ + (gx / gap) * step, 0.3)
+          }
           w.phase = (w.phase + strideTurn(step / w.size, Math.max(0.5, w.speed))) % (Math.PI * 2)
         }
       }

@@ -39,6 +39,8 @@ import { MOST, OFF, crossingAt, crossingsOn, kerbAhead, strollTo } from './kerbs
 import type { Crossing, Stroll } from './kerbs'
 import { manFor, robotClock, untilWalk } from './robots'
 import { afoot, traffic } from './vehicles'
+import { clearOf, createLane, onWay, reachable, weave } from './weave'
+import type { Lane, Weaver } from './weave'
 import { fall, tumble } from '../player/road'
 import { PAVEMENT, ROAD, buildGround, buildStreets } from './streets'
 
@@ -323,8 +325,17 @@ function People({ city, walks, material, plain }: { city: City; walks: Walk[]; m
 
 /** The layer walkers are drawn on. */
 const WALKING = 1
+/** Metres within which walkers mind what stands in their way. Further off nobody can tell. */
+const MINDS = 75
 /** Metres beyond which walkers are not drawn at all. */
 const GONE = 190
+/** What stands along each side of each way, shared by everyone on it. */
+const lanes = new WeakMap<Path, Map<number, Lane>>()
+function laneOf(city: City, path: Path, middle: number) {
+  const sides = lanes.get(path) ?? new Map<number, Lane>(), { fits, version } = boundsOf(city), had = sides.get(middle) ?? createLane(path, middle, fits, version)
+  lanes.set(path, sides.set(middle, had))
+  return had
+}
 /** Worked out once for each side of each way, and shared by everyone on it. */
 const roads = new WeakMap<Path, Map<number, Crossing[]>>()
 function roadsOn(city: City, path: Path, side: number) {
@@ -356,7 +367,7 @@ function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** 
       return { path, rest: 0, from, d: from, side, way: r() > 0.5 ? 1 : -1, pace: (1.1 + r() * 0.45) * pace, speed: 1.2, size: (man ? 0.98 : 0.92) + r() * 0.08,
       phase: r() * 6, drift: r() * 9, dodge: 0, x: NaN, z: 0, dx: 1, dz: 0,
       /** The roads with robots on their way, how far from the kerb they wait, how long they have, and how much their legs are swinging. */
-      roads: roadsOn(city, path, path === long ? Math.sign(side) * 7 : 0), back: 0.4 + r() * 1.5, waited: 0, swing: 1, stroll: { t: 0, d: from, walking: true } as Stroll }
+      roads: roadsOn(city, path, path === long ? Math.sign(side) * 7 : 0), back: 0.4 + r() * 1.5, waited: 0, swing: 1, lane: laneOf(city, path, path === long ? Math.sign(side) * 7 : 0), weaver: null as Weaver | null, stroll: { t: 0, d: from, walking: true } as Stroll }
     })
     const levels = [false, true].map((far) => {
       const geometry = personGeometry(kind, true, undefined, far)
@@ -367,6 +378,7 @@ function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** 
     })
     return { levels, walkers, gaze: new Vector3() }
   }, [city, long, walks, street, count, kind, seed])
+  const bounds = useMemo(() => boundsOf(city), [city])
   const m = useMemo(() => new Matrix4(), []), shirts = useMemo(() => walkers.map((_, i) => new Color(SHIRTS[(i * 3 + seed) % SHIRTS.length])), [walkers, seed])
   useEffect(() => () => levels.forEach((l) => l.geometry.dispose()), [levels])
   useFrame(({ camera }, raw) => {
@@ -387,7 +399,7 @@ function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** 
       } else going = mayGo(w, dt)
       // Nobody can see them, so don't work out every step.
       if (w.rest-- > 0) { if (!shared.now && going) w.d += w.speed * w.way * dt; return }
-      const at = path.sample(w.d), px = player.x - w.x, pz = player.z - w.z, near = Math.hypot(px, pz), ahead = px * w.dx + pz * w.dz
+      const at = onWay(path, w.d), px = player.x - w.x, pz = player.z - w.z, near = Math.hypot(px, pz), ahead = px * w.dx + pz * w.dz
       // Someone in the way: slow down and pass on the other side of them.
       const meet = near < 3 && ahead > -0.3 && !view.ride, right = px * -w.dz + pz * w.dx
       const over = w.roads.length > 0 && robotClock.on ? crossingAt(w.roads, w.d, path.length) : undefined
@@ -397,8 +409,14 @@ function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** 
       w.swing += ((going ? 1 : 0) - w.swing) * Math.min(1, dt * 7)
       w.dodge += ((meet ? (right > 0 ? -0.75 : 0.75) * w.way : 0) - w.dodge) * Math.min(1, dt * 2.2)
       if (!shared.now && going) w.d += w.speed * w.way * dt
-      const line = w.side + Math.sin(w.d * 0.09 + w.drift) * 0.3 + w.dodge
-      const x = at.x - at.dz * line, z = at.z + at.dx * line, step = Math.hypot(x - w.x, z - w.z)
+      const wish = w.side + Math.sin(w.d * 0.09 + w.drift) * 0.3 + w.dodge, minds = Math.hypot(w.x - camera.position.x, w.z - camera.position.z) < MINDS
+      if (!minds) w.weaver = null
+      else if (!w.weaver) { const off = w.lane.near(w.d, wish); w.weaver = { off, aim: off, cell: -1 } }
+      // Making room for the player can't wait for the next step.
+      if (w.weaver && meet) w.weaver.cell = -1
+      const line = w.weaver ? weave(w.weaver, w.lane, w.d, w.way, wish, (going ? Math.max(w.speed, 0.8) : 0) * dt * (meet ? 1.6 : 1)) : wish
+      const [ax, az] = [at.x - at.dz * line, at.z + at.dx * line], spot = minds ? clearOf(ax, az, bounds.fits, bounds.beside) : null
+      const [x, z] = minds ? reachable(w, spot ?? [ax, az], Math.max(w.speed, 1) * dt * 2.5 * (meet ? 1.5 : 1)) : [ax, az], step = Math.hypot(x - w.x, z - w.z)
       if (step < 1) {
         // Face the way the feet are really going, turning a little at a time.
         if (step > 1e-4) {
@@ -412,7 +430,7 @@ function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** 
       // Only people who can be seen are drawn: not those far away, behind the camera or passing through a wall.
       const cx = x - camera.position.x, cz = z - camera.position.z, away = Math.hypot(cx, cz)
       if (away > GONE * 1.4) w.rest = 30
-      if (away > GONE || cx * gaze.x + cz * gaze.z < -3 || city.collider.solidAt(x, 0, z)) return
+      if (away > GONE || cx * gaze.x + cz * gaze.z < -3 || (minds ? !spot : city.collider.solidAt(x, 0, z))) return
       const k = away > beyond ? 1 : 0, slot = used[k]++
       levels[k].gait.setXYZW(slot, w.phase, w.swing, Math.max(0.6, w.speed), i)
       meshes[k]!.setMatrixAt(slot, place(m, x, city.ground.heightAt(x, z) + PAVEMENT, z, w.dx, w.dz, w.size))

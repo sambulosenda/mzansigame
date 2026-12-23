@@ -25,6 +25,7 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | Orders and tips at the coffee cart | `src/life/coffee.ts` |
 | Taxi loop up Long Street and down Loop Street, with seven stops | `src/life/route.ts`, `src/life/taxis.ts` |
 | Adderley Street: the second loop of traffic, the walks, sellers and customers | `buildPassing` in `src/life/route.ts`, `src/city/walks.ts`, `src/city/Bystanders.tsx` |
+| How passers-by go round poles, trees and stalls | `src/city/weave.ts` |
 | Crossing the road: the green man, people waiting for him, near misses, falls and the clinic | `src/city/robots.ts`, `src/city/kerbs.ts`, `src/player/road.ts`, `src/life/knocks.ts` |
 | Three small tasks a day, and First Thursdays on Church Street | `src/life/tasks.ts`, `src/life/nights.ts`, `src/life/FirstThursday.tsx` |
 | Room, stall, café and stops on the map | `src/life/places.ts` |
