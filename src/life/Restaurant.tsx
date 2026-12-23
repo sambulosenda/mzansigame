@@ -22,6 +22,7 @@ import { seatAt } from './places'
 import type { Dish } from './diner'
 import { REST, wayTo } from './way'
 import { finishMeal, say, served, useLife, world } from './store'
+import { useDressed } from './dress'
 
 /** Which tables are taken. The player can have any of the others. */
 export const dining = { busy: TABLES.map(() => false) }
@@ -46,11 +47,13 @@ function Room({ venue, assets, street, solid, still }: { venue: Venue; assets: A
   const kit = useMemo(() => {
     const stride = { phase: { value: 0 }, swing: { value: 0 }, speed: { value: 1.5 } }
     return {
-      room: buildDiner(venue), doors: [buildDoors(venue, true), buildDoors(venue, false)], bodies: KINDS.map(seatedGeometry), dishes: DISHES.map(buildDish),
-      player: seatedGeometry('player'), cook: personGeometry('jacket'), waiter: personGeometry('skirt'), stride, walking: cityMaterial(assets.surfaces, street, {}, stride), m: new Matrix4(),
+      room: buildDiner(venue), doors: [buildDoors(venue, true), buildDoors(venue, false)], bodies: KINDS.map((kind) => seatedGeometry(kind)), dishes: DISHES.map(buildDish),
+      cook: personGeometry('jacket'), waiter: personGeometry('skirt'), stride, walking: cityMaterial(assets.surfaces, street, {}, stride), m: new Matrix4(),
     }
   }, [venue, assets, street])
-  useEffect(() => () => { kit.walking.dispose(); [kit.room, ...kit.doors, ...kit.bodies, ...kit.dishes, kit.player, kit.cook, kit.waiter].forEach((g) => g.dispose()) }, [kit])
+  useEffect(() => () => { kit.walking.dispose(); [kit.room, ...kit.doors, ...kit.bodies, ...kit.dishes, kit.cook, kit.waiter].forEach((g) => g.dispose()) }, [kit])
+  const outfit = useDressed(), mine = useMemo(() => seatedGeometry('player', outfit), [outfit])
+  useEffect(() => () => mine.dispose(), [mine])
   const t = useRef({ filled: '', at: 0, back: true, wait: 0, clock: 0, carrying: null as Dish | null, path: [REST] as Pt[] })
 
   /** Decides who is in and what they are eating. Only done while nobody is there to see people vanish. */
@@ -72,7 +75,6 @@ function Room({ venue, assets, street, solid, still }: { venue: Venue; assets: A
 
   useEffect(() => {
     KINDS.forEach((_, k) => SEATS.forEach((_, i) => people.current[k]?.setColorAt(i, new Color(SHIRTS[(i * 3 + k) % SHIRTS.length]))))
-    me.current?.setColorAt(0, new Color('#d8a02c'))
     cook.current?.setColorAt(0, new Color('#f4f1ea'))
     waiter.current?.setColorAt(0, new Color('#1f6f6b'))
     t.current.filled = ''
@@ -163,7 +165,7 @@ function Room({ venue, assets, street, solid, still }: { venue: Venue; assets: A
       <mesh ref={shutDoor} geometry={kit.doors[1]} material={solid} receiveShadow />
       {kit.bodies.map((g, k) => <instancedMesh key={k} ref={(r) => { people.current[k] = r }} args={[g, still, SEATS.length]} frustumCulled={false} />)}
       {kit.dishes.map((g, k) => <instancedMesh key={k} ref={(r) => { dishes.current[k] = r }} args={[g, solid, SEATS.length + 1]} frustumCulled={false} />)}
-      <instancedMesh ref={me} args={[kit.player, still, 1]} frustumCulled={false} />
+      <instancedMesh ref={me} args={[undefined, still, 1]} geometry={mine} frustumCulled={false} />
       <instancedMesh ref={cook} args={[kit.cook, still, 1]} frustumCulled={false} />
       <instancedMesh ref={waiter} args={[kit.waiter, kit.walking, 1]} frustumCulled={false} />
     </group>

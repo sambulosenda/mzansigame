@@ -191,7 +191,7 @@ function People({ geometry, material, hold }: { geometry: ReturnType<typeof pers
 /** Passengers you can see through the open door. */
 function Seated({ material }: { material: Material }) {
   const refs = useRef<(InstancedMesh | null)[]>([])
-  const kit = useMemo(() => ({ shapes: (['woman', 'man', 'jacket'] as const).map(seatedGeometry), m: new Matrix4(), part: new Matrix4() }), [])
+  const kit = useMemo(() => ({ shapes: (['woman', 'man', 'jacket'] as const).map((kind) => seatedGeometry(kind)), m: new Matrix4(), part: new Matrix4() }), [])
   useEffect(() => () => kit.shapes.forEach((g) => g.dispose()), [kit])
   useEffect(() => refs.current.forEach((mesh, i) => { mesh?.setColorAt(0, new Color(SHIRTS[(i * 3 + 1) % 8])) }), [])
   useFrame(() => {

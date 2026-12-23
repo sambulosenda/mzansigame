@@ -7,6 +7,8 @@ import { barPay } from './coffee'
 import type { Cup } from './coffee'
 import { changeFor, tripPay } from './gaatjie'
 import type { Answer } from './haggle'
+import { thing } from './things'
+import type { RoomSlot, Self } from './things'
 import { stopAt } from './places'
 import type { SpotId } from './places'
 import * as rules from './rules'
@@ -25,7 +27,11 @@ function readSave(): Save | null {
   } catch { return null }
 }
 
-export type Panel = 'room' | 'dorm' | 'cafe' | 'fruit' | 'stall' | 'table' | 'taxi' | 'coffee' | null
+export type Panel = 'room' | 'dorm' | 'cafe' | 'fruit' | 'stall' | 'table' | 'taxi' | 'coffee' | 'clothes' | 'wardrobe' | 'furniture' | 'decor' | 'cooker' | null
+
+/** Screens that show the player's own room. The furniture shop does too, so you see a thing in its place before you buy it. */
+const ROOM: Panel[] = ['room', 'wardrobe', 'decor', 'cooker', 'furniture']
+export const inRoom = (panel: Panel) => ROOM.includes(panel)
 
 type State = {
   /** The 3D world is up and can move the player. */
@@ -61,13 +67,17 @@ type State = {
   dawn: { text: string; id: number } | null
   /** What the last customer said back. */
   reply: string
+  /** The clothes or furniture being looked at before buying, by id. */
+  trying: string | null
+  /** The part of the room being changed, for the camera to turn to. */
+  focus: RoomSlot | null
   /** The restaurant table the player is sitting at, or -1, and what is on its way to them. */
   seat: number
   order: { meal: Meal; stage: 'cooking' | 'eating' } | null
 }
 
 export const useLife = create<State>(() => ({
-  ready: false, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', seat: -1, order: null,
+  ready: false, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', seat: -1, order: null, trying: null, focus: null,
 }))
 const get = useLife.getState, set = useLife.setState
 
@@ -143,7 +153,7 @@ function close() {
   view.shot = null
   view.ride = false
   daytime.reset()
-  set({ life: null, panel: null, seat: -1, order: null, waiting: -1, hired: false, riding: -1, off: -1, taxiHere: false, near: null, shout: null, boarding: false, made: null, brewing: false, reply: '' })
+  set({ life: null, panel: null, seat: -1, order: null, waiting: -1, hired: false, riding: -1, off: -1, taxiHere: false, near: null, shout: null, boarding: false, made: null, brewing: false, reply: '', trying: null })
   useGame.getState().set({ started: false, menu: false, hidden: false })
 }
 
@@ -165,7 +175,7 @@ export function bed(rough = false) {
   const { life } = get()
   if (!life) return
   const next = rules.sleep(life, rough), id = ++ids
-  set({ panel: null, seat: -1, order: null, waiting: -1, hired: false, taxiHere: false, dawn: { text: `${rules.DAYS[next.day - 1]}, ${rules.clock(next.time)}`, id } })
+  set({ panel: null, seat: -1, order: null, trying: null, waiting: -1, hired: false, taxiHere: false, dawn: { text: `${rules.DAYS[next.day - 1]}, ${rules.clock(next.time)}`, id } })
   setTimeout(() => { if (get().dawn?.id === id) set({ dawn: null }) }, 2600)
   apply(next)
   world.go(next.lodging === 'room' ? 'home' : 'dorm')
@@ -189,6 +199,11 @@ export function use(id: SpotId) {
   if (id === 'cafe' || id === 'fruit') {
     if (!rules.shopOpen(life.time)) return say('Closed. It opens from 07:00 to 21:00.')
     return set({ panel: id })
+  }
+  if (id === 'clothes' || id === 'furniture') {
+    if (!rules.storeOpen(life.time)) return say('Closed. It opens from 09:00 to 18:00.')
+    if (id === 'furniture' && life.lodging === 'dorm') return say('You need a room of your own before you buy furniture.')
+    return set({ panel: id, trying: null, focus: null })
   }
   if (id.startsWith('table')) return set({ panel: 'table', seat: Number(id.slice(5)), order: null })
   if (id === 'stall') {
@@ -359,7 +374,35 @@ export function finishTrip() {
 export const rent = () => { const { life } = get(); if (life) { apply(rules.payRent(life)); say('Rent paid for this week.') } }
 export const phone = () => { const { life } = get(); if (life) { apply(rules.phoneHome(life)); say('You caught up with your family. That helped.') } }
 export const nap = () => { const { life } = get(); if (life) { apply(rules.nap(life)); say('You slept for two hours.') } }
-export const closePanel = () => { set({ panel: null, seat: -1, order: null }); save() }
+/** Leaves a screen. The wardrobe, the furniture and the cooker are in the room, so they lead back to it. */
+export const closePanel = () => {
+  const { panel } = get()
+  set({ panel: panel === 'wardrobe' || panel === 'decor' || panel === 'cooker' ? 'room' : null, seat: -1, order: null, trying: null })
+  save()
+}
+export const open = (panel: 'wardrobe' | 'decor' | 'cooker') => set({ panel, trying: null, focus: null })
+
+/** Looks at something before buying it. Things you own go straight on. */
+export function look(id: string) {
+  const { life, trying } = get(), t = thing(id)
+  if (!life || !t) return
+  if (t.kind === 'room') set({ focus: t.slot })
+  if (rules.has(life, id)) { set({ trying: null }); return apply(rules.useThing(life, id)) }
+  set({ trying: trying === id ? null : id })
+}
+export function buyThing(id: string) {
+  const { life } = get(), next = life && rules.buyThing(life, id)
+  if (!life || !next || next === life) return
+  set({ trying: null })
+  apply(next)
+  say(thing(id)!.kind === 'clothes' ? 'It suits you. You’re wearing it now.' : 'Sold. It’s waiting in your room.')
+}
+export const putAway = (id: string) => { const { life } = get(); if (life) apply(rules.putAway(life, id)) }
+export const setSelf = (self: Partial<Self>) => { const { life } = get(); if (life) apply({ ...life, self: { ...life.self, ...self } }) }
+export function cook(meal: Meal) {
+  const { life } = get()
+  if (life && rules.canMake(life, meal)) buy(meal)
+}
 
 export function board(taxi: number) {
   const { life } = get()

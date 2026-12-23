@@ -1,8 +1,10 @@
 /** Smooth shapes stretched over a row of outlines, for car bodies, people and tree trunks. */
 import type { Pt } from '../shared/geometry'
 import { PART } from './gait'
-import { Mesher, hex } from './mesher'
+import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
+import { TONES } from '../life/things'
+import type { Cut, Dressed } from '../life/things'
 import { LAYER } from './surfaces'
 
 export type Paint = { colour: Rgb; layer?: number; uv?: [number, number] } | null
@@ -279,52 +281,98 @@ export const SKIN: Rgb = [1, 0, 0], TROUSERS: Rgb = [0, 1, 0]
 
 export type PersonKind = 'man' | 'woman' | 'player' | 'jacket' | 'skirt'
 
+type Ring = [number, number, number, number, number]
+/** Cloth with a pattern: hoops round a jersey, or a print. Every patch has its own colour, so there is no picture to load. */
+function cloth(m: Mesher, spine: Ring[], cut: Cut, sides: number, uv: [number, number], front?: Rgb) {
+  const colour = hex(cut.colour), print = cut.print?.map(hex) ?? []
+  if (cut.style === 'jacket' && !front) return tube(m, spine, colour, LAYER.plain, sides, uv)
+  if (!print.length) return tube(m, spine, colour, LAYER.plain, sides, uv)
+  // More rings and corners than plain cloth needs, so the pattern is fine enough.
+  const hoops = cut.style === 'jersey', step = hoops ? 0.0275 : 0.02, rings: Ring[] = [], round = cut.style === 'jacket' ? 24 : hoops ? sides : 34
+  spine.forEach((to, i) => {
+    if (!i) return void rings.push(to)
+    const from = spine[i - 1], n = Math.max(1, Math.round((to[1] - from[1]) / step))
+    for (let k = 1; k <= n; k++) rings.push(from.map((v, c) => v + ((to[c] - v) * k) / n) as Ring)
+  })
+  const shape = rings.map(([x, y, z, rx, rz]) => Array.from({ length: round }, (_, j): V3 => { const a = -((j + 0.5) / round) * Math.PI * 2; return [x + Math.cos(a) * rx, y, z + Math.sin(a) * rz] }))
+  loft(m, shape, (i, j) => {
+    const y = rings[i][1]
+    let c = colour
+    // A jacket hangs open over whatever is under it.
+    if (cut.style === 'jacket') c = front && (j >= round - 2 || j < 1) ? front : colour
+    else if (hoops) c = Math.floor((y + 0.02) / 0.11) % 2 ? print[0] : colour
+    else if (print.length === 1) c = i % 3 === 1 && (j + (i % 6 > 2 ? 1 : 0)) % 2 ? print[0] : colour
+    else { const p = (i + j) % 6, q = (i - j + 600) % 6; c = p === 0 && q % 2 === 0 ? print[1] : p < 2 || q < 2 ? print[0] : colour }
+    return { colour: c, uv }
+  })
+}
+
 /** A walker facing +x, 1.75 m tall. `uv.x` says which limb each corner belongs to, for the shader that moves them. */
-export function personGeometry(kind: PersonKind, bag = true) {
-  const m = new Mesher(), woman = kind === 'woman' || kind === 'skirt', long = kind === 'jacket' || kind === 'skirt'
+export function personGeometry(kind: PersonKind, bag = true, wear?: Dressed) {
+  const m = new Mesher(), woman = wear ? wear.shape === 'woman' : kind === 'woman' || kind === 'skirt', long = wear ? wear.top.style === 'hoodie' || wear.top.style === 'jacket' : kind === 'jacket' || kind === 'skirt'
+  const skin = wear ? hex(TONES[wear.skin]) : SKIN, trousers = wear ? hex(wear.legs.colour) : TROUSERS, hat = wear?.hat.style
+  /** The shirt: dyed for each walker, or cut from what the player wears. */
+  const top = (spine: Ring[], sides: number, uv: [number, number], front?: Rgb) => (wear ? cloth(m, spine, wear.top, sides, uv, front) : tube(m, spine, WHITE, LAYER.plain, sides, uv))
   const shoes = hex(0x26221f), hair = hex(0x14100e), hip = woman ? 0.155 : 0.145, chest = woman ? 0.17 : kind === 'jacket' ? 0.21 : 0.195
   for (const s of [-1, 1]) {
-    const leg: [number, number] = [s * PART.leg, 0], z = 0.085 * s, bare = kind === 'skirt'
+    const leg: [number, number] = [s * PART.leg, 0], z = 0.085 * s, bare = wear ? wear.legs.style !== 'long' : kind === 'skirt'
     // Calf, knee and thigh, with extra rings where the knee bends.
-    tube(m, [[-0.005, 0.085, z, 0.047, 0.045], [-0.012, 0.18, z, 0.052, 0.048], [-0.022, 0.32, z, 0.066, 0.058], [-0.008, 0.42, z, 0.06, 0.056], [0.004, 0.47, z, 0.062, 0.057], [0.006, 0.52, z, 0.064, 0.06], [0.004, 0.6, z, 0.072, 0.068], [0.002, 0.74, z, 0.086, 0.079], [-0.004, 0.86, z * 0.96, 0.098, 0.086], [-0.004, 0.94, z * 0.85, 0.098, 0.08]].map((r): [number, number, number, number, number] => [r[0], r[1], r[2], r[3] * (bare ? 0.84 : 1), r[4] * (bare ? 0.84 : 1)]), bare ? SKIN : TROUSERS, LAYER.plain, 10, leg)
-    tube(m, [[0.055, 0.0, z, 0.128, 0.043], [0.055, 0.03, z, 0.135, 0.049], [0.04, 0.062, z, 0.118, 0.047], [0.006, 0.09, z, 0.068, 0.046], [-0.004, 0.125, z, 0.052, 0.046]], kind === 'player' ? hex(0xe9e6de) : shoes, LAYER.plain, 10, leg)
+    tube(m, [[-0.005, 0.085, z, 0.047, 0.045], [-0.012, 0.18, z, 0.052, 0.048], [-0.022, 0.32, z, 0.066, 0.058], [-0.008, 0.42, z, 0.06, 0.056], [0.004, 0.47, z, 0.062, 0.057], [0.006, 0.52, z, 0.064, 0.06], [0.004, 0.6, z, 0.072, 0.068], [0.002, 0.74, z, 0.086, 0.079], [-0.004, 0.86, z * 0.96, 0.098, 0.086], [-0.004, 0.94, z * 0.85, 0.098, 0.08]].map((r): [number, number, number, number, number] => [r[0], r[1], r[2], r[3] * (bare ? 0.84 : 1), r[4] * (bare ? 0.84 : 1)]), bare ? skin : trousers, LAYER.plain, 10, leg)
+    if (wear?.legs.style === 'shorts') cloth(m, [[0.006, 0.5, z, 0.088, 0.082], [0.004, 0.6, z, 0.09, 0.083], [0.002, 0.74, z, 0.096, 0.086], [-0.004, 0.86, z * 0.96, 0.102, 0.089], [-0.004, 0.94, z * 0.85, 0.1, 0.082]], wear.legs, 12, leg)
+    tube(m, [[0.055, 0.0, z, 0.128, 0.043], [0.055, 0.03, z, 0.135, 0.049], [0.04, 0.062, z, 0.118, 0.047], [0.006, 0.09, z, 0.068, 0.046], [-0.004, 0.125, z, 0.052, 0.046]], wear ? hex(wear.shoes.colour) : kind === 'player' ? hex(0xe9e6de) : shoes, LAYER.plain, 10, leg)
+    // A pale sole.
+    if (wear) tube(m, [[0.055, -0.002, z, 0.137, 0.051], [0.055, 0.018, z, 0.139, 0.053]], hex(0xd9d3c4), LAYER.plain, 10, leg)
     const arm: [number, number] = [s * PART.arm, 0], a = (chest + 0.02) * s
     const sleeve: [number, number, number, number, number][] = [[0, 1.17, a * 1.05, 0.048, 0.044], [0, 1.24, a * 1.03, 0.05, 0.047], [0, 1.33, a * 0.99, 0.056, 0.051], [0, 1.4, a * 0.93, 0.061, 0.056], [0, 1.445, a * 0.8, 0.055, 0.054], [0, 1.472, a * 0.58, 0.032, 0.04]]
     const cuff: [number, number, number, number, number][] = [[0.004, 0.9, a * 1.1, 0.032, 0.031], [0.004, 1.0, a * 1.09, 0.041, 0.038], [0, 1.07, a * 1.08, 0.044, 0.041], [0, 1.12, a * 1.07, 0.046, 0.043]]
-    tube(m, long ? [...cuff, ...sleeve] : sleeve, WHITE, LAYER.plain, 10, arm)
-    if (!long) tube(m, [[0.004, 0.87, a * 1.1, 0.025, 0.023], [0.004, 0.98, a * 1.09, 0.034, 0.031], [0.002, 1.06, a * 1.08, 0.037, 0.035], [0, 1.11, a * 1.07, 0.037, 0.035], [0, 1.18, a * 1.05, 0.04, 0.037]], SKIN, LAYER.plain, 8, arm)
+    top(long ? [...cuff, ...sleeve] : sleeve, 10, arm)
+    if (!long) tube(m, [[0.004, 0.87, a * 1.1, 0.025, 0.023], [0.004, 0.98, a * 1.09, 0.034, 0.031], [0.002, 1.06, a * 1.08, 0.037, 0.035], [0, 1.11, a * 1.07, 0.037, 0.035], [0, 1.18, a * 1.05, 0.04, 0.037]], skin, LAYER.plain, 8, arm)
     // Palm, curled fingers and a thumb.
-    tube(m, [[0.03, 0.715, a * 1.08, 0.012, 0.022], [0.026, 0.74, a * 1.1, 0.026, 0.024], [0.01, 0.79, a * 1.12, 0.035, 0.021], [0.004, 0.84, a * 1.11, 0.033, 0.021], [0.004, 0.885, a * 1.1, 0.024, 0.022]], SKIN, LAYER.plain, 8, arm)
-    tube(m, [[0.052, 0.765, a * 1.07, 0.009, 0.01], [0.046, 0.8, a * 1.08, 0.013, 0.012], [0.028, 0.84, a * 1.1, 0.014, 0.013]], SKIN, LAYER.plain, 6, arm)
+    tube(m, [[0.03, 0.715, a * 1.08, 0.012, 0.022], [0.026, 0.74, a * 1.1, 0.026, 0.024], [0.01, 0.79, a * 1.12, 0.035, 0.021], [0.004, 0.84, a * 1.11, 0.033, 0.021], [0.004, 0.885, a * 1.1, 0.024, 0.022]], skin, LAYER.plain, 8, arm)
+    tube(m, [[0.052, 0.765, a * 1.07, 0.009, 0.01], [0.046, 0.8, a * 1.08, 0.013, 0.012], [0.028, 0.84, a * 1.1, 0.014, 0.013]], skin, LAYER.plain, 6, arm)
   }
   const still: [number, number] = [0, 0]
-  tube(m, [[0, 0.84, 0, 0.085, hip - 0.01], [0, 0.88, 0, 0.108, hip + 0.008], [0, 0.95, 0, 0.115, hip + 0.015]], TROUSERS, LAYER.plain, 12, still)
-  tube(m, [[0, 0.95, 0, 0.115, hip + 0.015], [0.005, 1.08, 0, 0.1, woman ? 0.13 : 0.155], [0.015, 1.26, 0, 0.118, chest - 0.01], [0.005, 1.4, 0, 0.105, chest], [0, 1.47, 0, 0.07, chest * 0.62], [0, 1.5, 0, 0.055, 0.06]], WHITE, LAYER.plain, 12, still)
-  tube(m, [[0, 1.46, 0, 0.05, 0.05], [0.012, 1.55, 0, 0.048, 0.048], [0.035, 1.575, 0, 0.065, 0.05], [0.03, 1.63, 0, 0.09, 0.068], [0.022, 1.7, 0, 0.096, 0.075], [0.01, 1.75, 0, 0.088, 0.07], [0, 1.79, 0, 0.04, 0.035]], SKIN, LAYER.plain, 12, still)
+  tube(m, [[0, 0.84, 0, 0.085, hip - 0.01], [0, 0.88, 0, 0.108, hip + 0.008], [0, 0.95, 0, 0.115, hip + 0.015]], trousers, LAYER.plain, 12, still)
+  top([[0, 0.95, 0, 0.115, hip + 0.015], [0.005, 1.08, 0, 0.1, woman ? 0.13 : 0.155], [0.015, 1.26, 0, 0.118, chest - 0.01], [0.005, 1.4, 0, 0.105, chest], [0, 1.47, 0, 0.07, chest * 0.62], [0, 1.5, 0, 0.055, 0.06]], 12, still, hex(wear?.top.print?.[0] ?? 0xffffff))
+  tube(m, [[0, 1.46, 0, 0.05, 0.05], [0.012, 1.55, 0, 0.048, 0.048], [0.035, 1.575, 0, 0.065, 0.05], [0.03, 1.63, 0, 0.09, 0.068], [0.022, 1.7, 0, 0.096, 0.075], [0.01, 1.75, 0, 0.088, 0.07], [0, 1.79, 0, 0.04, 0.035]], skin, LAYER.plain, 12, still)
   tube(m, woman
     ? [[-0.075, 1.42, 0, 0.035, 0.075], [-0.06, 1.55, 0, 0.06, 0.088], [-0.03, 1.66, 0, 0.085, 0.09], [-0.012, 1.74, 0, 0.1, 0.086], [0, 1.795, 0, 0.066, 0.055], [0, 1.815, 0, 0.01, 0.01]]
     : [[-0.05, 1.62, 0, 0.055, 0.073], [-0.022, 1.7, 0, 0.088, 0.083], [-0.004, 1.755, 0, 0.1, 0.082], [0, 1.795, 0, 0.066, 0.055], [0, 1.81, 0, 0.01, 0.01]], hair, LAYER.plain, 12, still)
   // Face: nose, brows, eyes, mouth and ears, small enough to read as features rather than shapes.
   const dot = (x: number, y: number, z: number, rx: number, ry: number, rz: number, colour: Rgb) =>
     tube(m, [[x, y - ry, z, 0.001, 0.001], [x, y - ry * 0.6, z, rx * 0.8, rz * 0.8], [x, y, z, rx, rz], [x, y + ry * 0.6, z, rx * 0.8, rz * 0.8], [x, y + ry, z, 0.001, 0.001]], colour, LAYER.plain, 7, still)
-  tube(m, [[0.112, 1.628, 0, 0.022, 0.019], [0.118, 1.642, 0, 0.022, 0.017], [0.112, 1.685, 0, 0.012, 0.009]], SKIN, LAYER.plain, 7, still)
+  tube(m, [[0.112, 1.628, 0, 0.022, 0.019], [0.118, 1.642, 0, 0.022, 0.017], [0.112, 1.685, 0, 0.012, 0.009]], skin, LAYER.plain, 7, still)
   dot(0.106, 1.598, 0, 0.012, 0.008, 0.025, hex(0x5a2f29))
   for (const s of [-1, 1]) {
     dot(0.098, 1.684, 0.032 * s, 0.013, 0.006, 0.012, hex(0xb8aea4))
     dot(0.106, 1.684, 0.031 * s, 0.0075, 0.0065, 0.0065, hex(0x120c08))
     dot(0.103, 1.704, 0.033 * s, 0.012, 0.005, 0.02, hair)
-    if (!woman) dot(0.014, 1.672, 0.078 * s, 0.018, 0.03, 0.01, SKIN)
+    if (!woman) dot(0.014, 1.672, 0.078 * s, 0.018, 0.03, 0.01, skin)
     // A shirt collar breaks up the plain cloth.
-    if (kind === 'man' || kind === 'jacket') dot(0.045, 1.487, 0.03 * s, 0.03, 0.02, 0.03, hex(0xe9e4d8))
+    if (wear ? wear.top.style === 'shirt' || wear.top.style === 'jersey' || wear.top.style === 'jacket' : kind === 'man' || kind === 'jacket') dot(0.045, 1.487, 0.03 * s, 0.03, 0.02, 0.03, wear && wear.top.style !== 'jersey' ? hex(wear.top.colour) : hex(0xe9e4d8))
   }
-  if (kind === 'skirt') tube(m, [[0.0, 0.52, 0, 0.19, 0.2], [0, 0.66, 0, 0.17, 0.19], [0, 0.82, 0, 0.145, 0.178], [0, 0.94, 0, 0.12, hip + 0.02], [0, 0.98, 0, 0.114, hip + 0.012]], TROUSERS, LAYER.plain, 14, [PART.skirt, 0])
-  if (kind === 'jacket') {
-    // Open front, hem over the hips, and a cap.
-    tube(m, [[-0.004, 0.84, 0, 0.122, hip + 0.028], [-0.002, 0.95, 0, 0.126, hip + 0.03], [0.002, 1.08, 0, 0.115, 0.172]], WHITE, LAYER.plain, 12, still)
-    tube(m, [[-0.004, 1.715, 0, 0.106, 0.09], [-0.004, 1.77, 0, 0.1, 0.086], [-0.004, 1.812, 0, 0.066, 0.06], [-0.004, 1.825, 0, 0.01, 0.01]], hex(0x1f3a5c), LAYER.plain, 12, still)
-    tube(m, [[0.1, 1.713, 0, 0.09, 0.068], [0.1, 1.727, 0, 0.088, 0.066]], hex(0x1f3a5c), LAYER.plain, 10, still)
+  if (wear?.legs.style === 'skirt') cloth(m, [[0.0, 0.52, 0, 0.19, 0.2], [0, 0.66, 0, 0.17, 0.19], [0, 0.82, 0, 0.145, 0.178], [0, 0.94, 0, 0.12, hip + 0.02], [0, 0.98, 0, 0.114, hip + 0.012]], wear.legs, 14, [PART.skirt, 0])
+  if (!wear && kind === 'skirt') tube(m, [[0.0, 0.52, 0, 0.19, 0.2], [0, 0.66, 0, 0.17, 0.19], [0, 0.82, 0, 0.145, 0.178], [0, 0.94, 0, 0.12, hip + 0.02], [0, 0.98, 0, 0.114, hip + 0.012]], TROUSERS, LAYER.plain, 14, [PART.skirt, 0])
+  // The hem of a jacket or hoodie sits over the hips.
+  const roomy = wear ? 0.02 : 0
+  if (wear ? long : kind === 'jacket') top([[-0.004, 0.84, 0, 0.122 + roomy, hip + 0.028 + roomy], [-0.002, 0.95, 0, 0.126 + roomy, hip + 0.03 + roomy], [0.002, 1.08, 0, 0.115, woman ? 0.145 : 0.172]], 12, still, wear ? trousers : undefined)
+  if (wear?.top.style === 'hoodie') tube(m, [[-0.085, 1.36, 0, 0.03, 0.05], [-0.095, 1.41, 0, 0.06, 0.1], [-0.075, 1.475, 0, 0.075, 0.115], [-0.055, 1.53, 0, 0.06, 0.1], [-0.05, 1.55, 0, 0.03, 0.06]], hex(wear.top.colour), LAYER.plain, 12, still)
+  if (wear ? hat === 'cap' : kind === 'jacket') {
+    const felt = hex(wear ? wear.hat.colour : 0x1f3a5c)
+    tube(m, [[-0.004, 1.715, 0, 0.106, 0.09], [-0.004, 1.77, 0, 0.1, 0.086], [-0.004, 1.812, 0, 0.066, 0.06], [-0.004, 1.825, 0, 0.01, 0.01]], felt, LAYER.plain, 12, still)
+    tube(m, [[0.1, 1.713, 0, 0.09, 0.068], [0.1, 1.727, 0, 0.088, 0.066]], felt, LAYER.plain, 10, still)
   }
-  if (kind === 'skirt') tube(m, [[-0.035, 1.6, 0, 0.075, 0.084], [-0.012, 1.71, 0, 0.108, 0.093], [-0.02, 1.78, 0, 0.1, 0.086], [-0.05, 1.83, 0, 0.06, 0.055], [-0.055, 1.845, 0, 0.01, 0.01]], hex(0xb5472e), LAYER.plain, 12, still)
+  if (hat === 'beanie') {
+    tube(m, [[-0.008, 1.7, 0, 0.106, 0.092], [-0.008, 1.745, 0, 0.11, 0.096]], shade(hex(wear!.hat.colour), 0.8), LAYER.plain, 14, still)
+    tube(m, [[-0.008, 1.74, 0, 0.105, 0.09], [-0.012, 1.79, 0, 0.097, 0.084], [-0.02, 1.83, 0, 0.066, 0.058], [-0.024, 1.845, 0, 0.01, 0.01]], hex(wear!.hat.colour), LAYER.plain, 14, still)
+  }
+  if (hat === 'bucket') {
+    // The brim has an underside, so it doesn't vanish from below.
+    const felt = hex(wear!.hat.colour)
+    tube(m, [[-0.004, 1.722, 0, 0.098, 0.086], [-0.002, 1.69, 0, 0.165, 0.152]], shade(felt, 0.8), LAYER.plain, 18, still)
+    tube(m, [[-0.002, 1.69, 0, 0.166, 0.153], [-0.004, 1.73, 0, 0.11, 0.098], [-0.004, 1.8, 0, 0.098, 0.088], [-0.004, 1.822, 0, 0.082, 0.073], [-0.004, 1.826, 0, 0.01, 0.01]], felt, LAYER.plain, 18, still)
+  }
+  if (wear ? hat === 'doek' : kind === 'skirt') tube(m, [[-0.035, 1.6, 0, 0.075, 0.084], [-0.012, 1.71, 0, 0.108, 0.093], [-0.02, 1.78, 0, 0.1, 0.086], [-0.05, 1.83, 0, 0.06, 0.055], [-0.055, 1.845, 0, 0.01, 0.01]], hex(wear ? wear.hat.colour : 0xb5472e), LAYER.plain, 12, still)
   tube(m, [[0, 0.925, 0, 0.119, hip + 0.017], [0, 0.965, 0, 0.12, hip + 0.017]], hex(0x2a1d14), LAYER.gloss, 12, still)
   if (bag && (kind === 'player' || kind === 'woman')) tube(m, [[-0.17, 1.0, 0, 0.07, 0.12], [-0.19, 1.08, 0, 0.1, 0.15], [-0.18, 1.3, 0, 0.09, 0.145], [-0.15, 1.42, 0, 0.05, 0.1], [-0.15, 1.44, 0, 0.01, 0.02]], kind === 'player' ? hex(0x7d2f28) : hex(0x3b3f46), LAYER.plain, 10, still)
   return m.build()

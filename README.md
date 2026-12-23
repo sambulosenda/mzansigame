@@ -26,6 +26,7 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | Taxi loop up Long Street and down Loop Street, with seven stops | `src/life/route.ts`, `src/life/taxis.ts` |
 | Room, stall, café and stops on the map | `src/life/places.ts` |
 | What the 3D scene adds | `src/life/World.tsx`, `src/life/room.ts` |
+| Clothes and furniture: what they cost and do | `src/life/things.ts` |
 | Screens | `src/ui/LifeHud.tsx`, `src/ui/LifePanel.tsx` |
 
 Progress is saved in the browser's local storage under `long-street-life`. `tests/life.test.ts` plays 200 simulated weeks per playing style to keep the week fair: bargaining well once a day or working two shifts makes rent, and losing the room is never a dead end.

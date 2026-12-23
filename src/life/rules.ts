@@ -8,6 +8,8 @@ import * as gaatjie from './gaatjie'
 import type { Change, Trip } from './gaatjie'
 import { GOODS, answer, meet } from './haggle'
 import type { Answer, Customer } from './haggle'
+import { FIRST_DECOR, FIRST_OUTFIT, FIRST_SELF, canPutAway, cosiness, lift, thing, tidy } from './things'
+import type { Decor, Outfit, Self } from './things'
 import { powerOn } from './weather'
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -20,10 +22,10 @@ export const CART = { opens: 6.5 * 60, lastStart: 14 * 60, minutesEach: 29 }
 export const FIT = { food: 12, energy: 30 }
 const BEDTIME = 18 * 60
 
-export type Kind = 'wage' | 'food' | 'taxi' | 'rent' | 'bed'
+export type Kind = 'wage' | 'food' | 'taxi' | 'rent' | 'bed' | 'things'
 export type Entry = { day: number; kind: Kind; amount: number }
 export type Shift = { served: number; customer: Customer; sales: number[]; lost: number }
-export type Week = { week: number; earned: number; food: number; taxi: number; rent: number; bed: number; kept: boolean; cash: number }
+export type Week = { week: number; earned: number; food: number; taxi: number; rent: number; bed: number; /** Clothes and furniture. Missing from older saves. */ things?: number; kept: boolean; cash: number }
 
 export type Life = {
   v: 1
@@ -45,6 +47,12 @@ export type Life = {
   trip: Trip | null
   /** A shift at the coffee cart. */
   bar: Bar | null
+  /** Clothes and furniture bought so far, by id. */
+  owned: string[]
+  outfit: Outfit
+  self: Self
+  /** What stands in the room. It waits in storage while the room is lost. */
+  decor: Decor
   /** Every change to `cash` this week. */
   ledger: Entry[]
   /** Set when a week ends, until the player has read it. */
@@ -53,7 +61,7 @@ export type Life = {
 
 export const newLife = (seed: number): Life => ({
   v: 1, seed: seed >>> 0, week: 1, day: 1, time: WAKE + 30, cash: START_CASH, food: 55, energy: 90, mood: 60,
-  lodging: 'room', rentPaid: false, phoned: false, shiftsToday: 0, shift: null, trip: null, bar: null, ledger: [], report: null,
+  lodging: 'room', rentPaid: false, phoned: false, shiftsToday: 0, shift: null, trip: null, bar: null, owned: [], outfit: FIRST_OUTFIT, self: FIRST_SELF, decor: FIRST_DECOR, ledger: [], report: null,
 })
 
 const clamp = (v: number) => Math.min(100, Math.max(0, v))
@@ -73,7 +81,7 @@ export function pass(s: Life, minutes: number, effort = 0): Life {
 }
 
 export type Meal = { name: string; price: number; food: number; energy: number; mood: number; /** Time it takes, ten unless it says so. */ minutes?: number; /** Can't be made without electricity. */ hot?: boolean; /** What it looks like on the plate. */ dish?: 'bobotie' | 'samp' | 'hake' | 'malva' | 'tea' }
-export const MENUS: Record<'cafe' | 'fruit' | 'table', Meal[]> = {
+export const MENUS: Record<'cafe' | 'fruit' | 'table' | 'cooker', Meal[]> = {
   cafe: [
     { name: 'Half a steak gatsby', price: 60, food: 60, energy: 4, mood: 8, hot: true },
     { name: 'Vetkoek and mince', price: 32, food: 34, energy: 2, mood: 4, hot: true },
@@ -84,6 +92,12 @@ export const MENUS: Record<'cafe' | 'fruit' | 'table', Meal[]> = {
     { name: 'Bag of naartjies', price: 15, food: 13, energy: 3, mood: 3 },
     { name: 'Roast mealie', price: 20, food: 22, energy: 0, mood: 2 },
     { name: 'Cold ginger beer', price: 18, food: 4, energy: 7, mood: 5 },
+  ],
+  // Cheap, but it takes your time and needs the power on.
+  cooker: [
+    { name: 'Pap and chakalaka', price: 14, food: 38, energy: 2, mood: 4, minutes: 40, hot: true },
+    { name: 'Eggs on toast', price: 16, food: 28, energy: 2, mood: 3, minutes: 15, hot: true },
+    { name: 'Butternut curry and rice', price: 26, food: 58, energy: 3, mood: 9, minutes: 60, hot: true },
   ],
   // Sitting down costs more and takes longer, but nothing lifts your mood like it.
   table: [
@@ -231,7 +245,30 @@ export const phoneHome = (s: Life): Life => {
 
 export const nap = (s: Life): Life => {
   const t = pass(s, 120)
-  return { ...t, energy: clamp(t.energy + 25) }
+  return { ...t, energy: clamp(t.energy + napGain(s)) }
+}
+/** A good mattress makes a rest worth more. It is only in your own room. */
+export const napGain = (s: Life) => (s.lodging === 'room' && s.decor.bed !== FIRST_DECOR.bed ? 40 : 25)
+
+export const has = (s: Life, id: string) => !thing(id)?.price || s.owned.includes(id)
+/** Buys something and puts it on, or puts it in the room. */
+export function buyThing(s: Life, id: string): Life {
+  const t = thing(id)
+  if (!t || has(s, id) || s.cash < t.price) return s
+  const paid = pay(s, 'things', -t.price)
+  return useThing({ ...paid, owned: [...s.owned, id], mood: clamp(s.mood + lift(t)) }, id)
+}
+/** Puts on, or puts out, something you own. */
+export function useThing(s: Life, id: string): Life {
+  const t = thing(id)
+  if (!t || !has(s, id)) return s
+  return t.kind === 'clothes' ? { ...s, outfit: { ...s.outfit, [t.slot]: id } } : { ...s, decor: { ...s.decor, [t.slot]: id } }
+}
+export function putAway(s: Life, id: string): Life {
+  const t = thing(id)
+  if (!t || t.kind !== 'room' || !canPutAway(t) || s.decor[t.slot] !== id) return s
+  const { [t.slot]: _, ...decor } = s.decor
+  return { ...s, decor }
 }
 
 export const canSleep = (s: Life) => s.time >= BEDTIME || s.energy < 35
@@ -241,7 +278,7 @@ function closeWeek(s: Life): Life {
   const sum = (kind: Kind) => Math.abs(paid.ledger.filter((e) => e.kind === kind).reduce((a, e) => a + e.amount, 0))
   return {
     ...paid, lodging: kept ? 'room' : 'dorm', week: s.week + 1, day: 1, rentPaid: false, ledger: [],
-    report: { week: s.week, earned: sum('wage'), food: sum('food'), taxi: sum('taxi'), rent: sum('rent'), bed: sum('bed'), kept, cash: paid.cash },
+    report: { week: s.week, earned: sum('wage'), food: sum('food'), taxi: sum('taxi'), rent: sum('rent'), bed: sum('bed'), things: sum('things'), kept, cash: paid.cash },
   }
 }
 
@@ -250,7 +287,7 @@ export function sleep(s: Life, rough = false): Life {
   const dorm = s.lodging === 'dorm', bed = dorm && s.cash >= DORM ? pay(s, 'bed', -DORM) : s
   const good = rough ? 65 : dorm ? 82 : 100
   const morning: Life = {
-    ...bed, food: clamp(s.food - 14), energy: s.food < 10 ? good - 25 : good, mood: clamp(s.mood + (rough ? -12 : dorm ? 0 : 8)),
+    ...bed, food: clamp(s.food - 14), energy: s.food < 10 ? good - 25 : good, mood: clamp(s.mood + (rough ? -12 : dorm ? 0 : 8 + cosiness(s.decor))),
     time: rough ? WAKE + 120 : WAKE, phoned: false, shiftsToday: 0, shift: null, trip: null, bar: null,
   }
   return s.day === 7 ? closeWeek(morning) : { ...morning, day: s.day + 1 }
@@ -261,15 +298,19 @@ export const canMake = (s: Life, meal: Meal) => !meal.hot || powerOn(s.week, s.d
 
 /** The café and the fruit stall. */
 export const SHOPS = { opens: 7 * 60, closes: 21 * 60 }
+/** The clothes shop and the furniture shop. */
+export const STORES = { opens: 9 * 60, closes: 18 * 60 }
+export const storeOpen = (time: number) => time >= STORES.opens && time < STORES.closes
 export const shopOpen = (time: number) => time >= SHOPS.opens && time <= SHOPS.closes
 
-export type Goal = { text: string; spot: 'work' | 'cafe' | 'home' }
+export type Goal = { text: string; spot: 'work' | 'cafe' | 'home' | 'shops' }
 /** The next useful thing to do, for the pointer on screen. */
 export function goal(s: Life): Goal {
   if (s.food < 30 && s.cash >= 20 && s.time < 21 * 60) return { text: 'Get something to eat', spot: 'cafe' }
   if (s.energy < FIT.energy || s.time >= BEDTIME) return { text: 'Go home and sleep', spot: 'home' }
   if (s.lodging === 'dorm' && s.cash >= RENT) return { text: 'Pay a week’s rent to get your room back', spot: 'home' }
   if (!s.rentPaid && s.cash >= RENT + 100) return { text: 'Go home and pay the rent', spot: 'home' }
+  if (s.rentPaid && !s.owned.length && s.shiftsToday && s.cash >= 250 && storeOpen(s.time)) return { text: 'Treat yourself to clothes or something for your room', spot: 'shops' }
   if (s.time <= STALL.lastStart) return { text: s.shiftsToday ? 'Work a second shift, or take the day off' : 'Work a shift: market, taxi or coffee', spot: 'work' }
   return { text: 'Head home when you’re ready', spot: 'home' }
 }
@@ -298,6 +339,6 @@ export function readLife(text: string | null): Life | null {
     if (s.trip && (s.shift || !gaatjie.goodTrip(s.trip))) return null
     if (s.bar && (s.shift || s.trip || !coffee.goodBar(s.bar))) return null
     if (s.report && !numbers(s.report, ['week', 'earned', 'food', 'taxi', 'rent', 'bed', 'cash'])) return null
-    return { ...blank, ...s }
+    return { ...blank, ...s, ...tidy(s.owned, s.outfit, s.self, s.decor) }
   } catch { return null }
 }

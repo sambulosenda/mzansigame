@@ -17,6 +17,7 @@ import { Post } from './Post'
 import { Light } from './Lighting'
 import { SKY, WIND } from './daylight'
 import { Weather } from './Weather'
+import { useDressed } from '../life/dress'
 import { LifeWorld } from '../life/World'
 import { strideTurn } from './gait'
 import { carGeometry, personGeometry } from './loft'
@@ -275,15 +276,16 @@ function Crowd({ city, material, path, kind, seed }: { city: City; material: Mat
 function Body({ material }: { material: Material }) {
   const ref = useRef<InstancedMesh>(null)
   const bare = useGame((s) => s.bare || s.hidden)
-  const geometry = useMemo(() => personGeometry('player'), [])
+  const outfit = useDressed(), geometry = useMemo(() => personGeometry('player', true, outfit), [outfit])
+  useEffect(() => () => geometry.dispose(), [geometry])
   const m = useMemo(() => new Matrix4(), [])
-  useEffect(() => { ref.current?.setColorAt(0, new Color('#d8a02c')) }, [])
   useFrame(() => {
     if (!ref.current) return
-    ref.current.setMatrixAt(0, place(m, player.x, player.y + player.step, player.z, Math.sin(player.facing), -Math.cos(player.facing)))
+    const s = view.stand
+    ref.current.setMatrixAt(0, s ? place(m, ...s.at, ...s.face) : place(m, player.x, player.y + player.step, player.z, Math.sin(player.facing), -Math.cos(player.facing)))
     ref.current.instanceMatrix.needsUpdate = true
   })
-  return <group visible={!bare}><instancedMesh ref={ref} args={[geometry, material, 1]} frustumCulled={false} /><Patches of={ref} count={1} size={[1, 0.9]} /></group>
+  return <group visible={!bare}><instancedMesh ref={ref} args={[undefined, material, 1]} geometry={geometry} frustumCulled={false} /><Patches of={ref} count={1} size={[1, 0.9]} /></group>
 }
 
 /** The cloud that lies on Table Mountain when the south-easter blows, spilling over the front edge. */

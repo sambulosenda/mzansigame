@@ -5,16 +5,18 @@ import type { Base, Top } from '../life/coffee'
 import { compass } from '../life/compass'
 import { FARE, MONEY, PATIENCE, ROUND, SEATS, canCall, changeFor, seated, shareOf, tripOver, tripPay, waiting } from '../life/gaatjie'
 import { GOODS, middle } from '../life/haggle'
-import { DAYS, DORM, MENUS, RENT, STALL, canMake, canSleep, clock, rand, shiftOver, shiftPay } from '../life/rules'
+import { DAYS, DORM, MENUS, RENT, STALL, canMake, canSleep, clock, has, napGain, rand, shiftOver, shiftPay } from '../life/rules'
 import type { Meal } from '../life/rules'
+import { THINGS, TONES, canPutAway, lift, thing } from '../life/things'
+import type { Piece, Thing } from '../life/things'
 import { stopAt } from '../life/places'
 import { STOPS } from '../life/route'
-import { bed, brew, callOut, closePanel, doneReading, finishBar, finishShift, finishTrip, handBack, handCup, nap, order, phone, pullOff, rent, serve, shop, useLife } from '../life/store'
+import { bed, brew, buyThing, callOut, cook, look, open, putAway, setSelf, closePanel, doneReading, finishBar, finishShift, finishTrip, handBack, handCup, nap, order, phone, pullOff, rent, serve, shop, useLife } from '../life/store'
 import { useGame } from '../store'
 import { BUTTON } from './LifeHud'
 
 /** A sheet along the bottom on phones and down the right on wide screens, so the 3D scene stays in view. */
-function Sheet({ title, close, closeLabel, children }: { title: string; close?: () => void; closeLabel?: string; children: ReactNode }) {
+function Sheet({ title, close, closeLabel, low, children }: { title: string; close?: () => void; closeLabel?: string; /** Leaves more of the scene in view on a phone. */ low?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null), leave = useRef(close)
   leave.current = close
   useEffect(() => {
@@ -26,7 +28,7 @@ function Sheet({ title, close, closeLabel, children }: { title: string; close?: 
   return (
     <section
       ref={ref} role="dialog" aria-label={title} tabIndex={-1}
-      className="absolute inset-x-0 bottom-0 z-20 mx-auto max-h-[62%] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl outline-none sm:right-6 sm:bottom-6 sm:left-auto sm:max-h-[80%] sm:max-w-md sm:rounded-2xl"
+      className={`absolute inset-x-0 bottom-0 z-20 mx-auto ${low ? 'max-h-[52%]' : 'max-h-[62%]'} w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl outline-none sm:right-6 sm:bottom-6 sm:left-auto sm:max-h-[80%] sm:max-w-md sm:rounded-2xl`}
     >
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-xl font-extrabold">{title}</h2>
@@ -45,6 +47,11 @@ export function LifePanel() {
   if (panel === 'cafe' || panel === 'fruit') return <Food kind={panel} />
   if (panel === 'table') return <Table />
   if (panel === 'room' || panel === 'dorm') return <Bed dorm={panel === 'dorm'} />
+  if (panel === 'clothes') return <Things title="Langstraat Vintage" kind="clothes" shop />
+  if (panel === 'furniture') return <Things title="Second Time Around" kind="room" shop />
+  if (panel === 'wardrobe') return <Things title="Get dressed" kind="clothes" />
+  if (panel === 'decor') return <Things title="Your furniture" kind="room" />
+  if (panel === 'cooker') return <Sheet title="Cook something" close={closePanel} closeLabel="Back"><Menu meals={MENUS.cooker} choose={cook} /></Sheet>
   if (panel === 'taxi' && life.trip) return <Round />
   if (panel === 'stall' && life.shift) return <Stall />
   if (panel === 'coffee' && life.bar) return <Cart />
@@ -94,10 +101,63 @@ function Bed({ dorm }: { dorm: boolean }) {
     <Sheet title={dorm ? 'Backpackers dorm' : 'Your room'} close={closePanel} closeLabel="Go out">
       <ul className="mt-2">
         {option('Sleep until morning', !sleepy ? 'You can turn in after 18:00, or when you’re worn out' : dorm ? (life.cash >= DORM ? `${rand(DORM)} for the bed. You won’t sleep as well as in your own room` : 'You can’t pay, so they let you have the couch') : 'Fills your energy', () => bed(), !sleepy)}
-        {option('Rest for two hours', 'Energy +25', nap, life.time > 21 * 60)}
+        {option('Rest for two hours', `Energy +${napGain(life)}`, nap, life.time > 21 * 60)}
+        {!dorm && life.decor.cooker && option('Cook something', 'Cheaper than eating out, but it takes time', () => open('cooker'))}
         {option('Phone home', life.phoned ? 'You’ve already phoned today' : 'Mood +14, takes 20 minutes', phone, life.phoned)}
         {!dorm && option(life.rentPaid ? 'Rent is paid for this week' : `Pay rent, ${rand(RENT)}`, life.rentPaid ? 'Next rent is due the Sunday after' : life.cash >= RENT ? 'Due Sunday night. Pay now and it’s done' : `You have ${rand(life.cash)}. It’s due Sunday night`, rent, life.rentPaid || life.cash < RENT)}
+        {!dorm && option('Get dressed', 'Change your clothes and how you look', () => open('wardrobe'))}
+        {!dorm && option('Move furniture', 'Put out or put away what you own', () => open('decor'))}
       </ul>
+    </Sheet>
+  )
+}
+
+const SLOTS: Record<Thing['slot'], string> = { top: 'Tops', legs: 'Trousers and skirts', shoes: 'Shoes', hat: 'Hats', bed: 'Bed', walls: 'Walls', rug: 'Rug', print: 'Picture', plant: 'Plant', lamp: 'Lamp', chair: 'Chair', cooker: 'Cooker', lights: 'Lights', music: 'Music' }
+const swatch = (colour: number) => `#${colour.toString(16).padStart(6, '0')}`
+
+/** The clothes and furniture shops, and changing what you already own. Tapping something shows it straight away. */
+function Things({ title, kind, shop = false }: { title: string; kind: Thing['kind']; shop?: boolean }) {
+  const life = useLife((s) => s.life)!, trying = useLife((s) => s.trying)
+  const list = THINGS.filter((t) => t.kind === kind && (shop ? t.price > 0 : has(life, t.id))), wanted = trying ? thing(trying) : undefined
+  const inUse = (t: Thing) => (t.kind === 'clothes' ? life.outfit[t.slot] : life.decor[t.slot]) === t.id
+  const slots = [...new Set(list.map((t) => t.slot))], left = wanted ? life.cash - wanted.price : 0
+  const does = (t: Thing) => (t.kind === 'clothes' ? `Mood +${lift(t)} when you buy it` : [(t as Piece).cosy ? `Mood +${(t as Piece).cosy} every morning` : '', (t as Piece).extra ?? ''].filter(Boolean).join('. '))
+  return (
+    <Sheet title={title} close={closePanel} closeLabel={shop ? 'Leave' : 'Back'} low>
+      <p className="mt-1 text-sm text-slate-600">{shop ? (kind === 'clothes' ? 'Tap something to try it on.' : 'Tap something to see it in your room.') : kind === 'clothes' ? 'Tap to change. You can buy more at Langstraat Vintage.' : 'Tap to put something out or away. You can buy more at Second Time Around.'}</p>
+      {!shop && kind === 'clothes' && (
+        <div className="mt-3 flex items-center gap-1.5" role="group" aria-label="Your body">
+          {(['man', 'woman'] as const).map((shape) => <button key={shape} aria-pressed={life.self.shape === shape} className={`h-11 rounded-full px-4 font-bold ${life.self.shape === shape ? 'bg-ink text-white' : 'bg-slate-200'}`} onClick={() => setSelf({ shape })}>{shape === 'man' ? 'Man' : 'Woman'}</button>)}
+          {TONES.map((tone, skin) => <button key={tone} aria-label={`Skin tone ${skin + 1} of ${TONES.length}`} aria-pressed={life.self.skin === skin} className={`size-11 min-w-0 rounded-full border-4 ${life.self.skin === skin ? 'border-ink' : 'border-white'}`} style={{ background: swatch(tone) }} onClick={() => setSelf({ skin })} />)}
+        </div>
+      )}
+      {slots.map((slot) => (
+        <section key={slot} aria-label={SLOTS[slot]}>
+          <h3 className="mt-3 text-sm font-bold text-slate-600">{SLOTS[slot]}</h3>
+          <ul>
+            {list.filter((t) => t.slot === slot).map((t) => {
+              const mine = has(life, t.id), on = inUse(t), away = !shop && on && canPutAway(t)
+              return (
+                <li key={t.id}>
+                  <button aria-pressed={shop ? trying === t.id : on} className={`${ROW} -mx-2 w-[calc(100%+1rem)]! px-2 ${trying === t.id ? 'rounded-lg bg-sun/30' : ''}`} onClick={() => (away ? putAway(t.id) : look(t.id))}>
+                    <span className="flex items-center gap-3">
+                      <span aria-hidden="true" className="size-8 shrink-0 rounded-full border border-slate-300" style={{ background: t.id === 'none' ? 'transparent' : swatch(t.kind === 'clothes' ? t.cut.colour : t.colour) }} />
+                      <span><span className="block leading-tight font-bold">{t.name}</span>{shop && !mine && <span className="text-sm leading-tight text-slate-600">{does(t)}</span>}</span>
+                    </span>
+                    <span className="shrink-0 font-bold">{shop && !mine ? rand(t.price) : on ? (t.kind === 'clothes' ? 'Wearing' : away ? 'Put away' : 'In use') : t.kind === 'clothes' ? 'Wear' : 'Put out'}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ))}
+      {wanted && (
+        <div className="sticky -bottom-5 -mx-5 mt-3 -mb-5 border-t border-slate-200 bg-white p-4">
+          <p role="status" className="text-sm text-slate-700">{left < 0 ? `You need ${rand(-left)} more for this.` : `You’d have ${rand(left)} left.${!life.rentPaid && left < RENT ? ` Rent is ${rand(RENT)} on Sunday.` : ''}`}</p>
+          <button className={`${BUTTON} mt-2 w-full`} disabled={left < 0} onClick={() => buyThing(wanted.id)}>Buy for {rand(wanted.price)}</button>
+        </div>
+      )}
     </Sheet>
   )
 }
@@ -291,7 +351,7 @@ function Dial({ target, seconds }: { target: number; seconds: number }) {
 
 function Report() {
   const { report, lodging, time } = useLife((s) => s.life)!, r = report!, canSave = useLife((s) => s.canSave)
-  const lines: [string, number][] = [['Earned', r.earned], ['Food', -r.food], ['Taxis', -r.taxi], ['Dorm', -r.bed], ['Rent', -r.rent]]
+  const lines: [string, number][] = [['Earned', r.earned], ['Food', -r.food], ['Taxis', -r.taxi], ['Dorm', -r.bed], ['Rent', -r.rent], ['Clothes and furniture', -(r.things ?? 0)]]
   return (
     <Sheet title={r.kept ? `You made it through week ${r.week}` : `Week ${r.week}: you lost the room`}>
       <p className="mt-1 text-slate-700">{r.kept ? 'The rent is paid and the room is yours for another week.' : `You couldn’t pay the ${rand(RENT)} rent. You have a dorm bed for ${rand(DORM)} a night until you can pay a week up front.`}</p>

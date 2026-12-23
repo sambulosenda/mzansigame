@@ -28,10 +28,11 @@ import { findPlaces, nearestSpot, stopAt } from './places'
 import type { Places, Spot } from './places'
 import { Restaurant, dining } from './Restaurant'
 import { buildRoom } from './room'
+import { FIRST_DECOR, furnished } from './things'
 import { ahead } from './route'
 import type { Lane } from './route'
 import { RENT, goal, shiftOver } from './rules'
-import { board, hire, rank, reachStop, save, say, tick, useLife, world } from './store'
+import { board, hire, inRoom, rank, reachStop, save, say, tick, useLife, world } from './store'
 import { Sound } from '../sound/Sound'
 import { TAXIS, fleet, hull, moveCars, moveTaxis, startCars, startTaxis } from './taxis'
 import type { Taxi } from './taxis'
@@ -118,7 +119,7 @@ function targetOf(places: Places) {
   if (!life) return null
   const { spot } = goal(life)
   if (spot === 'home') return places.spot(life.lodging === 'dorm' && life.cash < RENT ? 'dorm' : 'home')
-  const here: Pt = [player.x, player.z], options = (spot === 'cafe' ? ['cafe', 'fruit'] as const : ['stall', 'crew', 'cart'] as const).map(places.spot)
+  const here: Pt = [player.x, player.z], options = (spot === 'cafe' ? ['cafe', 'fruit'] as const : spot === 'shops' ? ['clothes', 'furniture'] as const : ['stall', 'crew', 'cart'] as const).map(places.spot)
   return options.reduce((best, s) => (distance(here, s.at) < distance(here, best.at) ? s : best))
 }
 
@@ -266,7 +267,8 @@ function Signs({ city, places, material }: { city: City; places: Places; materia
     const m = new Mesher(), BLUE = hex(0x1f4f8f), WHITE = hex(0xf1efe8), POLE = hex(0x8d9496)
     for (const s of places.spots) {
       // Beside where the player stands, not in the way.
-      const side: Pt = [-s.face[1], s.face[0]], x = s.at[0] + side[0] * 1.3, z = s.at[1] + side[1] * 1.3, y = city.ground.heightAt(x, z) + PAVEMENT
+      // At the clothes shop it goes on the far side, out of the picture while you try things on.
+      const k = s.id === 'clothes' ? -1 : 1, side: Pt = [-s.face[1] * k, s.face[0] * k], x = s.at[0] + side[0] * 1.3, z = s.at[1] + side[1] * 1.3, y = city.ground.heightAt(x, z) + PAVEMENT
       if (s.id.startsWith('stop')) {
         m.column([x, y, z], 0.04, 0.035, 2.6, POLE, 8, true, LAYER.metal)
         m.box([x, y + 1.95, z], s.face, [0.05, 0.62, 0.5], BLUE, 'fblrtu', LAYER.gloss)
@@ -277,8 +279,8 @@ function Signs({ city, places, material }: { city: City; places: Places; materia
           m.box(at(0.02, 2.27), s.face, [0.014, 0.06, 0.26], BLUE)
           for (const w of [-0.1, 0.1]) m.box(at(w, 2.155), s.face, [0.012, 0.06, 0.07], WHITE)
         }
-      } else if (s.id === 'cafe' || s.id === 'dorm') {
-        const lean = 0.2, high = 0.95, c = s.id === 'cafe' ? hex(0x24332c) : hex(0x274a66)
+      } else if (s.id === 'cafe' || s.id === 'dorm' || s.id === 'clothes' || s.id === 'furniture') {
+        const lean = 0.2, high = 0.95, c = hex(({ cafe: 0x24332c, clothes: 0x7a2347, furniture: 0x8a4b1f } as Record<string, number>)[s.id] ?? 0x274a66)
         for (const k of [-1, 1]) {
           const at = (t: number, up: number, off = 0): [number, number, number] => [x - s.face[0] * k * (lean * (1 - up / high) + off) + side[0] * t, y + up, z - s.face[1] * k * (lean * (1 - up / high) + off) + side[1] * t]
           const flat = (w: number, y0: number, y1: number, colour: [number, number, number], off: number, layer: number) => {
@@ -409,28 +411,50 @@ function Pointer({ city, places }: { city: City; places: Places }) {
   )
 }
 
-/** Fixed camera positions for the room and the stall. */
+/** Fixed camera positions for the room, the clothes shop and the stall. */
 function Camera({ city, places, material }: { city: City; places: Places; material: Material }) {
-  const panel = useLife((s) => s.panel)
-  const { gl } = useThree()
-  const room = useMemo(() => buildRoom(city, places.spot('home').at), [city, places])
-  const inRoom = panel === 'room', atWork = panel === 'stall'
+  const panel = useLife((s) => s.panel), focus = useLife((s) => s.focus)
+  const gl = useThree((s) => s.gl), phone = useThree((s) => s.size.height > s.size.width)
+  const decor = useLife((s) => s.life?.decor) ?? FIRST_DECOR, trying = useLife((s) => s.trying)
+  const atHome = inRoom(panel), atWork = panel === 'stall', dressing = panel === 'wardrobe', atShop = panel === 'clothes'
+  // Only built while someone is in it.
+  const room = useMemo(() => (atHome ? buildRoom(city, places.spot('home').at, furnished(decor, trying)) : null), [atHome, city, places, decor, trying])
+  useEffect(() => { gl.shadowMap.needsUpdate = true; return () => room?.geometry.dispose() }, [room, gl])
+  const aim = useRef<[number, number, number] | null>(null)
+  if (room) aim.current = dressing ? room[phone ? 'tall' : 'stand'].look : panel === 'cooker' ? room.spots.cooker : (panel === 'decor' || panel === 'furniture') && focus ? room.spots[focus] : room.look
+  const now = useRef(room)
+  now.current = room
+  // Turn towards whatever is being chosen rather than jumping to it.
+  useFrame((_, raw) => {
+    if (!atHome || !view.shot || !aim.current) return
+    const k = 1 - Math.exp(-Math.min(raw, 0.1) * 6)
+    view.shot.look.forEach((v, i) => { view.shot!.look[i] = v + (aim.current![i] - v) * k })
+  }, -1.2)
   useEffect(() => {
-    if (!inRoom && !atWork) return
-    useGame.getState().set({ hidden: inRoom })
-    if (inRoom) { view.shot = { eye: room.eye, look: room.look }; view.lamp = room.lamp }
-    if (atWork) {
+    const r = now.current
+    if (atHome && r) {
+      useGame.getState().set({ hidden: !dressing })
+      const stand = r[phone ? 'tall' : 'stand']
+      view.shot = dressing ? { eye: stand.eye, look: [...stand.look] } : { eye: r.eye, look: [...(aim.current ?? r.look)] }
+      view.stand = dressing ? { at: stand.at, face: stand.face } : null
+      view.lamp = r.lamp
+    } else if (atWork) {
       const { work } = places, y = city.ground.heightAt(...work.at(0, 0)), eye = work.at(2.5, 3.5), look = work.at(-0.1, 0.55)
       world.put(work.at(0.15, -0.5), work.out)
       view.shot = { eye: [eye[0], y + 1.95, eye[1]], look: [look[0], y + 1.2, look[1]] }
-    }
+    } else if (atShop) {
+      // Out on the pavement beside the door, looking along the street.
+      const { at, face } = places.spot('clothes'), way: Pt = [-face[1], face[0]], far = phone ? 3.7 : 2.5, eye: Pt = [at[0] + way[0] * far - face[0] * 0.7, at[1] + way[1] * far - face[1] * 0.7], y = city.ground.heightAt(...at)
+      world.put(at, [eye[0] - at[0], eye[1] - at[1]])
+      view.shot = { eye: [eye[0], y + 1.55, eye[1]], look: [at[0], y + (phone ? 1.3 : 1.16), at[1]] }
+    } else return
     gl.shadowMap.needsUpdate = true
     return () => {
-      view.shot = view.lamp = null
+      view.shot = view.lamp = view.stand = null
       if (atWork && useLife.getState().life) world.go('stall')
       useGame.getState().set({ hidden: useLife.getState().riding >= 0 })
       gl.shadowMap.needsUpdate = true
     }
-  }, [inRoom, atWork, room, places, city, gl])
-  return <mesh geometry={room.geometry} material={material} visible={inRoom} castShadow receiveShadow />
+  }, [atHome, dressing, atWork, atShop, phone, places, city, gl])
+  return room && <mesh geometry={room.geometry} material={material} castShadow receiveShadow />
 }

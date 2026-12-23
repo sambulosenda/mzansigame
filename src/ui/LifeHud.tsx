@@ -73,7 +73,7 @@ function Target({ text }: { text: string }) {
   )
 }
 
-const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', dorm: 'Go into the dorm', cafe: 'Buy food', fruit: 'Buy a snack', stall: 'Work a shift', crew: 'Work as the gaatjie', cart: 'Work as the barista' }
+const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', dorm: 'Go into the dorm', cafe: 'Buy food', clothes: 'Look at clothes', furniture: 'Look at furniture', fruit: 'Buy a snack', stall: 'Work a shift', crew: 'Work as the gaatjie', cart: 'Work as the barista' }
 
 /** The one button for whatever is in reach. E or Enter presses it too. */
 function Action({ touch }: { touch: boolean }) {
@@ -92,6 +92,7 @@ function Action({ touch }: { touch: boolean }) {
     if (near.startsWith('stop')) hint = Number(near.slice(4)) < 4 ? 'Goes up Long Street, then back down Loop' : 'Goes down Loop Street, then back up Long'
     if (near === 'crew') hint = 'Call people in, collect fares, give change'
     if (near === 'cart') hint = 'Take orders, make coffee, earn tips'
+    if (near === 'furniture') hint = 'See each piece in your own room before you buy it'
     act = () => use(near)
   }
   const now = useRef(act)

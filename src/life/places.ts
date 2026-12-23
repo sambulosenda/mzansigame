@@ -8,7 +8,7 @@ import { CHAIR, TABLES } from '../city/venue'
 import type { Venue } from '../city/venue'
 import { STOPS, buildLoop } from './route'
 
-export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cart' | 'cafe' | 'fruit' | 'eat' | `table${number}` | `stop${number}`
+export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cart' | 'cafe' | 'fruit' | 'eat' | 'clothes' | 'furniture' | `table${number}` | `stop${number}`
 export type Spot = {
   id: SpotId
   label: string
@@ -57,6 +57,8 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     { id: 'home', label: 'Your room', ...door(1066) },
     { id: 'dorm', label: 'Backpackers dorm', ...door(1012) },
     { id: 'cafe', label: 'Corner café', ...door(800) },
+    { id: 'clothes', label: 'Langstraat Vintage', ...door(700) },
+    { id: 'furniture', label: 'Second Time Around', ...door(915) },
     { id: 'stall', label: 'Auntie Joy’s stall', at: work.at(0, 2.1), face: [-work.out[0], -work.out[1]] },
     { id: 'crew', label: 'Uncle Faiez’s taxi', ...crew },
     { id: 'cart', label: 'Lindiwe’s coffee cart', at: cartAt(0.3, 1.5), face: [-OUT[0], -OUT[1]] },
