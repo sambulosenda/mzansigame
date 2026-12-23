@@ -8,6 +8,7 @@ import type { Answer } from './haggle'
 import { stopAt } from './places'
 import type { SpotId } from './places'
 import * as rules from './rules'
+import { forecast, news } from './weather'
 import type { Life, Meal } from './rules'
 
 const KEY = 'long-street-life'
@@ -161,7 +162,7 @@ export function bed(rough = false) {
   setTimeout(() => { if (get().dawn?.id === id) set({ dawn: null }) }, 2600)
   apply(next)
   world.go(next.lodging === 'room' ? 'home' : 'dorm')
-  say(nights[rough ? 'rough' : life.lodging])
+  say(`${nights[rough ? 'rough' : life.lodging]}${forecast(next.week, next.day).windy ? ' The south-easter is blowing today.' : ''}`)
   save()
 }
 
@@ -208,6 +209,8 @@ export function buy(meal: Meal) {
 
 /** Buys over a counter. Eating takes time, so the shop may shut before there is time for more. */
 export function shop(meal: Meal) {
+  const before = get().life
+  if (!before || !rules.canMake(before, meal)) return
   buy(meal)
   const { life } = get()
   if (life && !rules.shopOpen(life.time)) { closePanel(); say('They’re closing up for the night.') }
@@ -328,6 +331,16 @@ export function board(taxi: number) {
   set({ life: rules.boardTaxi(life), riding: taxi, waiting: -1, taxiHere: false, off: -1 })
   save()
 }
+
+// Tells the player about load-shedding as the clock passes it.
+useLife.subscribe((s, was) => {
+  const { life } = s, old = was.life
+  if (!life || !old || life === old || life.week !== old.week || life.day !== old.day || life.time <= old.time) return
+  const { outage } = forecast(life.week, life.day), what = news(life.week, life.day, old.time, life.time)
+  if (!outage || !what) return
+  // After this change has settled, so it isn't lost under the message of whatever moved the clock.
+  setTimeout(() => say(what === 'soon' ? `Load-shedding from ${rules.clock(outage.from)} to ${rules.clock(outage.to)}.` : what === 'off' ? `The power is off until ${rules.clock(outage.to)}. The robots are out too, so take care crossing.` : 'The power is back on.'))
+})
 
 addEventListener('pagehide', save)
 // The tab that opened the week last keeps it. Any other stops, so an old copy never overwrites a newer one.

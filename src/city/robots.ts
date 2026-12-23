@@ -8,7 +8,7 @@ const GO = 20, SLOW = 3, CLEAR = 2, ACROSS = 13
 export const CYCLE = GO + SLOW + CLEAR + ACROSS + SLOW + CLEAR
 
 /** Real seconds since the page opened. Moved on once a frame by the traffic. */
-export const robotClock = { seconds: 0 }
+export const robotClock = { seconds: 0, /** False during load-shedding, when every robot is dark. */ on: true }
 
 export function robotFor(street: string | undefined, seconds: number): Signal {
   const hill = HILL.test(street ?? ''), t = (seconds + (hill ? 0 : SLOW + CLEAR + ACROSS)) % CYCLE, go = hill ? GO : ACROSS

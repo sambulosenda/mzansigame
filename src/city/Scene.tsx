@@ -15,7 +15,8 @@ import { Patches, place } from './moving'
 import { buildMountain, mountainMaterial, plateauRim } from './mountain'
 import { Post } from './Post'
 import { Light } from './Daylight'
-import { SKY } from './daylight'
+import { SKY, WIND } from './daylight'
+import { Weather } from './Weather'
 import { LifeWorld } from '../life/World'
 import { strideTurn } from './gait'
 import { carGeometry, personGeometry } from './loft'
@@ -44,6 +45,7 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
     <>
       <fog attach="fog" args={[HAZE, 300, 26000]} />
       <Light city={city} assets={assets} />
+      <Weather city={city} />
       <Dome assets={assets} />
       <mesh geometry={meshes.mountain} material={mats.rock} />
       <mesh rotation-x={-Math.PI / 2} position={[0, -1, -2000]}>
@@ -149,12 +151,13 @@ function Dome({ assets }: { assets: Assets }) {
 function Mirror({ street, size }: { street: { value: Texture | null }; size: number }) {
   const { gl, scene } = useThree()
   const last = useRef<Pt>([Infinity, 0])
-  const shots = useRef(0), when = useRef(0)
+  const shots = useRef(0), when = useRef(0), power = useRef(1)
   const eyes = useMemo(() => [0, 1].map(() => new CubeCamera(0.5, 20000, new WebGLCubeRenderTarget(size, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter }))), [size])
   useEffect(() => () => eyes.forEach((e) => e.renderTarget.dispose()), [eyes])
   useFrame(() => {
     // Two pictures take turns, because a surface can't reflect the picture it is being drawn into.
-    if (shots.current > 1 && Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 18 && Math.abs(daytime.minutes - when.current) < 25) return
+    if (shots.current > 1 && Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 18 && Math.abs(daytime.minutes - when.current) < 25 && Math.abs(SKY.mains.value - power.current) < 0.8) return
+    power.current = SKY.mains.value
     when.current = daytime.minutes
     last.current = [player.x, player.z]
     const eye = eyes[shots.current++ % 2]
@@ -288,22 +291,28 @@ function Tablecloth({ city }: { city: City }) {
   const ref = useRef<InstancedMesh>(null)
   const { geometry, material, puffs } = useMemo(() => {
     const r = seeded(11, 5)
-    const puffs = plateauRim(city.mountain).flatMap((p) => Array.from({ length: 5 }, (_, i) => ({
-      x: p.x + (r() - 0.5) * 150, y: p.y + (i > 3 ? -20 - r() * 35 : 12 + r() * 28), z: p.z + (i > 3 ? -30 - r() * 25 : r() * 380),
-      w: 190 + r() * 170, h: 45 + r() * 45, seed: r() * 50,
+    const puffs = plateauRim(city.mountain).flatMap((p) => Array.from({ length: 10 }, (_, i) => ({
+      x: p.x + (r() - 0.5) * 150, y: p.y + (i === 4 ? -20 - r() * 35 : 12 + r() * 28), z: p.z + (i === 4 ? -30 - r() * 25 : i > 4 ? 0 : r() * 380),
+      w: 190 + r() * 170, h: 45 + r() * 45, seed: r() * 50, spill: i > 4 ? 1 : 0,
     })))
     const geometry = new PlaneGeometry(1, 1)
     geometry.setAttribute('seed', new InstancedBufferAttribute(new Float32Array(puffs.map((p) => p.seed)), 1))
+    geometry.setAttribute('spill', new InstancedBufferAttribute(new Float32Array(puffs.map((p) => p.spill)), 1))
     const material = new ShaderMaterial({
-      transparent: true, depthWrite: false, fog: false, uniforms: { time: { value: 0 }, haze: SKY.haze, tint: SKY.tint },
-      vertexShader: `attribute float seed; varying vec2 at; varying float s;
+      transparent: true, depthWrite: false, fog: false, uniforms: { time: { value: 0 }, wind: WIND.strength, amount: WIND.cloud, haze: SKY.haze, tint: SKY.tint },
+      vertexShader: `attribute float seed, spill; uniform float time, amount; varying vec2 at; varying float s, part;
         void main() {
           at = uv; s = seed;
-          vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-          c.xy += position.xy * vec2(length(instanceMatrix[0]), length(instanceMatrix[1]));
+          // In a south-easter the cloth thickens, pours over the edge and melts away as it falls.
+          float fall = fract(time * 0.014 + seed * 7.31), blow = smoothstep(0.95, 1.5, amount), pour = spill * blow;
+          part = smoothstep(0.0, 0.7, amount * 1.2 - fract(seed * 3.17) * 0.5) * mix(1.0 - spill, smoothstep(0.0, 0.12, fall) * (1.0 - smoothstep(0.35, 1.0, fall)), pour) * (1.0 + 0.5 * blow);
+          vec4 c = modelViewMatrix * (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0) + vec4(0.0, 35.0 - 260.0 * fall * fall, 40.0 - 190.0 * fall, 0.0) * pour);
+          // Drawn a little nearer, so the rock it lies against doesn't slice it.
+          c.xyz *= 1.0 - 220.0 * blow / max(length(c.xyz), 400.0);
+          c.xy += position.xy * vec2(length(instanceMatrix[0]), length(instanceMatrix[1]) * (1.0 + 0.7 * blow));
           gl_Position = projectionMatrix * c;
         }`,
-      fragmentShader: `uniform float time; uniform vec3 haze, tint; varying vec2 at; varying float s;
+      fragmentShader: `uniform float time; uniform vec3 haze, tint; varying vec2 at; varying float s, part;
         float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
         void main() {
@@ -311,7 +320,7 @@ function Tablecloth({ city }: { city: City }) {
           float n = noise(q) * 0.5 + noise(q * 2.3) * 0.3 + noise(q * 5.1) * 0.2;
           float a = (1.0 - smoothstep(0.1, 0.5, length(p) + (n - 0.5) * 0.45)) * 0.75;
           vec3 c = mix(vec3(0.5, 0.57, 0.68), vec3(1.0, 0.98, 0.94), smoothstep(-0.35, 0.3, p.y + (n - 0.5) * 0.6));
-          gl_FragColor = vec4(mix(c * max(tint, vec3(0.03, 0.035, 0.05)), haze, 0.22), a);
+          gl_FragColor = vec4(mix(c * max(tint, vec3(0.03, 0.035, 0.05)), haze, 0.22), a * min(1.0, part));
         }`,
     })
     return { geometry, material, puffs }
@@ -321,6 +330,7 @@ function Tablecloth({ city }: { city: City }) {
     puffs.forEach((c, i) => ref.current?.setMatrixAt(i, m.compose(new Vector3(c.x, c.y, c.z), new Quaternion(), new Vector3(c.w, c.h, 1))))
     if (ref.current) ref.current.instanceMatrix.needsUpdate = true
   }, [puffs])
-  useFrame(({ clock }) => { material.uniforms.time.value = clock.elapsedTime })
+  // Faster in a gale, without jumping when the wind changes.
+  useFrame((_, dt) => { material.uniforms.time.value += Math.min(dt, 0.05) * (0.6 + 1.6 * WIND.strength.value); if (ref.current) ref.current.visible = WIND.cloud.value > 0.02 })
   return <instancedMesh ref={ref} args={[geometry, material, puffs.length]} frustumCulled={false} />
 }

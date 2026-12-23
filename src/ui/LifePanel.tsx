@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { compass } from '../life/compass'
 import { FARE, MONEY, PATIENCE, ROUND, SEATS, canCall, changeFor, seated, shareOf, tripOver, tripPay, waiting } from '../life/gaatjie'
 import { GOODS, middle } from '../life/haggle'
-import { DAYS, DORM, MENUS, RENT, STALL, canSleep, clock, rand, shiftOver, shiftPay } from '../life/rules'
+import { DAYS, DORM, MENUS, RENT, STALL, canMake, canSleep, clock, rand, shiftOver, shiftPay } from '../life/rules'
 import type { Meal } from '../life/rules'
 import { stopAt } from '../life/places'
 import { STOPS } from '../life/route'
@@ -69,10 +69,10 @@ function Menu({ meals, choose }: { meals: Meal[]; choose: (meal: Meal) => void }
       <ul className="mt-2">
         {meals.map((meal) => (
           <li key={meal.name}>
-            <button className={ROW} disabled={life.cash < meal.price} onClick={() => choose(meal)}>
+            <button className={ROW} disabled={life.cash < meal.price || !canMake(life, meal)} onClick={() => choose(meal)}>
               <span>
                 <span className="block font-bold">{meal.name}</span>
-                <span className="text-sm text-slate-600">{[['Food', meal.food], ['Energy', meal.energy], ['Mood', meal.mood]].filter(([, v]) => v).map(([n, v]) => `${n} +${v}`).join(', ')}</span>
+                <span className="text-sm text-slate-600">{!canMake(life, meal) ? 'Not while the power is off' : [['Food', meal.food], ['Energy', meal.energy], ['Mood', meal.mood]].filter(([, v]) => v).map(([n, v]) => `${n} +${v}`).join(', ')}</span>
               </span>
               <span className="text-lg font-bold">{rand(meal.price)}</span>
             </button>

@@ -30,5 +30,10 @@ export const view: { shot: { eye: [number, number, number]; look: [number, numbe
 /** Three in the afternoon, the light the street was designed in. */
 const DEFAULT_TIME = 15 * 60
 /** Time of day the scene is lit for, in minutes past midnight. */
-export const daytime = { minutes: DEFAULT_TIME, reset: () => { daytime.minutes = DEFAULT_TIME } }
+export const daytime = {
+  minutes: DEFAULT_TIME,
+  /** Days since the first Monday, counting it as 1. 0 while only looking around, when the weather holds still. */
+  day: 0,
+  reset: () => { daytime.minutes = DEFAULT_TIME; daytime.day = 0 },
+}
 export const stats = { fps: 0, calls: 0, triangles: 0 }

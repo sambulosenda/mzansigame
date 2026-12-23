@@ -21,7 +21,7 @@ const PHOTO = 318
 export function Light({ city, assets }: { city: City; assets: Assets }) {
   const { gl, scene } = useThree()
   const light = useRef<DirectionalLight>(null)
-  const last = useRef({ at: [Infinity, 0] as Pt, sun: new Vector3(), shot: false, open: false })
+  const last = useRef({ at: [Infinity, 0] as Pt, sun: new Vector3(), shot: false, open: false, mains: 1 })
   const reach = assets.phone ? 70 : 110
   const posts = useMemo(() => lampPosts(city), [city])
   const noon = Math.asin(assets.sky.sun.y), way = useMemo(() => new Vector3(), [])
@@ -47,33 +47,35 @@ export function Light({ city, assets }: { city: City; assets: Assets }) {
     SKY.haze.value.setRGB(...now.haze)
     SKY.dusk.value.setRGB(...now.dusk)
     SKY.soft.value = now.soft / 0.95
-    SKY.exposure.value = now.exposure
+    // Without street lamps, eyes get used to the dark and the moon shows the way.
+    SKY.exposure.value = now.exposure * (1 + 0.75 * now.lamps * (1 - SKY.mains.value))
     SKY.lamps.value = now.lamps
     const { venue } = city
     if (venue) {
       SKY.roomAt.value.set(...venue.flat(0, 0), ...venue.along)
-      SKY.roomSize.value.set(venue.wide, venue.deep, venue.floor, isOpen() ? 1.5 - 0.8 * now.lamps : 0)
+      SKY.roomSize.value.set(venue.wide, venue.deep, venue.floor, isOpen() ? (1.5 - 0.8 * now.lamps) * (0.72 + 0.28 * SKY.mains.value) : 0)
     }
     ;(scene.fog as Fog | null)?.color.copy(SKY.haze.value)
     scene.environmentIntensity = now.soft
     l.color.setRGB(...now.sun)
     l.intensity = now.power
     const walked = Math.hypot(player.x - was.at[0], player.z - was.at[1]) > 12
-    if (!walked && was.sun.distanceTo(way) < 0.03 && was.shot === !!view.shot && was.open === isOpen()) return
+    if (!walked && was.sun.distanceTo(way) < 0.03 && was.shot === !!view.shot && was.open === isOpen() && was.mains === SKY.mains.value) return
     was.at = [player.x, player.z]
     was.sun.copy(way)
     was.shot = !!view.shot
     was.open = isOpen()
+    was.mains = SKY.mains.value
     // Look a little ahead of the player, where most of the picture is.
     l.target.position.set(player.x + Math.sin(player.facing) * reach * 0.45, player.y, player.z - Math.cos(player.facing) * reach * 0.45)
     l.position.copy(l.target.position).addScaledVector(way, 300)
     l.target.updateMatrixWorld()
     gl.shadowMap.needsUpdate = true
-    const bulbs = [...posts.map((p) => ({ at: p.head, power: 1 })), ...(city.venue && isOpen() ? city.venue.lamps.map((at) => ({ at, power: 0.04 })) : [])]
+    const bulbs = [...posts.map((p) => ({ at: p.head, power: SKY.mains.value })), ...(city.venue && isOpen() ? city.venue.lamps.map((at) => ({ at, power: 0.04 })) : [])]
     const near = bulbs.sort((p, q) => Math.hypot(p.at[0] - player.x, p.at[2] - player.z) - Math.hypot(q.at[0] - player.x, q.at[2] - player.z))
     SKY.lit.value.forEach((v, i) => near[i] ? v.set(near[i].at[0], near[i].at[1] - 0.15, near[i].at[2], near[i].power) : v.set(0, -999, 0, 0))
     // Indoors, the bulb on the ceiling takes the place of the furthest lamp.
-    if (view.lamp) SKY.lit.value[LIT - 1].set(...view.lamp, 0.16)
+    if (view.lamp) SKY.lit.value[LIT - 1].set(...view.lamp, SKY.mains.value > 0.5 ? 0.16 : 0.045)
   }, -0.8)
   const map = assets.phone ? 2048 : 4096
   return (
@@ -91,9 +93,9 @@ export function Light({ city, assets }: { city: City; assets: Assets }) {
 const WARM = [1, 0.62, 0.28] as const
 
 const halo = (colour: readonly number[], size: number) => new ShaderMaterial({
-  transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false, uniforms: { lamps: SKY.lamps, tone: { value: new Color(...(colour as [number, number, number])) }, size: { value: size } },
+  transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false, uniforms: { lamps: SKY.lamps, mains: SKY.mains, tone: { value: new Color(...(colour as [number, number, number])) }, size: { value: size } },
   vertexShader: `uniform float size; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = min(size * projectionMatrix[1][1] / -p.z, 220.0); }`,
-  fragmentShader: `uniform vec3 tone; uniform float lamps; void main() { float d = length(gl_PointCoord - 0.5) * 2.0, k = max(0.0, 1.0 - d); gl_FragColor = vec4(tone * (k * k * k * 0.55 + (1.0 - smoothstep(0.06, 0.16, d)) * 5.0) * lamps, 1.0); }`,
+  fragmentShader: `uniform vec3 tone; uniform float lamps, mains; void main() { float d = length(gl_PointCoord - 0.5) * 2.0, k = max(0.0, 1.0 - d); gl_FragColor = vec4(tone * (k * k * k * 0.55 + (1.0 - smoothstep(0.06, 0.16, d)) * 5.0) * lamps * mains, 1.0); }`,
 })
 
 /** The bright lamp heads themselves. */
@@ -104,7 +106,7 @@ function Glow({ at }: { at: [number, number, number][] }) {
     geometry.setAttribute('position', new BufferAttribute(new Float32Array(at.flatMap(([x, y, z]) => [x, y - 0.1, z])), 3))
     return { geometry, material: halo(WARM, 900) }
   }, [at])
-  useFrame(() => { if (ref.current) ref.current.visible = SKY.lamps.value > 0.02 })
+  useFrame(() => { if (ref.current) ref.current.visible = SKY.lamps.value * SKY.mains.value > 0.02 })
   return <points ref={ref} geometry={geometry} material={material} frustumCulled={false} />
 }
 

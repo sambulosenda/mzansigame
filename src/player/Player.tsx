@@ -5,6 +5,7 @@ import type { City } from '../city/data'
 import { distance, nearestOnSegment } from '../shared/geometry'
 import { strideTurn } from '../city/gait'
 import { parkedCars } from '../city/parked'
+import { WIND } from '../city/daylight'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { HIGH } from '../city/venue'
 import { paused, useLife } from '../life/store'
@@ -55,7 +56,9 @@ export function Player({ city }: { city: City }) {
     const aim = (indoors ? STROLL : input.run ? RUN : WALK) * push
     pace.current += (aim - pace.current) * Math.min(1, dt * (aim > pace.current ? 5 : 11))
     if (aim === 0 && pace.current < 0.15) pace.current = 0
-    const speed = pace.current
+    // Leaning into the south-easter slows you down, and it helps you along the other way.
+    const { way } = WIND, along = Math.sin(player.facing) * way.x - Math.cos(player.facing) * way.z
+    const speed = pace.current * (indoors ? 1 : 1 + 0.2 * along * Math.max(0, WIND.strength.value - 0.2))
     if (speed > 0 && !view.shot && !view.ride) {
       if (push > 0.05) player.moved = true
       // Yaw 0 looks north (-z) and turns clockwise, like a compass.

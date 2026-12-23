@@ -1,6 +1,7 @@
 /** Decides what can be heard from where the player stands, many times a second. */
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
+import { SKY, WIND } from '../city/daylight'
 import type { City } from '../city/data'
 import type { Places } from '../life/places'
 import { fullness } from '../life/Restaurant'
@@ -27,6 +28,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     return all.slice(0, 5)
   }, [city])
   const doors = useMemo(() => places.music.map((m) => ({ ...m, spot: { x: m.at[0], y: city.ground.heightAt(...m.at) + 2, z: m.at[1] } })), [city, places])
+  const generator = useMemo(() => { const [x, z] = city.venue?.outside ?? [0, 0]; return { x, y: city.ground.heightAt(x, z) + 0.6, z } }, [city])
   const above = (x: number, z: number, up: number): At => ({ x, y: city.ground.heightAt(x, z) + up, z })
 
   useEffect(() => {
@@ -72,7 +74,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     const gone = 0.1 - c.next
     c.next = 0.1
     const started = useGame.getState().started, { riding, waiting, panel } = useLife.getState(), h = daytime.minutes / 60
-    const dining = !!city.venue?.holds(player.x, player.z), full = fullness(daytime.minutes)
+    const powered = SKY.mains.value > 0.5, dining = !!city.venue?.holds(player.x, player.z), full = fullness(daytime.minutes)
     const inRoom = panel === 'room' || panel === 'dorm'
     const yaw = view.shot ? Math.atan2(view.shot.look[0] - view.shot.eye[0], view.shot.eye[2] - view.shot.look[2]) : input.yaw
     listen(d, { x: player.x, y: player.y + EARS, z: player.z }, yaw)
@@ -88,10 +90,13 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     }
     const far = (p: { x: number; z: number }) => Math.hypot(p.x - player.x, p.z - player.z)
 
-    keep('hum', 'hum', 0.27 * busy(h))
-    keep('wind', 'wind', 0.2)
+    keep('hum', 'hum', 0.27 * busy(h) * (powered ? 1 : 0.55))
+    const blow = WIND.strength.value
+    keep('wind', 'wind', 0.12 + 0.85 * blow * blow)?.rate(0.9 + 0.35 * blow)
+    // Generators start up where people can't do without.
+    keep('generator', 'engine', !powered && full && city.venue && far(generator) < 60 ? 0.5 : 0, { at: generator, near: 4, fade: 1.8, rate: 1.35 })
     crowd.forEach((at, i) => keep(`crowd${i}`, 'chatter', far(at) < 150 ? 0.95 * market(h) : 0, { at, near: 6, fade: 1.6, rate: 0.94 + i * 0.03 }))
-    doors.forEach((m, i) => keep(`door${i}`, m.tune, far(m.spot) < 90 ? m.when === 'shop' ? 0.4 * shopMusic(h) : m.when === 'bar' ? 0.75 * barMusic(h) : dining || !full ? 0 : 0.5 : 0, { at: m.spot, near: 3.5, fade: 2, muffle: m.when === 'shop' ? 2600 : 1300 }))
+    doors.forEach((m, i) => keep(`door${i}`, m.tune, far(m.spot) < 90 ? m.when === 'shop' ? (powered ? 0.4 * shopMusic(h) : 0) : m.when === 'bar' ? (powered ? 0.75 * barMusic(h) : 0) : dining || !full ? 0 : 0.5 : 0, { at: m.spot, near: 3.5, fade: 2, muffle: m.when === 'shop' ? 2600 : 1300 }))
 
     // Inside the restaurant its music and talk are all around you.
     keep('song', 'goema', dining && !inRoom && full ? 0.2 : 0, { indoors: true })

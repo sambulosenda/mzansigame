@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { compass } from '../life/compass'
 import type { SpotId } from '../life/places'
 import { DAYS, FARE, RENT, clock, goal, rand } from '../life/rules'
+import { forecast } from '../life/weather'
 import { rank, use, useLife } from '../life/store'
 import { STOPS } from '../life/route'
 import { input, useGame } from '../store'
@@ -12,6 +13,8 @@ export const BUTTON = 'min-h-12 rounded-full bg-sun px-6 font-bold text-ink shad
 export function LifeHud({ touch }: { touch: boolean }) {
   const life = useLife((s) => s.life)!, note = useLife((s) => s.note), dawn = useLife((s) => s.dawn), panel = useLife((s) => s.panel), canSave = useLife((s) => s.canSave)
   const street = useGame((s) => s.street)
+  const { outage, windy } = forecast(life.week, life.day)
+  const news = !outage || life.time >= outage.to ? '' : life.time >= outage.from ? `Power off until ${clock(outage.to)}` : `Load-shedding ${clock(outage.from)} to ${clock(outage.to)}`
   const low = life.cash < RENT && !life.rentPaid
   return (
     <>
@@ -27,6 +30,7 @@ export function LifeHud({ touch }: { touch: boolean }) {
           </div>
         </div>
         {!panel && <Target text={goal(life).text} />}
+        {(news || windy) && !panel && <p className="mt-2 flex flex-wrap gap-2 text-sm font-semibold">{news && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">{news}</span>}{windy && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">South-easter blowing</span>}</p>}
         {street && !panel && <p className="mt-2 w-fit rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 text-sm font-bold text-white shadow">{street}</p>}
         {!canSave && <p className="mt-2 w-fit rounded bg-ink/80 px-2.5 py-1 text-sm text-white">This browser won’t save your progress.</p>}
       </div>

@@ -6,6 +6,7 @@ import * as gaatjie from './gaatjie'
 import type { Change, Trip } from './gaatjie'
 import { GOODS, answer, meet } from './haggle'
 import type { Answer, Customer } from './haggle'
+import { powerOn } from './weather'
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 export const RENT = 1100, FARE = gaatjie.FARE, DORM = 80, START_CASH = 150
@@ -66,13 +67,13 @@ export function pass(s: Life, minutes: number, effort = 0): Life {
   }
 }
 
-export type Meal = { name: string; price: number; food: number; energy: number; mood: number; /** Time it takes, ten unless it says so. */ minutes?: number; /** What it looks like on the plate. */ dish?: 'bobotie' | 'samp' | 'hake' | 'malva' | 'tea' }
+export type Meal = { name: string; price: number; food: number; energy: number; mood: number; /** Time it takes, ten unless it says so. */ minutes?: number; /** Can't be made without electricity. */ hot?: boolean; /** What it looks like on the plate. */ dish?: 'bobotie' | 'samp' | 'hake' | 'malva' | 'tea' }
 export const MENUS: Record<'cafe' | 'fruit' | 'table', Meal[]> = {
   cafe: [
-    { name: 'Half a steak gatsby', price: 60, food: 60, energy: 4, mood: 8 },
-    { name: 'Vetkoek and mince', price: 32, food: 34, energy: 2, mood: 4 },
+    { name: 'Half a steak gatsby', price: 60, food: 60, energy: 4, mood: 8, hot: true },
+    { name: 'Vetkoek and mince', price: 32, food: 34, energy: 2, mood: 4, hot: true },
     { name: 'Three samoosas', price: 20, food: 20, energy: 0, mood: 3 },
-    { name: 'Coffee', price: 25, food: 2, energy: 14, mood: 4 },
+    { name: 'Coffee', price: 25, food: 2, energy: 14, mood: 4, hot: true },
   ],
   fruit: [
     { name: 'Bag of naartjies', price: 15, food: 13, energy: 3, mood: 3 },
@@ -222,6 +223,9 @@ export function sleep(s: Life, rough = false): Life {
   }
   return s.day === 7 ? closeWeek(morning) : { ...morning, day: s.day + 1 }
 }
+
+/** During load-shedding the café sells only what is already made. The restaurant has a generator, and the fruit stall cooks on coals. */
+export const canMake = (s: Life, meal: Meal) => !meal.hot || powerOn(s.week, s.day, s.time)
 
 /** The café and the fruit stall. */
 export const SHOPS = { opens: 7 * 60, closes: 21 * 60 }

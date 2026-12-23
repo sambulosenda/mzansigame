@@ -3,7 +3,7 @@ import type { MeshStandardMaterialParameters, Texture } from 'three'
 import { GAIT } from './gait'
 import { LAYER, LAYER_GAIN, LAYER_SCALE } from './surfaces'
 import type { Surfaces } from './surfaces'
-import { LIT, SKY } from './daylight'
+import { LIT, SKY, WIND } from './daylight'
 
 const N = LAYER_SCALE.length
 const floats = (list: number[]) => `float[${list.length}](${list.map((v) => v.toFixed(5)).join(', ')})`
@@ -13,7 +13,7 @@ const HELPERS = /* glsl */ `
   uniform sampler2DArray surfaceColour;
   uniform sampler2DArray surfaceDetail;
   uniform samplerCube street;
-  uniform float lamps;
+  uniform float lamps, mains;
   uniform vec4 roomAt, roomSize;
   uniform vec4 lit[${LIT}];
   varying vec2 vMetres;
@@ -87,12 +87,16 @@ const HELPERS = /* glsl */ `
       }
       if (t == far.y && d.y > 0.0) {
         vec2 lamp = abs(fract(hit.xz * vec2(2.0, 3.0)) - 0.5);
-        c += (1.0 - smoothstep(0.07, 0.12, max(lamp.x, lamp.y))) * vec3(5.0, 4.2, 3.1);
+        c += (1.0 - smoothstep(0.07, 0.12, max(lamp.x, lamp.y))) * vec3(5.0, 4.2, 3.1) * mains;
       }
       light *= 0.55 + 0.7 * r2;
       light *= 1.0 + 0.5 * lamps;
+      // Without power only daylight reaches in.
+      light *= mix(mix(0.6, 0.05, lamps), 1.0, mains);
       c *= mix(vec3(1.0), vec3(1.15, 0.95, 0.7), lamps);
-    } else if (r2 > mix(0.86, 0.5, lamps)) { light = mix(0.45, 0.8, lamps); c *= vec3(1.25, 1.0, 0.7); }
+    } else if (r2 > mix(mix(0.99, 0.92, lamps), mix(0.86, 0.5, lamps), mains)) {
+      // A few homes have candles or a battery when the power is off.
+      light = mix(0.45, 0.8, lamps); c *= vec3(1.25, 1.0, 0.7); }
     else light *= 1.0 - 0.85 * lamps;
     c *= light * (1.0 - 0.6 * hit.z);
     if (!shop) {
@@ -103,7 +107,7 @@ const HELPERS = /* glsl */ `
       else if (r2 > 0.6 && p.y > 0.42 + r * 0.4) c = vec3(0.52, 0.5, 0.45) * 0.5 * (0.85 + 0.15 * step(0.5, fract(p.y * 40.0)));
       else return c;
       // Cloth in a lit room glows, and goes dark in an empty one.
-      c *= mix(vec3(1.0), r2 > 0.5 ? vec3(1.1, 0.8, 0.5) : vec3(0.05), lamps);
+      c *= mix(vec3(1.0), r2 > mix(0.92, 0.5, mains) ? vec3(1.1, 0.8, 0.5) : vec3(0.05), lamps);
     }
     return c;
   }
@@ -143,10 +147,10 @@ const SURFACE = /* glsl */ `
     }
     if (id == ${LAYER.slabs} || id == ${LAYER.brickPaving}) diffuseColor.rgb *= 0.78 + 0.34 * noise(vPlace.xz * 0.5);
     if (id == ${LAYER.iron}) surfaceRough = 0.55;
-    if (id == ${LAYER.signsA} || id == ${LAYER.signsB}) glow = diffuseColor.rgb * 0.45 * lamps;
+    if (id == ${LAYER.signsA} || id == ${LAYER.signsB}) glow = diffuseColor.rgb * 0.45 * lamps * mains;
   } else if (id == ${LAYER.gloss}) { surfaceRough = 0.3; mirror = 1.0; }
   else if (id == ${LAYER.metal}) { surfaceRough = 0.42; surfaceMetal = 0.7; }
-  else if (id == ${LAYER.glow}) glow = diffuseColor.rgb * 1.6 * lamps;
+  else if (id == ${LAYER.glow}) glow = diffuseColor.rgb * 1.6 * lamps * mains;
   else if (id >= ${LAYER.sashRow}) {
     // Windows seen from too far away to need real frames and sills.
     vec2 p = fract(vMetres);
@@ -159,7 +163,7 @@ const SURFACE = /* glsl */ `
     diffuseColor.rgb = mix(wall, vec3(0.05, 0.06, 0.07) + r * 0.05, pane);
     surfaceRough = mix(0.85, 0.08, pane);
     mirror = pane * 0.8;
-    glow = vec3(1.0, 0.7, 0.4) * pane * step(0.62, r) * (0.25 + 0.5 * r) * lamps;
+    glow = vec3(1.0, 0.7, 0.4) * pane * step(mix(0.95, 0.62, mains), r) * (0.25 + 0.5 * r) * lamps;
   }
 `
 
@@ -182,9 +186,9 @@ const WALKER = {
 export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null }, options: MeshStandardMaterialParameters = {}, walk?: Walk) {
   const material = new MeshStandardMaterial({ vertexColors: true, ...options })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, lit: SKY.lit, roomAt: SKY.roomAt, roomSize: SKY.roomSize, ...(walk && walk !== 'each' && { walkPhase: walk.phase, walkSwing: walk.swing, walkSpeed: walk.speed }) })
+    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, mains: SKY.mains, windTime: WIND.time, wind: WIND.strength, lit: SKY.lit, roomAt: SKY.roomAt, roomSize: SKY.roomSize, ...(walk && walk !== 'each' && { walkPhase: walk.phase, walkSwing: walk.swing, walkSpeed: walk.speed }) })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float layer;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (walk ? `\n${walk === 'each' ? 'attribute vec3 gait;' : 'uniform float walkPhase, walkSwing, walkSpeed;'}\n${GAIT}` : ''))
+      .replace('#include <common>', '#include <common>\nattribute float layer;\nuniform float windTime, wind;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (walk ? `\n${walk === 'each' ? 'attribute vec3 gait;' : 'uniform float walkPhase, walkSwing, walkSpeed;'}\n${GAIT}` : ''))
       // Colours are stored as square roots to keep dark tones smooth in 8 bits.
       .replace('#include <color_vertex>', `
         vColor = vec4(color.rgb * color.rgb, 1.0);
@@ -200,7 +204,13 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
         #ifdef USE_INSTANCING
           placed = instanceMatrix * placed;
         #endif
-        vPlace = (modelMatrix * placed).xyz;`)
+        vPlace = (modelMatrix * placed).xyz;
+        if (int(layer + 0.5) == ${LAYER.stripes}) {
+          // Canvas lifts and snaps. Corners that touch move together, because only their place counts.
+          float flap = sin(windTime * 9.0 + vPlace.x * 2.1 + vPlace.z * 1.7) + 0.6 * sin(windTime * 14.3 + vPlace.x * 3.7);
+          mvPosition.xyz += (viewMatrix * vec4(0.35, 1.0, -0.35, 0.0)).xyz * (1.6 + flap) * 0.035 * wind * wind;
+          gl_Position = projectionMatrix * mvPosition;
+        }`)
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `${HELPERS}\nvoid main() {`)
       .replace('#include <color_fragment>', SURFACE)
@@ -330,7 +340,13 @@ export function leafMaterial() {
   const material = new MeshStandardMaterial({ map, alphaTest: 0.35, alphaToCoverage: true, side: DoubleSide, vertexColors: true, roughness: 0.75 })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.softLight = SKY.soft
-    shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(color.rgb * color.rgb, 1.0);')
+    Object.assign(shader.uniforms, { windTime: WIND.time, wind: WIND.strength })
+    shader.vertexShader = 'uniform float windTime, wind;\n' + shader.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(color.rgb * color.rgb, 1.0);')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        // Palm fronds use the right half of the picture, from stalk to tip, and hold on at the stalk.
+        float loose = uv.x > 0.5 ? (uv.x - 0.5) * 2.0 : 0.28, slow = windTime * 1.7 + position.x * 0.31 + position.z * 0.23, fast = windTime * 6.1 + position.x * 2.3 + position.y * 1.9 + position.z * 1.7;
+        float bend = wind * (0.55 + 0.3 * sin(slow)) + (0.05 + 0.3 * wind) * 0.35 * sin(fast);
+        transformed += vec3(0.69, -0.18 * wind, -0.724) * bend * loose;`)
     // Both sides of a card share the crown's own rounded shading, plus light glowing through.
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.16, 0.2, 0.05) * softLight;')

@@ -7,7 +7,7 @@ import { LENS, LENSES, lensAt, robotPosts } from './furniture'
 import { robotClock, robotFor } from './robots'
 import type { Signal } from './robots'
 
-const LIT: Record<Signal, number> = { go: 0, slow: 1, stop: 2 }
+const LIT: Record<Signal, number> = { go: 0, slow: 1, stop: 2 }, DARK = 3
 
 /** The one lit lens on every robot, drawn together. `lamps` is 0 by day and 1 after dark, when the lenses shine. */
 export function RobotLights({ city, lamps }: { city: City; lamps?: { value: number } }) {
@@ -23,10 +23,11 @@ export function RobotLights({ city, lamps }: { city: City; lamps?: { value: numb
     material.color.setScalar(1.3 + 1.6 * (lamps?.value ?? 0))
     let changed = false
     posts.forEach((post, i) => {
-      const k = LIT[robotFor(post.street.name, robotClock.seconds)]
+      const k = robotClock.on ? LIT[robotFor(post.street.name, robotClock.seconds)] : DARK
       if (showing[i] === k) return
       showing[i] = k
       changed = true
+      if (k === DARK) { mesh.setMatrixAt(i, m.makeScale(0, 0, 0)); return }
       out.set(post.back[0], 0, post.back[1])
       mesh.setMatrixAt(i, m.makeBasis(x.crossVectors(up, out), up, out).setPosition(...lensAt(post, k, 0.235)))
       mesh.setColorAt(i, colours[k])

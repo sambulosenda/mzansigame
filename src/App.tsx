@@ -30,6 +30,9 @@ const LIMIT = Number(new URLSearchParams(location.search).get('frames'))
 /** ?time=20.5 lights the street for half past eight in the evening, for screenshots. */
 const HOUR = parseFloat(new URLSearchParams(location.search).get('time') ?? '')
 if (Number.isFinite(HOUR)) daytime.minutes = HOUR * 60
+/** ?day=2 shows that day's wind and load-shedding. */
+const DAY = Number(new URLSearchParams(location.search).get('day'))
+if (Number.isInteger(DAY) && DAY > 0) daytime.day = DAY
 
 /** #view-3 opens the third viewpoint with no controls, for screenshots. */
 function openHash(city: City) {

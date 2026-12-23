@@ -48,6 +48,16 @@ export function lightAt(minutes: number, noon: number) {
 /** Most lamps that light any one spot. The nearest ones to the player are used. */
 export const LIT = 10
 
+/** The south-easter. In town it comes over the mountain and runs down the streets towards the harbour. */
+export const WIND = {
+  time: { value: 0 },
+  /** From 0 to 1, gusts included. */
+  strength: { value: 0 },
+  /** How much of the tablecloth lies on the mountain. */
+  cloud: { value: 1 },
+  way: new Vector3(0.69, 0, -0.724),
+}
+
 /** Read by every shader that needs to know the time of day. */
 export const SKY = {
   /** Direction to the sun, wherever it is. */
@@ -59,6 +69,8 @@ export const SKY = {
   /** Strength of soft light compared with daytime. */
   soft: { value: 1 },
   lamps: { value: 0 },
+  /** 1 with the power on, 0 during load-shedding. */
+  mains: { value: 1 },
   /** Position and strength of the nearest lamps. */
   /** The lit room players can enter: a corner and direction along its front, then its width, depth, floor and brightness. */
   roomAt: { value: new Vector4(0, 0, 1, 0) }, roomSize: { value: new Vector4() },

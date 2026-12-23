@@ -95,6 +95,7 @@ function Clock({ places }: { places: Places }) {
     if ((sinceSave.current += dt) > 5) { sinceSave.current = 0; if (useLife.getState().riding < 0) save() }
     const s = useLife.getState(), here: Pt = [player.x, player.z]
     if (!s.life) return
+    daytime.day = (s.life.week - 1) * 7 + s.life.day
     // A round moves on a stop at a time, so let the light catch up gently.
     daytime.minutes = s.life.trip && Math.abs(s.life.time - daytime.minutes) < 60 ? daytime.minutes + (s.life.time - daytime.minutes) * Math.min(1, dt * 0.35) : s.life.time
     const near = s.riding < 0 ? nearestSpot(places, here, usable)?.id ?? null : null

@@ -1,6 +1,6 @@
 /** Drives the taxis and cars round their loop. Kept outside React because it changes every frame. */
 import type { InstancedMesh } from 'three'
-import { robotFor } from '../city/robots'
+import { robotClock, robotFor } from '../city/robots'
 import type { Lane, Loop } from './route'
 import { ahead } from './route'
 
@@ -9,7 +9,7 @@ const CRUISE = 9, HURRY = 14, GAP = 8.5
 /** Metres a second gained or lost each second: pulling away, a normal stop, and a hard one. */
 const PULL = 2.3, BRAKE = 3.2, STAMP = 7.5
 
-export type Taxi = { d: number; speed: number; /** Seconds left at a stop. */ halt: number; /** Stop just served, so it isn't served twice. */ last: number }
+export type Taxi = { d: number; speed: number; /** Seconds left at a stop. */ halt: number; /** Stop just served, so it isn't served twice. */ last: number; /** With the robots dark: the crossing it has just given way at, and how long it has waited there. */ gave: number; waited: number }
 
 /** The drawn taxis, for anything that rides inside one. */
 export const hull: { mesh: InstancedMesh | null } = { mesh: null }
@@ -17,7 +17,7 @@ export const hull: { mesh: InstancedMesh | null } = { mesh: null }
 export const fleet: { x: number; z: number; speed: number; halt: number; blocked: boolean }[] = []
 
 const start = (lane: Lane, count: number): Taxi[] =>
-  Array.from({ length: count }, (_, i) => ({ d: (lane.path.length * (i + 0.35)) / count, speed: CRUISE, halt: 0, last: -1 }))
+  Array.from({ length: count }, (_, i) => ({ d: (lane.path.length * (i + 0.35)) / count, speed: CRUISE, halt: 0, last: -1, gave: -1, waited: 0 }))
 
 export const startTaxis = (loop: Loop) => start(loop, TAXIS)
 export const startCars = (loop: Loop) => start(loop.cars, CARS)
@@ -32,8 +32,22 @@ export type Demand = {
   blocked: (i: number) => boolean
 }
 
+/** Dark robots make every crossing a four-way stop: pull up, look, then go. */
+function fourWay(lane: Lane, t: Taxi, dt: number) {
+  let room = Infinity
+  for (const r of lane.robots) {
+    const left = ahead(lane, t.d, r.d)
+    if (r.d === t.gave) { if (left > 60) t.gave = -1; else continue }
+    if (left > 60) continue
+    if (left < 0.6 && t.speed < 0.3 && (t.waited += dt) > 1.3) { t.gave = r.d; t.waited = 0; continue }
+    room = Math.min(room, left)
+  }
+  return room
+}
+
 /** Room to the next robot that says stop, or orange with time to brake. */
-function robotRoom(lane: Lane, t: Taxi, seconds: number) {
+function robotRoom(lane: Lane, t: Taxi, seconds: number, dt: number) {
+  if (!robotClock.on) return fourWay(lane, t, dt)
   let room = Infinity
   for (const r of lane.robots) {
     const left = ahead(lane, t.d, r.d), says = robotFor(r.street, seconds)
@@ -59,7 +73,7 @@ export function moveTaxis(loop: Loop, taxis: Taxi[], dt: number, want: Demand, s
   taxis.forEach((t, i) => {
     if (t.halt > 0) { t.halt -= dt; t.speed = 0; return }
     const mine = i === want.riding, stop = mine ? want.off : want.riding < 0 ? want.waiting : -1
-    let room = robotRoom(loop, t, seconds)
+    let room = robotRoom(loop, t, seconds, dt)
     if (stop >= 0 && stop !== t.last) {
       const left = ahead(loop, t.d, loop.stops[stop].d)
       if (left < 0.6) { t.halt = 9; t.last = stop; t.speed = 0; return }
@@ -75,5 +89,5 @@ export function moveTaxis(loop: Loop, taxis: Taxi[], dt: number, want: Demand, s
 
 export function moveCars(loop: Loop, cars: Taxi[], dt: number, blocked: (i: number) => boolean, seconds: number) {
   // Each driver has their own idea of a sensible speed.
-  cars.forEach((t, i) => drive(loop.cars, cars, i, blocked(i) ? 0 : robotRoom(loop.cars, t, seconds), CRUISE + (i % 4) * 0.9, dt))
+  cars.forEach((t, i) => drive(loop.cars, cars, i, blocked(i) ? 0 : robotRoom(loop.cars, t, seconds, dt), CRUISE + (i % 4) * 0.9, dt))
 }
