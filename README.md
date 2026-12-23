@@ -92,7 +92,7 @@ The server refuses anyone moving faster than a run, and any name, phrase or garm
 
 `npm run online:build` then `npm run online:start` serves the game and its shared streets from one web address, on `PORT`. The game connects back to wherever it was loaded from, so there is no address to set. Only pages from `SITES` (or `RENDER_EXTERNAL_URL`, which Render sets by itself) may open a street.
 
-`render.yaml` sets this up on [Render](https://render.com/deploy?repo=https://github.com/sambulosenda/mzansigame/tree/claude/project-thread-hkreg0): free plan, Frankfurt. It follows the branch named in that file, so pushing there changes what players see and ends any game in progress. Things to know about the free plan:
+`render.yaml` sets this up on [Render](https://render.com/deploy?repo=https://github.com/sambulosenda/mzansigame/tree/claude/project-thread-hkreg0): free plan, Frankfurt. It follows the branch named in that file, so pushing there changes what players see and ends any game with friends in progress. `/health` says how many streets and players are on, so push when it says none. Things to know about the free plan:
 
 - It sleeps after 15 minutes with nobody on it, and the next visitor waits about a minute.
 - It has 5 GB of traffic a month. A phone downloads about 4.6 MB the first time, and playing with friends uses about 5 MB an hour each.

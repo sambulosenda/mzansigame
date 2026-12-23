@@ -29,7 +29,8 @@ matchMaker.controller.exposedMethods = ['joinOrCreate', 'reconnect']
 const game = fileURLToPath(new URL('../dist-online', import.meta.url))
 function serveGame(app: express.Application) {
   app.disable('x-powered-by')
-  app.get('/health', (_, res) => { res.send('ok') })
+  // Look here before putting a new version online, because that ends every open street.
+  app.get('/health', (_, res) => { res.set('Cache-Control', 'no-store').json({ ok: true, streets: host.open, players: matchMaker.stats.local.ccu }) })
   if (!existsSync(game)) return
   app.use((req, res, next) => {
     // For people with the link, not for search engines.
