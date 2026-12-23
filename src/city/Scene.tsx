@@ -12,7 +12,7 @@ import { buildBuildings, seeded } from './buildings'
 import type { City } from './data'
 import { coarse } from './coarse'
 import { cityMaterial, laceMaterial, leafMaterial } from './materials'
-import { Patches, place } from './moving'
+import { Patches, place, shade, shadeGeometry, stand } from './moving'
 import { buildMountain, mountainMaterial, plateauRim } from './mountain'
 import { Post } from './Post'
 import { Light } from './Lighting'
@@ -22,9 +22,10 @@ import { useDressed } from '../life/dress'
 import { LifeWorld } from '../life/World'
 import { shared } from '../friends/shared'
 import { strideTurn } from './gait'
-import { carGeometry, WALKERS, personGeometry } from './loft'
+import { axlesOf, carGeometry, WALKERS, personGeometry } from './loft'
 import type { PersonKind } from './loft'
 import { parkedCars } from './parked'
+import type { Stance } from './moving'
 import type { ParkedCar } from './parked'
 import { buildFixtures, createPath } from './props'
 import { RobotLights } from './RobotLights'
@@ -207,7 +208,7 @@ function Parked({ city, material }: { city: City; material: Material }) {
     }
     return SHAPES.map((shape, k) => {
       const geometry = carGeometry(shape)
-      return { geometry, light: coarse(geometry, LOST), blocks: [...areas.values()].map((spots) => spots.filter((_, n) => n % SHAPES.length === k)).filter((b) => b.length) }
+      return { geometry, light: coarse(geometry, LOST), stance: axlesOf(shape), blocks: [...areas.values()].map((spots) => spots.filter((_, n) => n % SHAPES.length === k)).filter((b) => b.length) }
     })
   }, [city])
   useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.light.dispose() }), [kinds])
@@ -216,7 +217,7 @@ function Parked({ city, material }: { city: City; material: Material }) {
     if (Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 6) return
     last.current = [player.x, player.z]
     const m = new Matrix4(), paint = new Color()
-    kinds.forEach(({ blocks: all }, k) => {
+    kinds.forEach(({ blocks: all, stance }, k) => {
       const near = full.current[k]
       let n = 0
       all.forEach((spots, b) => {
@@ -224,7 +225,7 @@ function Parked({ city, material }: { city: City; material: Material }) {
         let far = 0
         for (const s of spots) {
           const to = near && Math.hypot(s.x - player.x, s.z - player.z) < CLOSE && n < NEAREST ? near : mesh, slot = to === near ? n++ : far++
-          to?.setMatrixAt(slot, place(m, s.x, city.ground.heightAt(s.x, s.z) + ROAD, s.z, s.dx, s.dz))
+          to?.setMatrixAt(slot, stand(m, city.ground, s.x, s.z, s.dx, s.dz, stance, ROAD))
           to?.setColorAt(slot, paint.set(s.colour))
         }
         if (mesh) finish(mesh, far)
@@ -232,12 +233,24 @@ function Parked({ city, material }: { city: City; material: Material }) {
       if (near) finish(near, n)
     })
   }, -0.6)
-  return kinds.map(({ geometry, light, blocks: all }, k) => (
+  return <><Shades city={city} kinds={kinds} />{kinds.map(({ geometry, light, blocks: all }, k) => (
     <Fragment key={SHAPES[k]}>
       <instancedMesh ref={(r) => { full.current[k] = r }} args={[geometry, material, NEAREST]} castShadow />
       {all.map((spots, b) => <instancedMesh key={b} ref={(r) => { blocks.current[k][b] = r }} args={[light, material, spots.length]} castShadow />)}
     </Fragment>
-  ))
+  ))}</>
+}
+/** The dark patch under every parked car. They never move, so it is laid once. */
+function Shades({ city, kinds }: { city: City; kinds: { stance: Stance; blocks: ParkedCar[][] }[] }) {
+  const mesh = useMemo(() => {
+    const all = kinds.flatMap(({ stance, blocks }) => blocks.flat().map((s) => ({ s, stance }))), m = new Matrix4()
+    const made = new InstancedMesh(shadeGeometry(4.1, 1.72), shade, all.length)
+    all.forEach(({ s, stance }, i) => made.setMatrixAt(i, stand(m, city.ground, s.x, s.z, s.dx, s.dz, stance, ROAD)))
+    made.frustumCulled = false
+    return made
+  }, [city, kinds])
+  useEffect(() => () => { mesh.geometry.dispose(); mesh.dispose() }, [mesh])
+  return <primitive object={mesh} />
 }
 const NEAREST = 40
 function finish(mesh: InstancedMesh, count: number) {

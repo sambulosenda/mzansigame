@@ -230,7 +230,7 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
     }
     return () => { hull.mesh = null }
   }, [taxis, loop])
-  return <><Vehicles units={units} geometry={geometry} axles={AXLES} material={material} body={ref} shadow={[6.4, 3]} /><instancedMesh ref={doors} args={[door, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Headlights of={ref} units={units} nose={2.71} tail={-2.71} high={0.755} back={0.88} out={0.55} apart={0.09} /></>
+  return <><Vehicles units={units} geometry={geometry} axles={AXLES} material={material} body={ref} shadow={[5.4, 1.84]} /><instancedMesh ref={doors} args={[door, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Headlights of={ref} units={units} nose={2.71} tail={-2.71} high={0.755} back={0.88} out={0.55} apart={0.09} /></>
 }
 
 const AXLES = axlesOf('taxi')
@@ -240,6 +240,9 @@ function steer(u: Unit, lane: Lane, t: Taxi, city: City, axles: Axles) {
   put(u.front, t.d + axles.front)
   put(u.back, t.d + axles.back)
   put(u.aim, t.d + axles.front + 3)
+  const x = (u.front.x + u.back.x) / 2, z = (u.front.z + u.back.z) / 2, long = Math.hypot(u.front.x - u.back.x, u.front.z - u.back.z) || 1
+  const sx = (-(u.front.z - u.back.z) / long) * axles.out, sz = ((u.front.x - u.back.x) / long) * axles.out
+  u.tip = city.ground.heightAt(x + sx, z + sz) - city.ground.heightAt(x - sx, z - sz)
   u.speed = t.speed
 }
 /** The player is standing in the road just ahead of a vehicle with its nose at `nose`. */
@@ -269,7 +272,7 @@ function Cars({ city, places, material }: { city: City; places: Places; material
   }, [kinds])
   return kinds.map((k) => (
     <Fragment key={k.shape}>
-      <Vehicles units={k.units} geometry={k.geometry} axles={k.axles} material={material} body={k.body} shadow={[4.9, 2.5]} />
+      <Vehicles units={k.units} geometry={k.geometry} axles={k.axles} material={material} body={k.body} shadow={[4.1, 1.72]} />
       <Headlights of={k.body} units={k.units} nose={2.03} tail={k.shape === 'sedan' ? -2.28 : -1.98} high={k.shape === 'suv' ? 0.755 : 0.555} back={k.shape === 'suv' ? 0.9 : 0.7} out={0.47} apart={0.09} />
     </Fragment>
   ))

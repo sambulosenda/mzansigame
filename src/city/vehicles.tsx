@@ -6,11 +6,13 @@ import { DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BufferGeometry, InstancedMesh, Material } from 'three'
 import { wheelGeometry } from './loft'
 import type { Axles } from './loft'
-import { Patches } from './moving'
+import { shade, shadeGeometry } from './moving'
 
 /** One vehicle. The driver fills in where its axles are and how fast it goes; the rest is worked out here. */
 export type Unit = {
   front: Vector3; back: Vector3
+  /** How much higher the road is under the right wheels than the left. */
+  tip: number
   speed: number
   /** Where the road leads a little ahead of the nose, for steering. */
   aim: Vector3
@@ -18,7 +20,7 @@ export type Unit = {
   blurred: boolean
   was: number; spin: number; pitch: number; pitchRate: number; roll: number; rollRate: number; way: number
 }
-export const newUnit = (): Unit => ({ front: new Vector3(), back: new Vector3(), aim: new Vector3(), speed: 0, braking: false, blurred: false, was: 0, spin: 0, pitch: 0, pitchRate: 0, roll: 0, rollRate: 0, way: NaN })
+export const newUnit = (): Unit => ({ front: new Vector3(), back: new Vector3(), tip: 0, aim: new Vector3(), speed: 0, braking: false, blurred: false, was: 0, spin: 0, pitch: 0, pitchRate: 0, roll: 0, rollRate: 0, way: NaN })
 
 /** Furthest a wheel is shown to turn between two pictures. Past half the gap between spokes it would seem to run backwards. */
 export const MOST = 0.42
@@ -50,22 +52,26 @@ export function settle(u: Unit, axles: Axles, dt: number) {
 export function Vehicles({ units, geometry, axles, material, body, shadow, spring = 1 }: {
   units: Unit[]; geometry: BufferGeometry; axles: Axles; material: Material; body: RefObject<InstancedMesh | null>; shadow: [number, number]; spring?: number
 }) {
-  const wheels = useRef<InstancedMesh>(null), smears = useRef<InstancedMesh>(null)
+  const wheels = useRef<InstancedMesh>(null), shades = useRef<InstancedMesh>(null), smears = useRef<InstancedMesh>(null)
   const [wheel, smear] = useMemo(() => [wheelGeometry(axles.r), wheelGeometry(axles.r, true)], [axles.r])
+  const under = useMemo(() => shadeGeometry(...shadow), [shadow[0], shadow[1]])
   const t = useMemo(() => ({ base: new Matrix4(), m: new Matrix4(), part: new Matrix4(), q: new Quaternion(), r: new Quaternion(), at: new Vector3(), one: new Vector3(1, 1, 1), time: 0 }), [])
-  useEffect(() => () => { wheel.dispose(); smear.dispose() }, [wheel, smear])
+  useEffect(() => () => { wheel.dispose(); smear.dispose(); under.dispose() }, [wheel, smear, under])
   useFrame((_, raw) => {
-    if (!body.current || !wheels.current || !smears.current) return
+    if (!body.current || !wheels.current || !smears.current || !shades.current) return
     const dt = Math.min(raw, 0.05), { base, m, part, q, r, at, one } = t
     t.time += dt
     units.forEach((u, i) => {
       const way = settle(u, axles, dt), span = axles.front - axles.back
       // The chassis lies along the road, uphill or down, so all four wheels touch it.
       q.setFromAxisAngle(Y, way).multiply(r.setFromAxisAngle(Z, Math.asin(Math.max(-0.5, Math.min(0.5, (u.front.y - u.back.y) / span)))))
+        .multiply(r.setFromAxisAngle(X, -Math.atan2(u.tip, axles.out * 2)))
       at.copy(u.back).addScaledVector(u.front, 1).multiplyScalar(0.5)
       base.compose(at, q, one)
       const mid = (axles.front + axles.back) / 2, rough = Math.min(1, u.speed / 7), k = t.time * 9 + i * 2.7
       const bump = (Math.sin(k) * 0.006 + Math.sin(k * 2.3) * 0.003) * rough + Math.sin(t.time * 75 + i) * 0.0012
+      // The shade stays on the road while the body moves on its springs.
+      shades.current!.setMatrixAt(i, m.copy(base).multiply(part.makeTranslation(-mid, 0, 0)))
       m.copy(base).multiply(part.makeTranslation(-mid, 0.45 + bump * spring, 0))
         .multiply(part.makeRotationFromQuaternion(q.setFromAxisAngle(Z, (u.pitch + Math.sin(k * 1.4) * 0.0022 * rough) * spring).multiply(r.setFromAxisAngle(X, (u.roll + Math.sin(k * 0.9) * 0.0035 * rough) * spring))))
         .multiply(part.makeTranslation(0, -0.45, 0))
@@ -83,14 +89,14 @@ export function Vehicles({ units, geometry, axles, material, body, shadow, sprin
       }
     })
     body.current.instanceMatrix.needsUpdate = true
-    wheels.current.instanceMatrix.needsUpdate = smears.current.instanceMatrix.needsUpdate = true
+    shades.current.instanceMatrix.needsUpdate = wheels.current.instanceMatrix.needsUpdate = smears.current.instanceMatrix.needsUpdate = true
   }, -1.5)
   return (
     <>
       <instancedMesh ref={body} args={[geometry, material, units.length]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
       <instancedMesh ref={wheels} args={[wheel, material, units.length * 4]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
       <instancedMesh ref={smears} args={[smear, material, units.length * 4]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
-      <Patches of={body} count={units.length} size={shadow} />
+      <instancedMesh ref={shades} args={[under, shade, units.length]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
     </>
   )
 }
