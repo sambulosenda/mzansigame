@@ -5,6 +5,8 @@ import { Color, Matrix4 } from 'three'
 import type { InstancedMesh, Texture } from 'three'
 import type { Pt } from '../shared/geometry'
 import { daytime, player } from '../store'
+import { boundsOf } from '../player/bounds'
+import { person } from './footing'
 import type { Assets } from './assets'
 import type { City } from './data'
 import { WALKERS, personGeometry } from './loft'
@@ -49,11 +51,13 @@ export function bystanders({ props, collider }: Pick<City, 'props' | 'collider'>
 const CLOSE = 20, GONE = 170
 /** The sellers pack up in the evening and everyone goes home. */
 const OPENS = 6 * 60 + 30, SHUTS = 18 * 60 + 30
+const atWork = () => daytime.minutes >= OPENS && daytime.minutes < SHUTS
 
 export function Bystanders({ city, assets, street }: { city: City; assets: Assets; street: { value: Texture | null } }) {
   const material = useMemo(() => cityMaterial(assets.surfaces, street, {}, { phase: { value: 0 }, swing: { value: 0 }, speed: { value: 1.4 } }), [assets, street])
   const kinds = useMemo(() => {
     const all = bystanders(city)
+    boundsOf(city).add('bystanders', all.map((p) => person(p.x, p.z)), atWork)
     return [...new Set(all.map((p) => p.kind))].map((kind) => ({ kind, mine: all.filter((p) => p.kind === kind), shapes: [false, true].map((far) => personGeometry(kind, false, undefined, far)) }))
   }, [city])
   useEffect(() => () => { material.dispose(); kinds.forEach((k) => k.shapes.forEach((g) => g.dispose())) }, [material, kinds])
@@ -61,7 +65,7 @@ export function Bystanders({ city, assets, street }: { city: City; assets: Asset
   if (!meshes.current.length) meshes.current = kinds.map(() => [{ current: null }, { current: null }])
   const m = useMemo(() => new Matrix4(), []), coat = useMemo(() => new Color(), [])
   useFrame(() => {
-    const open = daytime.minutes >= OPENS && daytime.minutes < SHUTS
+    const open = atWork()
     if (open === was.current && Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 3) return
     was.current = open
     last.current = [player.x, player.z]

@@ -7,6 +7,7 @@ import { lampPosts } from './lamps'
 import { addFurniture } from './furniture'
 import { addMall } from './mall'
 import { LAYER } from './surfaces'
+import { footings, trunk } from './footing'
 import { tube } from './loft'
 import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
@@ -29,6 +30,7 @@ function card(leaves: Mesher, at: V3, heart: V3, size: number, r: () => number, 
 
 function tree(m: Mesher, leaves: Mesher, at: V3, r: () => number) {
   const high = 5.5 + r() * 3.5, colour = hex(LEAF[Math.floor(r() * LEAF.length)]), lean = (r() - 0.5) * 0.6
+  m.blocks.push(trunk(at, 0.2))
   const fork = high * 0.36, wide = high * 0.36
   tube(m, [[at[0], at[1] - 0.1, at[2], 0.24, 0.24], [at[0], at[1] + 0.3, at[2], 0.17, 0.17], [at[0] + lean * 0.3, at[1] + fork * 0.6, at[2], 0.14, 0.14], [at[0] + lean, at[1] + fork, at[2], 0.13, 0.13]], TRUNK, LAYER.planks)
   const heart: V3 = [at[0] + lean, at[1] + high * 0.66, at[2]]
@@ -46,6 +48,7 @@ function tree(m: Mesher, leaves: Mesher, at: V3, r: () => number) {
 }
 
 function palm(m: Mesher, leaves: Mesher, at: V3, high: number) {
+  m.blocks.push(trunk(at, 0.3))
   const bend = (y: number) => Math.sin(y / high) * 0.5
   tube(m, Array.from({ length: 8 }, (_, i): [number, number, number, number, number] => { const y = (i / 7) * high; return [at[0] + bend(y), at[1] + y, at[2], 0.3 - 0.12 * (i / 7), 0.3 - 0.12 * (i / 7)] }), hex(0x8a7558), LAYER.planks, 9)
   const top: V3 = [at[0] + bend(high), at[1] + high, at[2]]
@@ -88,6 +91,7 @@ function stall(m: Mesher, at: V3, axis: Pt, colour: Rgb) {
       else { m.column(q, 0.07, 0.05, high, c, 5, true, LAYER.planks); m.column([q[0], q[1] + high, q[2]], 0.055, 0.02, 0.1, shade(c, 0.7), 5, true, LAYER.planks) }
     }
   // Shirts and cloths hung along the back.
+  m.block(p(0, 0.6, -1.1), axis, 3.2, 0.1, 1.4)
   m.box(p(0, 2.02, -1.1), axis, [3.3, 0.03, 0.03], METAL, 'fbtu')
   for (let i = 0; i < 9; i++) {
     const s = -1.4 + i * 0.35, long = 0.75 + r() * 0.6, c = shade(hex(goods[Math.floor(r() * goods.length)]), 0.75 + r() * 0.3), w = 0.16, t = -1.1 + (r() - 0.5) * 0.08
@@ -97,12 +101,15 @@ function stall(m: Mesher, at: V3, axis: Pt, colour: Rgb) {
   if (r() > 0.4) m.box(p(1.15, 0, -0.55), axis, [0.55, 0.38, 0.4], hex(0x9a7a54), 'fblrt', LAYER.planks)
 }
 
-/** Everything that stands still, merged by area so the camera can skip what it can't see. */
-export function buildFixtures(city: City) {
+const built = new WeakMap<City, ReturnType<typeof build>>()
+/** Everything that stands still, merged by area so the camera can skip what it can't see, and the ground each thing takes up. */
+export const buildFixtures = (city: City) => { const had = built.get(city) ?? build(city); built.set(city, had); return had }
+
+function build(city: City) {
   const areas = new Map<string, { m: Mesher; leaves: Mesher }>()
   const area = (x: number, z: number) => {
     const key = `${Math.floor(x / 400)},${Math.floor(z / 400)}`
-    const m = areas.get(key) ?? { m: new Mesher(), leaves: new Mesher() }
+    const m = areas.get(key) ?? { m: new Mesher(true), leaves: new Mesher() }
     areas.set(key, m)
     return m
   }
@@ -148,7 +155,7 @@ export function buildFixtures(city: City) {
     const px = kerb.at[0] + out[0] * 7 - out[1] * 3.5, pz = kerb.at[1] + out[1] * 7 + out[0] * 3.5, a = area(px, pz)
     palm(a.m, a.leaves, [px, ground.heightAt(px, pz), pz], 10.5)
   }
-  return [...areas.values()].map(({ m, leaves }) => ({ solid: m.build(), leaves: leaves.empty ? null : leaves.build() }))
+  return [...areas.values()].map(({ m, leaves }) => ({ solid: m.build(), leaves: leaves.empty ? null : leaves.build(), footings: footings(m.blocks, ground.heightAt) }))
 }
 
 function nearestOnRoute(route: Pt[], p: Pt) {

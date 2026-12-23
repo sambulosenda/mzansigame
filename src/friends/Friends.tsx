@@ -1,4 +1,5 @@
 /** The other players on a shared street, and its clock. */
+import { boundsOf } from '../player/bounds'
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
@@ -43,7 +44,7 @@ function Clock({ city }: { city: City }) {
       const dx = player.x - w.x, dz = player.z - w.z, gap = Math.hypot(dx, dz)
       if (w.slot === slot || gap >= APART) continue
       const by = Math.min(APART - gap, SHUFFLE * Math.min(raw, 0.05)), [ux, uz] = gap > 0.01 ? [dx / gap, dz / gap] : [Math.cos(slot), Math.sin(slot)]
-      ;[player.x, player.z] = city.walls.resolve(player.x + ux * by, player.z + uz * by, 0.4)
+      ;[player.x, player.z] = boundsOf(city).step(player.x, player.z, ux * by, uz * by)
     }
   }, -3)
   return null

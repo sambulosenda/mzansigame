@@ -1,3 +1,5 @@
+import { boundsOf } from '../player/bounds'
+import { footings, person } from '../city/footing'
 /** Everything the day in the life adds to the street: taxis, stalls' people, signs, the pointer and the room. */
 import { Html } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -58,8 +60,8 @@ export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; 
   const playing = useLife((s) => !!s.life)
 
   useEffect(() => {
-    world.put = ([x, z], face) => {
-      const [px, pz] = city.walls.resolve(x, z, 0.4)
+    world.put = ([x, z], face, exact) => {
+      const [px, pz] = exact ? [x, z] : boundsOf(city).free(x, z)
       Object.assign(player, { x: px, z: pz, y: city.ground.heightAt(px, pz) })
       if (face) { player.facing = Math.atan2(face[0], -face[1]); input.yaw = player.facing }
     }
@@ -325,7 +327,7 @@ function Shut({ geometry, material, of, count }: { geometry: BufferGeometry; mat
 /** Taxi stop poles, and pavement boards outside the places you can use. */
 function Signs({ city, places, material }: { city: City; places: Places; material: Material }) {
   const geometry = useMemo(() => {
-    const m = new Mesher(), BLUE = hex(0x1f4f8f), WHITE = hex(0xf1efe8), POLE = hex(0x8d9496)
+    const m = new Mesher(true), BLUE = hex(0x1f4f8f), WHITE = hex(0xf1efe8), POLE = hex(0x8d9496)
     for (const s of places.spots) {
       // Beside where the player stands, not in the way.
       // At the clothes shop it goes on the far side, out of the picture while you try things on.
@@ -342,6 +344,7 @@ function Signs({ city, places, material }: { city: City; places: Places; materia
         }
       } else if (s.id === 'cafe' || s.id === 'dorm' || s.id === 'clothes' || s.id === 'furniture') {
         const lean = 0.2, high = 0.95, c = hex(({ cafe: 0x24332c, clothes: 0x7a2347, furniture: 0x8a4b1f } as Record<string, number>)[s.id] ?? 0x274a66)
+        m.block([x, y, z], side, 0.64, 0.4, high)
         for (const k of [-1, 1]) {
           const at = (t: number, up: number, off = 0): [number, number, number] => [x - s.face[0] * k * (lean * (1 - up / high) + off) + side[0] * t, y + up, z - s.face[1] * k * (lean * (1 - up / high) + off) + side[1] * t]
           const flat = (w: number, y0: number, y1: number, colour: [number, number, number], off: number, layer: number) => {
@@ -355,6 +358,7 @@ function Signs({ city, places, material }: { city: City; places: Places; materia
         }
       }
     }
+    boundsOf(city).add('signs', footings(m.blocks, city.ground.heightAt))
     return m.build()
   }, [city, places])
   return <mesh geometry={geometry} material={material} castShadow receiveShadow />
@@ -374,6 +378,8 @@ function Sellers({ city, places, material }: { city: City; places: Places; mater
       [places.fruit.at(0, -0.55), places.fruit.out, '#2f8f83'],
       [[cafe.at[0] - by[0] * 1.5 + cafe.face[0] * 0.2, cafe.at[1] - by[1] * 1.5 + cafe.face[1] * 0.2], [-cafe.face[0], -cafe.face[1]], '#f3efe6'],
     ]
+    boundsOf(city).add(`clerks ${working}`, spots.slice(0, 2).map(([p]) => person(...p)), () => (useLife.getState().panel === 'stall') === working)
+    boundsOf(city).add('cafe', [person(...spots[2][0])])
     spots.forEach(([[x, z], [dx, dz], colour], i) => {
       mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + (i === 2 ? PAVEMENT : ROAD), z, dx, dz, 0.95))
       mesh.setColorAt(i, new Color(colour))
@@ -392,6 +398,7 @@ function Driver({ city, places, material }: { city: City; places: Places; materi
   useEffect(() => {
     if (!ref.current) return
     const { at, face } = places.spot('crew'), [x, z] = city.walls.resolve(at[0] + face[0] * 1.5 + face[1], at[1] + face[1] * 1.5 - face[0], 0.35)
+    boundsOf(city).add('driver', [person(x, z)], () => !useLife.getState().life?.trip)
     ref.current.setMatrixAt(0, place(new Matrix4(), x, city.ground.heightAt(x, z) + PAVEMENT, z, at[0] - x, at[1] - z))
     ref.current.setColorAt(0, new Color('#5d6b4a'))
     ref.current.instanceMatrix.needsUpdate = true
@@ -502,7 +509,7 @@ function Camera({ city, places, material }: { city: City; places: Places; materi
       view.lamp = r.lamp
     } else if (atWork) {
       const { work } = places, y = city.ground.heightAt(...work.at(0, 0)), eye = work.at(2.5, 3.5), look = work.at(-0.1, 0.55)
-      world.put(work.at(0.15, -0.5), work.out)
+      world.put(work.at(0.15, -0.5), work.out, true)
       view.shot = { eye: [eye[0], y + 1.95, eye[1]], look: [look[0], y + 1.2, look[1]] }
     } else if (atShop) {
       // Out on the pavement beside the door, looking along the street.

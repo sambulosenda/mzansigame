@@ -9,6 +9,7 @@ import type { Building, City } from './data'
 import { addHero } from './heroes'
 import { Face, awning, canopy, cornice, edgeOf, fascia, parapet, quoins, shopBay, sign, veranda, windowBay } from './kit'
 import type { GableStyle, Iron, ShopStyle, Skin, WindowStyle } from './kit'
+import { footings } from './footing'
 import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
 import { cornerTower, crownOn, dormerRoof, portraitOf } from './portraits'
@@ -330,9 +331,9 @@ export function buildBuildings(city: City) {
   const long = city.streets.filter((s) => s.name === 'Long Street')
   const pavement = (p: Pt) => Math.min(...long.flatMap((s) => s.line.slice(1).map((b, i) => distance(p, nearestOnSegment(p, s.line[i], b)) - s.width / 2)))
   const tile = (list: Building[], detail: boolean) => {
-    const m = new Mesher(), lace = new Mesher()
+    const m = new Mesher(detail), lace = new Mesher()
     for (const b of list) addBuilding({ m, lace, detail, pavement, heightAt: city.ground.heightAt }, b)
-    return { solid: m.build(), lace: lace.empty ? null : lace.build() }
+    return { solid: m.build(), lace: lace.empty ? null : lace.build(), footings: footings(m.blocks, city.ground.heightAt, city.collider) }
   }
   // Full detail is heavy, so it is only built for a tile once the player gets close to it.
   const near = tiles(city.near, NEAR_TILE).map((list) => {

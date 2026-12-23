@@ -21,6 +21,7 @@ import { Weather } from './Weather'
 import { useDressed } from '../life/dress'
 import { LifeWorld } from '../life/World'
 import { shared } from '../friends/shared'
+import { boundsOf } from '../player/bounds'
 import { strideTurn } from './gait'
 import { axlesOf, carGeometry, WALKERS, personGeometry } from './loft'
 import type { PersonKind } from './loft'
@@ -64,7 +65,7 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
       {meshes.streets.base.map((g) => <mesh key={g.id} geometry={g} material={mats.kerb} receiveShadow />)}
       {meshes.streets.top.map((g) => <mesh key={g.id} geometry={g} material={mats.road} receiveShadow />)}
       {meshes.streets.paint.map((g) => <mesh key={g.id} geometry={g} material={mats.paint} receiveShadow />)}
-      {meshes.near.map((t) => <Tile key={t.away.id} tile={t} solid={mats.city} lace={mats.lace} reach={assets.phone ? 60 : 110} />)}
+      {meshes.near.map((t) => <Tile key={t.away.id} tile={t} city={city} solid={mats.city} lace={mats.lace} reach={assets.phone ? 60 : 110} />)}
       {meshes.far.map((g) => <mesh key={g.id} geometry={g} material={mats.city} />)}
       {meshes.fixtures.map((g) => <Fixtures key={g.solid.id} of={g} solid={mats.city} leaves={mats.leaves} />)}
       <LifeWorld city={city} assets={assets} street={street} solid={mats.city} crowd={mats.crowd} />
@@ -86,7 +87,7 @@ type NearTile = ReturnType<typeof buildBuildings>['near'][number]
 const building = { frame: -1, warm: 0 }
 
 /** Shows real windows, balconies and mouldings close up, and plain walls further away. */
-function Tile({ tile, solid, lace, reach }: { tile: NearTile; solid: Material; lace: Material; reach: number }) {
+function Tile({ tile, city, solid, lace, reach }: { tile: NearTile; city: City; solid: Material; lace: Material; reach: number }) {
   const ref = useRef<Mesh>(null), trim = useRef<Mesh>(null)
   const full = useRef<ReturnType<NearTile['close']> | null>(null)
   const drop = () => {
@@ -104,6 +105,7 @@ function Tile({ tile, solid, lace, reach }: { tile: NearTile; solid: Material; l
       building.frame = now
       building.warm++
       full.current = tile.close()
+      boundsOf(city).add(`tile ${tile.x},${tile.z}`, full.current.footings)
       gl.shadowMap.needsUpdate = true
     } else if (gap > reach * 1.4 && full.current) drop()
     const f = full.current

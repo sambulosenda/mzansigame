@@ -1,13 +1,13 @@
 import { inside, nearestOnSegment } from '../shared/geometry'
 import type { Pt, Ring } from '../shared/geometry'
 
-type Solid = { ring: Ring; top: number; /** Only solid while this says so, such as a door that shuts. */ when?: () => boolean }
+export type Solid = { ring: Ring; top: number; /** Only solid while this says so, such as a door that shuts. */ when?: () => boolean }
 const CELL = 12
 
 /** Keeps a round player out of building footprints. */
 export function createCollider(solids: Solid[]) {
   const cells = new Map<string, Solid[]>()
-  for (const s of solids) {
+  const add = (s: Solid) => {
     const xs = s.ring.map((p) => p[0]), zs = s.ring.map((p) => p[1])
     for (let x = Math.floor((Math.min(...xs) - 1) / CELL); x <= Math.floor((Math.max(...xs) + 1) / CELL); x++)
       for (let z = Math.floor((Math.min(...zs) - 1) / CELL); z <= Math.floor((Math.max(...zs) + 1) / CELL); z++) {
@@ -17,6 +17,7 @@ export function createCollider(solids: Solid[]) {
         else cells.set(key, [s])
       }
   }
+  solids.forEach(add)
   const near = (x: number, z: number) => cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? []
 
   /** True when the point is inside a building and below its roof. */
@@ -46,7 +47,10 @@ export function createCollider(solids: Solid[]) {
     }
     return p
   }
-  return { solidAt, resolve }
+  /** True when a circle here touches nothing. */
+  const clear = (x: number, z: number, radius: number) => near(x, z).every((s) => (s.when && !s.when()) || (!inside([x, z], s.ring)
+    && s.ring.every((a, i) => { const q = nearestOnSegment([x, z], a, s.ring[(i + 1) % s.ring.length]); return Math.hypot(x - q[0], z - q[1]) >= radius })))
+  return { solids, solidAt, resolve, clear, add }
 }
 
 export type Collider = ReturnType<typeof createCollider>

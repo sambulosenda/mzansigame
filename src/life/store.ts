@@ -118,7 +118,7 @@ function apply(next: Life) {
 }
 
 /** Moves the player, set by the 3D world once it is ready. */
-export const world: { put: (at: Pt, face?: Pt) => void; go: (id: SpotId) => void } = { put: () => {}, go: () => {} }
+export const world: { put: (at: Pt, face?: Pt, /** Behind a counter, where nobody could walk. */ exact?: boolean) => void; go: (id: SpotId) => void } = { put: () => {}, go: () => {} }
 
 /** Gets the player into the taxi standing at a stop. Set by the 3D world, which knows where the taxis are. */
 export const rank: { board: (stop: number) => void; hire: (stop: number) => void; /** Puts a taxi back at a stop, to carry on a saved round. */ resume: (stop: number) => number; /** Lets the player out at the end of a round. */ drop: (stop: number) => void } = {

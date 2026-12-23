@@ -4,15 +4,16 @@ import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import type { City } from '../city/data'
 import { distance, nearestOnSegment } from '../shared/geometry'
 import { strideTurn } from '../city/gait'
-import { parkedCars } from '../city/parked'
+import { traffic } from '../city/vehicles'
 import { WIND } from '../city/daylight'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { HIGH } from '../city/venue'
 import { paused, useLife } from '../life/store'
 import { STRIDE, input, player, useGame, view } from '../store'
+import { boundsOf } from './bounds'
 
 /** Metres a second: a brisk walk, a steady run, and an easy walk between tables. */
-const WALK = 1.7, RUN = 5, STROLL = 1.4, RADIUS = 0.4
+const WALK = 1.7, RUN = 5, STROLL = 1.4
 const DISTANCE = 5.2, HEAD = 1.75, FOV = 62
 
 /** A fixed shot shares the screen with a panel, along the bottom on phones and on the right otherwise, so its middle moves into the free part. */
@@ -70,12 +71,14 @@ export function Player({ city }: { city: City }) {
       // In short steps, so nobody runs through a thin wall between two frames.
       const steps = Math.ceil((speed * dt) / 0.12), [fromX, fromZ] = [player.x, player.z], [dx, dz] = [(x - fromX) / steps, (z - fromZ) / steps]
       ;[x, z] = [fromX, fromZ]
-      for (let i = 0; i < steps; i++) [x, z] = city.walls.resolve(...parkedCars(city).solid.resolve(x + dx, z + dz, RADIUS), RADIUS)
+      for (let i = 0; i < steps; i++) [x, z] = boundsOf(city).step(x, z, dx, dz)
       player.x = x
       player.z = z
       const turn = ((heading - player.facing + Math.PI * 3) % (Math.PI * 2)) - Math.PI
       player.facing += turn * Math.min(1, dt * 12)
     }
+    // Taxis and cars are solid too, moving or not.
+    if (!held && !view.shot && !view.ride) [player.x, player.z] = boundsOf(city).dodge(player.x, player.z, traffic(player.x, player.z))
     player.y = city.ground.heightAt(player.x, player.z)
     STRIDE.phase.value += strideTurn(speed * dt, speed)
     STRIDE.speed.value = speed

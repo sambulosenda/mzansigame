@@ -1,4 +1,6 @@
 /** First Thursdays on Church Street: pictures on show, strings of lights, a band, a braai and everyone who came. */
+import { boundsOf } from '../player/bounds'
+import { footings } from '../city/footing'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, InstancedBufferAttribute, Matrix4, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three'
@@ -141,7 +143,7 @@ function strings(city: City): V3[][] {
 }
 
 function stands(city: City, places: Places, bulbs: V3[][]) {
-  const m = new Mesher()
+  const m = new Mesher(true)
   for (const row of bulbs) row.forEach((b, i) => {
     m.box([b[0], b[1] - 0.05, b[2]], [1, 0], [0.05, 0.07, 0.05], hex(0xffd79a), 'fblrtu', LAYER.glow)
     const n = row[i + 1]
@@ -214,6 +216,7 @@ function stands(city: City, places: Places, bulbs: V3[][]) {
     m.column(p(-0.1, 0, -1.0), 0.17, 0.17, 0.012, DARK, 14, true)
     m.column(p(-0.1, 0, -1.0), 0.09, 0.1, 0.1, DARK, 14, false)
   }
+  boundsOf(city).add('first thursday', footings(m.blocks, city.ground.heightAt, city.collider), () => full() > 0)
   return m.build()
 }
 

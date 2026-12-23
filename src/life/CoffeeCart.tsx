@@ -1,4 +1,6 @@
 /** The coffee cart in the 3D world: the people in the queue, the barista whose place you take, steam, and the camera. */
+import { boundsOf } from '../player/bounds'
+import { person } from '../city/footing'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { CircleGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, Matrix4, PlaneGeometry, ShaderMaterial } from 'three'
@@ -44,6 +46,7 @@ function Boss({ city, material }: { city: City; material: Material }) {
   useEffect(() => {
     if (!ref.current) return
     const [x, z] = working ? cartAt(1.95, -0.2) : cartAt(-0.2, -0.85), way = working ? [OUT[0] - AXIS[0], OUT[1] - AXIS[1]] : OUT
+    boundsOf(city).add(`lindiwe ${working}`, [person(x, z)], () => (useLife.getState().panel === 'coffee') === working)
     ref.current.setMatrixAt(0, place(new Matrix4(), x, cartFloor(city.ground), z, way[0], way[1], 0.95))
     ref.current.setColorAt(0, new Color('#c65a34'))
     ref.current.instanceMatrix.needsUpdate = true
@@ -156,7 +159,7 @@ function Shot({ city }: { city: City }) {
   useEffect(() => {
     if (!on) return
     const y = cartFloor(city.ground), eye = cartAt(tall ? 3 : 2.5, tall ? 3.6 : 2.9), look = cartAt(-0.15, 0.25)
-    world.put(cartAt(0.12, -0.85), OUT)
+    world.put(cartAt(0.12, -0.85), OUT, true)
     view.shot = { eye: [eye[0], y + 1.95, eye[1]], look: [look[0], y + 1.2, look[1]] }
     gl.shadowMap.needsUpdate = true
     return () => {

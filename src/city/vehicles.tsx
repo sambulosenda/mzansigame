@@ -31,6 +31,14 @@ export const MOST = 0.42
 /** How far in from its face a wheel swivels. */
 const PIVOT = 0.1
 
+type Fleet = { units: Unit[]; axles: Axles; long: number; wide: number }
+const fleets = new Set<Fleet>()
+/** The vehicles close to a point, for people to bump into. */
+export const traffic = (x: number, z: number) => [...fleets].flatMap(({ units, axles, long, wide }) => units.filter((u) => !u.away && Math.hypot(u.front.x - x, u.front.z - z) < 12).map(({ front, back }) => {
+  const span = axles.front - axles.back, dx = (front.x - back.x) / span, dz = (front.z - back.z) / span
+  return { x: back.x - dx * axles.back, z: back.z - dz * axles.back, dx, dz, long, wide }
+}))
+
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const none = new Matrix4().makeScale(0, 0, 0)
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1)
@@ -61,6 +69,7 @@ export function Vehicles({ units, geometry, axles, material, body, shadow, sprin
   const colours = useMemo(() => paints?.map((p) => new Color(p)), [paints])
   const under = useMemo(() => shadeGeometry(...shadow), [shadow[0], shadow[1]])
   const t = useMemo(() => ({ base: new Matrix4(), m: new Matrix4(), part: new Matrix4(), q: new Quaternion(), r: new Quaternion(), at: new Vector3(), one: new Vector3(1, 1, 1), time: 0 }), [])
+  useEffect(() => { const fleet = { units, axles, long: shadow[0] / 2, wide: shadow[1] / 2 }; fleets.add(fleet); return () => { fleets.delete(fleet) } }, [units, axles, shadow[0], shadow[1]])
   useEffect(() => () => { wheel.dispose(); smear.dispose(); under.dispose() }, [wheel, smear, under])
   useFrame((_, raw) => {
     if (!body.current || !wheels.current || !smears.current || !shades.current) return
