@@ -37,6 +37,27 @@ Everything you hear is worked out in code (`src/sound`), so there are no recordi
 
 Mama Zola's, on the corner of Long and Church Street, is a restaurant you can walk into (11:00 to 22:00). `src/city/venue.ts` holds its walls and tables, `src/life/diner.ts` its inside, and `src/life/Restaurant.tsx` the people in it.
 
+## Playing with friends
+
+Up to eight people on one street with a private link. They see each other walk, run, wave and use ready-made phrases, with the same time, weather, taxis and passers-by. There is no typing, no money and no accounts. It is off unless the build is told where its server is, so the one-player game doesn't change.
+
+```sh
+npm run friends:server                       # the server, on port 2567
+npm run friends:build                        # the game with friends switched on, in dist-friends/
+npx vite preview --outDir dist-friends       # open it, choose Play with friends
+npx tsx server/pretend.ts <street code> 7    # seven pretend players for that street
+```
+
+| Part | Where |
+| --- | --- |
+| What is sent, the phrases and names, the shared clock | `src/friends/protocol.ts` |
+| The street the server runs: places, traffic, checks on what players send | `server/street.ts` |
+| Connections and reconnecting (Colyseus) | `server/room.ts`, `server/index.ts` |
+| Smooth movement from ten updates a second | `src/friends/motion.ts` |
+| Friends' bodies and screens | `src/friends/Friends.tsx`, `src/ui/FriendsHud.tsx`, `src/ui/FriendsStart.tsx` |
+
+The server refuses anyone moving faster than a run, and any name, phrase or garment that isn't on the lists. It doesn't yet check walls, and taxis can't be ridden together. Set `SITES` to the game's web address before hosting it.
+
 ## How the city is made
 
 | Step | Command | What it does |

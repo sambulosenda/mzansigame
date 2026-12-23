@@ -20,6 +20,7 @@ import { SKY, WIND } from './daylight'
 import { Weather } from './Weather'
 import { useDressed } from '../life/dress'
 import { LifeWorld } from '../life/World'
+import { shared } from '../friends/shared'
 import { strideTurn } from './gait'
 import { carGeometry, personGeometry } from './loft'
 import type { PersonKind } from './loft'
@@ -263,10 +264,11 @@ function Crowd({ city, material, path, kind, seed }: { city: City; material: Mat
   const whole = useRef<InstancedMesh>(null), plain = useRef<InstancedMesh>(null)
   const { levels, walkers, gaze } = useMemo(() => {
     const r = seeded(seed, 7), man = kind === 'man' || kind === 'jacket'
-    const walkers = Array.from({ length: count }, () => ({
-      d: r() * path.length, side: (r() > 0.5 ? 1 : -1) * (6.6 + r() * 0.7), way: r() > 0.5 ? 1 : -1, pace: 1.1 + r() * 0.45, speed: 1.2, size: (man ? 0.98 : 0.92) + r() * 0.08,
-      phase: r() * 6, drift: r() * 9, dodge: 0, x: NaN, z: 0, dx: 1, dz: 0,
-    }))
+    const walkers = Array.from({ length: count }, () => {
+      const from = r() * path.length
+      return { from, d: from, side: (r() > 0.5 ? 1 : -1) * (6.6 + r() * 0.7), way: r() > 0.5 ? 1 : -1, pace: 1.1 + r() * 0.45, speed: 1.2, size: (man ? 0.98 : 0.92) + r() * 0.08,
+      phase: r() * 6, drift: r() * 9, dodge: 0, x: NaN, z: 0, dx: 1, dz: 0 }
+    })
     const full = personGeometry(kind), levels = [full, coarse(full, 0.07)].map((geometry) => {
       const gait = new InstancedBufferAttribute(new Float32Array(count * 4), 4)
       gait.setUsage(DynamicDrawUsage)
@@ -288,7 +290,9 @@ function Crowd({ city, material, path, kind, seed }: { city: City; material: Mat
       const meet = near < 3 && ahead > -0.3 && !view.ride, right = px * -w.dz + pz * w.dx
       w.speed += ((meet && near < 1.3 ? w.pace * 0.5 : w.pace) - w.speed) * Math.min(1, dt * 3)
       w.dodge += ((meet ? (right > 0 ? -0.75 : 0.75) * w.way : 0) - w.dodge) * Math.min(1, dt * 2.2)
-      w.d += w.speed * w.way * dt
+      // On a shared street everyone passes the same people, so where they are depends only on its clock.
+      if (shared.now) w.d = w.from + (w.pace * w.way * shared.seconds) % path.length
+      else w.d += w.speed * w.way * dt
       const line = w.side + Math.sin(w.d * 0.09 + w.drift) * 0.3 + w.dodge
       const x = at.x - at.dz * line, z = at.z + at.dx * line, step = Math.hypot(x - w.x, z - w.z)
       if (step < 1) {

@@ -12,11 +12,18 @@ const get = async <T,>(name: string): Promise<T> => {
   return res.json()
 }
 
+type Files = { ground: GroundFile; mountain: MountainFile; buildings: CityFile; streets: StreetsFile; props: PropsFile }
+
 export async function loadCity() {
   const [ground, mountain, buildings, streets, props] = await Promise.all([
     get<GroundFile>('ground'), get<MountainFile>('mountain'), get<CityFile>('buildings'),
     get<StreetsFile>('streets'), get<PropsFile>('props'),
   ])
+  return readCity({ ground, mountain, buildings, streets, props })
+}
+
+/** Turns the map files into a city. The shared street's server reads the same files, so both agree where everything is. */
+export function readCity({ ground, mountain, buildings, streets, props }: Files) {
   const near = buildings.near.map((b) => ({ ...b, ring: unpackRing(b.p), base: b.g / 10, height: b.h / 10 }))
   const far = buildings.far.map((b) => ({ ...b, ring: unpackRing(b.p), base: b.g / 10, height: b.h / 10 }))
   const lines = streets.streets.map((s) => ({ name: s.n, kind: s.k, width: s.w / 10, oneway: !!s.oneway, line: unpackRing(s.p) as Pt[] }))
@@ -36,6 +43,6 @@ export async function loadCity() {
   }
 }
 
-export type City = Awaited<ReturnType<typeof loadCity>>
+export type City = ReturnType<typeof readCity>
 export type Building = City['near'][number]
 export type Street = City['streets'][number]

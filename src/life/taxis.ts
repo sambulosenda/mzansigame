@@ -91,3 +91,9 @@ export function moveCars(loop: Loop, cars: Taxi[], dt: number, blocked: (i: numb
   // Each driver has their own idea of a sensible speed.
   cars.forEach((t, i) => drive(loop.cars, cars, i, blocked(i) ? 0 : robotRoom(loop.cars, t, seconds, dt), CRUISE + (i % 4) * 0.9, dt))
 }
+
+/** Someone at x, z is standing in the road just ahead of a vehicle with its nose at `nose`. */
+export function inRoad(lane: Pick<Lane, 'path'>, d: number, nose: number, x: number, z: number) {
+  const at = lane.path.sample(d), f = (x - at.x) * at.dx + (z - at.z) * at.dz
+  return f > -nose && f < nose + 7 && Math.abs((x - at.x) * at.dz - (z - at.z) * at.dx) < 1.7
+}

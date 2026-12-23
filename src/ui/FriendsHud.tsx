@@ -1,0 +1,58 @@
+/** Everything on screen while playing with friends: who is here, the link, the time, and things to say. */
+import { useEffect, useState } from 'react'
+import { PHRASES, WAVE, nameOf } from '../friends/protocol'
+import { inviteLink, useFriends } from '../friends/shared'
+import { DAYS, clock } from '../life/rules'
+import { daytime, useGame } from '../store'
+
+const say = (what: number) => import('../friends/link').then((l) => l.say(what))
+const ROUND = 'pointer-events-auto min-h-12 rounded-full px-5 font-bold shadow-md'
+
+export function FriendsHud({ touch }: { touch: boolean }) {
+  const { people, slot, phase, code } = useFriends(), [listed, setListed] = useState(() => !touch), menu = useGame((s) => s.menu), street = useGame((s) => s.street)
+  const [talking, setTalking] = useState(false), [copied, setCopied] = useState<'' | 'yes' | 'no'>(''), [, tick] = useState(0)
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
+  useEffect(() => { if (copied !== 'yes') return; const t = setTimeout(() => setCopied(''), 2500); return () => clearTimeout(t) }, [copied])
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      if (e.repeat || menu || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.code === 'KeyT') setTalking((t) => !t)
+      else if (e.code === 'KeyG') void say(WAVE)
+    }
+    addEventListener('keydown', press)
+    return () => removeEventListener('keydown', press)
+  }, [menu])
+  const link = inviteLink(code), day = DAYS[(daytime.day + 6) % 7]
+  const copy = () => navigator.clipboard?.writeText(link).then(() => setCopied('yes'), () => setCopied('no')) ?? setCopied('no')
+  return (
+    <>
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-4 pr-24">
+        <div className="w-fit max-w-full rounded-xl bg-ink/80 px-4 py-3 text-white shadow-md">
+          <p className="flex flex-wrap items-baseline gap-x-4 tabular-nums">
+            <span className="font-extrabold">{day?.slice(0, 3)} {clock(daytime.minutes)}</span>
+            <button className="pointer-events-auto -my-3 min-h-12 text-sm font-semibold underline underline-offset-4" aria-expanded={listed} onClick={(e) => { e.currentTarget.blur(); setListed(!listed) }}>{people.length} of 8 here</button>
+          </p>
+          {listed && <ul className="mt-1 text-sm">
+            {people.map((p) => <li key={p.slot} className={p.away ? 'text-white/60' : ''}>{nameOf(p.nick)}{p.slot === slot ? ' (you)' : p.away ? ' (reconnecting)' : ''}</li>)}
+          </ul>}
+          <button className="pointer-events-auto mt-2 min-h-12 w-full rounded-full bg-sun px-5 font-bold text-ink" onClick={copy}>{copied === 'yes' ? 'Link copied' : 'Copy link for friends'}</button>
+          {copied === 'no' && <input readOnly aria-label="Link for friends" value={link} className="pointer-events-auto mt-2 h-12 w-full rounded bg-white px-2 text-sm text-ink select-text" onFocus={(e) => e.target.select()} />}
+        </div>
+        {street && <p className="mt-2 w-fit rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 text-sm font-bold text-white shadow">{street}</p>}
+      </div>
+      {phase === 'lost' && <p role="status" className="absolute inset-x-4 top-1/3 z-20 mx-auto w-fit rounded-lg bg-white px-4 py-2.5 font-semibold shadow-lg">Connection lost. Trying to get you back…</p>}
+      <div className={`pointer-events-none absolute right-5 bottom-[max(2rem,env(safe-area-inset-bottom))] z-10 flex flex-col items-end gap-3 ${touch ? 'max-w-[calc(100%-12.5rem)]' : 'max-w-sm'}`}>
+        {talking && (
+          <div role="group" aria-label="Things to say" className="pointer-events-auto flex max-h-[46vh] flex-wrap justify-end gap-2 overflow-y-auto">
+            {PHRASES.map((text, i) => <button key={text} className="min-h-12 rounded-2xl bg-white px-3.5 text-left font-semibold text-ink shadow-md" onClick={() => { void say(i); setTalking(false) }}>{text}</button>)}
+          </div>
+        )}
+        <div className="flex flex-wrap justify-end gap-3">
+          <button className={`${ROUND} bg-white`} onClick={(e) => { e.currentTarget.blur(); void say(WAVE) }}>Wave{!touch && <Key name="G" />}</button>
+          <button className={`${ROUND} bg-sun`} aria-expanded={talking} onClick={(e) => { e.currentTarget.blur(); setTalking(!talking) }}>{talking ? 'Close' : 'Say'}{!touch && <Key name="T" />}</button>
+        </div>
+      </div>
+    </>
+  )
+}
+const Key = ({ name }: { name: string }) => <kbd className="ml-3 rounded border border-ink/40 px-1.5 font-sans text-sm">{name}</kbd>

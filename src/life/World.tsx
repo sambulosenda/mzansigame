@@ -21,6 +21,8 @@ import { LAYER } from '../city/surfaces'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import { STRIDE, daytime, input, player, useGame, view } from '../store'
+import { Friends } from '../friends/Friends'
+import { SERVER, shared } from '../friends/shared'
 import { Coffee } from './CoffeeCart'
 import { compass } from './compass'
 import { Round } from './Round'
@@ -34,7 +36,7 @@ import type { Lane } from './route'
 import { RENT, goal, shiftOver } from './rules'
 import { board, hire, inRoom, rank, reachStop, save, say, tick, useLife, world } from './store'
 import { Sound } from '../sound/Sound'
-import { TAXIS, fleet, hull, moveCars, moveTaxis, startCars, startTaxis } from './taxis'
+import { TAXIS, fleet, hull, inRoad, moveCars, moveTaxis, startCars, startTaxis } from './taxis'
 import type { Taxi } from './taxis'
 
 const walk = () => ({ phase: { value: 0 }, swing: { value: 0 }, speed: { value: 1.4 } })
@@ -61,12 +63,14 @@ export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; 
       // Come out of a door looking down the street, so the camera isn't pressed against the wall. The same goes for the coffee cart.
       world.put(s.at, id === 'home' || id === 'dorm' || id === 'cart' ? [s.face[1], -s.face[0]] : [-s.face[0], -s.face[1]])
     }
+    shared.lengths = [places.loop.path.length, places.loop.cars.path.length]
     useLife.setState({ ready: true })
     return () => useLife.setState({ ready: false })
   }, [city, places])
 
   return (
     <>
+      {SERVER && <Friends city={city} assets={assets} street={street} />}
       <Sound city={city} places={places} />
       <Taxis city={city} places={places} material={solid} />
       <Cars city={city} places={places} material={solid} />
@@ -132,8 +136,10 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
   const last = useRef(0)
   useFrame((_, raw) => {
     // Opening the menu holds a ride where it is, like the clock.
-    const s = useLife.getState(), still = s.riding >= 0 && useGame.getState().menu, dt = still ? 0 : Math.min(raw, 0.05)
-    robotClock.seconds += dt
+    const s = useLife.getState(), still = s.riding >= 0 && useGame.getState().menu, dt = still ? 0 : Math.min(raw, 0.05), { now } = shared
+    // On a shared street the server drives, so everyone sees the same traffic.
+    if (now) { robotClock.seconds = shared.seconds; taxis.forEach((t, i) => Object.assign(t, { d: now.taxis[i].d, speed: now.taxis[i].speed, halt: 0 })) }
+    else robotClock.seconds += dt
     const trip = s.riding >= 0 ? s.life?.trip : null
     if (trip) {
       const t = taxis[s.riding], off = trip.moving ? stopAt(trip.stop + 1) : stopAt(trip.stop)
@@ -151,7 +157,8 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
       else if (s.off < 0 && next !== s.nextStop) useLife.setState({ nextStop: next })
     }
     const stuck: boolean[] = []
-    moveTaxis(loop, taxis, dt, {
+    if (now) now.taxis.forEach((t, i) => { stuck[i] = t.blocked })
+    else moveTaxis(loop, taxis, dt, {
       waiting: s.waiting, riding: s.riding, off: s.off,
       blocked: (i) => {
         return (stuck[i] = inTheWay(loop, taxis[i].d, 2.7))
@@ -229,9 +236,7 @@ function steer(u: Unit, lane: Lane, t: Taxi, city: City, axles: Axles) {
 }
 /** The player is standing in the road just ahead of a vehicle with its nose at `nose`. */
 function inTheWay(lane: Lane, d: number, nose: number) {
-  if (view.shot || view.ride) return false
-  const at = lane.path.sample(d), f = (player.x - at.x) * at.dx + (player.z - at.z) * at.dz
-  return f > -nose && f < nose + 7 && Math.abs((player.x - at.x) * at.dz - (player.z - at.z) * at.dx) < 1.7
+  return !view.shot && !view.ride && inRoad(lane, d, nose, player.x, player.z)
 }
 
 const PAINTS = ['#c9ccd0', '#7d1f1c', '#22364f', '#e9e7e1', '#4b4f54', '#8d9aa3', '#1b1c1f', '#a5342a']
@@ -247,7 +252,8 @@ function Cars({ city, places, material }: { city: City; places: Places; material
     return { cars, kinds }
   }, [loop])
   useFrame((_, raw) => {
-    moveCars(loop, cars, Math.min(raw, 0.05), (i) => inTheWay(loop.cars, cars[i].d, 2.1), robotClock.seconds)
+    if (shared.now) shared.now.cars.forEach((t, i) => Object.assign(cars[i], { d: t.d, speed: t.speed }))
+    else moveCars(loop, cars, Math.min(raw, 0.05), (i) => inTheWay(loop.cars, cars[i].d, 2.1), robotClock.seconds)
     for (const k of kinds) k.mine.forEach((i, n) => steer(k.units[n], loop.cars, cars[i], city, k.axles))
   }, -1.8)
   useEffect(() => {

@@ -1,0 +1,99 @@
+/** What the shared street's server and the players' browsers say to each other. Both sides import this file. */
+import type { Outfit, Self } from '../life/things'
+import { CARS, TAXIS } from '../life/taxis'
+
+export const ROOM = 'street', MOST = 8
+/** Frames a second from the server, and position reports a second from each player. */
+export const RATE = 10
+/** Streets open on a Saturday at ten in the morning, and the clock never skips. Two real seconds are a game minute. */
+const OPENS = { day: 6, minutes: 10 * 60 }, MINUTE = 2000
+
+export function timeOn(ms: number) {
+  const total = OPENS.minutes + Math.max(0, ms) / MINUTE
+  return { day: OPENS.day + Math.floor(total / 1440), minutes: total % 1440 }
+}
+
+/** Letters and numbers that are hard to misread. 12 of them give about 10^17 streets, too many to guess one. */
+const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789'
+export const CODE = new RegExp(`^[${LETTERS}]{12}$`)
+export function newCode() {
+  let code = ''
+  // Leave out bytes that would make some letters likelier than others.
+  while (code.length < 12) for (const b of crypto.getRandomValues(new Uint8Array(16))) if (b < 256 - (256 % LETTERS.length) && code.length < 12) code += LETTERS[b % LETTERS.length]
+  return code
+}
+
+/** Names are picked, not typed, so nobody can write something nasty over their head. */
+export const FIRST = ['Lekker', 'Lucky', 'Speedy', 'Sunny', 'Sleepy', 'Cheeky', 'Hungry', 'Windy', 'Golden', 'Jolly', 'Brave', 'Fancy']
+export const LAST = ['Dassie', 'Penguin', 'Protea', 'Snoek', 'Gatsby', 'Koeksister', 'Hadeda', 'Springbok', 'Vetkoek', 'Guineafowl', 'Naartjie', 'Meerkat']
+export type Nick = [number, number]
+export const nameOf = ([a, b]: Nick) => `${FIRST[a]} ${LAST[b]}`
+
+/** Everything players can say. Only the number is sent. Add new ones at the end. */
+export const PHRASES = [
+  'Howzit!', 'Aweh!', 'Follow me', 'Wait for me!', 'Let’s get a coffee', 'I’m hungry', 'Meet at Greenmarket Square', 'Look at the mountain!',
+  'Nice outfit!', 'Yoh!', 'Yes', 'No', 'Sharp sharp', 'I’m off now, bye!',
+]
+/** Sent in place of a phrase. */
+export const WAVE = -1
+
+export type Person = { slot: number; nick: Nick; outfit: Outfit; self: Self; /** Their connection dropped and may come back. */ away: boolean }
+export type JoinAsk = { code: string; nick: Nick; outfit: Outfit; self: Self }
+export type Welcome = { slot: number; at: [number, number]; facing: number; people: Person[] }
+export type Said = { slot: number; what: number }
+
+/** One moment on the street. */
+export type Mover = { d: number; speed: number; blocked: boolean }
+export type Walker = { slot: number; x: number; z: number; facing: number; speed: number }
+export type Frame = { ms: number; taxis: Mover[]; cars: Mover[]; walkers: Walker[] }
+
+const VEHICLE = 3, WALKER = 11, HEAD = 5, TURN = Math.PI * 2
+const angle = (a: number) => Math.round((((a % TURN) + TURN) % TURN) / TURN * 256) & 255
+/** Packs a frame: about 150 bytes with a full street. `lengths` are the taxi and car lanes, in metres. */
+export function pack(f: Frame, lengths: [number, number]) {
+  const all = [...f.taxis, ...f.cars], bytes = new Uint8Array(HEAD + all.length * VEHICLE + f.walkers.length * WALKER), v = new DataView(bytes.buffer)
+  v.setUint32(0, f.ms)
+  v.setUint8(4, f.walkers.length)
+  all.forEach((t, i) => {
+    const at = HEAD + i * VEHICLE
+    v.setUint16(at, Math.floor((t.d / lengths[i < f.taxis.length ? 0 : 1]) * 65536) & 65535)
+    v.setUint8(at + 2, Math.min(127, Math.round(t.speed * 8)) | (t.blocked ? 128 : 0))
+  })
+  f.walkers.forEach((w, i) => {
+    const at = HEAD + all.length * VEHICLE + i * WALKER
+    v.setUint8(at, w.slot)
+    v.setFloat32(at + 1, w.x)
+    v.setFloat32(at + 5, w.z)
+    v.setUint8(at + 9, angle(w.facing))
+    v.setUint8(at + 10, Math.min(255, Math.round(w.speed * 32)))
+  })
+  return bytes
+}
+
+export function unpack(bytes: Uint8Array, lengths: [number, number]): Frame | null {
+  const vehicles = TAXIS + CARS
+  if (bytes.length < HEAD) return null
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), count = v.getUint8(4)
+  if (bytes.length !== HEAD + vehicles * VEHICLE + count * WALKER) return null
+  const all = Array.from({ length: vehicles }, (_, i): Mover => {
+    const at = HEAD + i * VEHICLE, s = v.getUint8(at + 2)
+    return { d: (v.getUint16(at) / 65536) * lengths[i < TAXIS ? 0 : 1], speed: (s & 127) / 8, blocked: s > 127 }
+  })
+  const walkers = Array.from({ length: count }, (_, i): Walker => {
+    const at = HEAD + vehicles * VEHICLE + i * WALKER
+    return { slot: v.getUint8(at), x: v.getFloat32(at + 1), z: v.getFloat32(at + 5), facing: (v.getUint8(at + 9) / 256) * TURN, speed: v.getUint8(at + 10) / 32 }
+  })
+  return { ms: v.getUint32(0), taxis: all.slice(0, TAXIS), cars: all.slice(TAXIS), walkers }
+}
+
+/** A player telling the server where they are. */
+export function packMe(x: number, z: number, facing: number, speed: number) {
+  const v = new DataView(new ArrayBuffer(10))
+  v.setFloat32(0, x); v.setFloat32(4, z); v.setUint8(8, angle(facing)); v.setUint8(9, Math.min(255, Math.round(speed * 32)))
+  return new Uint8Array(v.buffer)
+}
+export function unpackMe(bytes: unknown) {
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 10) return null
+  const v = new DataView(bytes.buffer, bytes.byteOffset, 10), x = v.getFloat32(0), z = v.getFloat32(4)
+  return Number.isFinite(x) && Number.isFinite(z) ? { x, z, facing: (v.getUint8(8) / 256) * TURN, speed: v.getUint8(9) / 32 } : null
+}

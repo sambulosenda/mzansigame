@@ -11,10 +11,10 @@ export const strideTurn = (metres: number, speed: number) => (metres / strideLen
 /** Which part of the body a corner belongs to, stored in `uv.x`. The sign is the side. */
 export const PART = { body: 0, leg: 1, arm: 2, skirt: 3 }
 
-/** `stride(p, n, part, phase, swing, speed)` poses a point and its direction. Phase 0 is the left heel landing, `swing` 0 is standing still. */
+/** `stride(p, n, part, phase, swing, speed, wave)` poses a point and its direction. Phase 0 is the left heel landing, `swing` 0 is standing still. `wave` is how far the right arm is up, from 0 to 1, and how far over the hand is, from -1 to 1. */
 export const GAIT = `
   vec2 spun(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
-  void stride(inout vec3 p, inout vec3 n, float part, float phase, float swing, float speed) {
+  void stride(inout vec3 p, inout vec3 n, float part, float phase, float swing, float speed, vec2 wave) {
     const float HIP = 0.92, KNEE = 0.49, ANKLE = 0.1, THIGH = 0.43, SHIN = 0.39, TURN = 6.2831853;
     float run = smoothstep(2.0, 3.4, speed);
     float whole = speed < 5.0 ? 0.75 + 0.534 * speed : 3.42 + 0.35 * (speed - 5.0);
@@ -57,13 +57,18 @@ export const GAIT = `
     }
     float turned = p.y > 1.5 ? 0.25 : smoothstep(0.95, 1.4, p.y);
     if (kind > 1.5) {
+      float p0y = p.y;
       const float SHOULDER = 1.42, ELBOW = 1.11;
       float lift = 0.05 + swing * (mix(0.0, -0.25, run) - swinging * mix(0.4, 0.8, run)), bend = 0.12 + swing * (mix(0.12, 1.5, run) - swinging * mix(0.12, 0.2, run));
+      // The right arm goes up beside the head, and the forearm goes from side to side.
+      float up = part > 0.0 ? wave.x : 0.0;
+      lift = mix(lift, 2.62, up); bend = mix(bend, 0.18, up);
       vec2 upper = vec2(0.0, SHOULDER) + spun(p.xy - vec2(0.0, SHOULDER), lift), elbow = vec2(0.0, SHOULDER) + spun(vec2(0.0, ELBOW - SHOULDER), lift);
       vec2 lower = elbow + spun(p.xy - vec2(0.0, ELBOW), lift + bend);
       float below = (1.0 - smoothstep(ELBOW - 0.06, ELBOW + 0.06, p.y));
       n.xy = spun(n.xy, lift + bend * below);
       p.xy = mix(upper, lower, below);
+      p.z += up * (0.1 * (1.0 - smoothstep(ELBOW - 0.1, SHOULDER, p0y)) + 0.8 * wave.y * max(0.0, ELBOW + 0.04 - p0y));
       turned = 1.0;
     }
     // Shoulders turn against the hips, and runners lean into it.

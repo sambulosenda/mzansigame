@@ -1,19 +1,21 @@
 import { useState } from 'react'
 import { DAYS, rand } from '../life/rules'
 import { begin, useLife } from '../life/store'
+import { SERVER, invited, useFriends } from '../friends/shared'
 import { useGame } from '../store'
+import { FriendsStart } from './FriendsStart'
 
 export function Intro({ ready: loaded, progress, error, retry }: { ready: boolean; progress: number; error: string; retry: () => void }) {
   const touch = matchMedia('(pointer: coarse)').matches
   const ready = useLife((s) => s.ready) && loaded
   const saved = useLife((s) => s.saved), canSave = useLife((s) => s.canSave), elsewhere = useLife((s) => s.elsewhere)
-  const [sure, setSure] = useState(false)
+  const [sure, setSure] = useState(false), [friends, setFriends] = useState(() => !!invited() || !!useFriends.getState().error)
   const main = 'mt-6 h-14 w-fit rounded-full bg-sun px-10 text-lg font-bold text-ink disabled:opacity-60'
   const other = 'h-12 rounded-full bg-white/20 px-6 font-semibold text-white'
   return (
     <div className="absolute inset-0 z-40 flex flex-col justify-end bg-gradient-to-t from-ink/90 via-ink/45 to-transparent p-6 pb-10 text-white sm:p-12">
       <h1 className="text-5xl leading-none font-extrabold tracking-tight sm:text-7xl">Long Street</h1>
-      <p className="mt-3 max-w-md text-lg leading-snug">You’ve just arrived in Cape Town with a bag and R150. Work, eat and make rent by Sunday night.</p>
+      {!(SERVER && friends && ready) && <p className="mt-3 max-w-md text-lg leading-snug">You’ve just arrived in Cape Town with a bag and R150. Work, eat and make rent by Sunday night.</p>}
       {error ? (
         <div className="mt-6 flex items-center gap-4">
           <button className="h-14 rounded-full bg-sun px-8 text-lg font-bold text-ink" onClick={retry}>Try again</button>
@@ -21,7 +23,7 @@ export function Intro({ ready: loaded, progress, error, retry }: { ready: boolea
         </div>
       ) : !ready ? (
         <button className={main} disabled>{progress < 1 ? `Loading ${Math.round(progress * 100)}%` : 'Building the street…'}</button>
-      ) : sure ? (
+      ) : SERVER && friends ? <FriendsStart back={() => setFriends(false)} /> : sure ? (
         <div className="mt-6">
           <p className="font-semibold">Starting again deletes your saved week.</p>
           <div className="mt-3 flex flex-wrap gap-3">
@@ -37,6 +39,7 @@ export function Intro({ ready: loaded, progress, error, retry }: { ready: boolea
           {elsewhere && <p className="mt-1 text-white/85">You opened your week in another tab, so it stopped here.</p>}
           <div className="mt-4 flex flex-wrap gap-3">
             {saved && <button className={other} onClick={() => setSure(true)}>Start again</button>}
+            {SERVER && <button className={other} onClick={() => setFriends(true)}>Play with friends</button>}
             <button className={other} onClick={() => useGame.getState().set({ started: true })}>Just look around</button>
           </div>
         </>

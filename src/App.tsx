@@ -106,7 +106,7 @@ export function App() {
 
   return (
     <div className="relative h-full font-sans text-ink">
-      <div ref={stage} className="absolute inset-0 touch-none">
+      <div ref={stage} className="absolute inset-0 isolate touch-none">
         {city && assets && (
           <Canvas
             shadows="percentage" dpr={[1, assets.phone ? 1.5 : 2]} flat

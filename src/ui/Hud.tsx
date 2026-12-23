@@ -4,6 +4,8 @@ import { stats, useGame } from '../store'
 import { VIEWPOINTS } from '../viewpoints'
 import type { Viewpoint } from '../viewpoints'
 import { leave, useLife } from '../life/store'
+import { SERVER, useFriends } from '../friends/shared'
+import { FriendsHud } from './FriendsHud'
 import { Joystick } from './Joystick'
 import { LifeHud } from './LifeHud'
 
@@ -11,11 +13,13 @@ export function Hud({ goTo }: { goTo: (v: Viewpoint) => void }) {
   const { street, menu, stats: showStats, set } = useGame()
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
   const playing = useLife((s) => !!s.life), still = useLife((s) => !!s.panel || s.riding >= 0 || !!s.life?.report)
+  const friends = useFriends((s) => !!SERVER && s.phase !== 'off')
   return (
     <>
+      {friends && <FriendsHud touch={touch} />}
       {playing && <LifeHud touch={touch} />}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4">
-        {street && !playing
+        {street && !playing && !friends
           ? <p className="rounded-md border-2 border-white bg-[#0b5d3b] px-4 py-1.5 text-lg font-bold text-white shadow-md" aria-live="polite">{street}</p>
           : <span />}
         <button className="pointer-events-auto relative z-20 h-12 rounded-full bg-white px-5 font-bold shadow-md" onClick={() => set({ menu: true })}>Menu</button>
@@ -42,7 +46,7 @@ function Speed() {
 
 function Menu({ goTo }: { goTo: (v: Viewpoint) => void }) {
   const { stats: showStats, set } = useGame()
-  const playing = useLife((s) => !!s.life)
+  const playing = useLife((s) => !!s.life), friends = useFriends((s) => !!SERVER && s.phase !== 'off')
   const [sound, setHeard] = useState(soundOn)
   const close = () => set({ menu: false })
   const option = 'h-12 flex-1 rounded-lg px-4 font-semibold'
@@ -63,10 +67,10 @@ function Menu({ goTo }: { goTo: (v: Viewpoint) => void }) {
           Show frame rate
         </label>
 
-        <button className={`${option} mt-4 w-full bg-slate-200`} onClick={leave}>{playing ? 'Save and go to the start screen' : 'Back to the start screen'}</button>
+        <button className={`${option} mt-4 w-full bg-slate-200`} onClick={friends ? () => void import('../friends/link').then((l) => l.leave()) : leave}>{friends ? 'Leave this street' : playing ? 'Save and go to the start screen' : 'Back to the start screen'}</button>
 
-        {!playing && <h3 className="mt-5 font-bold">Go to a viewpoint</h3>}
-        {!playing && <ul className="mt-1">
+        {!playing && !friends && <h3 className="mt-5 font-bold">Go to a viewpoint</h3>}
+        {!playing && !friends && <ul className="mt-1">
           {VIEWPOINTS.map((v) => (
             <li key={v.name}>
               <button className="min-h-12 w-full border-b border-slate-200 py-2 text-left" onClick={() => { goTo(v); close() }}>{v.name}</button>

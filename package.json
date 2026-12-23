@@ -11,7 +11,9 @@
     "typecheck": "tsc",
     "city:fetch": "tsx pipeline/fetch.ts",
     "city:build": "tsx pipeline/build.ts",
-    "city:phone": "tsx pipeline/phone.ts"
+    "city:phone": "tsx pipeline/phone.ts",
+    "friends:server": "tsx server/index.ts",
+    "friends:build": "tsc && VITE_FRIENDS_SERVER=http://localhost:2567 vite build --outDir dist-friends"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -36,6 +38,10 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@colyseus/core": "^0.18.30",
+    "@colyseus/schema": "^5.0.53",
+    "@colyseus/sdk": "^0.18.10",
+    "@colyseus/ws-transport": "^0.18.5",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "react": "^19.3.1",
