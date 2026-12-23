@@ -8,12 +8,14 @@ import { SERVER, useFriends } from '../friends/shared'
 import { FriendsHud } from './FriendsHud'
 import { Joystick } from './Joystick'
 import { LifeHud } from './LifeHud'
+import { Photo, startPhoto } from './Photo'
 
 export function Hud({ goTo }: { goTo: (v: Viewpoint) => void }) {
-  const { street, menu, stats: showStats, set } = useGame()
+  const { street, menu, photo, stats: showStats, set } = useGame()
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
   const playing = useLife((s) => !!s.life), still = useLife((s) => !!s.panel || s.riding >= 0 || !!s.life?.report)
   const friends = useFriends((s) => !!SERVER && s.phase !== 'off')
+  if (photo) return <Photo friends={friends} />
   return (
     <>
       {friends && <FriendsHud touch={touch} />}
@@ -22,7 +24,12 @@ export function Hud({ goTo }: { goTo: (v: Viewpoint) => void }) {
         {street && !playing && !friends
           ? <p className="rounded-md border-2 border-white bg-[#0b5d3b] px-4 py-1.5 text-lg font-bold text-white shadow-md" aria-live="polite">{street}</p>
           : <span />}
-        <button className="pointer-events-auto relative z-20 h-12 rounded-full bg-white px-5 font-bold shadow-md" onClick={() => set({ menu: true })}>Menu</button>
+        <div className="relative z-20 flex flex-col items-end gap-2">
+          <button className="pointer-events-auto h-12 rounded-full bg-white px-5 font-bold shadow-md" onClick={() => set({ menu: true })}>Menu</button>
+          {!still && !menu && <button className="pointer-events-auto grid size-12 place-items-center rounded-full bg-white shadow-md" aria-label="Take a photo" title="Take a photo" onClick={startPhoto}>
+            <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z" /><circle cx="12" cy="13" r="3.6" /></svg>
+          </button>}
+        </div>
       </div>
       {showStats && <Speed />}
       {touch && !still && <Joystick />}

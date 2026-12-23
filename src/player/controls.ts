@@ -19,7 +19,7 @@ export function useKeyboard() {
     }
     const down = (e: KeyboardEvent) => {
       if (e.code.startsWith('Shift')) input.shift = true
-      if (e.code === 'Escape' && !e.defaultPrevented) useGame.getState().set(useGame.getState().bare ? { bare: false } : { menu: !useGame.getState().menu })
+      if (e.code === 'Escape' && !e.defaultPrevented) useGame.getState().set(useGame.getState().bare ? { bare: false } : useGame.getState().photo ? { photo: false } : { menu: !useGame.getState().menu })
       if (!KEYS[e.code] || !useGame.getState().started) return
       e.preventDefault()
       held.add(e.code)

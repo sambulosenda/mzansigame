@@ -5,20 +5,25 @@ import type { City } from '../city/data'
 import { distance, nearestOnSegment } from '../shared/geometry'
 import { strideTurn } from '../city/gait'
 import { traffic } from '../city/vehicles'
-import { WIND } from '../city/daylight'
+import { SKY, WIND } from '../city/daylight'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { HIGH } from '../city/venue'
 import { paused, useLife } from '../life/store'
-import { STRIDE, input, player, useGame, view } from '../store'
+import { STRIDE, input, lens, player, useGame, view } from '../store'
 import { boundsOf } from './bounds'
+import { useFriends } from '../friends/shared'
 
 /** Metres a second: a brisk walk, a steady run, and an easy walk between tables. */
 const WALK = 1.7, RUN = 5, STROLL = 1.4
 const DISTANCE = 5.2, HEAD = 1.75, FOV = 62
+/** A photo is taken with a slightly longer lens, which is kinder to faces. */
+const PHOTO_FOV = 46
+/** Brightness of the light beside the camera, the same by day and night. */
+const FILL = 0.55
 
 /** A fixed shot shares the screen with a panel, along the bottom on phones and on the right otherwise, so its middle moves into the free part. */
-function frame(camera: PerspectiveCamera, shot: boolean, width: number, height: number) {
-  const tall = height > width, fov = shot && tall ? 80 : FOV, up = shot && tall ? Math.round(height * 0.18) : 0, left = shot && !tall ? Math.round(width * 0.14) : 0
+function frame(camera: PerspectiveCamera, shot: boolean, width: number, height: number, photo: boolean) {
+  const tall = height > width, fov = photo ? PHOTO_FOV : shot && tall ? 80 : FOV, up = shot && tall ? Math.round(height * 0.18) : 0, left = shot && !tall ? Math.round(width * 0.14) : 0
   if (camera.fov === fov && (camera.view?.enabled ? camera.view.offsetY : 0) === up && (camera.view?.enabled ? camera.view.offsetX : 0) === left && (!shot || camera.view?.fullWidth === width)) return
   camera.fov = fov
   if (shot) camera.setViewOffset(width, height, left, up, width, height)
@@ -45,12 +50,12 @@ export function Player({ city }: { city: City }) {
   const pace = useRef(0)
   const labelIn = useRef(0)
   const look = useMemo(() => ({ dir: new Vector3(), dist: DISTANCE, eye: new Vector3(), feet: player.y }), [])
-  const bare = useGame((s) => s.bare)
+  const bare = useGame((s) => s.bare), friends = useFriends((s) => s.phase !== 'off'), waving = useRef(0)
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05)
     // Standing still while the clock does: no strolling off with a menu open.
-    const held = !!useLife.getState().life && paused()
+    const { photo } = useGame.getState(), held = photo || (!!useLife.getState().life && paused())
     if (held) pace.current = 0
     const push = held || view.shot || view.ride ? 0 : Math.min(1, Math.hypot(input.x, input.y))
     // Build up to speed and slow down over a few steps, like a body with weight.
@@ -91,12 +96,27 @@ export function Player({ city }: { city: City }) {
     dir.set(-Math.sin(input.yaw) * Math.cos(input.pitch), Math.sin(input.pitch), Math.cos(input.yaw) * Math.cos(input.pitch))
     const y = player.y + HEAD + (view.ride ? 1 : 0) + Math.max(0, player.step - PAVEMENT), reach = view.ride ? DISTANCE + 4 : indoors ? DISTANCE - 1.8 : DISTANCE
     // While fares are being counted the panel hides part of the road, so frame it the same way.
-    frame(camera as PerspectiveCamera, !!view.shot || (view.ride && useLife.getState().panel === 'taxi'), size.width, size.height)
+    frame(camera as PerspectiveCamera, !!view.shot || (view.ride && useLife.getState().panel === 'taxi'), size.width, size.height, photo)
     if (view.shot) {
       camera.position.set(...view.shot.eye)
       camera.lookAt(...view.shot.look)
       return
     }
+    if (photo) {
+      // The further back, the higher it aims, so the street and the mountain fill the space above.
+      const base = player.y + player.step + 1.3 + lens.away * 0.11
+      let free = 0.5
+      while (free < lens.away && !city.walls.solidAt(player.x + dir.x * (free + 0.3), base + dir.y * free, player.z + dir.z * (free + 0.3))) free += 0.1
+      camera.position.set(player.x + dir.x * free, Math.max(base + dir.y * free, city.ground.heightAt(player.x + dir.x * free, player.z + dir.z * free) + 0.35), player.z + dir.z * free)
+      camera.lookAt(player.x, base, player.z)
+      waving.current += rawDelta
+      STRIDE.fill.value = FILL / SKY.exposure.value
+      const up = STRIDE.wave.value
+      if (!friends) up.set(up.x + ((lens.wave ? 1 : 0) - up.x) * Math.min(1, dt * 7), Math.sin(waving.current * 7) * 0.6)
+      return
+    }
+    STRIDE.fill.value = 0
+    if (!friends && STRIDE.wave.value.x > 0) STRIDE.wave.value.x = Math.max(0, STRIDE.wave.value.x - dt * 4)
     if (bare) {
       // Viewpoint shots are taken from eye level, like a person holding a camera.
       camera.position.set(player.x, y, player.z)

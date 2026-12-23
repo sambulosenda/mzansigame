@@ -444,7 +444,7 @@ function Shopper({ city, places, material }: { city: City; places: Places; mater
 /** Name tags over nearby places. */
 function Labels({ city, places }: { city: City; places: Places }) {
   const [shown, setShown] = useState<Spot[]>([])
-  const busy = useLife((s) => !!s.panel || s.riding >= 0 || !!s.life?.report)
+  const busy = useLife((s) => !!s.panel || s.riding >= 0 || !!s.life?.report), photo = useGame((s) => s.photo)
   const wait = useRef(0)
   useFrame((_, dt) => {
     if ((wait.current -= dt) > 0) return
@@ -452,7 +452,7 @@ function Labels({ city, places }: { city: City; places: Places }) {
     const next = places.spots.filter((s) => usable(s) && (city.venue?.holds(player.x, player.z) ? s.id.startsWith('table') && distance(s.at, [player.x, player.z]) < 6 : !s.id.startsWith('table') && distance(s.at, [player.x, player.z]) < 38))
     if (next.length !== shown.length || next.some((s, i) => s !== shown[i])) setShown(next)
   })
-  if (busy) return null
+  if (busy || photo) return null
   return shown.map((s) => (
     <Html key={s.id} position={[s.at[0], s.id.startsWith('table') ? city.venue!.floor + 1.35 : city.ground.heightAt(...s.at) + 2.75, s.at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
       <p className="rounded bg-ink/80 px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-white">{s.label}</p>
@@ -467,7 +467,7 @@ function Pointer({ city, places }: { city: City; places: Places }) {
     const target = targetOf(places), g = ref.current
     if (!g || !target) return
     const s = useLife.getState(), [x, z] = target.at
-    g.visible = !s.panel && s.riding < 0
+    g.visible = !s.panel && s.riding < 0 && !useGame.getState().photo
     g.position.set(x, city.ground.heightAt(x, z) + 0.24, z)
     g.rotation.y = clock.elapsedTime * 0.6
     if (beam.current) beam.current.visible = distance(target.at, [player.x, player.z]) > 6

@@ -4,6 +4,7 @@ import {
   DepthTexture, FloatType, HalfFloatType, LinearFilter, Matrix4, NearestFilter, NoToneMapping, PerspectiveCamera, ShaderMaterial, UnsignedByteType, Vector2, WebGLRenderTarget,
 } from 'three'
 import { SKY } from './daylight'
+import { lens } from '../store'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 
 const VERTEX = 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
@@ -77,6 +78,9 @@ const FINISH = /* glsl */ `
     gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   }`
 
+/** The most dots in a photo. More could be too much for a cheap phone's memory. */
+const PHOTO = { phone: 1.5e6, computer: 3.2e6 }
+
 /** Draws the scene, then adds contact shadow, glow from bright spots and film-like contrast. */
 export function Post({ phone }: { phone: boolean }) {
   const { gl, scene, camera, size, viewport } = useThree()
@@ -98,9 +102,8 @@ export function Post({ phone }: { phone: boolean }) {
     for (const t of [kit.scenePicture, kit.creases, kit.a, kit.b]) t.dispose()
     for (const q of [kit.crease, kit.glow, kit.finish]) { q.material.dispose(); q.dispose() }
   }, [kit])
-  useEffect(() => {
-    gl.toneMapping = NoToneMapping
-    const w = Math.max(1, Math.floor(size.width * viewport.dpr)), h = Math.max(1, Math.floor(size.height * viewport.dpr))
+  const fit = (dpr: number) => {
+    const w = Math.max(1, Math.floor(size.width * dpr)), h = Math.max(1, Math.floor(size.height * dpr))
     kit.scenePicture.setSize(w, h)
     const half = phone ? 3 : 2
     kit.creases.setSize(Math.ceil(w / half), Math.ceil(h / half))
@@ -109,8 +112,12 @@ export function Post({ phone }: { phone: boolean }) {
     set(kit.crease, w / half, h / half)
     set(kit.glow, w / 6, h / 6)
     set(kit.finish, w, h)
+  }
+  useEffect(() => {
+    gl.toneMapping = NoToneMapping
+    fit(viewport.dpr)
   }, [gl, kit, size, viewport.dpr, phone])
-  useFrame(() => {
+  const render = () => {
     const draw = (q: FullScreenQuad, to: WebGLRenderTarget | null) => { gl.setRenderTarget(to); q.render(gl) }
     const of = (q: FullScreenQuad) => (q.material as ShaderMaterial).uniforms
     gl.info.autoReset = false
@@ -127,6 +134,26 @@ export function Post({ phone }: { phone: boolean }) {
     g.picture.value = kit.a.texture; g.first.value = 0; g.way.value.set(0, 1)
     draw(kit.glow, kit.b)
     draw(kit.finish, null)
+  }
+  useFrame(() => {
+    const { take } = lens
+    if (take) {
+      // One frame drawn sharper than the screen, copied before the browser clears it.
+      lens.take = null
+      const dpr = gl.getPixelRatio()
+      const sharp = Math.max(dpr, Math.min(3, Math.sqrt((phone ? PHOTO.phone : PHOTO.computer) / (size.width * size.height))))
+      gl.setPixelRatio(sharp)
+      fit(sharp)
+      render()
+      const picture = document.createElement('canvas')
+      picture.width = gl.domElement.width
+      picture.height = gl.domElement.height
+      picture.getContext('2d')!.drawImage(gl.domElement, 0, 0)
+      gl.setPixelRatio(dpr)
+      fit(viewport.dpr)
+      take(picture)
+    }
+    render()
   }, 1)
   return null
 }

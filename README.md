@@ -39,6 +39,14 @@ Everything you hear is worked out in code (`src/sound`), so there are no recordi
 
 Mama Zola's, on the corner of Long and Church Street, is a restaurant you can walk into (11:00 to 22:00). `src/city/venue.ts` holds its walls and tables, `src/life/diner.ts` its inside, and `src/life/Restaurant.tsx` the people in it.
 
+## Photos
+
+The camera button turns the view round to the player. The picture is drawn sharper than the screen, cropped, and given the street's name (`src/ui/Photo.tsx`, `src/ui/picture.ts`). On the game's own website a phone can hand the picture and the play link to WhatsApp together. Inside another page, as on claude.ai, browsers forbid that, so players save or copy the picture and WhatsApp opens with the link written. For such a build, say where people can play:
+
+```sh
+VITE_PLAY_LINK=https://your-game.example npx vite build
+```
+
 ## Playing with friends
 
 Up to eight people on one street with a private link. They see each other walk, run, wave and use ready-made phrases, with the same time, weather, taxis and passers-by. There is no typing, no money and no accounts. It is off unless the build is told where its server is, so the one-player game doesn't change.

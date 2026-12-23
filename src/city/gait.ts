@@ -60,15 +60,15 @@ export const GAIT = `
       float p0y = p.y;
       const float SHOULDER = 1.42, ELBOW = 1.11;
       float lift = 0.05 + swing * (mix(0.0, -0.25, run) - swinging * mix(0.4, 0.8, run)), bend = 0.12 + swing * (mix(0.12, 1.5, run) - swinging * mix(0.12, 0.2, run));
-      // The right arm goes up beside the head, and the forearm goes from side to side.
+      // The right hand goes up beside the head, elbow bent so the shirt doesn't tear, and goes from side to side.
       float up = part > 0.0 ? wave.x : 0.0;
-      lift = mix(lift, 2.62, up); bend = mix(bend, 0.18, up);
+      lift = mix(lift, 1.15, up); bend = mix(bend, 1.65, up);
       vec2 upper = vec2(0.0, SHOULDER) + spun(p.xy - vec2(0.0, SHOULDER), lift), elbow = vec2(0.0, SHOULDER) + spun(vec2(0.0, ELBOW - SHOULDER), lift);
       vec2 lower = elbow + spun(p.xy - vec2(0.0, ELBOW), lift + bend);
       float below = (1.0 - smoothstep(ELBOW - 0.06, ELBOW + 0.06, p.y));
       n.xy = spun(n.xy, lift + bend * below);
       p.xy = mix(upper, lower, below);
-      p.z += up * (0.1 * (1.0 - smoothstep(ELBOW - 0.1, SHOULDER, p0y)) + 0.8 * wave.y * max(0.0, ELBOW + 0.04 - p0y));
+      p.z += up * (0.16 * (1.0 - smoothstep(ELBOW - 0.1, SHOULDER, p0y)) + 0.6 * wave.y * max(0.0, ELBOW + 0.04 - p0y));
       turned = 1.0;
     }
     // Shoulders turn against the hips, and runners lean into it.

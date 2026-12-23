@@ -169,14 +169,14 @@ const SURFACE = /* glsl */ `
 `
 
 /** Stride of one person, or `'each'` when every copy carries its own in a `gait` attribute: phase, swing, speed, and a number that picks their skin and trousers. */
-export type Walk = { phase: { value: number }; swing: { value: number }; speed: { value: number }; /** Arm raised to wave, and where the hand is. */ wave?: { value: Vector2 } } | 'each'
+export type Walk = { phase: { value: number }; swing: { value: number }; speed: { value: number }; /** Arm raised to wave, and where the hand is. */ wave?: { value: Vector2 }; /** A soft light beside the camera, for photos. */ fill?: { value: number } } | 'each'
 
 /** The one material for buildings, streets and furniture: each corner says which surface it is made of. */
 const DOWN = new Vector2()
 export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null }, options: MeshStandardMaterialParameters = {}, walk?: Walk) {
   const material = new MeshStandardMaterial({ vertexColors: true, ...(walk && { side: DoubleSide }), ...options })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, mains: SKY.mains, windTime: WIND.time, wind: WIND.strength, lit: SKY.lit, roomAt: SKY.roomAt, roomSize: SKY.roomSize, ...(walk && walk !== 'each' && { walkPhase: walk.phase, walkSwing: walk.swing, walkSpeed: walk.speed, walkWave: walk.wave ?? { value: DOWN } }), ...(walk && { people: { value: surfaces.people } }) })
+    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, mains: SKY.mains, windTime: WIND.time, wind: WIND.strength, lit: SKY.lit, roomAt: SKY.roomAt, roomSize: SKY.roomSize, ...(walk && walk !== 'each' && { walkPhase: walk.phase, walkSwing: walk.swing, walkSpeed: walk.speed, walkWave: walk.wave ?? { value: DOWN }, fill: walk.fill ?? { value: 0 } }), ...(walk && { people: { value: surfaces.people } }) })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float layer;\nuniform float windTime, wind;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (walk ? `\n#define WHO ${walk === 'each' ? 'int(gait.w + 0.5)' : 'gl_InstanceID'}\nattribute vec2 limb;\n${walk === 'each' ? 'attribute vec4 gait;' : 'uniform float walkPhase, walkSwing, walkSpeed; uniform vec2 walkWave;'}\n${GAIT}\n${CLOTH_VERTEX.head}` : ''))
       // Colours are stored as square roots to keep dark tones smooth in 8 bits.
@@ -202,7 +202,7 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
           gl_Position = projectionMatrix * mvPosition;
         }`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `${HELPERS}\n${walk ? `uniform sampler2D people;\n${CLOTH_FRAGMENT.head}` : ''}\nvoid main() {`)
+      .replace('void main() {', `${HELPERS}\n${walk ? `uniform sampler2D people;\n${walk === 'each' ? '' : 'uniform float fill;'}\n${CLOTH_FRAGMENT.head}` : ''}\nvoid main() {`)
       .replace('#include <color_fragment>', SURFACE + (walk ? CLOTH_FRAGMENT.main : ''))
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = surfaceRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = surfaceMetal;')
@@ -235,6 +235,7 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
           }
           reflectedLight.indirectDiffuse += diffuseColor.rgb * sum * 26.0 * lamps;
         }
+        ${walk && walk !== 'each' ? 'if (fill > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.95, 0.88) * fill * (0.4 + 0.6 * saturate(dot(normal, normalize(vViewPosition + vec3(-0.5, 0.6, 0.0) * length(vViewPosition)))));' : ''}
         // Indoors, warm lamps burn day and night: pools of light under a row of shades, softer on walls and ceiling.
         vec2 fromCorner = vPlace.xz - roomAt.xy, within = vec2(dot(fromCorner, roomAt.zw), dot(fromCorner, vec2(roomAt.w, -roomAt.z)));
         if (roomSize.w > 0.0 && all(greaterThan(within, vec2(0.25))) && all(lessThan(within, roomSize.xy - 0.25)) && abs(vPlace.y - roomSize.z - 1.9) < 2.0) {

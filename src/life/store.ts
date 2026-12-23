@@ -180,11 +180,11 @@ function close() {
   view.ride = false
   daytime.reset()
   set({ life: null, panel: null, seat: -1, order: null, waiting: -1, hired: false, riding: -1, off: -1, taxiHere: false, near: null, shout: null, boarding: false, made: null, brewing: false, reply: '', trying: null })
-  useGame.getState().set({ started: false, menu: false, hidden: false })
+  useGame.getState().set({ started: false, menu: false, photo: false, hidden: false })
 }
 
 /** True while the clock should stand still. */
-export const paused = () => { const s = get(); return !s.life || !!s.panel || !!s.life.report || useGame.getState().menu || document.hidden }
+export const paused = () => { const s = get(); return !s.life || !!s.panel || !!s.life.report || useGame.getState().menu || useGame.getState().photo || document.hidden }
 
 export function tick(minutes: number, running: boolean) {
   const { life, riding } = get()
