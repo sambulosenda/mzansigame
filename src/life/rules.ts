@@ -57,7 +57,7 @@ export function pay(s: Life, kind: Kind, amount: number): Life {
 export function pass(s: Life, minutes: number, effort = 0): Life {
   const m = Math.min(minutes, MIDNIGHT - s.time), h = m / 60, starving = s.food <= 0, hungry = s.food < 20
   return {
-    ...s, time: s.time + m, food: clamp(s.food - 5 * h), energy: clamp(s.energy - (starving ? 8 : 2.5) * h - effort), mood: clamp(s.mood - (hungry ? 5 : 1.5) * h),
+    ...s, time: s.time + m, food: clamp(s.food - 5 * h), energy: clamp(s.energy - (starving ? 8 : 2.5) * h - effort), mood: clamp(s.mood - (hungry ? 5 : 2.2) * h),
   }
 }
 
