@@ -78,7 +78,7 @@ export function pierced(f: Face, s0: number, s1: number, y0: number, y1: number,
 }
 
 /** Glass filling an opening. `cell` maps the wall to rooms: [left, bottom, room width, storey height]. */
-function pane(f: Face, h: Hole, o: number, cell: number[], shop = false) {
+export function pane(f: Face, h: Hole, o: number, cell: number[], shop = false) {
   const u = (s: number) => (s - cell[0]) / cell[2] + cell[4], v = (y: number) => (y - cell[1]) / cell[3] + cell[5]
   const layer = shop ? LAYER.shopGlass : LAYER.glass, top = spring(h)
   f.panel(h.l, h.r, h.b, top, o, [0, 0, 0], layer, [u(h.l), v(h.b), u(h.r), v(top)])
@@ -91,7 +91,7 @@ function pane(f: Face, h: Hole, o: number, cell: number[], shop = false) {
 }
 
 /** Timber or steel bars: `cols` and `rows` are the number of panes. */
-function bars(f: Face, h: Hole, o: number, cols: number, rows: number, wide: number, colour: Rgb, layer: number = LAYER.gloss, edge = 0.07) {
+export function bars(f: Face, h: Hole, o: number, cols: number, rows: number, wide: number, colour: Rgb, layer: number = LAYER.gloss, edge = 0.07) {
   const top = spring(h)
   f.panel(h.l, h.l + edge, h.b, top, o, colour, layer)
   f.panel(h.r - edge, h.r, h.b, top, o, colour, layer)
@@ -265,7 +265,7 @@ function gableOn(f: Face, c: number, w: number, base: number, { colour, layer, t
 }
 
 /** Row of upright bars or small stone posts. */
-function balusters(f: Face, s0: number, s1: number, y0: number, y1: number, o: number, colour: Rgb, gap: number, thick: number) {
+export function balusters(f: Face, s0: number, s1: number, y0: number, y1: number, o: number, colour: Rgb, gap: number, thick: number) {
   const n = Math.max(1, Math.round((s1 - s0) / gap))
   for (let i = 0; i < n; i++) f.m.column(f.at(s0 + ((i + 0.5) * (s1 - s0)) / n, y0, o), thick, thick, y1 - y0, colour, 4, false, LAYER.stucco)
 }

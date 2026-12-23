@@ -9,6 +9,7 @@ import type { Building, City } from './data'
 import { addHero } from './heroes'
 import { Face, awning, canopy, cornice, edgeOf, fascia, parapet, quoins, shopBay, sign, veranda, windowBay } from './kit'
 import type { GableStyle, Iron, ShopStyle, Skin, WindowStyle } from './kit'
+import { addHouse, isHouse, paintHouses } from './bokaap'
 import { footings } from './footing'
 import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
@@ -97,6 +98,10 @@ type Ctx = {
   heightAt: (x: number, z: number) => number
   /** Metres of pavement between a point and the kerb of Long Street. */
   pavement: (p: Pt) => number
+  /** The same for the nearest road of any name, and the paint picked for each Bo-Kaap house. */
+  kerb: (p: Pt) => number
+  taken: (x: number, z: number) => boolean
+  paint: Map<Building, number>
 }
 
 export type Look = {
@@ -131,9 +136,11 @@ const offset = (p: Pt, e: { a: Pt; b: Pt }) => distance(p, nearestOnSegment(p, e
 function addBuilding(ctx: Ctx, b: Building) {
   const { m, lace, heightAt, detail } = ctx
   const portrait = portraitOf(b)
-  const kind = portrait?.kind ?? KINDS[b.k]
+  // Bo-Kaap's schools and blocks of flats are plainer and paler than its houses.
+  const dressed = isHouse(b, KINDS[b.k]), kind = portrait?.kind ?? (KINDS[b.k] === 'bokaap' && !dressed ? 'plain' : KINDS[b.k])
   const r = seeded(b.ring[0][0], b.ring[0][1])
   if (b.hero !== undefined && addHero(m, b, heightAt, detail)) return
+  if (dressed) return addHouse(m, b, { heightAt, detail, r, roof, room: ctx.kerb, taken: ctx.taken, colour: (h) => ctx.paint.get(h)! })
   const look = { ...lookOf(kind, b, r), ...portrait?.look }, { skin } = look, { colour } = skin
   const [storey, streetStorey, bay] = DRESS[kind]
   const top = b.base + (portrait?.height ?? b.height)
@@ -248,7 +255,7 @@ function addBuilding(ctx: Ctx, b: Building) {
       return
     }
     if ((kind === 'deco' || portrait) && look.canopy && L > 5) canopy(f, first - 0.4, 1.9, colour)
-    else if (look.awning > 0.4 && L > 3.5) awning(f, first - 0.75, hex(pick([0x2f5d4a, 0x8b2f33, 0xd09a3b, 0x2d5a86, 0x3a3f44], look.awning * 7 % 1)), look.awning > 0.7)
+    else if (look.awning > 0.4 && L > 3.5 && [0, L].every((s) => { const [x, , z] = f.at(s, 0, 1); return first - 1.5 > heightAt(x, z) + 1.75 })) awning(f, first - 0.75, hex(pick([0x2f5d4a, 0x8b2f33, 0xd09a3b, 0x2d5a86, 0x3a3f44], look.awning * 7 % 1)), look.awning > 0.7)
     if (L === longest && L > 4) sign(f, first - 0.68, Math.min(2.4, L * 0.5), look.sign)
   })
 
@@ -330,9 +337,12 @@ const NEAR_TILE = 90
 export function buildBuildings(city: City) {
   const long = city.streets.filter((s) => s.name === 'Long Street')
   const pavement = (p: Pt) => Math.min(...long.flatMap((s) => s.line.slice(1).map((b, i) => distance(p, nearestOnSegment(p, s.line[i], b)) - s.width / 2)))
+  const roads = city.streets.filter((s) => s.kind !== 'foot')
+  const kerb = (p: Pt) => Math.min(...roads.flatMap((s) => (Math.abs(s.line[0][0] - p[0]) + Math.abs(s.line[0][1] - p[1]) > 600 ? [] : s.line.slice(1).map((b, i) => distance(p, nearestOnSegment(p, s.line[i], b)) - s.width / 2))))
+  const paint = paintHouses(city.near.filter((b) => isHouse(b, KINDS[b.k])), (b) => seeded(b.ring[0][0], b.ring[0][1])())
   const tile = (list: Building[], detail: boolean) => {
     const m = new Mesher(detail), lace = new Mesher()
-    for (const b of list) addBuilding({ m, lace, detail, pavement, heightAt: city.ground.heightAt }, b)
+    for (const b of list) addBuilding({ m, lace, detail, pavement, kerb, taken: (x, z) => city.collider.solidAt(x, 0, z), paint, heightAt: city.ground.heightAt }, b)
     return { solid: m.build(), lace: lace.empty ? null : lace.build(), footings: footings(m.blocks, city.ground.heightAt, city.collider) }
   }
   // Full detail is heavy, so it is only built for a tile once the player gets close to it.

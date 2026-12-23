@@ -11,6 +11,7 @@ import type { Building } from './data'
 import { Face, cornice, edgeOf, quoins, windowBay } from './kit'
 import type { Skin, WindowStyle } from './kit'
 import { LANDMARKS } from './landmarks'
+import { MOSQUES } from './mosques'
 import { Mesher, hex } from './mesher'
 import type { Rgb, V3 } from './mesher'
 import { LAYER } from './surfaces'
@@ -34,7 +35,7 @@ function spire(m: Mesher, at: V3, axis: Pt, wide: number, tower: number, point: 
   m.column([at[0], at[1] + tower + 0.6, at[2]], wide * 0.6, 0, point, [0.35, 0.37, 0.4], 8, false, LAYER.slates)
 }
 
-const LOOKS: Record<Exclude<Hero, keyof typeof LANDMARKS>, Look> = {
+const LOOKS: Record<Exclude<Hero, keyof typeof LANDMARKS | keyof typeof MOSQUES>, Look> = {
   baths: {
     colour: hex(0xf3e6c8), window: 'arched', storeys: 2, roof: [1, 1, 1], roofing: LAYER.clayTiles,
     extra: (m, f, top) => { for (const s of [-0.85, 0.85]) minaret(m, f.p(s, 0.8, top - 1), 4, hex(0xf3e6c8), hex(0x3d8a80)) },
@@ -60,7 +61,6 @@ const LOOKS: Record<Exclude<Hero, keyof typeof LANDMARKS>, Look> = {
       m.box(f.p(0, 0, top + 7), f.axis, [f.half[0] * 0.6, 6, f.half[1] * 0.6], hex(0xd8c8a8))
     },
   },
-  auwal: { colour: hex(0xe9f2ea), window: 'arched', storeys: 2, height: 7, extra: (m, f, _top, base) => minaret(m, f.p(0.7, 0.7, base), 11, WHITE, GREEN) },
 }
 
 export function addHero(m: Mesher, b: Building, heightAt: (x: number, z: number) => number, detail: boolean) {
@@ -68,6 +68,10 @@ export function addHero(m: Mesher, b: Building, heightAt: (x: number, z: number)
   if (!name) return false
   if (name === 'standardBank' || name === 'grooteKerk') {
     LANDMARKS[name](m, b, heightAt, detail)
+    return true
+  }
+  if (name === 'auwal' || name === 'shafee') {
+    MOSQUES[name](m, b, heightAt, detail)
     return true
   }
   const look = LOOKS[name]

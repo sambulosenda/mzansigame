@@ -6,6 +6,7 @@ import type { City } from './data'
 import { lampPosts } from './lamps'
 import { addFurniture } from './furniture'
 import { addMall } from './mall'
+import { addWires } from './wires'
 import { LAYER } from './surfaces'
 import { footings, trunk } from './footing'
 import { tube } from './loft'
@@ -121,6 +122,7 @@ function build(city: City) {
   }
   addFurniture(city, area)
   addMall(city, area, seeded)
+  addWires(city, area)
   for (let i = 0; i < props.palms.length; i += 2) {
     const p = at(props.palms, i), a = area(p[0], p[2])
     palm(a.m, a.leaves, p, 8.5 + seeded(p[0], p[2])() * 3)

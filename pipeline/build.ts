@@ -120,7 +120,7 @@ const HERO_NAMES: Record<string, Hero> = {
   'Central Methodist Church': 'methodist', 'South African Sendinggestig Museum': 'sendinggestig',
   'Evangelical Lutheran Church Strand Street': 'lutheran', "St. George's Cathedral": 'stGeorges',
   'Mutual Heights': 'mutual', 'Auwal Masjid': 'auwal',
-  'Standard Bank': 'standardBank', 'Groote Kerk': 'grooteKerk',
+  'Standard Bank': 'standardBank', 'Groote Kerk': 'grooteKerk', 'Mosque Shafie': 'shafee',
 }
 /** The colourful streets west of Buitengracht: Rose, Chiappini, Pentz and upper Wale. */
 const BO_KAAP: Ring = ([
@@ -252,7 +252,7 @@ function wallDigits(b: (typeof near)[number]) {
   }).join('')
 }
 
-const CIVIC = /museum|library|court|assembly|hall|cathedral|church|kerk|mosque|masjid|gallery|school|parliament/i
+const CIVIC = /museum|library|court|assembly|hall|cathedral|church|kerk|mosque|mas?jie?d|gallery|school|parliament/i
 function kindOf(b: (typeof near)[number], walls: string): Kind {
   if (HERO_NAMES[b.name ?? ''] || CIVIC.test(b.name ?? '')) return 'civic'
   if (b.height > 42) return 'tower'
@@ -447,6 +447,8 @@ function adderleyAndTheMall(props: PropsFile, put: (list: number[], p: Pt) => vo
   }
   // Kerbside trees above Orphan Lane, missing from the map but plain in photographs (docs/reference-photos.md).
   for (const p of [[-386, 414], [-392, 420], [-399, 426]] as Pt[]) put(props.trees, p)
+  // The row of palms on the pavement in front of the Auwal Mosque, as in photographs.
+  for (const p of [[-350.3, -67.9], [-346.7, -64.5], [-343, -61.1], [-338.6, -57.1], [-334.6, -53.3]] as Pt[]) put(props.palms, p)
   for (const t of read('infrastructure')) {
     if (t.geometry.type !== 'Point') continue
     const p = toWorld(t.geometry.coordinates)

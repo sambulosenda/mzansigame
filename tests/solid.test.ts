@@ -37,7 +37,7 @@ describe('nothing in the city can be walked through', () => {
   }, 30000)
 
   it('stops people at the walls, posts and railings of the buildings along the way', () => {
-    const near = [...city.route, ...city.streets.filter((s) => /Adderley|George/.test(s.name ?? '')).flatMap((s) => s.line)]
+    const near = [...city.route, ...city.streets.filter((s) => /Adderley|George|Chiappini|Wale|Dorp|Rose|Church/.test(s.name ?? '')).flatMap((s) => s.line)]
     const found: string[] = []
     for (const t of buildBuildings(city).near.filter((t) => near.some((p) => distance(p, [t.x, t.z]) < t.radius + 30))) {
       const full = t.close()
