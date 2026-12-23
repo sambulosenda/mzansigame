@@ -5,25 +5,23 @@ import {
   Matrix4, Mesh, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, Vector3, WebGLCubeRenderTarget,
 } from 'three'
 import type { BufferGeometry, Material, Texture } from 'three'
-import { STRIDE, daytime, player, useGame } from '../store'
+import { STRIDE, daytime, player, useGame, view } from '../store'
 import type { Pt } from '../shared/geometry'
 import type { Assets } from './assets'
 import { buildBuildings, seeded } from './buildings'
 import type { City } from './data'
 import { cityMaterial, laceMaterial, leafMaterial } from './materials'
-import type { Walk } from './materials'
 import { Patches, place } from './moving'
 import { buildMountain, mountainMaterial, plateauRim } from './mountain'
 import { Post } from './Post'
 import { Light } from './Daylight'
 import { SKY } from './daylight'
 import { LifeWorld } from '../life/World'
+import { strideTurn } from './gait'
 import { carGeometry, personGeometry } from './loft'
+import type { PersonKind } from './loft'
 import { buildFixtures, createPath, walkLine } from './props'
 import { PAVEMENT, ROAD, buildGround, buildStreets } from './streets'
-
-/** Everyone else keeps a steady walk; the player's stride follows the controls. */
-const CROWD: Walk = { phase: { value: 0 }, swing: { value: 1 } }
 
 const HAZE = '#b4cbe0'
 
@@ -35,7 +33,7 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
   const street = useMemo<{ value: Texture | null }>(() => ({ value: null }), [])
   const mats = useMemo(() => {
     const layered = (n: number) => cityMaterial(assets.surfaces, street, { polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 2 })
-    return { city: cityMaterial(assets.surfaces, street), kerb: layered(1), road: layered(2), paint: layered(3), lace: laceMaterial(), leaves: leafMaterial(), crowd: cityMaterial(assets.surfaces, street, {}, CROWD), player: cityMaterial(assets.surfaces, street, {}, STRIDE), rock: mountainMaterial(assets.aerial, assets.surfaces) }
+    return { city: cityMaterial(assets.surfaces, street), kerb: layered(1), road: layered(2), paint: layered(3), lace: laceMaterial(), leaves: leafMaterial(), crowd: cityMaterial(assets.surfaces, street, {}, 'each'), player: cityMaterial(assets.surfaces, street, {}, STRIDE), rock: mountainMaterial(assets.aerial, assets.surfaces) }
   }, [assets, street])
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats])
 
@@ -204,7 +202,7 @@ function Parked({ city, material }: { city: City; material: Material }) {
       const key = `${Math.floor(s.x / 400)},${Math.floor(s.z / 400)}`
       areas.set(key, [...(areas.get(key) ?? []), s])
     }
-    return { shapes: SHAPES.map(carGeometry), areas: [...areas.values()] }
+    return { shapes: SHAPES.map((shape) => carGeometry(shape)), areas: [...areas.values()] }
   }, [city])
   return areas.flatMap((spots, i) => shapes.map((geometry, k) => {
     const some = spots.filter((_, n) => n % shapes.length === k)
@@ -225,21 +223,26 @@ function ParkedArea({ city, spots, geometry, material }: { city: City; spots: Sp
 
 const SHIRTS = ['#d9483b', '#f0b429', '#2f8f83', '#4a6fb5', '#f3efe6', '#7a4fa3', '#e07a9b', '#3b3f46']
 
+const KINDS: PersonKind[] = ['man', 'woman', 'jacket', 'skirt']
 function People({ city, material }: { city: City; material: Material }) {
   const path = useMemo(() => createPath(city.route), [city])
-  useFrame((_, dt) => { CROWD.phase.value = (CROWD.phase.value + Math.min(dt, 0.05) * 6.2) % (Math.PI * 200) })
-  return (['man', 'woman'] as const).map((kind, i) => <Crowd key={kind} city={city} material={material} path={path} kind={kind} seed={i + 3} />)
+  return KINDS.map((kind, i) => <Crowd key={kind} city={city} material={material} path={path} kind={kind} seed={i + 3} />)
 }
 
-function Crowd({ city, material, path, kind, seed }: { city: City; material: Material; path: ReturnType<typeof createPath>; kind: 'man' | 'woman'; seed: number }) {
-  const count = 26
+/** People with somewhere to be. Everyone has their own pace, line and stride, and steps aside for the player. */
+function Crowd({ city, material, path, kind, seed }: { city: City; material: Material; path: ReturnType<typeof createPath>; kind: PersonKind; seed: number }) {
+  const count = 14
   const ref = useRef<InstancedMesh>(null)
-  const { geometry, walkers } = useMemo(() => {
-    const r = seeded(seed, 7)
+  const { geometry, gait, walkers } = useMemo(() => {
+    const r = seeded(seed, 7), man = kind === 'man' || kind === 'jacket'
     const walkers = Array.from({ length: count }, () => ({
-      d: r() * path.length, side: (r() > 0.5 ? 1 : -1) * (6.5 + r() * 0.9), speed: (r() > 0.5 ? 1 : -1) * (1.15 + r() * 0.35), size: (kind === 'man' ? 0.98 : 0.92) + r() * 0.08,
+      d: r() * path.length, side: (r() > 0.5 ? 1 : -1) * (6.6 + r() * 0.7), way: r() > 0.5 ? 1 : -1, pace: 1.1 + r() * 0.45, speed: 1.2, size: (man ? 0.98 : 0.92) + r() * 0.08,
+      phase: r() * 6, drift: r() * 9, dodge: 0, x: NaN, z: 0, dx: 1, dz: 0,
     }))
-    return { geometry: personGeometry(kind), walkers }
+    const geometry = personGeometry(kind), gait = new InstancedBufferAttribute(new Float32Array(count * 3), 3)
+    gait.setUsage(DynamicDrawUsage)
+    geometry.setAttribute('gait', gait)
+    return { geometry, gait, walkers }
   }, [path, kind, seed])
   const m = useMemo(() => new Matrix4(), [])
   useEffect(() => {
@@ -249,13 +252,30 @@ function Crowd({ city, material, path, kind, seed }: { city: City; material: Mat
   useFrame((_, raw) => {
     const mesh = ref.current
     if (!mesh) return
+    const dt = Math.min(raw, 0.05)
     walkers.forEach((w, i) => {
-      w.d += w.speed * Math.min(raw, 0.05)
-      const at = path.sample(w.d), way = Math.sign(w.speed)
-      const x = at.x - at.dz * w.side, z = at.z + at.dx * w.side
+      const at = path.sample(w.d), px = player.x - w.x, pz = player.z - w.z, near = Math.hypot(px, pz), ahead = px * w.dx + pz * w.dz
+      // Someone in the way: slow down and pass on the other side of them.
+      const meet = near < 3 && ahead > -0.3 && !view.ride, right = px * -w.dz + pz * w.dx
+      w.speed += ((meet && near < 1.3 ? w.pace * 0.5 : w.pace) - w.speed) * Math.min(1, dt * 3)
+      w.dodge += ((meet ? (right > 0 ? -0.75 : 0.75) * w.way : 0) - w.dodge) * Math.min(1, dt * 2.2)
+      w.d += w.speed * w.way * dt
+      const line = w.side + Math.sin(w.d * 0.09 + w.drift) * 0.3 + w.dodge
+      const x = at.x - at.dz * line, z = at.z + at.dx * line, step = Math.hypot(x - w.x, z - w.z)
+      if (step < 1) {
+        // Face the way the feet are really going, turning a little at a time.
+        if (step > 1e-4) {
+          const k = Math.min(1, dt * 6), tx = w.dx + ((x - w.x) / step - w.dx) * k, tz = w.dz + ((z - w.z) / step - w.dz) * k, len = Math.hypot(tx, tz) || 1
+          w.dx = tx / len; w.dz = tz / len
+        }
+        w.phase = (w.phase + strideTurn(step / w.size, w.speed)) % (Math.PI * 2)
+      } else { w.dx = at.dx * w.way; w.dz = at.dz * w.way }
+      w.x = x; w.z = z
+      gait.setXYZ(i, w.phase, 1, w.speed)
       const hidden = city.collider.solidAt(x, 0, z)
-      mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + PAVEMENT, z, at.dx * way, at.dz * way, hidden ? 0.0001 : w.size))
+      mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + PAVEMENT, z, w.dx, w.dz, hidden ? 0.0001 : w.size))
     })
+    gait.needsUpdate = true
     mesh.instanceMatrix.needsUpdate = true
   })
   return <><instancedMesh ref={ref} args={[geometry, material, count]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Patches of={ref} count={count} size={[1, 0.9]} /></>

@@ -7,9 +7,10 @@ import { findPlaces } from '../src/life/places'
 import * as r from '../src/life/rules'
 import type { Life } from '../src/life/rules'
 import { ahead } from '../src/life/route'
-import { moveTaxis, startTaxis } from '../src/life/taxis'
+import { moveCars, moveTaxis, startCars, startTaxis } from '../src/life/taxis'
 import { unpackRing } from '../src/shared/format'
 import type { CityFile, PropsFile, StreetsFile } from '../src/shared/format'
+import { robotFor } from '../src/city/robots'
 import { distance, inside } from '../src/shared/geometry'
 
 const read = <T,>(name: string): T => JSON.parse(readFileSync(`public/city/${name}.json`, 'utf8'))
@@ -127,7 +128,7 @@ describe('the taxi loop', () => {
       let t = 0
       const run = (want: { waiting: number; riding: number; off: number }, done: () => boolean) => {
         const from = t
-        while (!done() && t - from < 150) { moveTaxis(loop, taxis, 0.05, { ...want, blocked: () => false }); t += 0.05 }
+        while (!done() && t - from < 150) { moveTaxis(loop, taxis, 0.05, { ...want, blocked: () => false }, t); t += 0.05 }
         return t - from
       }
       expect(run({ waiting: k, riding: -1, off: -1 }, () => taxis.some((x) => x.halt > 0 && x.last === k))).toBeLessThan(60)
@@ -155,4 +156,30 @@ it('sends taxis the legal way along every one-way street', () => {
     }
   }
   expect(wrong).toEqual([])
+})
+
+it('keeps traffic smooth, apart, and behind red robots', () => {
+  const { loop } = places
+  expect(loop.robots.length).toBeGreaterThan(8)
+  for (const [lane, all, move] of [
+    [loop, startTaxis(loop), (a: never[], t: number) => moveTaxis(loop, a, 0.05, { waiting: -1, riding: -1, off: -1, blocked: () => false }, t)],
+    [loop.cars, startCars(loop), (a: never[], t: number) => moveCars(loop, a, 0.05, () => false, t)],
+  ] as const) {
+    let waited = 0
+    const lapped = all.map(() => 0)
+    for (let t = 0; t < 400; t += 0.05) {
+      const was = all.map((v) => ({ ...v }))
+      move(all as never[], t)
+      all.forEach((v, i) => {
+        expect(Math.abs(v.speed - was[i].speed) / 0.05, `vehicle ${i} at ${t.toFixed(1)}`).toBeLessThan(7.6)
+        lapped[i] += v.speed * 0.05
+        if (v.speed < 0.2) waited++
+        for (const r of lane.robots) if (robotFor(r.street, t) === 'stop' && ahead(lane, was[i].d, r.d) < 5 && ahead(lane, v.d, r.d) > 100) throw new Error(`${i} ran a red at ${t.toFixed(1)}`)
+        for (const [k, o] of all.entries()) if (k !== i) expect(Math.min(ahead(lane, v.d, o.d), ahead(lane, o.d, v.d))).toBeGreaterThan(6)
+      })
+    }
+    expect(waited).toBeGreaterThan(0)
+    // Nobody gets stuck.
+    for (const d of lapped) expect(d).toBeGreaterThan(900)
+  }
 })

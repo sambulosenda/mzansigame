@@ -1,17 +1,23 @@
-/** Moves the taxis round their loop. Kept outside React because it changes every frame. */
-import type { Loop } from './route'
+/** Drives the taxis and cars round their loop. Kept outside React because it changes every frame. */
+import { robotFor } from '../city/robots'
+import type { Lane, Loop } from './route'
 import { ahead } from './route'
 
-export const TAXIS = 9
-const CRUISE = 9, HURRY = 14, GAP = 8
+export const TAXIS = 9, CARS = 8
+const CRUISE = 9, HURRY = 14, GAP = 8.5
+/** Metres a second gained or lost each second: pulling away, a normal stop, and a hard one. */
+const PULL = 2.3, BRAKE = 3.2, STAMP = 7.5
 
 export type Taxi = { d: number; speed: number; /** Seconds left at a stop. */ halt: number; /** Stop just served, so it isn't served twice. */ last: number }
 
 /** Where each taxi is drawn, for anything that needs to hear or see them. */
 export const fleet: { x: number; z: number; speed: number; halt: number; blocked: boolean }[] = []
 
-export const startTaxis = (loop: Loop): Taxi[] =>
-  Array.from({ length: TAXIS }, (_, i) => ({ d: (loop.path.length * (i + 0.35)) / TAXIS, speed: CRUISE, halt: 0, last: -1 }))
+const start = (lane: Lane, count: number): Taxi[] =>
+  Array.from({ length: count }, (_, i) => ({ d: (lane.path.length * (i + 0.35)) / count, speed: CRUISE, halt: 0, last: -1 }))
+
+export const startTaxis = (loop: Loop) => start(loop, TAXIS)
+export const startCars = (loop: Loop) => start(loop.cars, CARS)
 
 export type Demand = {
   /** Stop where the player is waiting, or -1. */
@@ -23,22 +29,44 @@ export type Demand = {
   blocked: (i: number) => boolean
 }
 
-export function moveTaxis(loop: Loop, taxis: Taxi[], dt: number, want: Demand) {
+/** Room to the next robot that says stop, or orange with time to brake. */
+function robotRoom(lane: Lane, t: Taxi, seconds: number) {
+  let room = Infinity
+  for (const r of lane.robots) {
+    const left = ahead(lane, t.d, r.d), says = robotFor(r.street, seconds)
+    // Go through on orange when stopping would mean braking hard.
+    if (left < 60 && says !== 'go' && left > (t.speed * t.speed) / (2 * (says === 'stop' ? STAMP : 5))) room = Math.min(room, left)
+  }
+  return room
+}
+
+/** Eases a vehicle towards the speed that fits the room ahead of it. */
+function drive(lane: Lane, all: Taxi[], i: number, room: number, cruise: number, dt: number) {
+  const t = all[i]
+  all.forEach((o, k) => { if (k !== i) room = Math.min(room, Math.max(0, ahead(lane, t.d, o.d) - GAP)) })
+  const top = Math.min(cruise, lane.limit[Math.floor(t.d) % lane.limit.length], Math.sqrt(2 * BRAKE * room) + (room > 0.3 ? 0.4 : 0))
+  // Pull away gently at first, and never lose speed faster than tyres allow.
+  t.speed = t.speed > top ? Math.max(top, t.speed - STAMP * dt) : Math.min(top, t.speed + PULL * Math.min(1, 0.35 + t.speed / 3) * dt)
+  t.d = (t.d + t.speed * dt) % lane.path.length
+}
+
+export function moveTaxis(loop: Loop, taxis: Taxi[], dt: number, want: Demand, seconds = 0) {
   taxis.forEach((t, i) => {
     if (t.halt > 0) { t.halt -= dt; t.speed = 0; return }
     const mine = i === want.riding, stop = mine ? want.off : want.riding < 0 ? want.waiting : -1
-    let room = Infinity
+    let room = robotRoom(loop, t, seconds)
     if (stop >= 0 && stop !== t.last) {
       const left = ahead(loop, t.d, loop.stops[stop].d)
       if (left < 0.6) { t.halt = 9; t.last = stop; t.speed = 0; return }
-      room = left
+      room = Math.min(room, left)
     }
     if (t.last >= 0 && ahead(loop, loop.stops[t.last].d, t.d) > 20) t.last = -1
-    taxis.forEach((o, k) => { if (k !== i) room = Math.min(room, Math.max(0, ahead(loop, t.d, o.d) - GAP)) })
     if (want.blocked(i)) room = 0
-    // Brake early enough to stop in the space that is left.
-    const top = Math.min(mine ? HURRY : CRUISE, Math.sqrt(2 * 4 * room) + (room > 0.3 ? 0.4 : 0))
-    t.speed = t.speed > top ? top : Math.min(top, t.speed + dt * 3.5)
-    t.d = (t.d + t.speed * dt) % loop.path.length
+    drive(loop, taxis, i, room, mine ? HURRY : CRUISE, dt)
   })
+}
+
+export function moveCars(loop: Loop, cars: Taxi[], dt: number, blocked: (i: number) => boolean, seconds: number) {
+  // Each driver has their own idea of a sensible speed.
+  cars.forEach((t, i) => drive(loop.cars, cars, i, blocked(i) ? 0 : robotRoom(loop.cars, t, seconds), CRUISE + (i % 4) * 0.9, dt))
 }

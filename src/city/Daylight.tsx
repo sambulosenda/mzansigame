@@ -11,6 +11,7 @@ import type { Assets } from './assets'
 import type { City } from './data'
 import { LIT, SKY, lightAt } from './daylight'
 import { lampPosts } from './lamps'
+import type { Unit } from './vehicles'
 
 /** The compass bearing the photographed sky was turned to. */
 const PHOTO = 318
@@ -100,7 +101,10 @@ function Glow({ at }: { at: [number, number, number][] }) {
 }
 
 /** Headlamps, tail lamps and the light they throw on the road. Follows the vehicles' own positions. */
-export function Headlights({ of, count, nose, tail }: { of: RefObject<InstancedMesh | null>; count: number; nose: number; tail: number }) {
+const BRAKING = new Color(3.4, 0.12, 0.06), RUNNING = new Color(1.1, 0.04, 0.02), OFF = new Color(0.2, 0.012, 0.012)
+/** Lamps on moving vehicles. The back ones also light up under braking, day or night. */
+export function Headlights({ of, units, nose, tail, high = 0.83, back: low = 1.1, out = 0.62 }: { of: RefObject<InstancedMesh | null>; units: Unit[]; nose: number; tail: number; high?: number; back?: number; out?: number }) {
+  const count = units.length
   const front = useRef<InstancedMesh>(null), back = useRef<InstancedMesh>(null), beam = useRef<InstancedMesh>(null)
   const kit = useMemo(() => {
     const pair = (x: number, y: number, z: number) => {
@@ -117,10 +121,15 @@ export function Headlights({ of, count, nose, tail }: { of: RefObject<InstancedM
       vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform float lamps; varying vec2 at; void main() { float side = 1.0 - abs(at.y * 2.0 - 1.0); gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * smoothstep(0.0, 0.6, side) * pow(1.0 - at.x, 1.6) * smoothstep(0.0, 0.12, at.x) * 0.16 * lamps, 1.0); }',
     })
-    return { front: pair(nose, 0.83, 0.62), back: pair(tail, 1.1, 0.63), pool, throwOn, white: new MeshBasicMaterial({ color: new Color(6, 5, 3.6) }), red: new MeshBasicMaterial({ color: new Color(2.6, 0.08, 0.04) }) }
-  }, [nose, tail])
+    return { front: pair(nose, high, out), back: pair(tail, low, out + 0.01), pool, throwOn, white: new MeshBasicMaterial({ color: new Color(6, 5, 3.6) }), red: new MeshBasicMaterial() }
+  }, [nose, tail, high, low, out])
   useEffect(() => { for (const r of [front, back, beam]) if (r.current && of.current) r.current.instanceMatrix = of.current.instanceMatrix }, [of])
-  useFrame(() => { for (const r of [front, back, beam]) if (r.current) r.current.visible = SKY.lamps.value > 0.2 })
+  useFrame(() => {
+    const dark = SKY.lamps.value > 0.2
+    for (const r of [front, beam]) if (r.current) r.current.visible = dark
+    units.forEach((u, i) => back.current?.setColorAt(i, u.braking ? BRAKING : dark ? RUNNING : OFF))
+    if (back.current?.instanceColor) back.current.instanceColor.needsUpdate = true
+  })
   return (
     <>
       <instancedMesh ref={front} args={[kit.front, kit.white, count]} frustumCulled={false} />

@@ -1,17 +1,21 @@
 /** Everything the day in the life adds to the street: taxis, stalls' people, signs, the pointer and the room. */
 import { Html } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { AdditiveBlending, Color, DoubleSide, DynamicDrawUsage, Matrix4 } from 'three'
-import type { Group, InstancedMesh, Material, Mesh, Texture } from 'three'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { AdditiveBlending, Color, DoubleSide, Matrix4 } from 'three'
+import type { Group, InstancedMesh, Material, Mesh, Texture, Vector3 } from 'three'
 import type { Assets } from '../city/assets'
 import type { City } from '../city/data'
-import { personGeometry, taxiGeometry } from '../city/loft'
+import { strideTurn } from '../city/gait'
+import { axlesOf, carGeometry, personGeometry, taxiGeometry } from '../city/loft'
+import type { Axles } from '../city/loft'
 import { cityMaterial } from '../city/materials'
-import type { Walk } from '../city/materials'
 import { Mesher, hex } from '../city/mesher'
 import { Headlights } from '../city/Daylight'
 import { Patches, place } from '../city/moving'
+import { robotClock } from '../city/robots'
+import { Vehicles, newUnit } from '../city/vehicles'
+import type { Unit } from '../city/vehicles'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { LAYER } from '../city/surfaces'
 import { distance } from '../shared/geometry'
@@ -22,13 +26,15 @@ import { findPlaces, nearestSpot } from './places'
 import type { Places, Spot } from './places'
 import { buildRoom } from './room'
 import { ahead } from './route'
+import type { Lane } from './route'
 import { RENT, goal, shiftOver } from './rules'
 import { board, rank, save, say, tick, useLife, world } from './store'
 import { Sound } from '../sound/Sound'
-import { TAXIS, fleet, moveTaxis, startTaxis } from './taxis'
+import { TAXIS, fleet, moveCars, moveTaxis, startCars, startTaxis } from './taxis'
+import type { Taxi } from './taxis'
 
-const STILL: Walk = { phase: { value: 0 }, swing: { value: 0 } }
-const SHOPPER: Walk = { phase: { value: 0 }, swing: { value: 0 } }
+const walk = () => ({ phase: { value: 0 }, swing: { value: 0 }, speed: { value: 1.4 } })
+const STILL = walk(), SHOPPER = walk()
 const usable = (s: Spot) => {
   const { life } = useLife.getState()
   return s.id !== 'dorm' || life?.lodging === 'dorm'
@@ -59,6 +65,7 @@ export function LifeWorld({ city, assets, street, solid }: { city: City; assets:
     <>
       <Sound city={city} places={places} />
       <Taxis city={city} places={places} material={solid} />
+      <Cars city={city} places={places} material={solid} />
       <Signs city={city} places={places} material={solid} />
       <Sellers city={city} places={places} material={mats.still} />
       {playing && <Clock places={places} />}
@@ -106,12 +113,11 @@ function targetOf(places: Places) {
 function Taxis({ city, places, material }: { city: City; places: Places; material: Material }) {
   const { loop } = places
   const ref = useRef<InstancedMesh>(null)
-  const { geometry, taxis, m } = useMemo(() => ({ geometry: taxiGeometry(), taxis: startTaxis(loop), m: new Matrix4() }), [loop])
+  const { geometry, taxis, units } = useMemo(() => ({ geometry: taxiGeometry(), taxis: startTaxis(loop), units: Array.from({ length: TAXIS }, newUnit) }), [loop])
   const last = useRef(0)
   useFrame((_, raw) => {
-    const mesh = ref.current
-    if (!mesh) return
     const dt = Math.min(raw, 0.05), s = useLife.getState(), { stops, path } = loop
+    robotClock.seconds += dt
     if (s.riding >= 0) {
       const d = taxis[s.riding].d
       let next = 0
@@ -124,25 +130,20 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
     moveTaxis(loop, taxis, dt, {
       waiting: s.waiting, riding: s.riding, off: s.off,
       blocked: (i) => {
-        if (s.riding >= 0 || view.shot) return false
-        const at = path.sample(taxis[i].d), f = (player.x - at.x) * at.dx + (player.z - at.z) * at.dz
-        return (stuck[i] = f > -3 && f < 9 && Math.abs((player.x - at.x) * at.dz - (player.z - at.z) * at.dx) < 1.8)
+        return (stuck[i] = inTheWay(loop, taxis[i].d, 2.7))
       },
-    })
+    }, robotClock.seconds)
     taxis.forEach((t, i) => {
-      // Front and back wheels each follow the lane, so the body swings round corners.
-      const a = path.sample(t.d + 1.7), b = path.sample(t.d - 1.6), len = Math.hypot(a.x - b.x, a.z - b.z) || 1
-      const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, dx = (a.x - b.x) / len, dz = (a.z - b.z) / len
-      mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + ROAD, z, dx, dz))
+      steer(units[i], loop, t, city, AXLES)
+      const u = units[i], x = (u.front.x + u.back.x) / 2, z = (u.front.z + u.back.z) / 2
       fleet[i] = { x, z, speed: t.speed, halt: t.halt, blocked: !!stuck[i] }
       if (i !== s.riding) return
-      const facing = Math.atan2(dx, -dz)
+      const facing = Math.atan2(u.front.x - u.back.x, -(u.front.z - u.back.z))
       if (!view.ride) { view.ride = true; input.yaw = facing; input.pitch = 0.16; useGame.getState().set({ hidden: true }) }
       else input.yaw += Math.atan2(Math.sin(facing - last.current), Math.cos(facing - last.current))
       last.current = facing
       Object.assign(player, { x, z, facing })
     })
-    mesh.instanceMatrix.needsUpdate = true
     const here = s.waiting >= 0 && taxis.some((t) => t.halt > 0 && t.last === s.waiting)
     if (here !== s.taxiHere) useLife.setState({ taxiHere: here })
     if (s.riding >= 0 && s.off >= 0 && taxis[s.riding].halt > 0 && taxis[s.riding].last === s.off) {
@@ -162,7 +163,50 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
       if (i >= 0) { taxis[i].halt = 0.6; board(i) }
     }
   }, [taxis])
-  return <><instancedMesh ref={ref} args={[geometry, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Patches of={ref} count={TAXIS} size={[6.4, 3]} /><Headlights of={ref} count={TAXIS} nose={2.68} tail={-2.7} /></>
+  return <><Vehicles units={units} geometry={geometry} axles={AXLES} material={material} body={ref} shadow={[6.4, 3]} /><Headlights of={ref} units={units} nose={2.68} tail={-2.7} /></>
+}
+
+const AXLES = axlesOf('taxi')
+/** Puts a vehicle's axles on the road where its lane is. */
+function steer(u: Unit, lane: Lane, t: Taxi, city: City, axles: Axles) {
+  const put = (v: Vector3, d: number) => { const p = lane.path.sample(d); v.set(p.x, city.ground.heightAt(p.x, p.z) + ROAD, p.z) }
+  put(u.front, t.d + axles.front)
+  put(u.back, t.d + axles.back)
+  put(u.aim, t.d + axles.front + 3)
+  u.speed = t.speed
+}
+/** The player is standing in the road just ahead of a vehicle with its nose at `nose`. */
+function inTheWay(lane: Lane, d: number, nose: number) {
+  if (view.shot || view.ride) return false
+  const at = lane.path.sample(d), f = (player.x - at.x) * at.dx + (player.z - at.z) * at.dz
+  return f > -nose && f < nose + 7 && Math.abs((player.x - at.x) * at.dz - (player.z - at.z) * at.dx) < 1.7
+}
+
+const PAINTS = ['#c9ccd0', '#7d1f1c', '#22364f', '#e9e7e1', '#4b4f54', '#8d9aa3', '#1b1c1f', '#a5342a']
+/** Private cars in the other lane. */
+function Cars({ city, places, material }: { city: City; places: Places; material: Material }) {
+  const { loop } = places
+  const { cars, kinds } = useMemo(() => {
+    const cars = startCars(loop)
+    const kinds = (['hatch', 'sedan', 'suv'] as const).map((shape, k) => {
+      const mine = cars.map((_, i) => i).filter((i) => i % 3 === k)
+      return { shape, mine, axles: axlesOf(shape), geometry: carGeometry(shape, true), units: mine.map(newUnit), body: { current: null as InstancedMesh | null } }
+    })
+    return { cars, kinds }
+  }, [loop])
+  useFrame((_, raw) => {
+    moveCars(loop, cars, Math.min(raw, 0.05), (i) => inTheWay(loop.cars, cars[i].d, 2.1), robotClock.seconds)
+    for (const k of kinds) k.mine.forEach((i, n) => steer(k.units[n], loop.cars, cars[i], city, k.axles))
+  }, -1.8)
+  useEffect(() => {
+    for (const k of kinds) { k.mine.forEach((i, n) => k.body.current?.setColorAt(n, new Color(PAINTS[i % PAINTS.length]))); if (k.body.current?.instanceColor) k.body.current.instanceColor.needsUpdate = true }
+  }, [kinds])
+  return kinds.map((k) => (
+    <Fragment key={k.shape}>
+      <Vehicles units={k.units} geometry={k.geometry} axles={k.axles} material={material} body={k.body} shadow={[4.9, 2.5]} />
+      <Headlights of={k.body} units={k.units} nose={1.98} tail={k.shape === 'sedan' ? -2.24 : -1.93} high={k.shape === 'suv' ? 0.86 : 0.66} back={k.shape === 'suv' ? 1.02 : 0.82} out={0.53} />
+    </Fragment>
+  ))
 }
 
 /** Taxi stop poles, and pavement boards outside the places you can use. */
@@ -237,12 +281,12 @@ function Shopper({ city, places, material }: { city: City; places: Places; mater
     const { life, panel } = useLife.getState(), shift = panel === 'stall' ? life?.shift : null, dt = Math.min(raw, 0.05)
     if (!men.current || !women.current) return
     const show = !!shift && !shiftOver(shift)
-    if (show && t.current.who !== shift.served) t.current = { who: shift.served, s: 4.5 }
+    if (show && t.current.who !== shift.served) t.current = { who: shift.served, s: 2.6 }
     if (!show) t.current.who = -1
     const step = t.current.s > 0
-    t.current.s = Math.max(0, t.current.s - dt * 3)
+    t.current.s = Math.max(0, t.current.s - dt * SHOPPER.speed.value)
     SHOPPER.swing.value += ((step ? 1 : 0) - SHOPPER.swing.value) * Math.min(1, dt * 10)
-    if (step) SHOPPER.phase.value += dt * 7
+    if (step) SHOPPER.phase.value += strideTurn(SHOPPER.speed.value * dt, SHOPPER.speed.value)
     const who = t.current.who
     ;[men.current, women.current].forEach((mesh, kind) => {
       const { work } = places

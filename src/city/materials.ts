@@ -1,5 +1,6 @@
 import { CanvasTexture, DoubleSide, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace } from 'three'
 import type { MeshStandardMaterialParameters, Texture } from 'three'
+import { GAIT } from './gait'
 import { LAYER, LAYER_GAIN, LAYER_SCALE } from './surfaces'
 import type { Surfaces } from './surfaces'
 import { LIT, SKY } from './daylight'
@@ -161,8 +162,8 @@ const SURFACE = /* glsl */ `
   }
 `
 
-/** Shared clock and stride of a group of walkers. */
-export type Walk = { phase: { value: number }; swing: { value: number } }
+/** Stride of one person, or `'each'` when every copy carries its own in a `gait` attribute: phase, swing and speed. */
+export type Walk = { phase: { value: number }; swing: { value: number }; speed: { value: number } } | 'each'
 
 /** Moves legs and arms, and gives each walker their own skin and trousers. */
 const WALKER = {
@@ -174,18 +175,15 @@ const WALKER = {
       vec3 cloth[4] = vec3[4](vec3(0.025, 0.035, 0.07), vec3(0.018), vec3(0.16, 0.13, 0.09), vec3(0.05, 0.075, 0.13));
       vColor.rgb = cloth[(gl_InstanceID * 5 + 1) % 4];
     }`,
-  turn: `
-    float turn = sin(walkPhase + float(gl_InstanceID) * 2.4) * uv.x * walkSwing;
-    mat2 swing = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));`,
 }
 
 /** The one material for buildings, streets and furniture: each corner says which surface it is made of. */
 export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null }, options: MeshStandardMaterialParameters = {}, walk?: Walk) {
   const material = new MeshStandardMaterial({ vertexColors: true, ...options })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, lit: SKY.lit, ...(walk && { walkPhase: walk.phase, walkSwing: walk.swing }) })
+    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, lit: SKY.lit, ...(walk && walk !== 'each' && { walkPhase: walk.phase, walkSwing: walk.swing, walkSpeed: walk.speed }) })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float layer;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (walk ? '\nuniform float walkPhase, walkSwing;' : ''))
+      .replace('#include <common>', '#include <common>\nattribute float layer;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (walk ? `\n${walk === 'each' ? 'attribute vec3 gait;' : 'uniform float walkPhase, walkSwing, walkSpeed;'}\n${GAIT}` : ''))
       // Colours are stored as square roots to keep dark tones smooth in 8 bits.
       .replace('#include <color_vertex>', `
         vColor = vec4(color.rgb * color.rgb, 1.0);
@@ -194,8 +192,8 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
         #endif
         ${walk ? WALKER.colour : ''}
         vMetres = uv; vLayer = layer;`)
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${walk ? `${WALKER.turn} objectNormal.xy = swing * objectNormal.xy;` : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${walk ? 'transformed.y -= uv.y; transformed.xy = swing * transformed.xy; transformed.y += uv.y;' : ''}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${walk ? `vec3 posed = position; stride(posed, objectNormal, uv.x, ${walk === 'each' ? 'gait.x, gait.y, gait.z' : 'walkPhase, walkSwing, walkSpeed'});` : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${walk ? 'transformed = posed;' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 placed = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
@@ -246,7 +244,7 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
         }
         totalEmissiveRadiance += glow;`)
   }
-  material.customProgramCacheKey = () => (walk ? 'walker' : 'city')
+  material.customProgramCacheKey = () => (walk ? (walk === 'each' ? 'walkers' : 'walker') : 'city')
   return material
 }
 

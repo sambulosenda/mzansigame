@@ -1,5 +1,6 @@
 /** Smooth shapes stretched over a row of outlines, for car bodies, people and tree trunks. */
 import type { Pt } from '../shared/geometry'
+import { PART } from './gait'
 import { Mesher, hex } from './mesher'
 import type { Rgb, V3 } from './mesher'
 import { LAYER } from './surfaces'
@@ -60,6 +61,12 @@ function body(m: Mesher, stations: Station[], paint: (i: number, j: number) => P
   }
 }
 
+/** Dark space behind a wheel, part of the body. */
+function arch(m: Mesher, x: number, z: number, r: number) {
+  const side = Math.sign(z), n = 18, at = (i: number): V3 => { const a = (i / n) * Math.PI * 2 * -side; return [x + Math.cos(a) * (r + 0.055), r + Math.sin(a) * (r + 0.055), z - 0.012 * side] }
+  for (let i = 0; i < n; i++) m.face([x, r, z - 0.012 * side], at(i + 1), at(i), BLACK)
+}
+
 function wheel(m: Mesher, x: number, z: number, r: number) {
   const side = Math.sign(z), n = 18
   const ring = (rad: number, out: number): V3[] => Array.from({ length: n }, (_, i): V3 => {
@@ -67,8 +74,7 @@ function wheel(m: Mesher, x: number, z: number, r: number) {
     return [x + Math.cos(a) * rad, r + Math.sin(a) * rad, z + out * side]
   })
   const disc = (rad: number, out: number, colour: Rgb, layer: number) => ring(rad, out).forEach((p, i, all) => m.face([x, r, z + out * side], all[(i + 1) % n], p, colour, layer))
-  // Dark wheel arch behind, then tyre, rim and spokes.
-  ring(r + 0.055, -0.012).forEach((p, i, all) => m.face([x, r, z - 0.012 * side], all[(i + 1) % n], p, BLACK))
+  // Tyre, then rim and spokes.
   loft(m, [ring(r * 0.6, -0.23), ring(r - 0.03, -0.22), ring(r, -0.18), ring(r, 0.0), ring(r - 0.03, 0.03), ring(r * 0.7, 0.035)], () => ({ colour: TYRE }))
   // Bright lip, dark well, then five pairs of spokes standing proud of it.
   loft(m, [ring(r * 0.7, 0.036), ring(r * 0.63, 0.034), ring(r * 0.6, 0.005)], () => ({ colour: RIM, layer: LAYER.metal }))
@@ -81,6 +87,20 @@ function wheel(m: Mesher, x: number, z: number, r: number) {
     else m.quad(q[1], q[0], q[3], q[2], RIM, LAYER.metal)
   }
   disc(r * 0.17, 0.036, RIM, LAYER.metal)
+}
+
+/** One wheel turning about the origin, its face towards +z. */
+export function wheelGeometry(r: number) {
+  const m = new Mesher()
+  wheel(m, 0, 1e-6, r)
+  return m.build().translate(0, -r, 0)
+}
+/** Where a vehicle's wheels sit: front and back axles, half the track, and the radius. */
+export type Axles = { front: number; back: number; out: number; r: number }
+export const axlesOf = (shape: CarShape | 'taxi'): Axles =>
+  shape === 'taxi' ? { front: 1.72, back: -1.6, out: 0.95, r: 0.35 } : { front: 1.22, back: shape === 'sedan' ? -1.35 : -1.18, out: 0.86, r: shape === 'suv' ? 0.36 : 0.31 }
+function wheels(m: Mesher, { front, back, out, r }: Axles, turning: boolean) {
+  for (const x of [front, back]) for (const s of [-1, 1]) { arch(m, x, out * s, r); if (!turning) wheel(m, x, out * s, r) }
 }
 
 /** Lamps, grille, bumpers and plates. `nose` and `tail` are the ends of the body, `z` how far out the lamps sit. */
@@ -101,8 +121,8 @@ function lights(m: Mesher, nose: number, tail: number, y: number, z: number, bac
 
 export type CarShape = 'hatch' | 'sedan' | 'suv'
 
-/** Parked car facing +x. White parts take each copy's own colour. */
-export function carGeometry(shape: CarShape) {
+/** Car facing +x. White parts take each copy's own colour. Leave the wheels off a moving car, so they can turn. */
+export function carGeometry(shape: CarShape, moving = false) {
   const m = new Mesher(), up = shape === 'suv' ? 0.2 : 0
   const cabin: Station[] = shape === 'sedan'
     ? [[0.25, 0.86, 0.22, 0.91, 1.4, 0.6], [-0.5, 0.86, 0.22, 0.92, 1.45, 0.62], [-0.6, 0.86, 0.22, 0.92, 1.45, 0.62], [-1.15, 0.86, 0.22, 0.93, 1.38, 0.59], [-1.75, 0.84, 0.23, 0.95, 1.0, 0.66], [-2.15, 0.8, 0.26, 0.93, 0.97, 0.64], [-2.25, 0.72, 0.34, 0.8, 0.84, 0.6]]
@@ -117,8 +137,8 @@ export function carGeometry(shape: CarShape) {
     if ((i === first || i === end - 1) && j >= 5) return { colour: GLASS, layer: LAYER.gloss }
     return j === 0 ? { colour: BLACK } : { colour: WHITE, layer: LAYER.gloss }
   })
-  const back = shape === 'sedan' ? -2.17 : -1.86, r = shape === 'suv' ? 0.36 : 0.31
-  for (const x of [1.22, shape === 'sedan' ? -1.35 : -1.18]) for (const s of [-1, 1]) wheel(m, x, 0.86 * s, r)
+  const back = shape === 'sedan' ? -2.17 : -1.86
+  wheels(m, axlesOf(shape), moving)
   lights(m, 1.86, back, 0.6 + up, 0.52, 0.72 + up)
   for (const s of [-1, 1]) {
     m.box([0.72, 0.9 + up, 0.93 * s], AXIS, [0.12, 0.13, 0.2], WHITE, 'fblrt', LAYER.gloss)
@@ -127,7 +147,7 @@ export function carGeometry(shape: CarShape) {
   return m.build()
 }
 
-/** Minibus taxi: long white 16-seater with a yellow stripe, facing +x. */
+/** Minibus taxi: long white 16-seater with a yellow stripe, facing +x, without its wheels. */
 export function taxiGeometry() {
   const m = new Mesher()
   const side = (x: number): Station => [x, 0.94, 0.3, 1.2, 2.12, 0.8]
@@ -141,7 +161,7 @@ export function taxiGeometry() {
     if ((i === 2 || i === 12) && j >= 5) return { colour: GLASS, layer: LAYER.gloss }
     return j === 0 ? { colour: BLACK } : { colour: j === 3 && i > 1 ? hex(0xe8ae12) : WHITE, layer: LAYER.gloss }
   })
-  for (const x of [1.72, -1.6]) for (const s of [-1, 1]) wheel(m, x, 0.95 * s, 0.35)
+  wheels(m, axlesOf('taxi'), true)
   lights(m, 2.56, -2.62, 0.78, 0.6, 1.0)
   for (const s of [-1, 1]) m.box([2.0, 1.2, 1.05 * s], AXIS, [0.1, 0.28, 0.2], BLACK, 'fblrt', LAYER.gloss)
   return m.build()
@@ -150,20 +170,25 @@ export function taxiGeometry() {
 /** Colours the person material swaps for each walker. */
 export const SKIN: Rgb = [1, 0, 0], TROUSERS: Rgb = [0, 1, 0]
 
-/**
- * A walker facing +x, 1.75 m tall. `uv` tells the shader how each part swings:
- * x is direction and strength, y the height of the joint.
- */
-export function personGeometry(kind: 'man' | 'woman' | 'player') {
-  const m = new Mesher(), woman = kind === 'woman'
-  const shoes = hex(0x26221f), hair = hex(0x14100e), hip = woman ? 0.155 : 0.145, chest = woman ? 0.175 : 0.205
+export type PersonKind = 'man' | 'woman' | 'player' | 'jacket' | 'skirt'
+
+/** A walker facing +x, 1.75 m tall. `uv.x` says which limb each corner belongs to, for the shader that moves them. */
+export function personGeometry(kind: PersonKind) {
+  const m = new Mesher(), woman = kind === 'woman' || kind === 'skirt', long = kind === 'jacket' || kind === 'skirt'
+  const shoes = hex(0x26221f), hair = hex(0x14100e), hip = woman ? 0.155 : 0.145, chest = woman ? 0.17 : kind === 'jacket' ? 0.21 : 0.195
   for (const s of [-1, 1]) {
-    const uv: [number, number] = [s * 0.5, 0.92], z = 0.088 * s
-    tube(m, [[0.0, 0.08, z, 0.05, 0.048], [-0.012, 0.28, z, 0.06, 0.055], [0, 0.48, z, 0.062, 0.058], [0.004, 0.7, z, 0.082, 0.076], [0, 0.93, z * 0.9, 0.1, 0.09]], TROUSERS, LAYER.plain, 8, uv)
-    tube(m, [[0.05, 0.0, z, 0.13, 0.045], [0.05, 0.05, z, 0.13, 0.05], [0.02, 0.1, z, 0.075, 0.048], [0, 0.12, z, 0.05, 0.04]], kind === 'player' ? hex(0xe9e6de) : shoes, LAYER.plain, 8, uv)
-    const arm: [number, number] = [-s * 0.42, 1.4], a = (chest + 0.022) * s
-    tube(m, [[0, 1.12, a * 1.06, 0.042, 0.04], [0, 1.28, a * 1.02, 0.052, 0.05], [0, 1.39, a * 0.94, 0.066, 0.06], [0, 1.455, a * 0.72, 0.055, 0.055], [0, 1.475, a * 0.5, 0.02, 0.03]], WHITE, LAYER.plain, 8, arm)
-    tube(m, [[0.07, 0.76, a * 1.12, 0.018, 0.03], [0.07, 0.83, a * 1.13, 0.032, 0.026], [0.05, 0.89, a * 1.12, 0.026, 0.026], [0.01, 1.1, a * 1.07, 0.037, 0.036], [0, 1.14, a * 1.06, 0.036, 0.034]], SKIN, LAYER.plain, 8, arm)
+    const leg: [number, number] = [s * PART.leg, 0], z = 0.085 * s, bare = kind === 'skirt'
+    // Calf, knee and thigh, with extra rings where the knee bends.
+    tube(m, [[-0.005, 0.085, z, 0.047, 0.045], [-0.012, 0.18, z, 0.052, 0.048], [-0.022, 0.32, z, 0.066, 0.058], [-0.008, 0.42, z, 0.06, 0.056], [0.004, 0.47, z, 0.062, 0.057], [0.006, 0.52, z, 0.064, 0.06], [0.004, 0.6, z, 0.072, 0.068], [0.002, 0.74, z, 0.086, 0.079], [-0.004, 0.86, z * 0.96, 0.098, 0.086], [-0.004, 0.94, z * 0.85, 0.098, 0.08]].map((r): [number, number, number, number, number] => [r[0], r[1], r[2], r[3] * (bare ? 0.84 : 1), r[4] * (bare ? 0.84 : 1)]), bare ? SKIN : TROUSERS, LAYER.plain, 10, leg)
+    tube(m, [[0.055, 0.0, z, 0.128, 0.043], [0.055, 0.03, z, 0.135, 0.049], [0.04, 0.062, z, 0.118, 0.047], [0.006, 0.09, z, 0.068, 0.046], [-0.004, 0.125, z, 0.052, 0.046]], kind === 'player' ? hex(0xe9e6de) : shoes, LAYER.plain, 10, leg)
+    const arm: [number, number] = [s * PART.arm, 0], a = (chest + 0.02) * s
+    const sleeve: [number, number, number, number, number][] = [[0, 1.17, a * 1.05, 0.048, 0.044], [0, 1.24, a * 1.03, 0.05, 0.047], [0, 1.33, a * 0.99, 0.056, 0.051], [0, 1.4, a * 0.93, 0.061, 0.056], [0, 1.445, a * 0.8, 0.055, 0.054], [0, 1.472, a * 0.58, 0.032, 0.04]]
+    const cuff: [number, number, number, number, number][] = [[0.004, 0.9, a * 1.1, 0.032, 0.031], [0.004, 1.0, a * 1.09, 0.041, 0.038], [0, 1.07, a * 1.08, 0.044, 0.041], [0, 1.12, a * 1.07, 0.046, 0.043]]
+    tube(m, long ? [...cuff, ...sleeve] : sleeve, WHITE, LAYER.plain, 10, arm)
+    if (!long) tube(m, [[0.004, 0.87, a * 1.1, 0.025, 0.023], [0.004, 0.98, a * 1.09, 0.034, 0.031], [0.002, 1.06, a * 1.08, 0.037, 0.035], [0, 1.11, a * 1.07, 0.037, 0.035], [0, 1.18, a * 1.05, 0.04, 0.037]], SKIN, LAYER.plain, 8, arm)
+    // Palm, curled fingers and a thumb.
+    tube(m, [[0.03, 0.715, a * 1.08, 0.012, 0.022], [0.026, 0.74, a * 1.1, 0.026, 0.024], [0.01, 0.79, a * 1.12, 0.035, 0.021], [0.004, 0.84, a * 1.11, 0.033, 0.021], [0.004, 0.885, a * 1.1, 0.024, 0.022]], SKIN, LAYER.plain, 8, arm)
+    tube(m, [[0.052, 0.765, a * 1.07, 0.009, 0.01], [0.046, 0.8, a * 1.08, 0.013, 0.012], [0.028, 0.84, a * 1.1, 0.014, 0.013]], SKIN, LAYER.plain, 6, arm)
   }
   const still: [number, number] = [0, 0]
   tube(m, [[0, 0.84, 0, 0.085, hip - 0.01], [0, 0.88, 0, 0.108, hip + 0.008], [0, 0.95, 0, 0.115, hip + 0.015]], TROUSERS, LAYER.plain, 12, still)
@@ -183,9 +208,17 @@ export function personGeometry(kind: 'man' | 'woman' | 'player') {
     dot(0.103, 1.704, 0.033 * s, 0.012, 0.005, 0.02, hair)
     if (!woman) dot(0.014, 1.672, 0.078 * s, 0.018, 0.03, 0.01, SKIN)
     // A shirt collar breaks up the plain cloth.
-    if (kind === 'man') dot(0.075, 1.487, 0.028 * s, 0.03, 0.02, 0.03, hex(0xe9e4d8))
+    if (kind === 'man' || kind === 'jacket') dot(0.045, 1.487, 0.03 * s, 0.03, 0.02, 0.03, hex(0xe9e4d8))
   }
+  if (kind === 'skirt') tube(m, [[0.0, 0.52, 0, 0.19, 0.2], [0, 0.66, 0, 0.17, 0.19], [0, 0.82, 0, 0.145, 0.178], [0, 0.94, 0, 0.12, hip + 0.02], [0, 0.98, 0, 0.114, hip + 0.012]], TROUSERS, LAYER.plain, 14, [PART.skirt, 0])
+  if (kind === 'jacket') {
+    // Open front, hem over the hips, and a cap.
+    tube(m, [[-0.004, 0.84, 0, 0.122, hip + 0.028], [-0.002, 0.95, 0, 0.126, hip + 0.03], [0.002, 1.08, 0, 0.115, 0.172]], WHITE, LAYER.plain, 12, still)
+    tube(m, [[-0.004, 1.715, 0, 0.106, 0.09], [-0.004, 1.77, 0, 0.1, 0.086], [-0.004, 1.812, 0, 0.066, 0.06], [-0.004, 1.825, 0, 0.01, 0.01]], hex(0x1f3a5c), LAYER.plain, 12, still)
+    tube(m, [[0.1, 1.713, 0, 0.09, 0.068], [0.1, 1.727, 0, 0.088, 0.066]], hex(0x1f3a5c), LAYER.plain, 10, still)
+  }
+  if (kind === 'skirt') tube(m, [[-0.035, 1.6, 0, 0.075, 0.084], [-0.012, 1.71, 0, 0.108, 0.093], [-0.02, 1.78, 0, 0.1, 0.086], [-0.05, 1.83, 0, 0.06, 0.055], [-0.055, 1.845, 0, 0.01, 0.01]], hex(0xb5472e), LAYER.plain, 12, still)
   tube(m, [[0, 0.925, 0, 0.119, hip + 0.017], [0, 0.965, 0, 0.12, hip + 0.017]], hex(0x2a1d14), LAYER.gloss, 12, still)
-  if (kind !== 'man') tube(m, [[-0.17, 1.0, 0, 0.07, 0.12], [-0.19, 1.08, 0, 0.1, 0.15], [-0.18, 1.3, 0, 0.09, 0.145], [-0.15, 1.42, 0, 0.05, 0.1], [-0.15, 1.44, 0, 0.01, 0.02]], kind === 'player' ? hex(0x7d2f28) : hex(0x3b3f46), LAYER.plain, 10, still)
+  if (kind === 'player' || kind === 'woman') tube(m, [[-0.17, 1.0, 0, 0.07, 0.12], [-0.19, 1.08, 0, 0.1, 0.15], [-0.18, 1.3, 0, 0.09, 0.145], [-0.15, 1.42, 0, 0.05, 0.1], [-0.15, 1.44, 0, 0.01, 0.02]], kind === 'player' ? hex(0x7d2f28) : hex(0x3b3f46), LAYER.plain, 10, still)
   return m.build()
 }

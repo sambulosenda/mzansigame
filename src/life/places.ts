@@ -25,7 +25,7 @@ export type StallFrame = ReturnType<typeof stallFrame>
 
 const WORK_STALL = 0, FRUIT_STALL = 8
 
-export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & { props: { stalls: number[] } }) {
+export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & { props: { stalls: number[]; signals: number[] } }) {
   const path = createPath(city.route)
   /** On the left pavement (the side the taxis stop), a step from the wall. */
   const door = (d: number): Pick<Spot, 'at' | 'face'> => {

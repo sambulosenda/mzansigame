@@ -3,6 +3,7 @@ import { useMemo, useRef } from 'react'
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import type { City } from '../city/data'
 import { distance, nearestOnSegment } from '../shared/geometry'
+import { strideTurn } from '../city/gait'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { STRIDE, input, player, useGame, view } from '../store'
 
@@ -34,7 +35,7 @@ function streetName(city: City, x: number, z: number) {
 
 export function Player({ city }: { city: City }) {
   const { camera, size } = useThree()
-  const phase = useRef(0)
+  const pace = useRef(0)
   const labelIn = useRef(0)
   const look = useMemo(() => ({ dir: new Vector3(), dist: DISTANCE, eye: new Vector3(), feet: player.y }), [])
   const bare = useGame((s) => s.bare)
@@ -42,11 +43,15 @@ export function Player({ city }: { city: City }) {
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05)
     const push = view.shot || view.ride ? 0 : Math.min(1, Math.hypot(input.x, input.y))
-    const speed = (input.run || push > 0.95 ? RUN : WALK) * push
-    if (push > 0.05) {
-      player.moved = true
+    // Build up to speed and slow down over a few steps, like a body with weight.
+    const aim = (input.run || push > 0.95 ? RUN : WALK) * push
+    pace.current += (aim - pace.current) * Math.min(1, dt * (aim > pace.current ? 5 : 11))
+    if (aim === 0 && pace.current < 0.15) pace.current = 0
+    const speed = pace.current
+    if (speed > 0 && !view.shot && !view.ride) {
+      if (push > 0.05) player.moved = true
       // Yaw 0 looks north (-z) and turns clockwise, like a compass.
-      const heading = input.yaw + Math.atan2(input.x, input.y)
+      const heading = push > 0.05 ? input.yaw + Math.atan2(input.x, input.y) : player.facing
       const { ground } = city
       let x = MathUtils.clamp(player.x + Math.sin(heading) * speed * dt, ground.x0 + 45, ground.x1 - 45)
       let z = MathUtils.clamp(player.z - Math.cos(heading) * speed * dt, ground.z0 + 45, ground.z1 - 45)
@@ -57,9 +62,9 @@ export function Player({ city }: { city: City }) {
       player.facing += turn * Math.min(1, dt * 12)
     }
     player.y = city.ground.heightAt(player.x, player.z)
-    phase.current = push > 0.05 ? phase.current + dt * (3.4 + speed * 0.95) : phase.current
-    STRIDE.phase.value = phase.current
-    STRIDE.swing.value += ((push > 0.05 ? Math.min(1.5, 0.6 + speed * 0.1) : 0) - STRIDE.swing.value) * Math.min(1, dt * 10)
+    STRIDE.phase.value += strideTurn(speed * dt, speed)
+    STRIDE.speed.value = speed
+    STRIDE.swing.value += (Math.min(1, speed) - STRIDE.swing.value) * Math.min(1, dt * 12)
     // Pavements stand a little higher than the road.
     const onRoad = city.streets.some((s) => s.kind !== 'foot' && s.line.some((p, i) => i > 0 && distance([player.x, player.z], nearestOnSegment([player.x, player.z], s.line[i - 1], p)) < s.width / 2))
     player.step += ((onRoad ? ROAD : PAVEMENT) - player.step) * Math.min(1, dt * 14)
