@@ -12,6 +12,8 @@ import { LifeHud } from './LifeHud'
 import { PhoneTest, startTest } from './PhoneTest'
 import { Photo, startPhoto } from './Photo'
 
+const ROUND = 'pointer-events-auto grid place-items-center rounded-full bg-white shadow-md'
+
 type Goes = { goTo: (v: Viewpoint) => void; /** Looks around Sea Point without playing. */ lookAtSea: () => void }
 export function Hud({ goTo, lookAtSea }: Goes) {
   const { street, menu, photo, testing, stats: showStats, set } = useGame()
@@ -24,13 +26,15 @@ export function Hud({ goTo, lookAtSea }: Goes) {
     <>
       {friends && <FriendsHud touch={touch} />}
       {playing && <LifeHud touch={touch} />}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4">
+      <div className={`pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 ${touch ? 'p-3' : 'p-4'}`}>
         {street && !playing && !friends
           ? <p className="rounded-md border-2 border-white bg-[#0b5d3b] px-4 py-1.5 text-lg font-bold text-white shadow-md" aria-live="polite">{street}</p>
           : <span />}
-        <div className="relative z-20 flex flex-col items-end gap-2">
-          <button className="pointer-events-auto h-12 rounded-full bg-white px-5 font-bold shadow-md" onClick={() => set({ menu: true })}>Menu</button>
-          {!still && !menu && <button className="pointer-events-auto grid size-12 place-items-center rounded-full bg-white shadow-md" aria-label="Take a photo" title="Take a photo" onClick={startPhoto}>
+        <div className={`relative z-20 flex gap-2 ${touch ? 'flex-row-reverse' : 'flex-col items-end'}`}>
+          {touch
+            ? <button className={`${ROUND} size-11`} aria-label="Menu" onClick={() => set({ menu: true })}><svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
+            : <button className="pointer-events-auto h-12 rounded-full bg-white px-5 font-bold shadow-md" onClick={() => set({ menu: true })}>Menu</button>}
+          {!still && !menu && <button className={`${ROUND} ${touch ? 'size-11' : 'size-12'}`} aria-label="Take a photo" title="Take a photo" onClick={startPhoto}>
             <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z" /><circle cx="12" cy="13" r="3.6" /></svg>
           </button>}
         </div>

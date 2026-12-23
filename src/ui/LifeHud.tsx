@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { compass } from '../life/compass'
 import type { SpotId } from '../life/places'
 import { DAYS, FAR, FARE, RENT, clock, goal, rand } from '../life/rules'
 import type { Goal, Life } from '../life/rules'
@@ -9,7 +8,10 @@ import { isDone, tasksFor } from '../life/tasks'
 import { open, rank, use, useLife } from '../life/store'
 import { STOPS } from '../life/route'
 import { input, player, useGame } from '../store'
+import { readFor } from '../shared/reading'
 import { LifePanel } from './LifePanel'
+import { PhoneTop } from './PhoneTop'
+import { useCompass } from './compass'
 
 export const BUTTON = 'min-h-12 rounded-full bg-sun px-6 font-bold text-ink shadow-md disabled:opacity-50'
 
@@ -21,33 +23,44 @@ export function LifeHud({ touch }: { touch: boolean }) {
   const tasks = tasksFor(life.week, life.day), done = tasks.filter((t) => isDone(t, life.did)).length
   const night = isFirstThursday(life.week, life.day) && life.time < NIGHT.closes ? (nightOpen(life.week, life.day, life.time) ? `First Thursdays until ${clock(NIGHT.closes)}` : `First Thursdays from ${clock(NIGHT.opens)}`) : ''
   const low = life.cash < RENT && !life.rentPaid
+  const rent = life.rentPaid ? 'Rent paid' : low ? `Rent ${rand(RENT)} due Sunday` : 'Rent is ready to pay'
+  const today = !life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Today’s tasks, ${done} of ${tasks.length} done`} onClick={(e) => { e.currentTarget.blur(); if (useLife.getState().riding < 0) open('today') }}>Today {tasks.map((t) => <span key={t.text} aria-hidden="true" className={`size-3 rounded-full border-2 border-[#2e7d4f] ${isDone(t, life.did) ? 'bg-[#2e7d4f]' : ''}`} />)}</button>
+  const events = <>{night && <span className="rounded bg-[#8c1f5c] px-2.5 py-1 text-white">{night}</span>}{news && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">{news}</span>}{windy && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">South-easter blowing</span>}</>
+  const text = aimed(goal(life), aim), lesson = !panel && !life.report && isNew(life) && <Coach touch={touch} />
   return (
     <>
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-4 pr-24">
+      {touch ? <PhoneTop life={life} target={panel ? '' : text} lesson={lesson}>
+        <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+          <p className="w-full">{rent}</p>
+          <div className="grid w-full min-w-56 grid-cols-3 gap-3"><Need name="Food" value={life.food} /><Need name="Energy" value={life.energy} /><Need name="Mood" value={life.mood} /></div>
+          {!panel && today}{events}
+          {!canSave && <p className="w-full">This browser won’t save your progress.</p>}
+        </div>
+      </PhoneTop> : <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-4 pr-24">
         <div className="flex w-fit max-w-full flex-col gap-2 rounded-xl bg-ink/80 px-4 py-3 text-white shadow-md">
           <p className="flex flex-wrap items-baseline gap-x-4 tabular-nums">
             <span className="text-2xl leading-none font-extrabold">{rand(life.cash)}</span>
             <span className="font-semibold">{DAYS[life.day - 1].slice(0, 3)} {clock(life.time)}</span>
-            <span className="text-sm text-white/80">{life.rentPaid ? 'Rent paid' : low ? `Rent ${rand(RENT)} due Sunday` : 'Rent is ready to pay'}</span>
+            <span className="text-sm text-white/80">{rent}</span>
           </p>
           <div className="grid min-w-56 grid-cols-3 gap-3">
             <Need name="Food" value={life.food} /><Need name="Energy" value={life.energy} /><Need name="Mood" value={life.mood} />
           </div>
         </div>
-        {!panel && <Target text={aimed(goal(life), aim)} />}
+        {!panel && <Target text={text} />}
         {!panel && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
-          {!life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Today’s tasks, ${done} of ${tasks.length} done`} onClick={(e) => { e.currentTarget.blur(); if (useLife.getState().riding < 0) open('today') }}>Today {tasks.map((t) => <span key={t.text} aria-hidden="true" className={`size-3 rounded-full border-2 border-[#2e7d4f] ${isDone(t, life.did) ? 'bg-[#2e7d4f]' : ''}`} />)}</button>}
+          {today}
           {street && <span className="rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 font-bold text-white shadow">{street}</span>}
-          {night && <span className="rounded bg-[#8c1f5c] px-2.5 py-1 text-white">{night}</span>}{news && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">{news}</span>}{windy && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">South-easter blowing</span>}</div>}
+          {events}</div>}
         {!canSave && <p className="mt-2 w-fit rounded bg-ink/80 px-2.5 py-1 text-sm text-white">This browser won’t save your progress.</p>}
         {/* Under the rest, so nothing is ever hidden behind a message. It reaches past the buttons on the right. */}
         <div className="-mr-20 flex flex-col items-center gap-2 pt-3">
-          {note && <p key={note.id} role="status" className="note w-fit max-w-sm rounded-lg bg-white px-4 py-2.5 text-center font-semibold shadow-lg">{note.text}</p>}
+          {note && <p key={note.id} role="status" className="note w-fit max-w-sm rounded-lg bg-white px-4 py-2.5 text-center font-semibold shadow-lg" style={{ animationDuration: `${readFor(note.text)}ms` }}>{note.text}</p>}
           {won && <p key={won.id} role="status" className="note w-fit max-w-sm rounded-lg bg-[#2e7d4f] px-4 py-2.5 text-center font-bold text-white shadow-lg">{won.text}</p>}
         </div>
-      </div>
+      </div>}
       {!panel && !life.report && <Action touch={touch} />}
-      {!panel && !life.report && isNew(life) && <Coach touch={touch} />}
+      {!touch && lesson}
       <LifePanel />
       {dawn && <div key={dawn.id} className="dawn pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-black text-3xl font-bold text-white">{dawn.text}</div>}
     </>
@@ -77,14 +90,16 @@ function Coach({ touch }: { touch: boolean }) {
     }, 250)
     return () => clearInterval(check)
   }, [step])
-  const text = (touch ? ['Hold the white circle and push it to walk.', 'Drag anywhere on the street to look around.', 'Follow the arrow to the yellow light. Tap Run to get there faster.']
+  const text = (touch ? ['Push the white circle to walk.', 'Drag the street to look around.', 'Follow the arrow to the yellow light. Tap Run to go faster.']
     : ['Hold W or the up arrow to walk.', 'Drag with the mouse to look around.', 'Follow the arrow to the yellow light. Hold Shift to run.'])[step]
   if (!text) return null
-  return <p key={step} role="status" className={`pointer-events-none absolute z-10 rounded-xl bg-white px-4 py-3 text-lg leading-snug font-bold shadow-lg ${touch ? 'bottom-[calc(max(2rem,env(safe-area-inset-bottom))+14rem)] left-6 max-w-64 short:bottom-[calc(max(2rem,env(safe-area-inset-bottom))+4rem)] short:left-44 short:max-w-none' : 'inset-x-4 bottom-28 mx-auto w-fit'}`}>{text}</p>
+  return <p key={step} role="status" className={touch ? 'max-w-[85%] rounded-lg bg-white px-3 py-1.5 text-sm leading-snug font-bold shadow' : 'pointer-events-none absolute inset-x-4 bottom-28 z-10 mx-auto w-fit rounded-xl bg-white px-4 py-3 text-lg leading-snug font-bold shadow-lg'}>{text}</p>
 }
 
+/** Below this a need is called low. */
+export const LOW = 25
 function Need({ name, value }: { name: string; value: number }) {
-  const low = value < 25
+  const low = value < LOW
   return (
     <div role="meter" aria-label={name} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100} className="min-w-0 sm:w-24">
       <p className="flex justify-between text-xs font-semibold"><span>{name}</span>{low && <span>Low</span>}</p>
@@ -95,17 +110,7 @@ function Need({ name, value }: { name: string; value: number }) {
 
 /** What to do next, how far, and which way. */
 function Target({ text }: { text: string }) {
-  const arrow = useRef<SVGSVGElement>(null), gap = useRef<HTMLSpanElement>(null)
-  useEffect(() => {
-    let frame = 0
-    const turn = () => {
-      if (arrow.current) arrow.current.style.transform = `rotate(${compass.bearing - input.yaw}rad)`
-      if (gap.current) gap.current.textContent = `${Math.round(compass.gap)} m`
-      frame = requestAnimationFrame(turn)
-    }
-    turn()
-    return () => cancelAnimationFrame(frame)
-  }, [])
+  const { arrow, gap } = useCompass()
   return (
     <p className="mt-2 flex w-fit items-center gap-2 rounded-xl bg-sun px-3 py-1.5 font-semibold text-ink shadow-md">
       <svg ref={arrow} viewBox="0 0 24 24" className="size-5 shrink-0" aria-hidden="true"><path d="M12 2l7 19-7-4.5L5 21z" fill="currentColor" /></svg>
@@ -119,6 +124,7 @@ const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', dorm: 
 /** The one button for whatever is in reach. E or Enter presses it too. */
 function Action({ touch }: { touch: boolean }) {
   const { near, waiting, hired, taxiHere, riding, off, nextStop, life } = useLife()
+  // What a place offers is said for a moment. What someone is waiting for stays.
   let text = '', hint = '', act: (() => void) | null = null
   if (riding >= 0) {
     if (off === -1) { text = 'Short left, driver!'; hint = nextStop >= 0 ? `Next stop: ${STOPS[nextStop].name}` : ''; act = () => useLife.setState({ off: -2 }) }
@@ -152,7 +158,7 @@ function Action({ touch }: { touch: boolean }) {
   if (!text && !hint) return null
   return (
     <div className={`pointer-events-none absolute bottom-[max(2rem,env(safe-area-inset-bottom))] z-10 flex flex-col gap-2 ${touch && riding < 0 ? 'right-5 max-w-[calc(100%-12.5rem)] short:max-w-[calc(100%-20rem)] items-end text-right' : 'inset-x-4 items-center text-center'}`}>
-      {hint && <p className="rounded-lg bg-ink/80 px-3 py-1.5 text-sm font-semibold text-white">{hint}</p>}
+      {hint && <p key={hint} className={`rounded-lg bg-ink/80 px-3 py-1.5 text-sm font-semibold text-white ${touch && act && riding < 0 ? 'note' : ''}`} style={{ animationDuration: `${readFor(hint)}ms` }}>{hint}</p>}
       {act && <button className={`${BUTTON} pointer-events-auto text-lg`} onClick={(e) => { e.currentTarget.blur(); act!() }}>{text}{!touch && <kbd className="ml-3 rounded border border-ink/40 px-1.5 font-sans text-sm">E</kbd>}</button>}
     </div>
   )

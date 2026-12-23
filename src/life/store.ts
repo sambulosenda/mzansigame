@@ -1,4 +1,5 @@
 /** Holds the running life, saves it in the browser, and turns taps into rules. */
+import { readFor } from '../shared/reading'
 import { create } from 'zustand'
 import { isOpen } from '../city/venue'
 import type { Pt } from '../shared/geometry'
@@ -104,7 +105,7 @@ let ids = 0
 export function say(text: string) {
   const id = ++ids
   set({ note: { text, id } })
-  setTimeout(() => { if (get().note?.id === id) set({ note: null }) }, 5000)
+  setTimeout(() => { if (get().note?.id === id) set({ note: null }) }, readFor(text))
 }
 
 /** How things stood when the player got into a taxi. Kept as the save until the ride ends, so leaving halfway costs nothing. */
@@ -546,7 +547,7 @@ useLife.subscribe((s, was) => {
     if (done.length) {
       const id = ++ids
       set({ won: { id, text: all ? `All three done today! The street chips in ${rules.rand(BONUS)}.` : `Done: ${done[0].text}` } })
-      setTimeout(() => { if (get().won?.id === id) set({ won: null }) }, 5000)
+      setTimeout(() => { if (get().won?.id === id) set({ won: null }) }, 9000)
     }
   }
   if (!isFirstThursday(life.week, life.day)) return

@@ -451,11 +451,11 @@ function Shopper({ city, places, material }: { city: City; places: Places; mater
 export function Labels({ city, places }: { city: City; places: Pick<Places, 'spots'> }) {
   const [shown, setShown] = useState<Spot[]>([])
   const busy = useLife((s) => !!s.panel || s.riding >= 0 || !!s.life?.report), photo = useGame((s) => s.photo)
-  const wait = useRef(0)
+  const wait = useRef(0), [reach] = useState(() => (matchMedia('(pointer: coarse)').matches ? 13 : 38))
   useFrame((_, dt) => {
     if ((wait.current -= dt) > 0) return
     wait.current = 0.4
-    const next = places.spots.filter((s) => usable(s) && (city.venue?.holds(player.x, player.z) ? s.id.startsWith('table') && distance(s.at, [player.x, player.z]) < 6 : !s.id.startsWith('table') && distance(s.at, [player.x, player.z]) < 38))
+    const next = places.spots.filter((s) => usable(s) && (city.venue?.holds(player.x, player.z) ? s.id.startsWith('table') && distance(s.at, [player.x, player.z]) < 6 : !s.id.startsWith('table') && distance(s.at, [player.x, player.z]) < reach))
     if (next.length !== shown.length || next.some((s, i) => s !== shown[i])) setShown(next)
   })
   if (busy || photo) return null
