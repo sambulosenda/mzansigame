@@ -2,6 +2,7 @@ import { unpackRing } from '../shared/format'
 import type { CityFile, GroundFile, MountainFile, PropsFile, StreetsFile } from '../shared/format'
 import { createGround } from './ground'
 import { createCollider } from './collider'
+import { kioskRings } from './kiosks'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 
@@ -25,9 +26,10 @@ export async function loadCity() {
     const joined = lines.filter((o) => o !== s && o.name === s.name && s.line.some((p) => o.line.some((q) => distance(p, q) < 0.2)))
     if (joined.length) s.width = Math.max(...joined.map((o) => o.width))
   }
+  const land = createGround(ground)
   return {
-    ground: createGround(ground), mountain, near, far, streets: lines, route: unpackRing(streets.route), props,
-    collider: createCollider(near.map((b) => ({ ring: b.ring, top: b.base + b.height }))),
+    ground: land, mountain, near, far, streets: lines, route: unpackRing(streets.route), props,
+    collider: createCollider([...near.map((b) => ({ ring: b.ring, top: b.base + b.height })), ...kioskRings(props.kiosks).map((ring) => ({ ring, top: land.heightAt(...ring[0]) + 3.5 }))]),
   }
 }
 

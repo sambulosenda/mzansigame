@@ -3,7 +3,7 @@ export const KINDS = ['shop', 'victorian', 'deco', 'office', 'tower', 'bokaap', 
 export type Kind = (typeof KINDS)[number]
 
 export const HEROES = [
-  'baths', 'palmMosque', 'townHouse', 'methodist', 'sendinggestig', 'lutheran', 'stGeorges', 'mutual', 'auwal',
+  'baths', 'palmMosque', 'townHouse', 'methodist', 'sendinggestig', 'lutheran', 'stGeorges', 'mutual', 'auwal', 'standardBank', 'grooteKerk',
 ] as const
 export type Hero = (typeof HEROES)[number]
 
@@ -39,6 +39,9 @@ export type StreetsFile = {
   route: number[]
 }
 
+/** A walking street, the pavement beside a road, the strip down its middle, or a planted one. */
+export type Paving = 'mall' | 'side' | 'median' | 'garden'
+
 export type PropsFile = {
   trees: number[]
   palms: number[]
@@ -55,6 +58,16 @@ export type PropsFile = {
   stops: { n?: string; x: number; z: number }[]
   squares: number[][]
   greens: number[][]
+  /** Brick paving that fills an uneven gap, as matching points down its left and right edges. */
+  paved: { k: Paving; l: number[]; r: number[] }[]
+  /** Takeaway kiosks and flower stalls: x, z, angle in degrees. */
+  kiosks: number[]
+  flowers: number[]
+  /** Old-style lanterns on walking streets, and tall double lamps down the middle of the road: x, z, angle in degrees. */
+  lanterns: number[]
+  masts: number[]
+  /** The open roof over the flower sellers' passage. */
+  flowerMarket: number[]
 }
 
 export type GroundFile = {

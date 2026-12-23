@@ -4,6 +4,7 @@ import type { Pt } from '../shared/geometry'
 import { seeded } from './buildings'
 import type { City } from './data'
 import { addFurniture } from './furniture'
+import { addMall } from './mall'
 import { LAYER } from './surfaces'
 import { tube } from './loft'
 import { Mesher, hex, shade } from './mesher'
@@ -111,6 +112,11 @@ export function buildFixtures(city: City) {
     if (!collider.solidAt(p[0], p[1] + 1, p[2])) { const a = area(p[0], p[2]); tree(a.m, a.leaves, p, seeded(p[0], p[2])) }
   }
   addFurniture(city, area)
+  addMall(city, area, seeded)
+  for (let i = 0; i < props.palms.length; i += 2) {
+    const p = at(props.palms, i), a = area(p[0], p[2])
+    palm(a.m, a.leaves, p, 8.5 + seeded(p[0], p[2])() * 3)
+  }
   for (let i = 0; i < props.bollards.length; i += 2) {
     const p = at(props.bollards, i)
     area(p[0], p[2]).m.column([p[0], p[1] + 0.18, p[2]], 0.14, 0.1, 0.62, hex(0xd8d3c6), 7, true, LAYER.concrete)

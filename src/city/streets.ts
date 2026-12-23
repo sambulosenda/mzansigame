@@ -1,10 +1,12 @@
 /** Paving, roads and lane markings, draped over the ground. */
 import earcut from 'earcut'
 import { unpackRing } from '../shared/format'
+import type { Paving } from '../shared/format'
 import { distance, inside, nearestOnSegment } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import type { City, Street } from './data'
 import { BAY, BAY_LENGTH, approaches, hasParking, lanesOf, leftOf, onRoad, parkingBays } from './layout'
+import { walkLine } from './props'
 import { LAYER } from './surfaces'
 import { Mesher, hex } from './mesher'
 import type { Rgb, V3 } from './mesher'
@@ -59,6 +61,42 @@ function ribbon(m: Mesher, city: City, line: Pt[], half: number, lift: number, c
     if (i) { m.tri(left, right, l); m.tri(l, right, r) }
     left = l; right = r
   })
+}
+
+const PAVED: Record<Paving, [lift: number, colour: Rgb, layer: number]> = {
+  mall: [0.2, BRICK, LAYER.brickPaving], side: [0.19, BRICK, LAYER.brickPaving], median: [ROAD + 0.03, BRICK, LAYER.brickPaving], garden: [0.2, [0.55, 1, 0.42], LAYER.grass],
+}
+
+/** Paving between two uneven edges, given as matching points down the left and the right. */
+function band(m: Mesher, city: City, left: Pt[], right: Pt[], k: Paving) {
+  const [lift, colour, layer] = PAVED[k], ACROSS = k === 'median' ? 1 : 4
+  const at = (l: Pt, r: Pt, t: number, up: number): V3 => { const x = l[0] + (r[0] - l[0]) * t, z = l[1] + (r[1] - l[1]) * t; return [x, city.ground.heightAt(x, z) + up, z] }
+  let before: number[] = []
+  left.forEach((l, i) => {
+    const row = Array.from({ length: ACROSS + 1 }, (_, c) => { const p = at(l, right[i], c / ACROSS, lift); return m.vertex(p, [0, 1, 0], colour, p[0], p[2], layer) })
+    if (i) for (let c = 0; c < ACROSS; c++) { m.tri(before[c], before[c + 1], row[c]); m.tri(row[c], before[c + 1], row[c + 1]) }
+    before = row
+    // Granite edging down both sides of the strips in the road.
+    if (!i || k === 'mall' || k === 'side') return
+    for (const [a, b] of [[left[i - 1], l], [right[i - 1], right[i]]]) {
+      const len = distance(a, b), c: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+      m.box([c[0], city.ground.heightAt(...c), c[1]], [(b[0] - a[0]) / len, (b[1] - a[1]) / len], [len, lift + 0.015, 0.2], KERB, 'fbt', LAYER.granite)
+    }
+  })
+}
+
+/** St George's Mall's pattern: grey bands across the brick, with a diamond between each pair. */
+function mallPattern(m: Mesher, city: City, left: Pt[], right: Pt[]) {
+  const middle = left.map((l, i): Pt => [(l[0] + right[i][0]) / 2, (l[1] + right[i][1]) / 2]), lift = PAVED.mall[0] + 0.012, GREY = hex(0x7d7872)
+  walkLine(middle, 4.25, (p, d, i) => {
+    const n = leftOf(d)
+    if (i % 2) return ribbon(m, city, [go(p, n, -6.5), go(p, n, 6.5)], 0.22, lift, GREY, LAYER.brickPaving)
+    for (const [r, colour] of [[1.5, GREY], [1.05, BRICK]] as [number, Rgb][]) {
+      const v = [go(p, d, r), go(p, n, -r), go(p, d, -r), go(p, n, r)].map((q) => m.vertex([q[0], city.ground.heightAt(...q) + lift + (r < 1.2 ? 0.006 : 0), q[1]], [0, 1, 0], colour, q[0], q[1], LAYER.brickPaving))
+      m.tri(v[0], v[2], v[1])
+      m.tri(v[0], v[3], v[2])
+    }
+  }, 3)
 }
 
 /** Round end caps hide the notches where road pieces meet. */
@@ -153,7 +191,7 @@ function junctionPaint(city: City, paintAt: (p: Pt) => Mesher) {
 
 /** How far round a corner the kerb starts to bend, and the grid used to cut corner paving. */
 const BEND = 5, CELL = 1.2, REACH = WALKWAY + BEND
-const isBrick = (name?: string) => name === 'Long Street' || name === 'Church Street' || name === 'Bree Street'
+const isBrick = (name?: string) => name === 'Long Street' || name === 'Church Street' || name === 'Bree Street' || name === 'Adderley Street'
 
 type Gap = { road: number; brick: number; sharp: number; second: number }
 
@@ -256,6 +294,9 @@ function pavements(m: Mesher, city: City, s: Street, field: (p: Pt) => Gap, corn
       const near = beside.map((g) => g.second < REACH)
       // The same street is sometimes mapped as two lanes side by side: no kerb between those.
       const lanes = beside.some((g) => g.sharp < 0.2)
+      // The narrow strip between two halves of one road has paving of its own.
+      const [across, there] = [at(i, half + 3, 0), at(i + 1, half + 3, 0)].map((p) => field([p[0], p[2]]).sharp)
+      if (s.oneway && s.name === 'Adderley Street' && across < 2 && there < 2) continue
       if (near[0] || near[1] || lanes) {
         const around = [at(i, half - 1, 0), at(i, half + WALKWAY + 1, 0), at(i + 1, half - 1, 0), at(i + 1, half + WALKWAY + 1, 0)]
         for (let x = Math.floor(Math.min(...around.map((p) => p[0])) / CELL); x <= Math.max(...around.map((p) => p[0])) / CELL; x++)
@@ -279,7 +320,7 @@ function pavements(m: Mesher, city: City, s: Street, field: (p: Pt) => Gap, corn
   }
 }
 
-const AREA = 250
+const AREA = 250, MALL = 'Saint George\'s Mall'
 
 export function buildStreets(city: City) {
   const areas = new Map<string, { base: Mesher; top: Mesher; paint: Mesher }>()
@@ -291,7 +332,17 @@ export function buildStreets(city: City) {
   }
   for (const s of city.props.greens.map(unpackRing)) drape(areaAt(s[0]).base, city, s, 0.2, WHITE, LAYER.grass)
   const squares = city.props.squares.map(unpackRing), middle = (r: Pt[]): Pt => [r.reduce((a, p) => a + p[0], 0) / r.length, r.reduce((a, p) => a + p[1], 0) / r.length]
-  for (const s of squares) drape(areaAt(s[0]).base, city, s, 0.2, WHITE, LAYER.cobble)
+  const malls = city.streets.filter((s) => s.name === MALL && s.kind === 'foot')
+  // The lower half of St George's Mall is mapped as squares, but it is brick like the rest.
+  for (const s of squares) {
+    const brick = malls.some((w) => resample(w.line, 4).some((p) => inside(p, s)))
+    drape(areaAt(s[0]).base, city, s, 0.2, brick ? BRICK : WHITE, brick ? LAYER.brickPaving : LAYER.cobble)
+  }
+  for (const { k, l, r } of city.props.paved) {
+    const left = unpackRing(l), right = unpackRing(r), { base, top } = areaAt(left[left.length >> 1])
+    band(k === 'median' ? top : base, city, left, right, k)
+    if (k === 'mall') mallPattern(top, city, left, right)
+  }
   const capped = new Set<string>()
   const wheeled = city.streets.filter((s) => s.kind !== 'foot')
   const field = kerbField(wheeled), drivenOn = kerbField(city.streets.filter((s) => s.kind === 'road')), corners = new Set<string>()
@@ -301,7 +352,7 @@ export function buildStreets(city: City) {
     // A footway through a cobbled square is cobbled too.
     const centre = s.line.reduce((a, p) => [a[0] + p[0] / s.line.length, a[1] + p[1] / s.line.length], [0, 0])
     const deep = (r: Pt[]) => inside([centre[0] * 1.2 - middle(r)[0] * 0.2, centre[1] * 1.2 - middle(r)[1] * 0.2], r)
-    if (s.kind === 'foot' && squares.some(deep)) continue
+    if (s.kind === 'foot' && (s.name === MALL || squares.some(deep))) continue
     if (s.kind === 'foot') {
       for (const part of offRoad(s.line, drivenOn)) ribbon(base, city, part, half, PAVEMENT + 0.02, BRICK, LAYER.brickPaving)
       continue
