@@ -2,7 +2,7 @@
 
 Photos looked at, or queued to look at, when shaping real buildings. They are references only: no photo, or part of one, ships in the game.
 
-All are on Wikimedia Commons, in the Long Street, Cape Town category. Licences are as Commons listed them on 23 December 2026.
+All are on Wikimedia Commons. The first table is the Long Street, Cape Town category. Licences are as Commons listed them on 23 December 2026.
 
 | Photo | Author | Licence | Taken |
 |---|---|---|---|
@@ -52,11 +52,41 @@ All are on Wikimedia Commons, in the Long Street, Cape Town category. Licences a
 | [Wikimania 2018, Cape Town (P1050981).jpg](https://commons.wikimedia.org/wiki/File:Wikimania_2018,_Cape_Town_(P1050981).jpg) | Matti Blume | CC BY-SA 4.0 | 2018-07-23 |
 | [Windsor House Long St CT jeh.jpg](https://commons.wikimedia.org/wiki/File:Windsor_House_Long_St_CT_jeh.jpg) | Jim.henderson | CC BY-SA 4.0 | 2018-07-15 |
 
+## Greenmarket Square photos
+
+Found by searching Commons on 23 December 2026. Licences are as Commons listed them that day.
+
+| Photo | Author | Licence | Taken |
+|---|---|---|---|
+| [20130208 190223 WLM Greenmarket Square, Cape Town.jpg](https://commons.wikimedia.org/wiki/File:20130208_190223_WLM_Greenmarket_Square,_Cape_Town.jpg) | StevenMorrow | CC BY-SA 3.0 | 2013-02-08 |
+| [9 2 018 0092-Greenmarket-Namaqua House-The Cape-s.jpg](https://commons.wikimedia.org/wiki/File:9_2_018_0092-Greenmarket-Namaqua_House-The_Cape-s.jpg) | Janek Szymanowski | CC BY-SA 3.0 | 1988 |
+| [9 2 018 0092-Market House-Greenmarket Sq-Cape Town-s.jpg](https://commons.wikimedia.org/wiki/File:9_2_018_0092-Market_House-Greenmarket_Sq-Cape_Town-s.jpg) | Janek Szymanowski | CC BY-SA 3.0 | 1988 |
+| [9 2 018 0092-Methodist Church-Greenmarket Square-The Cape-s.jpg](https://commons.wikimedia.org/wiki/File:9_2_018_0092-Methodist_Church-Greenmarket_Square-The_Cape-s.jpg) | Janek Szymanowski | CC BY-SA 3.0 | 1988 |
+| [After Wikimania 2018, Cape Town (P1050986).jpg](https://commons.wikimedia.org/wiki/File:After_Wikimania_2018,_Cape_Town_(P1050986).jpg) | Matti Blume | CC BY-SA 4.0 | 2018-07-23 |
+| [Cape Town (ZA), Onomo Cape Town Inn on the Square -- 2024 -- 3517.jpg](https://commons.wikimedia.org/wiki/File:Cape_Town_(ZA),_Onomo_Cape_Town_Inn_on_the_Square_--_2024_--_3517.jpg) | Dietmar Rabich | CC BY-SA 4.0 | Taken on 2 March 2024 |
+| [Capetown Greenmarket Square sidewalk cafes.JPG](https://commons.wikimedia.org/wiki/File:Capetown_Greenmarket_Square_sidewalk_cafes.JPG) | Suzi-k | CC BY-SA 3.0 | 2012-12-06 |
+| [Green market Sqr, Cape Town.jpg](https://commons.wikimedia.org/wiki/File:Green_market_Sqr,_Cape_Town.jpg) | Andrew Hall | CC BY-SA 3.0 | 2012-03-28 |
+| [Greenmarket Square 20200326.jpg](https://commons.wikimedia.org/wiki/File:Greenmarket_Square_20200326.jpg) | Discott | CC BY-SA 4.0 | 2020-03-26 |
+| [Greenmarket Square 20200327.jpg](https://commons.wikimedia.org/wiki/File:Greenmarket_Square_20200327.jpg) | Discott | CC BY-SA 4.0 | 2020-03-27 |
+| [Greenmarket Square Refugee sitin protest Dec 2019.jpg](https://commons.wikimedia.org/wiki/File:Greenmarket_Square_Refugee_sitin_protest_Dec_2019.jpg) | Discott | CC BY-SA 4.0 | 2019-12-30 |
+| [Greenmarket Square and Art Deco buildings behind (4610411558).jpg](https://commons.wikimedia.org/wiki/File:Greenmarket_Square_and_Art_Deco_buildings_behind_(4610411558).jpg) | Jorge Láscar from Australia | CC BY 2.0 | 2007-12-05 |
+| [Greenmarket Square lockdown 20200401.jpg](https://commons.wikimedia.org/wiki/File:Greenmarket_Square_lockdown_20200401.jpg) | Discott | CC BY-SA 4.0 | 2020-04-01 |
+| [Greenmarket Square, Cape Town 01.JPG](https://commons.wikimedia.org/wiki/File:Greenmarket_Square,_Cape_Town_01.JPG) | NegativeC | CC BY-SA 3.0 | 2014-09-26 |
+| [Greenmarket Square, Cape Town 02.JPG](https://commons.wikimedia.org/wiki/File:Greenmarket_Square,_Cape_Town_02.JPG) | NegativeC | CC BY-SA 3.0 | 2014-09-26 |
+| [Greenmarket Square, Cape Town.JPG](https://commons.wikimedia.org/wiki/File:Greenmarket_Square,_Cape_Town.JPG) | Ossewa | CC BY-SA 3.0 | 2012-09-22 |
+| [Greenmarket square 20200320.jpg](https://commons.wikimedia.org/wiki/File:Greenmarket_square_20200320.jpg) | Discott | CC BY-SA 4.0 | 2020-03-20 |
+| [Iziko Old Town House Museum and Central Methodist Church, Cape Town (2017).jpg](https://commons.wikimedia.org/wiki/File:Iziko_Old_Town_House_Museum_and_Central_Methodist_Church,_Cape_Town_(2017).jpg) | Olga Ernst | CC BY-SA 4.0 | 2017-01-01 |
+| [Old Town House, Greenmarket Square, Cape Town WLM 2013.JPG](https://commons.wikimedia.org/wiki/File:Old_Town_House,_Greenmarket_Square,_Cape_Town_WLM_2013.JPG) | Discott | CC BY-SA 3.0 | 2013-09-24 |
+| [Sturks Tobacco Shop.jpg](https://commons.wikimedia.org/wiki/File:Sturks_Tobacco_Shop.jpg) | Discott | CC BY-SA 4.0 | 2019-01-29 |
+
 ## Which building follows which photo
 
 | Building in `src/city/portraits.ts` | Photos | How sure the match is |
 |---|---|---|
 | Three fronts above Strand Street (grey block, narrow brick gable, brick slab) | Long Street 2026 | Likely: camera map tag, order and widths |
+| Clock hotel, Namaqua House, Market House and the white domed block, Greenmarket Square | Greenmarket Square 01, 02, 20200326 and 20200327; Onomo Cape Town Inn on the Square; Namaqua House (1988) | Sure |
+| Grey and yellow blocks on Shortmarket Street | Greenmarket Square, Cape Town 01 | Likely |
+| White and brown block behind the Old Town House | Greenmarket Square 20200326 and lockdown 20200401 | Likely: the map calls it Newspaper House |
 | Old YMCA, 44 Long | Old YMCA Building; Wikimania 2018 (P1050981) | Sure: beside the museum |
 | Cameraland corner, 68 Long | DSC00281 Capetown | Sure: street sign in shot |
 | Winchester House, 72-74 Long | DSC00281 Capetown | Sure |
@@ -81,7 +111,7 @@ Murals, lettering and shop names are not copied. Heights come from photographs w
 
 Street lines, one-way directions, lights, crossings, bus stops and benches come from the map (OpenStreetMap, through Overture). Photographs supplied what the map leaves out: yellow poles and white-rimmed heads on the lights, red one-way arrows, white name plates, T marks between parking bays, green bins, blue parking signs, and the trees above Orphan Lane (Long Street 20200401 140233).
 
-Lane counts are worked out from the road width. Crossings are painted only where there are lights. Positions of bins and parking signs are placed by rule, not surveyed.
+Lane counts are worked out from the road width. Crossings are painted only where there are lights. Bins and parking signs are placed by rule, not surveyed. Trees and stalls on Greenmarket Square are placed by eye from the 2020 photographs.
 
 ## No usable photo yet
 
@@ -92,6 +122,6 @@ These stretches are still dressed by the rules for the street. Real fronts cover
 - East side from Wale Street to the Palm Tree Mosque.
 - West side from the Blue Lodge to the top of the street.
 - The top of the street by the Baths: 305 Long is photographed, but its footprint is not confirmed.
-- Greenmarket Square: none in the Commons category used. A wider Commons search was refused for too many requests, so it is unchecked.
+- Around Greenmarket Square: the cafés in the middle, and the corners towards Long Street.
 
 Other sources: Panoramax has no pictures here. Mapillary needs an access token, so it is unchecked.

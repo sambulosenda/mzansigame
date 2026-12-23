@@ -1,7 +1,7 @@
 /** Paving, roads and lane markings, draped over the ground. */
 import earcut from 'earcut'
 import { unpackRing } from '../shared/format'
-import { distance, nearestOnSegment } from '../shared/geometry'
+import { distance, inside, nearestOnSegment } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import type { City, Street } from './data'
 import { BAY, BAY_LENGTH, approaches, hasParking, lanesOf, leftOf, onRoad, parkingBays } from './layout'
@@ -180,6 +180,20 @@ function kerbField(roads: Street[]) {
   }
 }
 
+/** The stretches of a footway between the roads it meets, so its paving stops at the kerb. */
+function offRoad(line: Pt[], field: (p: Pt) => Gap): Pt[][] {
+  const parts: Pt[][] = []
+  let open = false
+  for (const p of resample(line, 0.5)) {
+    const clear = field(p).sharp > 0.1
+    if (clear && !open) parts.push([])
+    if (clear) parts[parts.length - 1].push(p)
+    open = clear
+  }
+  // Every few metres is enough to follow the slope.
+  return parts.filter((r) => r.length > 1).map((r) => r.filter((_, i) => i % 8 === 0 || i === r.length - 1))
+}
+
 /** Paves the corners: the same kerb and paving as beside the road, following the rounded kerb line. */
 function corner(base: Mesher, top: Mesher, city: City, [x, z]: Pt, field: (p: Pt) => Gap) {
   type P = Gap & { p: Pt }
@@ -276,14 +290,22 @@ export function buildStreets(city: City) {
     return area
   }
   for (const s of city.props.greens.map(unpackRing)) drape(areaAt(s[0]).base, city, s, 0.2, WHITE, LAYER.grass)
-  for (const s of city.props.squares.map(unpackRing)) drape(areaAt(s[0]).base, city, s, 0.2, WHITE, LAYER.cobble)
+  const squares = city.props.squares.map(unpackRing), middle = (r: Pt[]): Pt => [r.reduce((a, p) => a + p[0], 0) / r.length, r.reduce((a, p) => a + p[1], 0) / r.length]
+  for (const s of squares) drape(areaAt(s[0]).base, city, s, 0.2, WHITE, LAYER.cobble)
   const capped = new Set<string>()
   const wheeled = city.streets.filter((s) => s.kind !== 'foot')
-  const field = kerbField(wheeled), corners = new Set<string>()
+  const field = kerbField(wheeled), drivenOn = kerbField(city.streets.filter((s) => s.kind === 'road')), corners = new Set<string>()
   for (const s of city.streets) {
     const { base, top, paint } = areaAt(s.line[Math.floor(s.line.length / 2)])
     const half = s.width / 2
-    if (s.kind === 'foot') { ribbon(base, city, s.line, half, PAVEMENT + 0.02, BRICK, LAYER.brickPaving); continue }
+    // A footway through a cobbled square is cobbled too.
+    const centre = s.line.reduce((a, p) => [a[0] + p[0] / s.line.length, a[1] + p[1] / s.line.length], [0, 0])
+    const deep = (r: Pt[]) => inside([centre[0] * 1.2 - middle(r)[0] * 0.2, centre[1] * 1.2 - middle(r)[1] * 0.2], r)
+    if (s.kind === 'foot' && squares.some(deep)) continue
+    if (s.kind === 'foot') {
+      for (const part of offRoad(s.line, drivenOn)) ribbon(base, city, part, half, PAVEMENT + 0.02, BRICK, LAYER.brickPaving)
+      continue
+    }
     if (s.kind === 'road') pavements(base, city, s, field, corners)
     ribbon(top, city, s.line, half, ROAD, TAR, LAYER.asphalt)
     for (const e of [s.line[0], s.line[s.line.length - 1]]) {

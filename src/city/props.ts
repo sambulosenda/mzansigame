@@ -61,6 +61,9 @@ function palm(m: Mesher, leaves: Mesher, at: V3, high: number) {
   }
 }
 
+/** Mostly white canvas, as in photographs of the market. */
+const AWNINGS = [0xf0ece2, 0xe6e1d4, 0xf3f1ea, 0xd9d4c6, 0xece8dc, 0x2c5f8a, 0xe9e5d9, 0xb9566f]
+
 function stall(m: Mesher, at: V3, axis: Pt, colour: Rgb) {
   const side: Pt = [-axis[1], axis[0]]
   const p = (s: number, y: number, t: number): V3 => [at[0] + axis[0] * s + side[0] * t, at[1] + y, at[2] + axis[1] * s + side[1] * t]
@@ -76,12 +79,12 @@ function stall(m: Mesher, at: V3, axis: Pt, colour: Rgb) {
   m.box(p(0, 0.12, 0.45), axis, [3.1, 0.72, 1.1], cloth, 'fblrt', LAYER.stucco)
   const goods = [0x9c4a3c, 0xc79a45, 0x4d7f78, 0x6b5a80, 0xd6cfbf, 0x5f4632, 0x35424c, 0xb98560, 0xa9a08c], kind = Math.floor(r() * 3)
   for (let i = 0; i < 12; i++)
-    for (let j = 0; j < 3; j++) {
+    for (let j = 0; j < 2; j++) {
       if (r() < 0.12) continue
-      const c = shade(hex(goods[Math.floor(r() * goods.length)]), 0.7 + r() * 0.4), q = p(-1.4 + i * 0.255 + r() * 0.05, 0.84, 0.1 + j * 0.34), high = 0.05 + r() * 0.24
-      if (kind === 0) m.column(q, 0.05 + r() * 0.04, 0.03 + r() * 0.07, high + 0.06, c, 7, true, LAYER.gloss)
+      const c = shade(hex(goods[Math.floor(r() * goods.length)]), 0.7 + r() * 0.4), q = p(-1.4 + i * 0.255 + r() * 0.05, 0.84, 0.2 + j * 0.42), high = 0.05 + r() * 0.24
+      if (kind === 0) m.column(q, 0.05 + r() * 0.04, 0.03 + r() * 0.07, high + 0.06, c, 5, true, LAYER.gloss)
       else if (kind === 1) m.box(q, axis, [0.2, high * 0.4, 0.27], c, 'fblrt', LAYER.stucco)
-      else { m.column(q, 0.07, 0.05, high, c, 6, true, LAYER.planks); m.column([q[0], q[1] + high, q[2]], 0.055, 0.02, 0.1, shade(c, 0.7), 6, true, LAYER.planks) }
+      else { m.column(q, 0.07, 0.05, high, c, 5, true, LAYER.planks); m.column([q[0], q[1] + high, q[2]], 0.055, 0.02, 0.1, shade(c, 0.7), 5, true, LAYER.planks) }
     }
   // Shirts and cloths hung along the back.
   m.box(p(0, 2.02, -1.1), axis, [3.3, 0.03, 0.03], METAL, 'fbtu')
@@ -109,10 +112,14 @@ export function buildFixtures(city: City) {
     if (!collider.solidAt(p[0], p[1] + 1, p[2])) { const a = area(p[0], p[2]); tree(a.m, a.leaves, p, seeded(p[0], p[2])) }
   }
   addFurniture(city, area)
+  for (let i = 0; i < props.bollards.length; i += 2) {
+    const p = at(props.bollards, i)
+    area(p[0], p[2]).m.column([p[0], p[1] + 0.18, p[2]], 0.14, 0.1, 0.62, hex(0xd8d3c6), 7, true, LAYER.concrete)
+  }
   for (let i = 0; i < props.stalls.length; i += 3) {
     const a = (props.stalls[i + 2] * Math.PI) / 180
     const p = at(props.stalls, i)
-    stall(area(p[0], p[2]).m, p, [Math.cos(a), Math.sin(a)], hex([0x9c3a33, 0x2c5f8a, 0x35694c, 0xc7bfae][Math.floor(seeded(p[0], p[2])() * 4)]))
+    stall(area(p[0], p[2]).m, p, [Math.cos(a), Math.sin(a)], hex(AWNINGS[Math.floor(seeded(p[0], p[2])() * AWNINGS.length)]))
   }
   // Lamp posts down both sides of Long Street, and the palm outside the Palm Tree Mosque.
   for (const { foot: [x, y, z], over: d } of lampPosts(city)) {

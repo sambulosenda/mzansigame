@@ -36,6 +36,10 @@ export type Portrait = {
   gables?: number
   /** Steep roof in this colour, with gabled windows. */
   dormers?: Rgb
+  /** Tiled eaves standing out over the street. */
+  eaves?: Rgb
+  /** What rises over the middle of the street front nearest `at`. */
+  crown?: 'clock' | 'dome'
   /** What stands on the cut-off corner. */
   corner?: 'spire' | 'dome' | 'mansard' | 'lantern'
 }
@@ -49,7 +53,7 @@ const skin = (colour: number, frame: number, trim: Rgb = WHITE, layer: number = 
 const BLACK = hex(0x24211e), YELLOW = weathered(hex(0xffc200)), ORANGE = weathered(hex(0xd4502a))
 const PLAIN: Partial<Look> = { upper: 'sash', gable: 'none', grand: false, balconies: 1, iron: WHITE, awning: 0, canopy: false }
 
-/** Listed from the sea end up towards the mountain. docs/reference-photos.md says which photographs each one follows. */
+/** Long Street from the sea end up towards the mountain, then Greenmarket Square. docs/reference-photos.md says which photographs each one follows. */
 const PORTRAITS: Portrait[] = [
   { // Grey block with the dark canopy, above Strand Street.
     at: [197, -238],
@@ -147,6 +151,38 @@ const PORTRAITS: Portrait[] = [
     at: [-364, 417], height: 7.6, storeys: 1,
     look: { ...PLAIN, sign: 4, skin: skin(0xd7d9d8, 0x3a2a20), porch: { rail: 'bars', columns: true }, ironRoof: hex(0x9aa09e) },
   },
+  { // Hotel with the clock, once Shell House, along the north-west side of Greenmarket Square.
+    at: [96, -42], height: 31, storeys: 8, band: hex(0x9db3b5), crown: 'clock',
+    look: { ...PLAIN, skin: skin(0xe6e6e1, 0x55636a, hex(0x9db3b5)), shop: 'modern', balconies: 0 },
+  },
+  { // Grey balconied block on Shortmarket Street.
+    at: [128, -73], height: 28, storeys: 7, band: WHITE,
+    look: { ...PLAIN, skin: skin(0xb9bab4, 0x3a3f42), upper: 'casement', shop: 'modern', balconies: 0 },
+  },
+  { // Namaqua House, in salmon pink.
+    at: [148, -60], height: 33, storeys: 9, pilasters: true,
+    look: { ...PLAIN, skin: skin(0xeab79c, 0x4a4a4a, weathered(hex(0xf2d0b8))), upper: 'casement', shop: 'modern', balconies: 0 },
+  },
+  { // Low yellow corner across Burg Street from it.
+    at: [172, -32],
+    look: { ...PLAIN, skin: skin(0xf0d66e, 0x3a2a20), shop: 'modern', balconies: 0 },
+  },
+  { // Market House: stone fins and balconies, 1930s.
+    at: [178, 20], height: 30, storeys: 8, pilasters: true,
+    look: { ...PLAIN, skin: skin(0xd2bf94, 0x3a3a34, hex(0xdccba3), LAYER.sandstone), upper: 'steel', shop: 'modern', grand: true, balconies: 0 },
+  },
+  { // White block with the small dome, next to Market House.
+    at: [151, 29], height: 29, storeys: 7, crown: 'dome',
+    look: { ...PLAIN, skin: skin(0xf2f2ee, 0x5a6468, WHITE), shop: 'modern', balconies: 0 },
+  },
+  { // White and brown block with wide tiled eaves, behind the Old Town House.
+    at: [122, 46], height: 20, storeys: 5, eaves: hex(0x7a4a38), pilasters: true,
+    look: { ...PLAIN, skin: skin(0xe9e4d8, 0x2a2622, hex(0x6a5348)), shop: 'modern', balconies: 0 },
+  },
+  {
+    at: [115, 78], height: 21, storeys: 5, eaves: hex(0x7a4a38), pilasters: true,
+    look: { ...PLAIN, skin: skin(0xe9e4d8, 0x2a2622, hex(0x6a5348)), shop: 'modern', balconies: 0, grand: true },
+  },
 ]
 
 export const portraitOf = (b: Building) => PORTRAITS.find((p) => inside(p.at, b.ring))
@@ -223,4 +259,31 @@ export function cornerTower(m: Mesher, e: Edge, from: number, top: number, p: Po
   m.column(at(crown + 0.12), radius + 0.35, 0, 4.2, SLATE, 8, false, LAYER.slates)
   m.column(at(crown + 4), 0.14, 0.14, 0.3, look.trim, 8, true, LAYER.gloss)
   m.column(at(crown + 4.3), 0.05, 0.02, 1.3, shade(look.trim, 0.6), 6, false, LAYER.metal)
+}
+
+/** A clock tower or a small dome over the middle of a front. */
+export function crownOn(m: Mesher, e: Edge, top: number, crown: NonNullable<Portrait['crown']>, look: Skin) {
+  const f = new Face(m, e), c = e.len / 2
+  if (crown === 'dome') {
+    f.block(c - 4, c + 4, top, top + 3.2, -5, 0.15, look.colour, 'fblrt', look.layer)
+    const p = f.at(c, top + 3.2, -2.4)
+    m.column(p, 2.3, 2.3, 0.7, look.trim, 12, true, LAYER.stucco)
+    for (let k = 0; k < 4; k++) {
+      const [a, b] = [(k * Math.PI) / 8, ((k + 1) * Math.PI) / 8]
+      m.column([p[0], p[1] + 0.7 + Math.sin(a) * 2, p[2]], Math.cos(a) * 2.1, Math.cos(b) * 2.1, (Math.sin(b) - Math.sin(a)) * 2, look.trim, 14, false, LAYER.stucco)
+    }
+    m.column([p[0], p[1] + 2.6, p[2]], 0.09, 0.03, 3, look.trim, 6, false, LAYER.stucco)
+    return
+  }
+  f.block(c - 4.2, c + 4.2, top, top + 6.4, -6, 0.5, look.colour, 'fblrt', look.layer)
+  f.block(c - 3.5, c + 3.5, top + 6.4, top + 7.2, -5.4, 0.2, look.colour, 'fblrt', look.layer)
+  // Twelve marks and two hands, straight on the wall, at ten past ten.
+  const y = top + 3.7, bar = (turn: number, r0: number, r1: number, w: number) => {
+    const [s, t] = [Math.sin(turn), Math.cos(turn)], at = (r: number, k: number) => f.at(c + s * r + t * k, y + t * r - s * k, 0.54)
+    m.quad(at(r0, w), at(r0, -w), at(r1, -w), at(r1, w), BLACK, LAYER.metal)
+    m.quad(at(r0, -w), at(r0, w), at(r1, w), at(r1, -w), BLACK, LAYER.metal)
+  }
+  for (let i = 0; i < 12; i++) bar((i * Math.PI) / 6, 1.7, 2.35, i % 3 ? 0.07 : 0.12)
+  bar((305 * Math.PI) / 180, 0, 1.2, 0.1)
+  bar((60 * Math.PI) / 180, 0, 1.75, 0.07)
 }
