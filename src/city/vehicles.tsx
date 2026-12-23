@@ -15,11 +15,18 @@ export type Unit = {
   /** Where the road leads a little ahead of the nose, for steering. */
   aim: Vector3
   braking: boolean
+  blurred: boolean
   was: number; spin: number; pitch: number; pitchRate: number; roll: number; rollRate: number; way: number
 }
-export const newUnit = (): Unit => ({ front: new Vector3(), back: new Vector3(), aim: new Vector3(), speed: 0, braking: false, was: 0, spin: 0, pitch: 0, pitchRate: 0, roll: 0, rollRate: 0, way: NaN })
+export const newUnit = (): Unit => ({ front: new Vector3(), back: new Vector3(), aim: new Vector3(), speed: 0, braking: false, blurred: false, was: 0, spin: 0, pitch: 0, pitchRate: 0, roll: 0, rollRate: 0, way: NaN })
+
+/** Furthest a wheel is shown to turn between two pictures. Past half the gap between spokes it would seem to run backwards. */
+export const MOST = 0.42
+/** How far in from its face a wheel swivels. */
+const PIVOT = 0.1
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+const none = new Matrix4().makeScale(0, 0, 0)
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1)
 
 /** Lets the springs catch up with what the driver did. Kept apart so it can be tested. */
@@ -28,7 +35,10 @@ export function settle(u: Unit, axles: Axles, dt: number) {
   const push = dt === 0 ? 0 : Math.max(-8, Math.min(8, (u.speed - u.was) / dt))
   u.way = way
   u.was = u.speed
-  u.spin = (u.spin + (u.speed * dt) / axles.r) % (Math.PI * 2)
+  const turned = (u.speed * dt) / axles.r
+  u.spin = (u.spin + Math.min(MOST, turned)) % (Math.PI * 2)
+  // Spokes smear once they pass too quickly to follow. The gap between the limits stops it flickering.
+  if (dt > 0) u.blurred = turned / dt > (u.blurred ? 17 : 21) || turned > MOST
   u.braking = push < -0.6 || (u.speed < 0.3 && u.braking) || u.speed < 0.05
   // Damped springs: the nose lifts when pulling away and dips under braking, and corners tip the body outwards.
   const spring = (at: number, rate: number, aim: number) => { const r = rate + ((aim - at) * 70 - rate * 7) * dt; return [at + r * dt, r] as const }
@@ -40,12 +50,12 @@ export function settle(u: Unit, axles: Axles, dt: number) {
 export function Vehicles({ units, geometry, axles, material, body, shadow, spring = 1 }: {
   units: Unit[]; geometry: BufferGeometry; axles: Axles; material: Material; body: RefObject<InstancedMesh | null>; shadow: [number, number]; spring?: number
 }) {
-  const wheels = useRef<InstancedMesh>(null)
-  const wheel = useMemo(() => wheelGeometry(axles.r), [axles.r])
+  const wheels = useRef<InstancedMesh>(null), smears = useRef<InstancedMesh>(null)
+  const [wheel, smear] = useMemo(() => [wheelGeometry(axles.r), wheelGeometry(axles.r, true)], [axles.r])
   const t = useMemo(() => ({ base: new Matrix4(), m: new Matrix4(), part: new Matrix4(), q: new Quaternion(), r: new Quaternion(), at: new Vector3(), one: new Vector3(1, 1, 1), time: 0 }), [])
-  useEffect(() => () => wheel.dispose(), [wheel])
+  useEffect(() => () => { wheel.dispose(); smear.dispose() }, [wheel, smear])
   useFrame((_, raw) => {
-    if (!body.current || !wheels.current) return
+    if (!body.current || !wheels.current || !smears.current) return
     const dt = Math.min(raw, 0.05), { base, m, part, q, r, at, one } = t
     t.time += dt
     units.forEach((u, i) => {
@@ -60,24 +70,26 @@ export function Vehicles({ units, geometry, axles, material, body, shadow, sprin
         .multiply(part.makeRotationFromQuaternion(q.setFromAxisAngle(Z, (u.pitch + Math.sin(k * 1.4) * 0.0022 * rough) * spring).multiply(r.setFromAxisAngle(X, (u.roll + Math.sin(k * 0.9) * 0.0035 * rough) * spring))))
         .multiply(part.makeTranslation(0, -0.45, 0))
       body.current!.setMatrixAt(i, m)
-      const steer = Math.max(-0.6, Math.min(0.6, wrap(Math.atan2(-(u.aim.z - u.front.z), u.aim.x - u.front.x) - way)))
+      const steer = Math.max(-0.5, Math.min(0.5, wrap(Math.atan2(-(u.aim.z - u.front.z), u.aim.x - u.front.x) - way)))
       for (let w = 0; w < 4; w++) {
         const ahead = w < 2, side = w % 2 ? 1 : -1
-        m.copy(base).multiply(part.makeTranslation((ahead ? axles.front : axles.back) - mid, axles.r, axles.out * side))
+        m.copy(base).multiply(part.makeTranslation((ahead ? axles.front : axles.back) - mid, axles.r, (axles.out - PIVOT) * side))
         if (ahead) m.multiply(part.makeRotationY(steer))
         // The same wheel, turned round for the other side.
         if (side < 0) m.multiply(part.makeRotationY(Math.PI))
-        m.multiply(part.makeRotationZ(-u.spin * side))
-        wheels.current!.setMatrixAt(i * 4 + w, m)
+        m.multiply(part.makeTranslation(0, 0, PIVOT)).multiply(part.makeRotationZ(-u.spin * side))
+        ;(u.blurred ? smears : wheels).current!.setMatrixAt(i * 4 + w, m)
+        ;(u.blurred ? wheels : smears).current!.setMatrixAt(i * 4 + w, none)
       }
     })
     body.current.instanceMatrix.needsUpdate = true
-    wheels.current.instanceMatrix.needsUpdate = true
+    wheels.current.instanceMatrix.needsUpdate = smears.current.instanceMatrix.needsUpdate = true
   }, -1.5)
   return (
     <>
       <instancedMesh ref={body} args={[geometry, material, units.length]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
       <instancedMesh ref={wheels} args={[wheel, material, units.length * 4]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
+      <instancedMesh ref={smears} args={[smear, material, units.length * 4]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
       <Patches of={body} count={units.length} size={shadow} />
     </>
   )

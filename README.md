@@ -11,12 +11,12 @@ npm test
 npm run build    # static files in dist/, works from any folder
 ```
 
-WASD or arrows to walk, Shift to run, drag to look. On a phone, use the thumb joystick.
+WASD or arrows to walk, Shift to run, drag to look. On a phone, use the thumb joystick and the Run button.
 `#view-1` to `#view-10` open the fixed viewpoints with no controls, for screenshots and the recognition test (`src/viewpoints.ts`).
 
 ## A week on Long Street
 
-One real second is one game minute while you walk. A week runs Monday to Sunday, and R1100 rent is due on Sunday night.
+Two real seconds are one game minute while you walk. A week runs Monday to Sunday, and R1100 rent is due on Sunday night.
 
 | Part | Where |
 | --- | --- |

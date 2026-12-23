@@ -40,7 +40,7 @@ export function Intro({ ready: loaded, progress, error, retry }: { ready: boolea
         </>
       )}
       <p className="mt-5 text-sm text-white/85">
-        {touch ? 'Left thumb walks. Drag anywhere else to look around.' : 'WASD to walk, Shift to run, drag to look, E to use things.'}
+        {touch ? 'Left thumb walks, tap Run to go faster. Drag anywhere else to look around.' : 'WASD to walk, Shift to run, drag to look, E to use things.'}
       </p>
       <p className="mt-1 text-sm text-white/70">Map data © OpenStreetMap contributors</p>
     </div>

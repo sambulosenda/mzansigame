@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { input } from '../store'
 
 const REACH = 52
 
 export function Joystick() {
   const [knob, setKnob] = useState<[number, number]>([0, 0])
+  const [run, setRun] = useState(false)
+  useEffect(() => { input.run = run; return () => { input.run = false } }, [run])
   const id = useRef(-1)
   const base = useRef<HTMLDivElement>(null)
 
@@ -25,6 +27,13 @@ export function Joystick() {
     setKnob([0, 0])
   }
   return (
+    <>
+    <button
+      aria-pressed={run} onClick={() => setRun(!run)}
+      className={`absolute bottom-[calc(max(2rem,env(safe-area-inset-bottom))+10rem)] left-6 h-12 w-36 touch-none rounded-full border-2 font-bold ${run ? 'border-sun bg-sun text-ink' : 'border-white/60 bg-ink/45 text-white'}`}
+    >
+      {run ? 'Running' : 'Run'}
+    </button>
     <div
       ref={base} aria-label="Walk"
       className="absolute bottom-[max(2rem,env(safe-area-inset-bottom))] left-6 size-36 touch-none rounded-full border-2 border-white/60 bg-ink/25"
@@ -33,5 +42,6 @@ export function Joystick() {
     >
       <div className="absolute top-1/2 left-1/2 -mt-8 -ml-8 size-16 rounded-full bg-white/90 shadow-lg" style={{ transform: `translate(${knob[0]}px, ${knob[1]}px)` }} />
     </div>
+    </>
   )
 }

@@ -20,7 +20,7 @@ import { PAVEMENT, ROAD } from '../city/streets'
 import { LAYER } from '../city/surfaces'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
-import { daytime, input, player, useGame, view } from '../store'
+import { STRIDE, daytime, input, player, useGame, view } from '../store'
 import { compass } from './compass'
 import { findPlaces, nearestSpot } from './places'
 import type { Places, Spot } from './places'
@@ -79,7 +79,9 @@ export function LifeWorld({ city, assets, street, solid }: { city: City; assets:
   )
 }
 
-/** One real second is one game minute. Also works out what is in reach and where the next goal is. */
+/** Game minutes in a real second. */
+const RATE = 0.5
+/** Runs the clock. Also works out what is in reach and where the next goal is. */
 function Clock({ places }: { places: Places }) {
   const wait = useRef(0), sinceSave = useRef(0)
   useFrame((_, raw) => {
@@ -87,7 +89,7 @@ function Clock({ places }: { places: Places }) {
     if (wait.current < 0.2) return
     const dt = wait.current
     wait.current = 0
-    tick(dt, input.run || Math.hypot(input.x, input.y) > 0.95)
+    tick(dt * RATE, STRIDE.speed.value > 3)
     if ((sinceSave.current += dt) > 5) { sinceSave.current = 0; if (useLife.getState().riding < 0) save() }
     const s = useLife.getState(), here: Pt = [player.x, player.z]
     if (!s.life) return

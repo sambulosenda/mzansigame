@@ -9,7 +9,8 @@ import { PAVEMENT, ROAD } from '../city/streets'
 import { HIGH } from '../city/venue'
 import { STRIDE, input, player, useGame, view } from '../store'
 
-const WALK = 4.2, RUN = 9, STROLL = 2.6, RADIUS = 0.4
+/** Metres a second: a brisk walk, a steady run, and an easy walk between tables. */
+const WALK = 1.7, RUN = 5, STROLL = 1.4, RADIUS = 0.4
 const DISTANCE = 5.2, HEAD = 1.75, FOV = 62
 
 /** A fixed shot shares the screen with a panel, along the bottom on phones and on the right otherwise, so its middle moves into the free part. */
@@ -47,7 +48,7 @@ export function Player({ city }: { city: City }) {
     const push = view.shot || view.ride ? 0 : Math.min(1, Math.hypot(input.x, input.y))
     // Build up to speed and slow down over a few steps, like a body with weight.
     const indoors = !!city.venue?.holds(player.x, player.z)
-    const aim = (indoors ? STROLL : input.run || push > 0.95 ? RUN : WALK) * push
+    const aim = (indoors ? STROLL : input.run ? RUN : WALK) * push
     pace.current += (aim - pace.current) * Math.min(1, dt * (aim > pace.current ? 5 : 11))
     if (aim === 0 && pace.current < 0.15) pace.current = 0
     const speed = pace.current

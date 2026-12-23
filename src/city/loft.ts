@@ -46,38 +46,76 @@ const WHITE: Rgb = [1, 1, 1], GLASS = hex(0x11171b), BLACK = hex(0x17181a), TYRE
 /** [x, half width, bottom, belt line, roof, roof half width] from nose to tail. */
 type Station = [number, number, number, number, number, number]
 
-function body(m: Mesher, stations: Station[], paint: (i: number, j: number) => Paint) {
-  const rings = stations.map(([x, w, low, belt, top, rw]): V3[] => {
-    const mid = low + (belt - low) * 0.5
-    const half: [number, number][] = [[low, w * 0.86], [low + 0.09, w * 0.97], [mid, w], [belt - 0.05, w * 0.985], [belt, w * 0.955], [top - Math.min(0.07, (top - belt) * 0.3), rw], [top, rw * 0.72], [top + 0.012, 0]]
+/** How much wider than the wheel its arch is. */
+const CLEAR = 0.05
+/** Adds outlines round each wheel, with the bottom edge lifted over it, so the arches are really cut out of the sides. */
+function withArches(stations: Station[], { front, back, r }: Axles) {
+  const wide = r + CLEAR, cuts: { x: number; low: number | null }[] = []
+  for (const at of [front, back]) {
+    cuts.push({ x: at + wide + 0.002, low: null }, { x: at - wide - 0.002, low: null })
+    for (let k = 0; k <= 12; k++) { const a = (k / 12) * Math.PI; cuts.push({ x: at + Math.cos(a) * wide, low: r + Math.sin(a) * wide }) }
+  }
+  const out: { s: Station; from: number; cut: boolean }[] = []
+  stations.forEach((s, i) => {
+    const arch = [front, back].find((at) => Math.abs(s[0] - at) < wide)
+    out.push({ s: arch === undefined ? s : [s[0], s[1], r + Math.sqrt(wide ** 2 - (s[0] - arch) ** 2), s[3], s[4], s[5]], from: i, cut: arch !== undefined })
+    const next = stations[i + 1]
+    if (!next) return
+    for (const c of cuts.filter((c) => c.x < s[0] && c.x > next[0]).sort((p, q) => q.x - p.x)) {
+      const k = (s[0] - c.x) / (s[0] - next[0]), mix = s.map((v, n) => v + (next[n] - v) * k) as Station
+      out.push({ s: [c.x, mix[1], c.low ?? mix[2], mix[3], mix[4], mix[5]], from: i, cut: c.low !== null })
+    }
+  })
+  return out
+}
+
+function body(m: Mesher, stations: Station[], axles: Axles, paint: (i: number, j: number) => Paint) {
+  const outline = withArches(stations, axles)
+  const rings = outline.map(({ s: [x, w, low, belt, top, rw], cut }): V3[] => {
+    const mid = low + (belt - low) * 0.5, sill = Math.min(cut ? 0.035 : 0.09, (belt - low) * 0.3)
+    const half: [number, number][] = [[low, w * (cut ? 0.96 : 0.86)], [low + sill, w * 0.98], [mid, w], [belt - 0.05, w * 0.985], [belt, w * 0.955], [top - Math.min(0.07, (top - belt) * 0.3), rw], [top, rw * 0.72], [top + 0.012, 0]]
     return [...half.map(([y, z]): V3 => [x, y, z]), ...half.slice(0, -1).reverse().map(([y, z]): V3 => [x, y, -z])]
   })
   // Mirrored halves share the same paint rule.
   const last = rings[0].length - 2
-  loft(m, rings, (i, j) => paint(i, j > last / 2 ? last - j : j), false)
+  loft(m, rings, (i, j) => paint(outline[i].from, j > last / 2 ? last - j : j), false)
   for (const [ring, face] of [[rings[0], 1], [rings[rings.length - 1], -1]] as const) {
     const y = (stations[face > 0 ? 0 : stations.length - 1][2] + stations[face > 0 ? 0 : stations.length - 1][4]) / 2, c: V3 = [ring[0][0], y, 0]
-    for (let j = 0; j + 1 < ring.length; j++) face > 0 ? m.face(c, ring[j + 1], ring[j], WHITE, LAYER.gloss) : m.face(c, ring[j], ring[j + 1], WHITE, LAYER.gloss)
+    // The last piece closes the gap along the bottom.
+    ring.forEach((p, j) => { const q = ring[(j + 1) % ring.length]; m.face(c, face > 0 ? q : p, face > 0 ? p : q, WHITE, LAYER.gloss) })
   }
 }
 
-/** Dark space behind a wheel, part of the body. */
+/** The dark hollow a wheel sits in, part of the body. `z` is where the wheel's face is. */
 function arch(m: Mesher, x: number, z: number, r: number) {
-  const side = Math.sign(z), n = 18, at = (i: number): V3 => { const a = (i / n) * Math.PI * 2 * -side; return [x + Math.cos(a) * (r + 0.055), r + Math.sin(a) * (r + 0.055), z - 0.012 * side] }
-  for (let i = 0; i < n; i++) m.face([x, r, z - 0.012 * side], at(i + 1), at(i), BLACK)
+  const side = Math.sign(z), wide = r + CLEAR, inner = z - 0.34 * side, outer = z + 0.02 * side, n = 12
+  const at = (i: number, d: number): V3 => { const a = (i / n) * Math.PI; return [x + Math.cos(a) * wide, r + Math.sin(a) * wide, d] }
+  const floor = (px: number, d: number): V3 => [px, r - 0.1, d]
+  const quad = (a: V3, b: V3, c: V3, d: V3) => (side > 0 ? m.quad(a, b, c, d, BLACK) : m.quad(b, a, d, c, BLACK))
+  for (let i = 0; i < n; i++) {
+    quad(at(i, inner), at(i, outer), at(i + 1, outer), at(i + 1, inner))
+    const p = at(i, inner), q = at(i + 1, inner)
+    quad(floor(q[0], inner), floor(p[0], inner), p, q)
+  }
 }
 
-function wheel(m: Mesher, x: number, z: number, r: number) {
+/** `blurred` smears the spokes into a soft disc, the way they look at speed. */
+function wheel(m: Mesher, x: number, z: number, r: number, blurred = false) {
   const side = Math.sign(z), n = 18
   const ring = (rad: number, out: number): V3[] => Array.from({ length: n }, (_, i): V3 => {
-    const a = (i / n) * Math.PI * 2 * -side
+    const a = (i / n) * Math.PI * 2 * side
     return [x + Math.cos(a) * rad, r + Math.sin(a) * rad, z + out * side]
   })
-  const disc = (rad: number, out: number, colour: Rgb, layer: number) => ring(rad, out).forEach((p, i, all) => m.face([x, r, z + out * side], all[(i + 1) % n], p, colour, layer))
+  const disc = (rad: number, out: number, colour: Rgb, layer: number) => ring(rad, out).forEach((p, i, all) => m.face([x, r, z + out * side], p, all[(i + 1) % n], colour, layer))
   // Tyre, then rim and spokes.
   loft(m, [ring(r * 0.6, -0.23), ring(r - 0.03, -0.22), ring(r, -0.18), ring(r, 0.0), ring(r - 0.03, 0.03), ring(r * 0.7, 0.035)], () => ({ colour: TYRE }))
   // Bright lip, dark well, then five pairs of spokes standing proud of it.
   loft(m, [ring(r * 0.7, 0.036), ring(r * 0.63, 0.034), ring(r * 0.6, 0.005)], () => ({ colour: RIM, layer: LAYER.metal }))
+  if (blurred) {
+    ring(r * 0.62, 0.02).forEach((p, i, all) => m.face([x, r, z + 0.024 * side], p, all[(i + 1) % n], hex(i % 6 < 2 ? 0x6d7174 : 0x7b7f82), LAYER.metal))
+    disc(r * 0.17, 0.036, RIM, LAYER.metal)
+    return
+  }
   disc(r * 0.62, 0.006, hex(0x2a2c2e), LAYER.metal)
   for (let k = 0; k < 10; k++) {
     const a = (Math.floor(k / 2) / 5) * Math.PI * 2 + (k % 2 ? 0.2 : -0.2), c = Math.cos(a), s = Math.sin(a), w = r * 0.055
@@ -90,15 +128,15 @@ function wheel(m: Mesher, x: number, z: number, r: number) {
 }
 
 /** One wheel turning about the origin, its face towards +z. */
-export function wheelGeometry(r: number) {
+export function wheelGeometry(r: number, blurred = false) {
   const m = new Mesher()
-  wheel(m, 0, 1e-6, r)
+  wheel(m, 0, 1e-6, r, blurred)
   return m.build().translate(0, -r, 0)
 }
-/** Where a vehicle's wheels sit: front and back axles, half the track, and the radius. */
+/** Where a vehicle's wheels sit: front and back axles, how far out the wheels' faces are, and the radius. */
 export type Axles = { front: number; back: number; out: number; r: number }
 export const axlesOf = (shape: CarShape | 'taxi'): Axles =>
-  shape === 'taxi' ? { front: 1.72, back: -1.6, out: 0.95, r: 0.35 } : { front: 1.22, back: shape === 'sedan' ? -1.35 : -1.18, out: 0.885, r: shape === 'suv' ? 0.36 : 0.31 }
+  shape === 'taxi' ? { front: 1.72, back: -1.6, out: 0.875, r: 0.35 } : { front: 1.22, back: shape === 'sedan' ? -1.35 : -1.18, out: 0.79, r: shape === 'suv' ? 0.36 : 0.31 }
 function wheels(m: Mesher, { front, back, out, r }: Axles, turning: boolean) {
   for (const x of [front, back]) for (const s of [-1, 1]) { arch(m, x, out * s, r); if (!turning) wheel(m, x, out * s, r) }
 }
@@ -134,7 +172,7 @@ export function carGeometry(shape: CarShape, moving = false) {
     [2.0, 0.62, 0.32 + up, 0.6 + up, 0.64 + up, 0.5], [1.92, 0.74, 0.25 + up, 0.69 + up, 0.73 + up, 0.6], [1.6, 0.82, 0.22 + up, 0.78 + up, 0.83 + up, 0.64], [1.02, 0.85, 0.22 + up, 0.88 + up, 0.93 + up, 0.68], ...cabin,
   ]
   const first = 3, end = first + cabin.length - 2 - (shape === 'sedan' ? 1 : 0)
-  body(m, stations, (i, j) => {
+  body(m, stations, axlesOf(shape), (i, j) => {
     const inCabin = i >= first && i < end, pillar = i === first + 2
     if (inCabin && j === 4) return { colour: pillar ? BLACK : GLASS, layer: LAYER.gloss }
     if ((i === first || i === end) && j >= 5) return { colour: GLASS, layer: LAYER.gloss }
@@ -161,7 +199,7 @@ export function taxiGeometry() {
     [2.68, 0.76, 0.42, 0.86, 0.92, 0.6], [2.6, 0.86, 0.33, 0.98, 1.06, 0.7], [2.25, 0.92, 0.3, 1.12, 1.24, 0.76], [1.5, 0.94, 0.3, 1.2, 2.02, 0.76], side(1.4), side(0.45), side(0.35), side(-0.7), side(-0.8), side(-1.8), side(-1.9), side(-2.45),
     [-2.62, 0.92, 0.32, 1.18, 2.0, 0.76], [-2.68, 0.86, 0.42, 1.05, 1.12, 0.74],
   ]
-  body(m, stations, (i, j) => {
+  body(m, stations, axlesOf('taxi'), (i, j) => {
     const pillar = [3, 5, 7, 9, 11].includes(i)
     if (j === 4 && i >= 2 && i < 12) return { colour: pillar ? WHITE : GLASS, layer: LAYER.gloss }
     if ((i === 2 || i === 12) && j >= 5) return { colour: GLASS, layer: LAYER.gloss }

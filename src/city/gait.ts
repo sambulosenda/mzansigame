@@ -4,7 +4,7 @@
  */
 
 /** Metres covered by one full stride, left and right, at a speed in metres a second. */
-export const strideLength = (speed: number) => (speed < 5 ? 0.42 + 0.6 * speed : 3.42 + 0.35 * (speed - 5))
+export const strideLength = (speed: number) => (speed < 5 ? 0.75 + 0.534 * speed : 3.42 + 0.35 * (speed - 5))
 /** How far through its stride a body moves, in radians, after covering `metres`. */
 export const strideTurn = (metres: number, speed: number) => (metres / strideLength(speed)) * Math.PI * 2
 
@@ -16,12 +16,12 @@ export const GAIT = `
   vec2 spun(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
   void stride(inout vec3 p, inout vec3 n, float part, float phase, float swing, float speed) {
     const float HIP = 0.92, KNEE = 0.49, ANKLE = 0.1, THIGH = 0.43, SHIN = 0.39, TURN = 6.2831853;
-    float run = smoothstep(1.9, 3.4, speed);
-    float whole = speed < 5.0 ? 0.42 + 0.6 * speed : 3.42 + 0.35 * (speed - 5.0);
+    float run = smoothstep(2.0, 3.4, speed);
+    float whole = speed < 5.0 ? 0.75 + 0.534 * speed : 3.42 + 0.35 * (speed - 5.0);
     float held = min(0.58, 0.84 / whole), reach = 0.5 * whole * held;
     float beat = cos(2.0 * phase - TURN * held);
     // Highest over the standing leg when walking, lowest when running.
-    float hip = HIP + swing * mix(-0.022 + 0.014 * beat, -0.085 - 0.035 * beat, run);
+    float hip = HIP + swing * mix(-0.038 + 0.03 * beat, -0.085 - 0.035 * beat, run);
     float side = part < 0.0 ? 0.5 : 0.0, u = fract(phase / TURN + side), swinging = cos(phase + side * TURN);
     float kind = abs(part);
     if (kind > 0.5 && kind < 1.5) {
