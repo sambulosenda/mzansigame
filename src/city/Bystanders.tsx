@@ -1,0 +1,92 @@
+/** People who stay where they are on Adderley Street and St George's Mall: flower sellers, their customers, and queues at the kiosks. */
+import { useFrame } from '@react-three/fiber'
+import { Fragment, useEffect, useMemo, useRef } from 'react'
+import { Color, Matrix4 } from 'three'
+import type { InstancedMesh, Texture } from 'three'
+import type { Pt } from '../shared/geometry'
+import { daytime, player } from '../store'
+import type { Assets } from './assets'
+import type { City } from './data'
+import { WALKERS, personGeometry } from './loft'
+import type { PersonKind } from './loft'
+import { cityMaterial } from './materials'
+import { Patches, place } from './moving'
+import { PAVEMENT } from './streets'
+
+export type Bystander = { x: number; z: number; dx: number; dz: number; kind: PersonKind; /** Height of the floor they stand on, above the paving. */ up: number }
+const SELLERS: PersonKind[] = ['skirt', 'woman', 'skirt', 'elder']
+const COATS = ['#7a4fa3', '#2f8f83', '#d9483b', '#4a6fb5', '#f0b429', '#e07a9b', '#f3efe6']
+
+/** `t` is out of the front of each stand, `s` along it. */
+export function bystanders({ props, collider }: Pick<City, 'props' | 'collider'>): Bystander[] {
+  const out: Bystander[] = []
+  const each = (list: number[], visit: (add: (s: number, t: number, kind: PersonKind, turn?: number, indoors?: boolean) => void, i: number) => void) => {
+    for (let i = 0; i < list.length; i += 3) {
+      const x = list[i] / 10, z = list[i + 1] / 10, a = (list[i + 2] * Math.PI) / 180, axis: Pt = [Math.cos(a), Math.sin(a)]
+      visit((s, t, kind, turn = 0, indoors = false) => {
+        const px = x + axis[0] * s - axis[1] * t, pz = z + axis[1] * s + axis[0] * t, face = a + Math.PI / 2 + turn
+        if (indoors || ![[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]].some(([u, v]) => collider.solidAt(px + u, 0, pz + v))) out.push({ x: px, z: pz, dx: Math.cos(face), dz: Math.sin(face), kind, up: indoors ? 0.25 : 0 })
+      }, i / 3)
+    }
+  }
+  each(props.flowers, (add, i) => {
+    // Every other stand has its seller behind the buckets; some have a customer choosing.
+    if (i % 2 === 0) add(i % 4 ? 0.6 : -0.5, -1.05, SELLERS[(i / 2) % SELLERS.length])
+    if (i % 5 === 1) add(-0.4, 1.45, WALKERS[(i * 3) % WALKERS.length], Math.PI)
+  })
+  each(props.kiosks, (add, i) => {
+    const k = i % 2 ? 1 : -1, turn = k > 0 ? Math.PI : 0
+    // Whoever runs the kiosk stands inside it, facing the queue.
+    add(0.15, 0.35 * k, SELLERS[i % SELLERS.length], k > 0 ? 0 : Math.PI, true)
+    add(-0.5, 2.55 * k, WALKERS[(i * 3 + 1) % WALKERS.length], turn)
+    if (i % 3) add(0.45, 2.75 * k, WALKERS[(i * 5 + 2) % WALKERS.length], turn + 0.25)
+    if (i % 3 === 1) add(0.6, 3.75 * k, WALKERS[(i * 2 + 4) % WALKERS.length], turn - 0.15)
+  })
+  return out
+}
+
+/** Metres within which someone is drawn in full, and beyond which not at all. */
+const CLOSE = 20, GONE = 170
+/** The sellers pack up in the evening and everyone goes home. */
+const OPENS = 6 * 60 + 30, SHUTS = 18 * 60 + 30
+
+export function Bystanders({ city, assets, street }: { city: City; assets: Assets; street: { value: Texture | null } }) {
+  const material = useMemo(() => cityMaterial(assets.surfaces, street, {}, { phase: { value: 0 }, swing: { value: 0 }, speed: { value: 1.4 } }), [assets, street])
+  const kinds = useMemo(() => {
+    const all = bystanders(city)
+    return [...new Set(all.map((p) => p.kind))].map((kind) => ({ kind, mine: all.filter((p) => p.kind === kind), shapes: [false, true].map((far) => personGeometry(kind, false, undefined, far)) }))
+  }, [city])
+  useEffect(() => () => { material.dispose(); kinds.forEach((k) => k.shapes.forEach((g) => g.dispose())) }, [material, kinds])
+  const meshes = useRef<{ current: InstancedMesh | null }[][]>([]), last = useRef<Pt>([Infinity, 0]), was = useRef(false)
+  if (!meshes.current.length) meshes.current = kinds.map(() => [{ current: null }, { current: null }])
+  const m = useMemo(() => new Matrix4(), []), coat = useMemo(() => new Color(), [])
+  useFrame(() => {
+    const open = daytime.minutes >= OPENS && daytime.minutes < SHUTS
+    if (open === was.current && Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 3) return
+    was.current = open
+    last.current = [player.x, player.z]
+    kinds.forEach(({ mine }, k) => {
+      const used = [0, 0]
+      mine.forEach((p, i) => {
+        const away = Math.hypot(p.x - player.x, p.z - player.z)
+        if (!open || away > GONE) return
+        const far = away > CLOSE ? 1 : 0, mesh = meshes.current[k][far].current, slot = used[far]++
+        mesh?.setMatrixAt(slot, place(m, p.x, city.ground.heightAt(p.x, p.z) + PAVEMENT + p.up, p.z, p.dx, p.dz, 0.93 + ((i * 7) % 5) * 0.015))
+        mesh?.setColorAt(slot, coat.set(COATS[(i * 3 + k) % COATS.length]))
+      })
+      meshes.current[k].forEach(({ current: mesh }, far) => {
+        if (!mesh) return
+        mesh.count = used[far]
+        mesh.visible = used[far] > 0
+        mesh.instanceMatrix.needsUpdate = true
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      })
+    })
+  }, -0.6)
+  return kinds.map(({ kind, mine, shapes }, k) => shapes.map((g, far) => (
+    <Fragment key={`${kind}${far}`}>
+      <instancedMesh ref={meshes.current[k][far]} args={[g, material, mine.length]} frustumCulled={false} />
+      <Patches of={meshes.current[k][far]} count={mine.length} size={[1, 0.9]} />
+    </Fragment>
+  )))
+}

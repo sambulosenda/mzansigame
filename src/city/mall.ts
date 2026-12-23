@@ -27,7 +27,14 @@ function kiosk(m: Mesher, { p, axis }: Spot, n: number) {
   const [w, d] = KIOSK, body = hex([0x24282b, 0x7c2f2b, 0x2d5a4a][n % 3]), name = placePlate(n % 2 ? 'GATSBY & SLAP CHIPS' : 'KAAPSE KIOSK')
   m.box(p(0, 0, 0), axis, [w * 2, 1.05, d * 2], body, 'fblr', LAYER.gloss)
   m.box(p(0, 1.05, 0), axis, [w * 2 + 0.3, 0.06, d * 2 + 0.3], hex(0xc4c8c8), 'fblrtu', LAYER.metal)
-  m.box(p(0, 1.11, 0), axis, [w * 2 - 0.3, 1.25, d * 2 - 0.5], hex(0xe8dfc4), 'fblr', LAYER.shopGlass)
+  // Open on both long sides, with someone standing inside (Bystanders.tsx): tiled ends, a fryer, sauces and rolls.
+  for (const s of [-w + 0.12, w - 0.12]) m.box(p(s, 1.11, 0), axis, [0.08, 1.27, d * 2 - 0.3], hex(0xe8dfc4), 'fblr', LAYER.stucco)
+  m.box(p(-1.05, 1.11, 0), axis, [0.7, 0.34, 1.1], hex(0xaeb4b5), 'fblrt', LAYER.metal)
+  for (const k of [1, -1]) {
+    m.box(p(-0.95, 1.11, 1.05 * k), axis, [0.5, 0.2, 0.42], hex(0xc99a55), 'fblrt', LAYER.stucco)
+    for (const [i, c] of [0xb8281f, 0xe0b52c, 0x8a2f1c].entries()) m.column(p(1 + i * 0.13, 1.11, 1.15 * k), 0.04, 0.015, 0.24, hex(c), 7, true, LAYER.gloss)
+  }
+  m.box(p(1.3, 1.11, 0), axis, [0.4, 0.95, 0.9], hex(0x9c2a24), 'fblrt', LAYER.gloss)
   for (const s of [-w, w]) for (const t of [-d, d]) m.column(p(s, 0, t), 0.07, 0.07, 2.75, YELLOW, 8, false, LAYER.gloss)
   m.box(p(0, 2.36, 0), axis, [w * 2, 0.42, d * 2], DARK, 'fblru', LAYER.gloss)
   const flat = (y0: number, y1: number, s: number, t: number, k: number, area: [number, number, number, number]) => m.quad(p(-s * k, y0, t * k), p(s * k, y0, t * k), p(s * k, y1, t * k), p(-s * k, y1, t * k), [1, 1, 1], LAYER.plates, area)

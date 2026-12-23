@@ -39,6 +39,7 @@ const TOWN: Choice[] = [
   task('Walk to Greenmarket Square', 'Down Shortmarket or Longmarket Street', 'see:square'),
   task('Walk to the top of Long Street', 'Up towards the mountain', 'see:top'),
   task('Stroll down the Church Street mall', 'From Long Street to Burg Street', 'see:mall'),
+  task('Go and see the flower sellers', 'Trafalgar Place, off Adderley Street', 'see:flowers'),
 ]
 /** On a First Thursday there is only one place to be. */
 const NIGHT_OUT = task('Visit two galleries tonight', 'Church Street, 17:00 to 21:00', ['gallery0', 'gallery1', 'gallery2', 'gallery3'], 2)

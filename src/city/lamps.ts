@@ -22,3 +22,12 @@ export function lampPosts(city: City): LampPost[] {
   })
   return out
 }
+
+/** Bulbs of the tall double lamps down the middle of Adderley Street, and of the lanterns on St George's Mall. */
+export function mallLamps({ props, ground }: City): [masts: V3[], lanterns: V3[]] {
+  const each = (list: number[], bulbs: (x: number, y: number, z: number, out: Pt) => V3[]) => Array.from({ length: list.length / 3 }, (_, i) => {
+    const x = list[i * 3] / 10, z = list[i * 3 + 1] / 10, a = (list[i * 3 + 2] * Math.PI) / 180
+    return bulbs(x, ground.heightAt(x, z) + 0.2, z, [-Math.sin(a), Math.cos(a)])
+  }).flat()
+  return [each(props.masts, (x, y, z, out) => [-1.7, 1.7].map((t): V3 => [x + out[0] * t, y + 9.1, z + out[1] * t])), each(props.lanterns, (x, y, z) => [[x, y + 3.9, z]])]
+}

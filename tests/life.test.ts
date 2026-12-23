@@ -170,7 +170,7 @@ it('keeps traffic smooth, apart, and behind red robots', () => {
   expect(loop.robots.length).toBeGreaterThan(8)
   for (const [lane, all, move] of [
     [loop, startTaxis(loop), (a: never[], t: number) => moveTaxis(loop, a, 0.05, { waiting: -1, riding: -1, off: -1, blocked: () => false }, t)],
-    [loop.cars, startCars(loop), (a: never[], t: number) => moveCars(loop, a, 0.05, () => false, t)],
+    [loop.cars, startCars(loop), (a: never[], t: number) => moveCars(loop.cars, a, 0.05, () => false, t)],
   ] as const) {
     let waited = 0
     const lapped = all.map(() => 0)

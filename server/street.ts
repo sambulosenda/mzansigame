@@ -38,7 +38,7 @@ export function createStreet({ loop }: Pick<Places, 'loop'>, bounds: Bounds) {
     robotClock.on = powerOn(Math.ceil(day / 7), ((day - 1) % 7) + 1, minutes)
     const here = [...players.values()], blocked = (lane: typeof loop | typeof loop.cars, d: number, nose: number) => here.some((p) => inRoad(lane, d, nose, p.x, p.z))
     moveTaxis(loop, taxis, dt, { waiting: -1, riding: -1, off: -1, blocked: (i) => (stuck.taxis[i] = blocked(loop, taxis[i].d, 2.7)) }, seconds)
-    moveCars(loop, cars, dt, (i) => (stuck.cars[i] = blocked(loop.cars, cars[i].d, 2.1)), seconds)
+    moveCars(loop.cars, cars, dt, (i) => (stuck.cars[i] = blocked(loop.cars, cars[i].d, 2.1)), seconds)
     for (const p of here) p.room = Math.min(SAVED, p.room + FASTEST * dt)
   }
 

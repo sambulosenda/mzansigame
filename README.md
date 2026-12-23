@@ -24,6 +24,8 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | Bargaining at the stall | `src/life/haggle.ts` |
 | Orders and tips at the coffee cart | `src/life/coffee.ts` |
 | Taxi loop up Long Street and down Loop Street, with seven stops | `src/life/route.ts`, `src/life/taxis.ts` |
+| Adderley Street: the second loop of traffic, the walks, sellers and customers | `buildPassing` in `src/life/route.ts`, `src/city/walks.ts`, `src/city/Bystanders.tsx` |
+| Three small tasks a day, and First Thursdays on Church Street | `src/life/tasks.ts`, `src/life/nights.ts`, `src/life/FirstThursday.tsx` |
 | Room, stall, café and stops on the map | `src/life/places.ts` |
 | What the 3D scene adds | `src/life/World.tsx`, `src/life/room.ts` |
 | Clothes and furniture: what they cost and do | `src/life/things.ts` |
@@ -56,7 +58,7 @@ npx tsx server/pretend.ts <street code> 7    # seven pretend players for that st
 | Smooth movement from ten updates a second | `src/friends/motion.ts` |
 | Friends' bodies and screens | `src/friends/Friends.tsx`, `src/ui/FriendsHud.tsx`, `src/ui/FriendsStart.tsx` |
 
-The server refuses anyone moving faster than a run, and any name, phrase or garment that isn't on the lists. It doesn't yet check walls, and taxis can't be ridden together.
+The server refuses anyone moving faster than a run, and any name, phrase or garment that isn't on the lists. It doesn't yet check walls, taxis can't be ridden together, and the cars on Adderley Street are each player's own.
 
 To host it, set `SITES` to the game's web address on the server, and build the game with the server's own address:
 

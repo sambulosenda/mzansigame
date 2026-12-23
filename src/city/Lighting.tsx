@@ -10,7 +10,7 @@ import { daytime, player, view } from '../store'
 import type { Assets } from './assets'
 import type { City } from './data'
 import { LIT, SKY, lightAt } from './daylight'
-import { festive, lampPosts } from './lamps'
+import { festive, lampPosts, mallLamps } from './lamps'
 import { isOpen } from './venue'
 import type { Unit } from './vehicles'
 
@@ -24,6 +24,7 @@ export function Light({ city, assets }: { city: City; assets: Assets }) {
   const last = useRef({ at: [Infinity, 0] as Pt, sun: new Vector3(), shot: false, open: false, mains: 1, festive: 0 })
   const reach = assets.phone ? 70 : 110
   const posts = useMemo(() => lampPosts(city), [city])
+  const [masts, lanterns] = useMemo(() => mallLamps(city), [city])
   const noon = Math.asin(assets.sky.sun.y), way = useMemo(() => new Vector3(), [])
   useEffect(() => {
     const maker = new PMREMGenerator(gl)
@@ -72,7 +73,7 @@ export function Light({ city, assets }: { city: City; assets: Assets }) {
     l.position.copy(l.target.position).addScaledVector(way, 300)
     l.target.updateMatrixWorld()
     gl.shadowMap.needsUpdate = true
-    const bulbs = [...posts.map((p) => ({ at: p.head, power: SKY.mains.value })), ...(city.venue && isOpen() ? city.venue.lamps.map((at) => ({ at, power: 0.04 })) : []), ...festive.map((f) => ({ at: f.at, power: f.power * SKY.mains.value }))]
+    const bulbs = [...posts.map((p) => ({ at: p.head, power: SKY.mains.value })), ...masts.map((at) => ({ at, power: 1.25 * SKY.mains.value })), ...lanterns.map((at) => ({ at, power: 0.3 * SKY.mains.value })), ...(city.venue && isOpen() ? city.venue.lamps.map((at) => ({ at, power: 0.04 })) : []), ...festive.map((f) => ({ at: f.at, power: f.power * SKY.mains.value }))]
     const near = bulbs.sort((p, q) => Math.hypot(p.at[0] - player.x, p.at[2] - player.z) - Math.hypot(q.at[0] - player.x, q.at[2] - player.z))
     SKY.lit.value.forEach((v, i) => near[i] ? v.set(near[i].at[0], near[i].at[1] - 0.15, near[i].at[2], near[i].power) : v.set(0, -999, 0, 0))
     // Indoors, the bulb on the ceiling takes the place of the furthest lamp.
@@ -86,7 +87,8 @@ export function Light({ city, assets }: { city: City; assets: Assets }) {
         shadow-camera-left={-reach} shadow-camera-right={reach} shadow-camera-top={reach} shadow-camera-bottom={-reach}
         shadow-camera-near={20} shadow-camera-far={600}
       />
-      <Glow at={useMemo(() => posts.map((p) => p.head), [posts])} />
+      <Glow at={useMemo(() => [...posts.map((p) => p.head), ...masts], [posts, masts])} />
+      <Glow at={lanterns} size={420} />
     </>
   )
 }
@@ -100,13 +102,13 @@ export const halo = (colour: readonly number[], size: number) => new ShaderMater
 })
 
 /** The bright lamp heads themselves. */
-function Glow({ at }: { at: [number, number, number][] }) {
+function Glow({ at, size = 900 }: { at: [number, number, number][]; size?: number }) {
   const ref = useRef<Points>(null)
   const { geometry, material } = useMemo(() => {
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new BufferAttribute(new Float32Array(at.flatMap(([x, y, z]) => [x, y - 0.1, z])), 3))
-    return { geometry, material: halo(WARM, 900) }
-  }, [at])
+    return { geometry, material: halo(WARM, size) }
+  }, [at, size])
   useFrame(() => { if (ref.current) ref.current.visible = SKY.lamps.value * SKY.mains.value > 0.02 })
   return <points ref={ref} geometry={geometry} material={material} frustumCulled={false} />
 }
@@ -138,7 +140,8 @@ export function Headlights({ of, units, nose, tail, high = 0.83, back: low = 1.1
   useFrame(() => {
     const dark = SKY.lamps.value > 0.2
     for (const r of [front, beam]) if (r.current) r.current.visible = dark
-    units.forEach((u, i) => back.current?.setColorAt(i, u.braking ? BRAKING : dark ? RUNNING : OFF))
+    for (const r of [front, back, beam]) if (r.current && of.current) r.current.count = of.current.count
+    for (const u of units) if (u.slot >= 0) back.current?.setColorAt(u.slot, u.braking ? BRAKING : dark ? RUNNING : OFF)
     if (back.current?.instanceColor) back.current.instanceColor.needsUpdate = true
   })
   return (

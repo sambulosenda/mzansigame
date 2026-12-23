@@ -2,7 +2,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
-import { DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three'
+import { Color, DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BufferGeometry, InstancedMesh, Material } from 'three'
 import { wheelGeometry } from './loft'
 import type { Axles } from './loft'
@@ -18,9 +18,13 @@ export type Unit = {
   aim: Vector3
   braking: boolean
   blurred: boolean
+  /** Too far off to draw. */
+  away: boolean
+  /** Its place among those drawn, or -1. */
+  slot: number
   was: number; spin: number; pitch: number; pitchRate: number; roll: number; rollRate: number; way: number
 }
-export const newUnit = (): Unit => ({ front: new Vector3(), back: new Vector3(), tip: 0, aim: new Vector3(), speed: 0, braking: false, blurred: false, was: 0, spin: 0, pitch: 0, pitchRate: 0, roll: 0, rollRate: 0, way: NaN })
+export const newUnit = (): Unit => ({ front: new Vector3(), back: new Vector3(), tip: 0, aim: new Vector3(), speed: 0, braking: false, blurred: false, away: false, slot: -1, was: 0, spin: 0, pitch: 0, pitchRate: 0, roll: 0, rollRate: 0, way: NaN })
 
 /** Furthest a wheel is shown to turn between two pictures. Past half the gap between spokes it would seem to run backwards. */
 export const MOST = 0.42
@@ -49,11 +53,12 @@ export function settle(u: Unit, axles: Axles, dt: number) {
   return way
 }
 
-export function Vehicles({ units, geometry, axles, material, body, shadow, spring = 1 }: {
-  units: Unit[]; geometry: BufferGeometry; axles: Axles; material: Material; body: RefObject<InstancedMesh | null>; shadow: [number, number]; spring?: number
+export function Vehicles({ units, geometry, axles, material, body, shadow, spring = 1, paints }: {
+  units: Unit[]; geometry: BufferGeometry; axles: Axles; material: Material; body: RefObject<InstancedMesh | null>; shadow: [number, number]; spring?: number; /** A colour for each vehicle. */ paints?: string[]
 }) {
   const wheels = useRef<InstancedMesh>(null), shades = useRef<InstancedMesh>(null), smears = useRef<InstancedMesh>(null)
   const [wheel, smear] = useMemo(() => [wheelGeometry(axles.r), wheelGeometry(axles.r, true)], [axles.r])
+  const colours = useMemo(() => paints?.map((p) => new Color(p)), [paints])
   const under = useMemo(() => shadeGeometry(...shadow), [shadow[0], shadow[1]])
   const t = useMemo(() => ({ base: new Matrix4(), m: new Matrix4(), part: new Matrix4(), q: new Quaternion(), r: new Quaternion(), at: new Vector3(), one: new Vector3(1, 1, 1), time: 0 }), [])
   useEffect(() => () => { wheel.dispose(); smear.dispose(); under.dispose() }, [wheel, smear, under])
@@ -61,7 +66,12 @@ export function Vehicles({ units, geometry, axles, material, body, shadow, sprin
     if (!body.current || !wheels.current || !smears.current || !shades.current) return
     const dt = Math.min(raw, 0.05), { base, m, part, q, r, at, one } = t
     t.time += dt
-    units.forEach((u, i) => {
+    let i = -1
+    for (const [n, u] of units.entries()) {
+      // Someone who comes back into sight starts with settled springs.
+      if (u.away) { u.slot = -1; u.way = NaN; u.was = u.speed; continue }
+      u.slot = ++i
+      if (colours) body.current.setColorAt(i, colours[n])
       const way = settle(u, axles, dt), span = axles.front - axles.back
       // The chassis lies along the road, uphill or down, so all four wheels touch it.
       q.setFromAxisAngle(Y, way).multiply(r.setFromAxisAngle(Z, Math.asin(Math.max(-0.5, Math.min(0.5, (u.front.y - u.back.y) / span)))))
@@ -87,7 +97,10 @@ export function Vehicles({ units, geometry, axles, material, body, shadow, sprin
         ;(u.blurred ? smears : wheels).current!.setMatrixAt(i * 4 + w, m)
         ;(u.blurred ? wheels : smears).current!.setMatrixAt(i * 4 + w, none)
       }
-    })
+    }
+    body.current.count = shades.current.count = i + 1
+    wheels.current.count = smears.current.count = (i + 1) * 4
+    if (colours && body.current.instanceColor) body.current.instanceColor.needsUpdate = true
     body.current.instanceMatrix.needsUpdate = true
     shades.current.instanceMatrix.needsUpdate = wheels.current.instanceMatrix.needsUpdate = smears.current.instanceMatrix.needsUpdate = true
   }, -1.5)

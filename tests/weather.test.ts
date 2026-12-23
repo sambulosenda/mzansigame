@@ -48,7 +48,7 @@ it('makes traffic give way at every dark robot, then carry on', () => {
     let laps = 0
     for (let t = 0; t < 240; t += 0.05) {
       const was = cars[0].d
-      moveCars(loop, cars, 0.05, () => false, t)
+      moveCars(loop.cars, cars, 0.05, () => false, t)
       if (cars[0].d < was) { laps++; stops.clear() }
       if (cars[0].speed < 0.05) stops.add(Math.round(cars[0].d / 200))
       if (was < 590 && was > 580 && laps) expect(stops.size).toBe(2)

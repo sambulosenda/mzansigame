@@ -180,8 +180,8 @@ export function createPath(line: Pt[]) {
     length,
     sample(d: number) {
       const s = ((d % length) + length) % length
-      let i = 1
-      while (i < at.length - 1 && at[i] < s) i++
+      let i = 1, last = at.length - 1
+      while (i < last) { const mid = (i + last) >> 1; if (at[mid] < s) i = mid + 1; else last = mid }
       const t = (s - at[i - 1]) / (at[i] - at[i - 1] || 1), a = line[i - 1], b = line[i], len = distance(a, b) || 1
       return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, dx: (b[0] - a[0]) / len, dz: (b[1] - a[1]) / len }
     },

@@ -2,8 +2,9 @@
 import { Html } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { AdditiveBlending, Color, DoubleSide, DynamicDrawUsage, Matrix4 } from 'three'
-import type { Group, InstancedMesh, Material, Mesh, Texture, Vector3 } from 'three'
+import { AdditiveBlending, Color, DoubleSide, DynamicDrawUsage, Matrix4, Vector3 } from 'three'
+import type { BufferGeometry, Group, InstancedMesh, Material, Mesh, Texture } from 'three'
+import type { RefObject } from 'react'
 import type { Assets } from '../city/assets'
 import type { City } from '../city/data'
 import { strideTurn } from '../city/gait'
@@ -34,12 +35,12 @@ import { buildRoom } from './room'
 import { FIRST_DECOR, furnished } from './things'
 import { nightOpen } from './nights'
 import { FirstThursday, Hung } from './FirstThursday'
-import { ahead } from './route'
+import { ahead, buildPassing } from './route'
 import type { Lane } from './route'
 import { RENT, goal, shiftOver } from './rules'
 import { board, did, hire, inRoom, rank, reachStop, save, say, tick, useLife, world } from './store'
 import { Sound } from '../sound/Sound'
-import { TAXIS, fleet, hull, inRoad, moveCars, moveTaxis, startCars, startTaxis } from './taxis'
+import { CARS, TAXIS, fleet, hull, inRoad, moveCars, moveTaxis, start, startTaxis } from './taxis'
 import type { Taxi } from './taxis'
 
 const walk = () => ({ phase: { value: 0 }, swing: { value: 0 }, speed: { value: 1.4 } })
@@ -251,31 +252,74 @@ function inTheWay(lane: Lane, d: number, nose: number) {
 }
 
 const PAINTS = ['#c9ccd0', '#7d1f1c', '#22364f', '#e9e7e1', '#4b4f54', '#8d9aa3', '#1b1c1f', '#a5342a']
-/** Private cars in the other lane. */
+/** Metres beyond which moving cars are not drawn. */
+const SEEN = 230
+type Shape = 'hatch' | 'sedan' | 'suv' | 'taxi'
+/** Where each shape's lamps are, and the size of its shadow. */
+const LAMPS: Record<Shape, { nose: number; tail: number; high: number; back: number; out: number; shadow: [number, number] }> = {
+  hatch: { nose: 2.03, tail: -1.98, high: 0.555, back: 0.7, out: 0.47, shadow: [4.1, 1.72] },
+  sedan: { nose: 2.03, tail: -2.28, high: 0.555, back: 0.7, out: 0.47, shadow: [4.1, 1.72] },
+  suv: { nose: 2.03, tail: -1.98, high: 0.755, back: 0.9, out: 0.47, shadow: [4.1, 1.72] },
+  taxi: { nose: 2.71, tail: -2.71, high: 0.755, back: 0.88, out: 0.55, shadow: [5.4, 1.84] },
+}
+const CARS_ONLY: Shape[] = ['hatch', 'sedan', 'suv'], WITH_TAXIS: Shape[] = ['taxi', 'hatch', 'suv', 'sedan', 'hatch']
+
+/** Private cars in the taxis' other lane, and everything that drives up and down Adderley Street. */
 function Cars({ city, places, material }: { city: City; places: Places; material: Material }) {
-  const { loop } = places
+  const { loop } = places, passing = useMemo(() => buildPassing(city), [city])
+  return (
+    <>
+      <Traffic city={city} lane={loop.cars} count={CARS} shapes={CARS_ONLY} material={material} together />
+      <Traffic city={city} lane={passing[0]} count={20} shapes={WITH_TAXIS} material={material} />
+      <Traffic city={city} lane={passing[1]} count={16} shapes={CARS_ONLY} material={material} />
+    </>
+  )
+}
+
+/** One lane of traffic, sharing out the shapes in turn. */
+function Traffic({ city, lane, count, shapes, material, together }: { city: City; lane: Lane; count: number; shapes: Shape[]; material: Material; /** On a shared street the server drives these. */ together?: boolean }) {
   const { cars, kinds } = useMemo(() => {
-    const cars = startCars(loop)
-    const kinds = (['hatch', 'sedan', 'suv'] as const).map((shape, k) => {
-      const mine = cars.map((_, i) => i).filter((i) => i % 3 === k)
-      return { shape, mine, axles: axlesOf(shape), geometry: carGeometry(shape, true), units: mine.map(newUnit), body: { current: null as InstancedMesh | null } }
+    const cars = start(lane, count)
+    const kinds = [...new Set(shapes)].map((shape) => {
+      const mine = cars.map((_, i) => i).filter((i) => shapes[i % shapes.length] === shape), taxi = shape === 'taxi'
+      return {
+        shape, mine, axles: axlesOf(shape), geometry: taxi ? taxiGeometry() : carGeometry(shape, true), door: taxi ? taxiDoorGeometry() : null,
+        units: mine.map(newUnit), paints: taxi ? undefined : mine.map((i) => PAINTS[i % PAINTS.length]), body: { current: null as InstancedMesh | null },
+      }
     })
     return { cars, kinds }
-  }, [loop])
-  useFrame((_, raw) => {
-    if (shared.now) shared.now.cars.forEach((t, i) => Object.assign(cars[i], { d: t.d, speed: t.speed }))
-    else moveCars(loop, cars, Math.min(raw, 0.05), (i) => inTheWay(loop.cars, cars[i].d, 2.1), robotClock.seconds)
-    for (const k of kinds) k.mine.forEach((i, n) => steer(k.units[n], loop.cars, cars[i], city, k.axles))
+  }, [lane, count, shapes])
+  useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.door?.dispose() }), [kinds])
+  const gaze = useMemo(() => new Vector3(), [])
+  useFrame(({ camera }, raw) => {
+    camera.getWorldDirection(gaze)
+    if (together && shared.now) shared.now.cars.forEach((t, i) => Object.assign(cars[i], { d: t.d, speed: t.speed }))
+    else moveCars(lane, cars, Math.min(raw, 0.05), (i) => inTheWay(lane, cars[i].d, shapes[i % shapes.length] === 'taxi' ? 2.8 : 2.1), robotClock.seconds)
+    for (const k of kinds) k.mine.forEach((i, n) => {
+      const at = lane.path.sample(cars[i].d), u = k.units[n]
+      const x = at.x - camera.position.x, z = at.z - camera.position.z
+      // Nor are those well behind the camera.
+      u.away = Math.hypot(x, z) > SEEN || x * gaze.x + z * gaze.z < -12
+      if (!u.away) steer(u, lane, cars[i], city, k.axles)
+    })
   }, -1.8)
-  useEffect(() => {
-    for (const k of kinds) { k.mine.forEach((i, n) => k.body.current?.setColorAt(n, new Color(PAINTS[i % PAINTS.length]))); if (k.body.current?.instanceColor) k.body.current.instanceColor.needsUpdate = true }
-  }, [kinds])
-  return kinds.map((k) => (
-    <Fragment key={k.shape}>
-      <Vehicles units={k.units} geometry={k.geometry} axles={k.axles} material={material} body={k.body} shadow={[4.1, 1.72]} />
-      <Headlights of={k.body} units={k.units} nose={2.03} tail={k.shape === 'sedan' ? -2.28 : -1.98} high={k.shape === 'suv' ? 0.755 : 0.555} back={k.shape === 'suv' ? 0.9 : 0.7} out={0.47} apart={0.09} />
-    </Fragment>
-  ))
+  return kinds.map((k) => {
+    const { shadow, ...lamps } = LAMPS[k.shape]
+    return (
+      <Fragment key={k.shape}>
+        <Vehicles units={k.units} geometry={k.geometry} axles={k.axles} material={material} body={k.body} shadow={shadow} paints={k.paints} />
+        {k.door && <Shut geometry={k.door} material={material} of={k.body} count={k.units.length} />}
+        <Headlights of={k.body} units={k.units} {...lamps} apart={0.09} />
+      </Fragment>
+    )
+  })
+}
+/** The sliding doors of taxis that only drive past. */
+function Shut({ geometry, material, of, count }: { geometry: BufferGeometry; material: Material; of: RefObject<InstancedMesh | null>; count: number }) {
+  const ref = useRef<InstancedMesh>(null)
+  useEffect(() => { if (ref.current && of.current) ref.current.instanceMatrix = of.current.instanceMatrix }, [of])
+  useFrame(() => { if (ref.current && of.current) ref.current.count = of.current.count })
+  return <instancedMesh ref={ref} args={[geometry, material, count]} frustumCulled={false} />
 }
 
 /** Taxi stop poles, and pavement boards outside the places you can use. */

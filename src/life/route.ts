@@ -50,7 +50,12 @@ export function buildLane(city: Streets, off: number): Lane {
   const up = city.route.slice(turn)
   const down = strand(city, 'Loop Street', [-494, 457.5], [286, -425.1])
   const across = strand(city, 'Riebeek Street', [286, -425.1], FOOT)
-  const middle = createPath([...up, ...down, ...across, up[0]])
+  return layLane(city, [...up, ...down, ...across, up[0]], off)
+}
+
+/** Shifts a loop of road sideways into a lane, and finds the robots along it. */
+function layLane(city: Streets, line: Pt[], off: number): Lane {
+  const middle = createPath(line)
   // Shift into the lane, then round off the corners by averaging nearby points.
   const n = Math.round(middle.length / 2)
   const lane = Array.from({ length: n }, (_, i): Pt => { const p = middle.sample((i / n) * middle.length); return [p.x - p.dz * off, p.z + p.dx * off] })
@@ -88,6 +93,27 @@ export function buildLoop(city: Streets & Pick<City, 'collider'>) {
   })
   return { ...lane, stops, cars: buildLane(city, CAR_LANE) }
 }
+
+/** The roads on this street that run from `from` to `to`, leaving out the ones that carry traffic back. */
+const oneWay = (city: Streets, name: string, from: Pt, to: Pt) => strand({
+  streets: city.streets.filter((s) => { const a = s.line[0], b = s.line[s.line.length - 1]; return s.oneway && (b[0] - a[0]) * (to[0] - from[0]) + (b[1] - a[1]) * (to[1] - from[1]) > 0 }),
+}, name, from, to)
+
+/**
+ * The second loop, for traffic that only passes by: up Adderley Street, along Wale Street to Buitengracht, and back the same
+ * way on the other side. It meets the taxis' loop only at robots, where Wale Street crosses Long and Loop.
+ */
+export function buildPassing(city: Streets) {
+  const line = [
+    ...oneWay(city, 'Adderley Street', [650, -298], [161, 213]), ...oneWay(city, 'Wale Street', [161, 213], [-268, -106]),
+    ...oneWay(city, 'Wale Street', [-268, -106], [154, 206]), ...oneWay(city, 'Adderley Street', [154, 206], [607, -319]),
+    // Round the bottom, where Hans Strijdom Avenue crosses.
+    [617, -331], [634, -332], [648, -320], [650, -298],
+  ] as Pt[]
+  return [layLane(city, line, -PASS_LANE), layLane(city, line, PASS_LANE)]
+}
+/** Both lanes, a touch closer together than painted, so Wale Street's parked cars keep their mirrors. */
+const PASS_LANE = 1.45
 
 export type Loop = ReturnType<typeof buildLoop>
 /** How far ahead `to` is of `from`, going round. */

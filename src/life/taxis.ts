@@ -16,7 +16,7 @@ export const hull: { mesh: InstancedMesh | null } = { mesh: null }
 /** Where each taxi is drawn, for anything that needs to hear or see them. */
 export const fleet: { x: number; z: number; speed: number; halt: number; blocked: boolean }[] = []
 
-const start = (lane: Lane, count: number): Taxi[] =>
+export const start = (lane: Lane, count: number): Taxi[] =>
   Array.from({ length: count }, (_, i) => ({ d: (lane.path.length * (i + 0.35)) / count, speed: CRUISE, halt: 0, last: -1, gave: -1, waited: 0 }))
 
 export const startTaxis = (loop: Loop) => start(loop, TAXIS)
@@ -87,9 +87,9 @@ export function moveTaxis(loop: Loop, taxis: Taxi[], dt: number, want: Demand, s
   })
 }
 
-export function moveCars(loop: Loop, cars: Taxi[], dt: number, blocked: (i: number) => boolean, seconds: number) {
+export function moveCars(lane: Lane, cars: Taxi[], dt: number, blocked: (i: number) => boolean, seconds: number) {
   // Each driver has their own idea of a sensible speed.
-  cars.forEach((t, i) => drive(loop.cars, cars, i, blocked(i) ? 0 : robotRoom(loop.cars, t, seconds, dt), CRUISE + (i % 4) * 0.9, dt))
+  cars.forEach((t, i) => drive(lane, cars, i, blocked(i) ? 0 : robotRoom(lane, t, seconds, dt), CRUISE + (i % 4) * 0.9, dt))
 }
 
 /** Someone at x, z is standing in the road just ahead of a vehicle with its nose at `nose`. */

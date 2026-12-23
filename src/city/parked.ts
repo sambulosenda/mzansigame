@@ -1,23 +1,29 @@
-/** Cars parked along the kerb: where they stand, and their shapes for the player to bump into, along with the coffee cart's. */
+/** Cars parked along the kerb: where they stand, and their shapes for the player to bump into, along with the coffee cart's and the flower sellers' buckets. */
 import type { Pt } from '../shared/geometry'
 import { seeded } from './buildings'
 import { STOPS } from '../life/route'
 import { cartRing } from './cart'
 import { createCollider } from './collider'
 import type { City } from './data'
+import { hasParking } from './layout'
 import { walkLine } from './props'
 
 const PAINTS = ['#f2f2ef', '#c9ccd0', '#8b9096', '#2b2f36', '#9e2b2b', '#2c4f7c', '#e8e4da', '#5a6a5c']
 export type ParkedCar = { x: number; z: number; dx: number; dz: number; colour: string }
+
+/** The buckets of each flower seller, three rows deep. */
+const flowerRings = (list: number[]) => Array.from({ length: list.length / 3 }, (_, i): Pt[] => {
+  const x = list[i * 3] / 10, z = list[i * 3 + 1] / 10, a = (list[i * 3 + 2] * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a)
+  return [[-1.65, -0.8], [1.65, -0.8], [1.65, 0.75], [-1.65, 0.75]].map(([u, v]): Pt => [x + c * u - s * v, z + s * u + c * v])
+})
 
 const known = new WeakMap<City, ReturnType<typeof find>>()
 export const parkedCars = (city: City) => { const had = known.get(city) ?? find(city); known.set(city, had); return had }
 
 function find(city: City) {
   const cars: ParkedCar[] = []
-  const lined = ['Long Street', 'Loop Street', 'Bree Street', 'Church Street', 'Wale Street', 'Chiappini Street', 'Rose Street', 'Burg Street']
   for (const s of city.streets) {
-    if (!s.name || !lined.includes(s.name) || s.width < 7) continue
+    if (!hasParking(s)) continue
     walkLine(s.line, 6.2, ([x, z], [dx, dz]) => {
       const r = seeded(x, z)
       for (const side of [-1, 1]) {
@@ -32,5 +38,5 @@ function find(city: City) {
     }, 5)
   }
   const ring = ({ x, z, dx, dz }: ParkedCar) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]): Pt => [x + dx * 2.05 * a - dz * 0.88 * b, z + dz * 2.05 * a + dx * 0.88 * b])
-  return { cars, solid: createCollider(cars.map((c) => ({ ring: ring(c), top: 1e4 })).concat({ ring: cartRing(), top: 1e4 })) }
+  return { cars, solid: createCollider(cars.map((c) => ({ ring: ring(c), top: 1e4 })).concat({ ring: cartRing(), top: 1e4 }, flowerRings(city.props.flowers).map((r) => ({ ring: r, top: 1e4 })))) }
 }
