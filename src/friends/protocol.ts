@@ -1,10 +1,11 @@
 /** What the shared street's server and the players' browsers say to each other. Both sides import this file. */
+import type { Bar, Cup, Made } from '../life/coffee'
 import type { Outfit, Self } from '../life/things'
 import { CARS, TAXIS } from '../life/taxis'
 
 export const ROOM = 'street', MOST = 8
 /** Goes up whenever a page from before could no longer follow what the server says. Such a page is asked to refresh. */
-export const VERSION = 2
+export const VERSION = 3
 /** The parts of the city a shared street reaches, in the order they are numbered in what is sent. */
 export const AREAS = ['town', 'seapoint'] as const
 /** A taxi to the other part leaves this long after the first person gets in, or this soon once everyone is in or someone says go. In milliseconds. */
@@ -45,13 +46,17 @@ export const PHRASES = [
 /** Sent in place of a phrase. */
 export const WAVE = -1
 
-export type Person = { slot: number; nick: Nick; outfit: Outfit; self: Self; /** Their connection dropped and may come back. */ away: boolean; /** Which part of the city, as a number in `AREAS`. */ area: number; /** Sitting in the taxi to the other part. */ aboard: boolean }
+export type Person = { slot: number; nick: Nick; outfit: Outfit; self: Self; /** Their connection dropped and may come back. */ away: boolean; /** Which part of the city, as a number in `AREAS`. */ area: number; /** Sitting in the taxi to the other part. */ aboard: boolean; /** Making coffee at the cart. */ working: boolean; /** Rand made on the street's day so far, tips of a shift still going included. Only for comparing: it is never saved. */ earned: number }
 export type JoinAsk = { version: number; code: string; nick: Nick; outfit: Outfit; self: Self }
 /** Everyone on the street, and when each part's taxi leaves by the street's clock, or 0 while it is empty. */
 export type Company = { people: Person[]; leaves: number[] }
 /** Where a player now stands: when they join, come back or step out of the taxi. */
 export type Put = { area: number; at: [number, number]; facing: number }
-export type Welcome = Put & Company & { slot: number }
+export type Welcome = Put & Company & { slot: number; bar: Bar | null }
+/** What a player asks at the coffee cart: to begin, to stop early and keep the tips, or to hand over a cup with the dial stopped at `at`. */
+export type AtCart = 'start' | 'stop' | { cup: Cup; at: number }
+/** The answer, to that player only. `bar` is null once the shift is over, and `pay` is then what it came to. */
+export type Served = { bar: Bar | null; made?: Made; tip?: number; pay?: number }
 export type Said = { slot: number; what: number }
 
 /** One moment on the street. */

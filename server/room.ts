@@ -52,7 +52,7 @@ export class StreetRoom extends Room {
     // Sent once the browser is listening, on joining and on coming back.
     this.onMessage('ready', (client) => {
       const p = this.mine(client)
-      if (p) client.send('welcome', { slot: p.slot, ...at(p), ...this.street.company() } satisfies Welcome)
+      if (p) client.send('welcome', { slot: p.slot, bar: p.bar, ...at(p), ...this.street.company() } satisfies Welcome)
     })
     this.onMessageBytes('me', (client, bytes: unknown) => {
       const p = this.mine(client), to = unpackMe(bytes)
@@ -65,6 +65,10 @@ export class StreetRoom extends Room {
     this.onMessage('taxi', (client, what: unknown) => {
       const p = this.mine(client)
       if (p) { if (what === 'go') this.street.go(p.slot); else this.street.board(p.slot, what === 'in') }
+    })
+    this.onMessage('cart', (client, what: unknown) => {
+      const p = this.mine(client), answer = p && this.street.cart(p.slot, what)
+      if (answer) client.send('served', answer)
     })
     // Anything else is ignored.
     this.onMessage('*', () => {})

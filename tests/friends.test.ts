@@ -8,6 +8,7 @@ import { rank } from '../src/seapoint/rank'
 import { createMotion } from '../src/friends/motion'
 import { AREAS, CODE, GOES, MOST, PHRASES, WAITS, WAVE, newCode, pack, packMe, timeOn, unpack, unpackMe } from '../src/friends/protocol'
 import type { Frame } from '../src/friends/protocol'
+import { CUSTOMERS, DRINKS } from '../src/life/coffee'
 import { ahead } from '../src/life/route'
 import { findPlaces } from '../src/life/places'
 import { inRoad } from '../src/life/taxis'
@@ -190,4 +191,43 @@ it('doesn’t stop Long Street’s traffic for someone who is by the sea', () =>
   Object.assign(p, { area: 1, x: at.x, z: at.z })
   run(s, 30)
   expect(unpack(s.frame(), s.lengths)!.taxis.some((t) => t.blocked)).toBe(false)
+})
+
+it('runs a shift at the coffee cart, works out the pay itself and shows it to everyone', () => {
+  const s = open(), p = s.enter({})!, seen = () => s.company().people[0]
+  s.enter({})
+  expect(s.cart(0, 'start'), 'too far from the cart').toBeNull()
+  const [x, z] = places.spot('cart').at
+  Object.assign(p, { x, z })
+  let { bar } = s.cart(0, 'start')!, tips = 0
+  expect(seen()).toMatchObject({ working: true, earned: 0 })
+  const right = () => { const d = DRINKS[bar!.order.drink]; return { cup: { base: d.base, top: d.top, sugar: bar!.order.sugar }, at: bar!.order.target } }
+  for (const bad of [null, 'tip me', { cup: { base: 'beer', top: 'milk', sugar: 0 }, at: 50 }, { cup: { base: 'toString', top: 'milk', sugar: 0 }, at: 50 }, { ...right(), at: NaN }]) expect(s.cart(0, bad)).toBeNull()
+  run(s, 2)
+  // A wrong cup is made again, for half the tip.
+  expect(s.cart(0, { ...right(), cup: { ...right().cup, sugar: (bar!.order.sugar + 1) % 3 } })).toMatchObject({ made: 'wrong', bar: { served: 0, order: { again: true } } })
+  bar = p.bar
+  expect(s.cart(0, right()), 'faster than anyone could').toBeNull()
+  for (let i = 0; i < CUSTOMERS; i++) {
+    run(s, 2)
+    const r = s.cart(0, right())!
+    expect(r.made).toBe('perfect')
+    tips += r.tip!
+    bar = r.bar
+    if (i < CUSTOMERS - 1) expect(seen().earned).toBe(tips)
+    else expect(r.pay).toBe(120 + tips)
+  }
+  expect(bar).toBeNull()
+  expect(seen()).toMatchObject({ working: false, earned: 120 + tips })
+  expect(s.cart(0, { cup: { base: 'coffee', top: 'none', sugar: 0 }, at: 60 })).toBeNull()
+  // Stopping early keeps the tips but not the wage.
+  bar = s.cart(0, 'start')!.bar
+  run(s, 2)
+  const { tip } = s.cart(0, right())!
+  expect(s.cart(0, 'stop')).toEqual({ bar: null, pay: tip })
+  expect(seen().earned).toBe(120 + tips + tip!)
+  expect(s.company().people[1].earned).toBe(0)
+  // A new day starts level.
+  run(s, 60 * 29)
+  expect(seen().earned).toBe(0)
 })

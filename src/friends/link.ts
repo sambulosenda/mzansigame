@@ -6,7 +6,7 @@ import { FIRST_OUTFIT, FIRST_SELF } from '../life/things'
 import { STRIDE, daytime, input, player, useGame } from '../store'
 import { createMotion } from './motion'
 import { AREAS, CODE, RATE, ROOM, VERSION, packMe, unpack } from './protocol'
-import type { Company, JoinAsk, Nick, Put, Said, Welcome } from './protocol'
+import type { AtCart, Company, JoinAsk, Nick, Put, Said, Served, Welcome } from './protocol'
 import { SERVER, shared, useFriends } from './shared'
 
 const get = useFriends.getState, set = useFriends.setState
@@ -37,10 +37,11 @@ export async function join(code: string, nick: Nick) {
   // Places are used again, so what someone said goes when they do.
   on('company', ({ people, leaves }: Company) => set({ people, leaves, said: Object.fromEntries(Object.entries(get().said).filter(([slot]) => people.some((p) => p.slot === +slot))) }))
   on('said', ({ slot, what }: Said) => set({ said: { ...get().said, [slot]: { what, id: ++ids } } }))
+  on('served', (s: Served) => set({ bar: s.bar, served: { ...s, id: ++ids } }))
   on('back', (at: [number, number]) => { if (!useLife.getState().journey) world.put(at) })
   on('put', (to: Put) => goTo(to, true))
   on('welcome', (w: Welcome) => {
-    set({ slot: w.slot, people: w.people, leaves: w.leaves })
+    set({ slot: w.slot, people: w.people, leaves: w.leaves, bar: w.bar })
     set({ phase: 'on' })
     // Only the first welcome puts them on the street, even if the line dropped before it came. After that, only if the taxi left with them meanwhile.
     if (entered) { if (w.area !== AREAS.indexOf(useLife.getState().area)) goTo(w); return }
@@ -85,6 +86,9 @@ export function say(what: number) { if (get().phase === 'on') room?.send('say', 
 /** Gets in or out of the taxi to the other part of the city, or tells it not to wait. */
 export function taxi(what: 'in' | 'out' | 'go') { if (get().phase === 'on') room?.send('taxi', what) }
 
+/** Begins, stops or carries on a shift at the coffee cart. The answer comes back as `served` in the store. */
+export function cart(what: AtCart) { if (get().phase === 'on') room?.send('cart', what) }
+
 export function leave() {
   const mine = room
   end('')
@@ -95,7 +99,7 @@ function end(error: string) {
   room = null
   clearInterval(timer)
   shared.motion = shared.now = null
-  set({ phase: 'off', people: [], leaves: [0, 0], near: false, said: {}, slot: -1, error })
+  set({ phase: 'off', people: [], leaves: [0, 0], near: false, bar: null, served: null, said: {}, slot: -1, error })
   leaveLife()
   daytime.reset()
 }

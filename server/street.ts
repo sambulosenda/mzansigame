@@ -3,8 +3,10 @@ import { robotClock } from '../src/city/robots'
 import type { Places } from '../src/life/places'
 import { CARS, TAXIS, inRoad, moveCars, moveTaxis, startCars, startTaxis } from '../src/life/taxis'
 import { powerOn } from '../src/life/weather'
+import { BASES, TOPS, barOver, barPay, hand, nextOrder, tipFor } from '../src/life/coffee'
+import type { Bar, Cup } from '../src/life/coffee'
 import { FIRST, GOES, LAST, MOST, PHRASES, REACH, WAITS, WAVE, pack, timeOn } from '../src/friends/protocol'
-import type { Company, JoinAsk, Person } from '../src/friends/protocol'
+import type { AtCart, Company, JoinAsk, Person, Served } from '../src/friends/protocol'
 import { THINGS, tidy } from '../src/life/things'
 import type { Pt } from '../src/shared/geometry'
 
@@ -12,14 +14,23 @@ import type { Pt } from '../src/shared/geometry'
 const FASTEST = 6.6, SAVED = 20 * FASTEST
 /** Milliseconds between two phrases or waves. */
 const QUIET = 700, STEP = 50
+/** Tips come from a contented face, the same for everyone. Nobody makes a cup faster than this, in milliseconds. */
+const MOOD = 60, QUICKEST = 1500
 
-type Player = Person & { x: number; z: number; facing: number; speed: number; /** Metres they may still move. */ room: number; spoke: number }
+type Player = Omit<Person, 'working' | 'earned'> & { bar: Bar | null; /** Paid out so far today. */ paid: number; handed: number; x: number; z: number; facing: number; speed: number; /** Metres they may still move. */ room: number; spoke: number }
 type Bounds = { x0: number; x1: number; z0: number; z1: number }
 /** A part of the city: its edges, and where the taxi to the other part stands. */
 export type Part = Bounds & { rank: { at: Pt; face: Pt } }
 
 const EVERYTHING = THINGS.map((t) => t.id)
 const inside = (v: unknown, list: unknown[]) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < list.length
+
+const has = (list: object, key: unknown) => typeof key === 'string' && Object.hasOwn(list, key)
+/** A cup that could really have been made, or null. */
+function readCup(what: unknown): { cup: Cup; at: number } | null {
+  const { cup, at } = (what ?? {}) as { cup?: Partial<Cup>; at?: number }
+  return cup && has(BASES, cup.base) && has(TOPS, cup.top) && inside(cup.sugar, [0, 1, 2]) && Number.isFinite(at) ? { cup: { base: cup.base!, top: cup.top!, sugar: cup.sugar! }, at: at! } : null
+}
 
 /** Checks what a newcomer says about themselves, and drops anything that isn't on our lists. */
 export function readAsk(ask: Partial<JoinAsk> | undefined): Pick<Person, 'nick' | 'outfit' | 'self'> {
@@ -28,7 +39,7 @@ export function readAsk(ask: Partial<JoinAsk> | undefined): Pick<Person, 'nick' 
   return { nick, outfit, self }
 }
 
-export function createStreet({ loop }: Pick<Places, 'loop'>, parts: Part[]) {
+export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, parts: Part[], random = Math.random) {
   const taxis = startTaxis(loop), cars = startCars(loop), players = new Map<number, Player>()
   const lengths: [number, number] = [loop.path.length, loop.cars.path.length]
   let ms = 0, owed = 0, changed = true
@@ -37,8 +48,11 @@ export function createStreet({ loop }: Pick<Places, 'loop'>, parts: Part[]) {
   const stuck = { taxis: new Array<boolean>(TAXIS).fill(false), cars: new Array<boolean>(CARS).fill(false) }
 
   const step = (dt: number) => {
+    const before = timeOn(ms).day
     ms += dt * 1000
     const { day, minutes } = timeOn(ms), seconds = ms / 1000
+    // Everyone starts each morning level.
+    if (day !== before) for (const p of players.values()) { p.paid = 0; changed = true }
     // Shared by every street in this process, so set it again each time.
     robotClock.on = powerOn(Math.ceil(day / 7), ((day - 1) % 7) + 1, minutes)
     // Only people on Long Street can stand in front of its traffic.
@@ -74,7 +88,7 @@ export function createStreet({ loop }: Pick<Places, 'loop'>, parts: Part[]) {
     lengths,
     get ms() { return ms },
     get size() { return players.size },
-    company: (): Company => ({ people: [...players.values()].map(({ slot, nick, outfit, self, away, area, aboard }) => ({ slot, nick, outfit, self, away, area, aboard })), leaves: [...leaves] }),
+    company: (): Company => ({ people: [...players.values()].map(({ slot, nick, outfit, self, away, area, aboard, bar, paid }) => ({ slot, nick, outfit, self, away, area, aboard, working: !!bar, earned: paid + (bar?.tips.reduce((a, b) => a + b, 0) ?? 0) })), leaves: [...leaves] }),
     /** True once after anything in `company` has changed. */
     news() { const was = changed; changed = false; return was },
     get: (slot: number) => players.get(slot),
@@ -86,7 +100,7 @@ export function createStreet({ loop }: Pick<Places, 'loop'>, parts: Part[]) {
       if (slot >= MOST) return null
       const stop = loop.stops[1], at = loop.path.sample(stop.d), along = (slot - (MOST - 1) / 2) * 1.1 - 2
       const p: Player = {
-        ...readAsk(ask), slot, away: false, area: 0, aboard: false, x: stop.wait[0] + at.dx * along, z: stop.wait[1] + at.dz * along,
+        ...readAsk(ask), slot, away: false, area: 0, aboard: false, bar: null, paid: 0, handed: -Infinity, x: stop.wait[0] + at.dx * along, z: stop.wait[1] + at.dz * along,
         // Looking up the street, towards the mountain.
         facing: Math.atan2(at.dx, -at.dz), speed: 0, room: 4, spoke: -Infinity,
       }
@@ -107,9 +121,37 @@ export function createStreet({ loop }: Pick<Places, 'loop'>, parts: Part[]) {
     /** Gets in or out of the taxi. */
     board(slot: number, inside: boolean) {
       const p = players.get(slot)
-      if (!p || p.aboard === inside || (inside && Math.hypot(p.x - parts[p.area].rank.at[0], p.z - parts[p.area].rank.at[1]) > REACH + 1)) return
+      if (!p || p.bar || p.aboard === inside || (inside && Math.hypot(p.x - parts[p.area].rank.at[0], p.z - parts[p.area].rank.at[1]) > REACH + 1)) return
       p.aboard = inside
       plan(p.area)
+    },
+    /** A shift at the coffee cart. The orders and tips are worked out here, so nobody can make up a score. Null when there is nothing to answer. */
+    cart(slot: number, what: AtCart | unknown): Served | null {
+      const p = players.get(slot)
+      if (!p) return null
+      if (what === 'start') {
+        const [x, z] = spot('cart').at
+        if (!p.bar && (p.area !== 0 || p.aboard || Math.hypot(p.x - x, p.z - z) > REACH + 1)) return null
+        if (!p.bar) { p.bar = { served: 0, order: nextOrder(random, 0), tips: [], lost: 0 }; changed = true }
+        return { bar: p.bar }
+      }
+      const { bar } = p
+      if (!bar) return null
+      const tips = bar.tips.reduce((a, b) => a + b, 0)
+      if (what === 'stop') { p.bar = null; p.paid += tips; changed = true; return { bar: null, pay: tips } }
+      const ask = readCup(what)
+      if (!ask || ms - p.handed < QUICKEST) return null
+      p.handed = ms
+      changed = true
+      const made = hand(bar.order, ask.cup, ask.at)
+      if (made === 'wrong') { p.bar = { ...bar, order: { ...bar.order, again: true } }; return { bar: p.bar, made, tip: 0 } }
+      const tip = made === 'gone' ? 0 : tipFor(made, bar.order.again, MOOD), served = bar.served + 1
+      const next: Bar = { served, order: nextOrder(random, served), tips: made === 'gone' ? bar.tips : [...bar.tips, tip], lost: bar.lost + (made === 'gone' ? 1 : 0) }
+      if (!barOver(next)) { p.bar = next; return { bar: next, made, tip } }
+      const pay = barPay(next)
+      p.bar = null
+      p.paid += pay
+      return { bar: null, made, tip, pay }
     },
     /** Someone in the taxi doesn't want to wait any longer. */
     go(slot: number) {

@@ -1,7 +1,8 @@
 /** The shared street this browser is on, if any. Small and always loaded, so the one-player game can ask cheaply. */
 import { create } from 'zustand'
 import type { Motion } from './motion'
-import type { Frame, Nick, Person } from './protocol'
+import type { Bar } from '../life/coffee'
+import type { Frame, Nick, Person, Served } from './protocol'
 
 /** Changes every frame, so it lives outside React. `now` is the moment being drawn. */
 export const shared: { motion: Motion | null; now: Frame | null; /** The street's clock in seconds, for anything that keeps time. */ seconds: number; /** Metres round the taxis' loop and the cars', set by the 3D world. */ lengths: [number, number] } = { motion: null, now: null, seconds: 0, lengths: [0, 0] }
@@ -18,11 +19,14 @@ type State = {
   leaves: number[]
   /** Standing beside the taxi to the other part. */
   near: boolean
+  /** This player's shift at the coffee cart, and what came of the last thing they did there. The server decides both. */
+  bar: Bar | null
+  served: (Served & { id: number }) | null
   /** The last thing each person said, by their slot. */
   said: Record<number, { what: number; id: number }>
   error: string
 }
-export const useFriends = create<State>(() => ({ phase: 'off', code: '', slot: -1, people: [], leaves: [0, 0], near: false, said: {}, error: '' }))
+export const useFriends = create<State>(() => ({ phase: 'off', code: '', slot: -1, people: [], leaves: [0, 0], near: false, bar: null, served: null, said: {}, error: '' }))
 
 /** Where the server is. Empty, as in the one-player build, leaves the whole feature out. `/` means the address the game itself came from. */
 const SET: string = import.meta.env.VITE_FRIENDS_SERVER ?? ''
