@@ -44,7 +44,7 @@ export function addFurniture(city: City, area: (x: number, z: number) => { m: Me
       ;[0x2fd47a, 0xf0a828, 0xe23b38].forEach((c, k) => {
         const lit = k === (go ? 0 : 2), lens = step(p, back, 0.225), h = foot + 2.79 + k * 0.33, right: Pt = [back[1], -back[0]]
         const rim = Array.from({ length: 10 }, (_, i): V3 => { const a = (i / 10) * Math.PI * 2; return [lens[0] + right[0] * Math.cos(a) * 0.12, h + Math.sin(a) * 0.12, lens[1] + right[1] * Math.cos(a) * 0.12] })
-        rim.forEach((v, i) => i > 1 && m.face(rim[0], rim[i - 1], v, lit ? hex(c) : shade(hex(c), 0.12), LAYER.plain))
+        rim.forEach((v, i) => i > 1 && m.face(rim[0], rim[i - 1], v, lit ? hex(c) : shade(hex(c), 0.12), lit ? LAYER.glow : LAYER.plain))
       })
       // One-way arrow for drivers about to turn into Long Street's traffic.
       const cross = meets.find((j) => distance(j.at, at) < 22 && [j.a, j.b].some((r) => r.street.name === street.name))

@@ -6,8 +6,8 @@ import { paintPlates } from './plates'
 
 const PAINTED = ['signsA', 'signsB', 'plates', 'stripes'] as const
 type Painted = (typeof PAINTED)[number]
-/** Surfaces made in the shader, with no picture behind them. */
-const SHADED = { plain: 40, gloss: 41, metal: 42, glass: 43, shopGlass: 44, sashRow: 45, officeRow: 46, curtainRow: 47, shopRow: 48 } as const
+/** Surfaces made in the shader, with no picture behind them. `glow` is flat by day and shines after dark. */
+const SHADED = { plain: 40, gloss: 41, metal: 42, glass: 43, shopGlass: 44, sashRow: 45, officeRow: 46, curtainRow: 47, shopRow: 48, glow: 49 } as const
 
 export const LAYER = {
   ...Object.fromEntries([...LOOK_NAMES, ...PAINTED].map((name, i) => [name, i])) as Record<LookName | Painted, number>,

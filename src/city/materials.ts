@@ -144,6 +144,7 @@ const SURFACE = /* glsl */ `
     if (id == ${LAYER.signsA} || id == ${LAYER.signsB}) glow = diffuseColor.rgb * 0.45 * lamps;
   } else if (id == ${LAYER.gloss}) { surfaceRough = 0.3; mirror = 1.0; }
   else if (id == ${LAYER.metal}) { surfaceRough = 0.42; surfaceMetal = 0.7; }
+  else if (id == ${LAYER.glow}) glow = diffuseColor.rgb * 1.6 * lamps;
   else if (id >= ${LAYER.sashRow}) {
     // Windows seen from too far away to need real frames and sills.
     vec2 p = fract(vMetres);
