@@ -20,13 +20,15 @@ import type { Life, Meal } from './rules'
 
 const KEY = 'long-street-life'
 /** `by` is the tab that wrote it, so carrying on an unchanged week still tells other tabs about it. */
-type Save = { life: Life; at: Pt; by?: string }
+type Save = { life: Life; at: Pt; /** The part of the city, Long Street unless it says so. */ area?: Area; by?: string }
+/** Parts of the city with a 3D world of their own. */
+export type Area = 'town' | 'seapoint'
 const TAB = Math.random().toString(36).slice(2)
 
 function readSave(): Save | null {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null'), life = rules.readLife(JSON.stringify(raw?.life ?? null))
-    return life && { life, at: Array.isArray(raw.at) && raw.at.length === 2 && raw.at.every(Number.isFinite) ? raw.at : [0, 0] }
+    return life && { life, at: Array.isArray(raw.at) && raw.at.length === 2 && raw.at.every(Number.isFinite) ? raw.at : [0, 0], ...(raw.area === 'seapoint' ? { area: raw.area } : {}) }
   } catch { return null }
 }
 
@@ -36,9 +38,15 @@ export type Panel = 'room' | 'dorm' | 'cafe' | 'fruit' | 'stall' | 'table' | 'ta
 const ROOM: Panel[] = ['room', 'wardrobe', 'decor', 'cooker', 'furniture']
 export const inRoom = (panel: Panel) => ROOM.includes(panel)
 
+/** `then` puts the player down once the other place is there, and `back` picks up where they were if it can't be loaded. */
+type Journey = { to: Area; text: string; then: () => void; back: () => void; up: boolean }
+
 type State = {
   /** The 3D world is up and can move the player. */
   ready: boolean
+  /** The part of the city that is up, and the trip to another one, shown over black until that one is up. */
+  area: Area
+  journey: Journey | null
   /** Null while looking around without playing. */
   life: Life | null
   saved: Save | null
@@ -87,7 +95,7 @@ type State = {
 }
 
 export const useLife = create<State>(() => ({
-  ready: false, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, won: null,
+  ready: false, area: 'town', journey: null, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, won: null,
 }))
 const get = useLife.getState, set = useLife.setState
 
@@ -115,7 +123,8 @@ export function save() {
   // Another tab may have saved something newer before this one was told.
   const last = owner()
   if (mine && last && last !== TAB) return handOver()
-  const record: Save = get().riding >= 0 && beforeRide ? beforeRide : { life, at: [player.x, player.z] }
+  const { riding, area, journey } = get()
+  const record: Save = (riding >= 0 || journey) && beforeRide ? beforeRide : { life, at: [player.x, player.z], ...(area === 'town' ? {} : { area }) }
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...record, by: TAB }))
     mine = true
@@ -150,10 +159,63 @@ export const crowd: {
   leave: (people: number) => void
 } = { stand: () => {}, come: () => {}, out: () => {}, leave: () => {} }
 
+/** Takes the player to another part of the city. App loads it, then calls `arrived` and, once it has been drawn, `landed`. */
+export function move(to: Area, text: string, then: () => void, back = () => {}) {
+  if (get().area === to) return then()
+  if (!get().journey) set({ journey: { to, text, then, back, up: false }, near: null, aim: null })
+}
+/** The other place is up, so the player can be put down in it. */
+export function arrived(area: Area) {
+  const { journey } = get()
+  set({ area, ready: true })
+  if (journey?.to !== area || journey.up) return
+  set({ journey: { ...journey, up: true } })
+  journey.then()
+}
+export function landed() {
+  const { journey, life } = get()
+  if (!journey?.up) return
+  const id = ++ids
+  beforeRide = null
+  set({ journey: null, dawn: life ? { text: journey.text, id } : null })
+  setTimeout(() => { if (get().dawn?.id === id) set({ dawn: null }) }, 2600)
+  save()
+}
+export function lost() {
+  const { journey } = get()
+  beforeRide = null
+  set({ journey: null })
+  journey?.back()
+}
+
+/** Catches a taxi between Long Street and Sea Point. It is paid for on arrival, so closing the game halfway costs nothing. */
+function rideTo(to: Area) {
+  const { life } = get()
+  if (!life) return
+  beforeRide = { life, at: [player.x, player.z], ...(to === 'town' ? { area: 'seapoint' } : {}) }
+  move(to, to === 'town' ? 'Back to Long Street' : 'To Sea Point', () => {
+    // Down at the stop for the way back.
+    world.go(to === 'town' ? 'seapoint' : 'town')
+    const { life: now } = get()
+    if (!now) return
+    const next = rules.rideFar(now)
+    set({ life: to === 'seapoint' ? rules.seaAir(next) : next })
+    say(to === 'seapoint' ? 'Sea Point. Breathe in that sea air! Taxis back to town stop here too.' : 'You got off at Long and Castle.')
+  }, () => say('The taxi couldn’t get through. Check your connection and try again.'))
+}
+
 export function begin(fresh: boolean) {
+  const { saved } = get(), area = (!fresh && saved?.area) || 'town'
+  // A week saved by the sea carries on there. If that can't be loaded, it carries on from the taxi stop in town.
+  if (get().area !== area) return move(area, area === 'town' ? 'Long Street' : 'Sea Point', () => begin(fresh), () => {
+    if (!saved) return
+    set({ saved: { life: saved.life, at: saved.at } })
+    begin(false)
+    world.go('seapoint')
+    say('Sea Point didn’t load, so you’re back on Long Street.')
+  })
   mine = false
   set({ elsewhere: false })
-  const { saved } = get()
   if (fresh || !saved) {
     set({ life: rules.newLife(Date.now()) })
     world.arrive()
@@ -186,7 +248,7 @@ function close() {
 }
 
 /** True while the clock should stand still. */
-export const paused = () => { const s = get(); return !s.life || !!s.panel || !!s.life.report || useGame.getState().menu || useGame.getState().photo || document.hidden }
+export const paused = () => { const s = get(); return !s.life || !!s.panel || !!s.journey || !!s.life.report || useGame.getState().menu || useGame.getState().photo || document.hidden }
 
 export function tick(minutes: number, running: boolean) {
   const { life, riding } = get()
@@ -206,7 +268,13 @@ export function bed(rough = false) {
   set({ panel: null, seat: -1, order: null, trying: null, waiting: -1, hired: false, taxiHere: false, dawn: { text: `${rules.DAYS[next.day - 1]}, ${rules.clock(next.time)}`, id } })
   setTimeout(() => { if (get().dawn?.id === id) set({ dawn: null }) }, 2600)
   apply(next)
-  world.go(next.lodging === 'room' ? 'home' : 'dorm')
+  const home = () => world.go(next.lodging === 'room' ? 'home' : 'dorm')
+  if (get().area === 'town') home()
+  else {
+    // Asleep far from home. Were the game closed now, they would wake up here.
+    beforeRide = { life: next, at: [player.x, player.z], area: get().area }
+    move('town', `${rules.DAYS[next.day - 1]}, ${rules.clock(next.time)}`, home, () => say('You slept on a bench by the sea.'))
+  }
   say(`${nights[rough ? 'rough' : life.lodging]}${forecast(next.week, next.day).windy ? ' The south-easter is blowing today.' : ''}${isFirstThursday(next.week, next.day) ? ` It’s First Thursdays: the galleries on Church Street open at ${rules.clock(NIGHT.opens)}.` : ''}`)
   save()
 }
@@ -232,6 +300,10 @@ export function use(id: SpotId) {
     if (!rules.storeOpen(life.time)) return say('Closed. It opens from 09:00 to 18:00.')
     if (id === 'furniture' && life.lodging === 'dorm') return say('You need a room of your own before you buy furniture.')
     return set({ panel: id, trying: null, focus: null })
+  }
+  if (id === 'seapoint' || id === 'town') {
+    if (id === 'seapoint' && life.cash < rules.FARE) return say(`The fare is ${rules.rand(rules.FARE)}, and you have ${rules.rand(life.cash)}.`)
+    return rideTo(id)
   }
   if (id.startsWith('gallery')) {
     const gallery = Number(id.slice(7))

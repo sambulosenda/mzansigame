@@ -298,7 +298,21 @@ function steam(): Wave {
   return level(loop(w, 0.5), 0.7)
 }
 
+/** Waves: a low roar further out, and every few seconds one that breaks, rushes up and drains back through the stones. */
+function surf(): Wave {
+  const w = blank(17), r = dice(41), f = filter(), g = filter(), h = filter()
+  const breaks: [number, number][] = [[1.2, 0.8], [6.1, 1], [10.4, 0.65], [14.2, 0.9]]
+  for (let i = 0; i < w.length; i++) {
+    const t = i / RATE, x = r() * 2 - 1
+    let fall = 0, wash = 0
+    for (const [at, loud] of breaks) { fall += pluck(t - at, 0.5, 1) * loud; wash += pluck(t - at - 0.7, 0.9, 1.5) * loud }
+    w[i] = f(x, 240, 0.6).low * (0.7 + 0.3 * Math.sin(t * 0.7)) + g(x, 420 + 500 * fall, 0.7).band * fall * 0.9 + h(x, 2600 + 900 * Math.sin(t * 0.9), 0.6).band * wash * 0.3
+  }
+  return level(loop(w, 2), 0.8)
+}
+
 export const SOUNDS = {
+  surf,
   steam,
   hum, wind, engine, whistle, slide, gun, hadeda, gull, chatter, coins, pay, plate, door, piano, goema, marimba,
   toot: () => hooter(392, [[0, 0.1], [0.19, 0.17]]), hoot: () => hooter(370, [[0, 0.55], [0.7, 0.9]]),

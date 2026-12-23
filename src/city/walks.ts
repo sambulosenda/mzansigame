@@ -7,7 +7,7 @@ import type { City } from './data'
 import { createPath } from './props'
 import type { Path } from './props'
 
-export type Walk = { path: Path; /** People of each kind on it. */ each: number }
+export type Walk = { path: Path; /** People of each kind on it. */ each: number; /** Metres they spread across it, half a metre unless it says so. */ wide?: number; /** How many times faster than a walk runners go here. */ run?: number }
 
 /** Mountain to sea. */
 const DOWN: Pt = [0.65, -0.76]

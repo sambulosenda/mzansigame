@@ -6,6 +6,7 @@ import type { Kind } from '../shared/format'
 import { distance, nearestOnSegment, orientedBox, signedArea } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import type { Building, City } from './data'
+import { addFlats } from './flats'
 import { addHero } from './heroes'
 import { Face, awning, canopy, cornice, edgeOf, fascia, parapet, quoins, shopBay, sign, veranda, windowBay } from './kit'
 import type { GableStyle, Iron, ShopStyle, Skin, WindowStyle } from './kit'
@@ -27,6 +28,7 @@ const PALETTE: Record<Kind, number[]> = {
   house: [0xf0ebdf, 0xe5dcc8, 0xdcd6c8, 0xefe2c4, 0xd6cbb5],
   civic: [0xf1ead9, 0xe3d8bf, 0xd9cdb4],
   plain: [0xd8d0be, 0xc8c0ae, 0xbdb7a9],
+  flats: [0xf1ede3, 0xe9e2d2, 0xf4f2ec, 0xe3dccb, 0xdfd8cf, 0xece6da],
 }
 const ROOFS = [0x8c5040, 0x9a6048, 0x6f7478, 0x7d8286, 0x7a4638, 0x5e6a64]
 const FLAT = [0xa9a49a, 0x8a857c, 0xb7b1a5, 0x77746e]
@@ -37,17 +39,17 @@ const FRAMES = [0xf3efe6, 0xf3efe6, 0x24443a, 0x3a2a20, 0x23303c, 0x6d2a26]
 /** Storey height, street storey height, bay width. */
 const DRESS: Record<Kind, [number, number, number]> = {
   shop: [3.4, 4, 3.4], victorian: [3.7, 4.2, 2.9], deco: [3.5, 4.3, 3.6], office: [3.5, 4.6, 3.8], tower: [3.6, 5, 3.2],
-  bokaap: [3.2, 3.4, 3.4], house: [3.2, 3.2, 4.2], civic: [3.9, 3.9, 4.2], plain: [3.4, 3.6, 4.4],
+  bokaap: [3.2, 3.4, 3.4], house: [3.2, 3.2, 4.2], civic: [3.9, 3.9, 4.2], plain: [3.4, 3.6, 4.4], flats: [3, 3.4, 3.8],
 }
 /** What the walls are made of, by how common it is. */
 const WALLS: Record<Kind, number[]> = {
   shop: [LAYER.plaster, LAYER.stucco, LAYER.plaster], victorian: [LAYER.plaster, LAYER.stucco, LAYER.plaster],
   deco: [LAYER.stucco, LAYER.plaster, LAYER.stucco, LAYER.brick], office: [LAYER.concrete, LAYER.stucco, LAYER.brick, LAYER.concrete],
-  tower: [LAYER.concrete, LAYER.stucco], bokaap: [LAYER.stucco, LAYER.plaster], house: [LAYER.stucco], civic: [LAYER.stucco], plain: [LAYER.plaster],
+  tower: [LAYER.concrete, LAYER.stucco], bokaap: [LAYER.stucco, LAYER.plaster], house: [LAYER.stucco], civic: [LAYER.stucco], plain: [LAYER.plaster], flats: [LAYER.stucco],
 }
 const ROW: Record<Kind, number> = {
   shop: LAYER.sashRow, victorian: LAYER.sashRow, deco: LAYER.sashRow, office: LAYER.officeRow, tower: LAYER.curtainRow,
-  bokaap: LAYER.sashRow, house: LAYER.sashRow, civic: LAYER.sashRow, plain: LAYER.sashRow,
+  bokaap: LAYER.sashRow, house: LAYER.sashRow, civic: LAYER.sashRow, plain: LAYER.sashRow, flats: LAYER.officeRow,
 }
 
 /** Repeatable random numbers, so the street looks the same for everyone. */
@@ -120,7 +122,7 @@ function lookOf(kind: Kind, b: Building, r: () => number): Look {
   const dark = r() > 0.55
   const uppers: Record<Kind, WindowStyle[]> = {
     shop: ['sash', 'casement'], victorian: ['sash', 'sash', 'arched'], deco: ['steel', 'casement', 'steel'], office: ['strip', 'strip', 'steel'],
-    tower: ['strip'], bokaap: ['cottage'], house: ['casement'], civic: ['sash'], plain: ['casement'],
+    tower: ['strip'], bokaap: ['cottage'], house: ['casement'], civic: ['sash'], plain: ['casement'], flats: ['strip'],
   }
   return {
     skin: { colour, layer, trim: kind === 'bokaap' ? hex(0xf7f5ef) : dark ? shade(colour, 1.25) : TRIM, frame: hex(kind === 'bokaap' ? pick([0xf3efe6, 0x2b4a3c, 0x4a2f1f], r()) : pick(FRAMES, r())) },
@@ -139,6 +141,7 @@ function addBuilding(ctx: Ctx, b: Building) {
   // Bo-Kaap's schools and blocks of flats are plainer and paler than its houses.
   const dressed = isHouse(b, KINDS[b.k]), kind = portrait?.kind ?? (KINDS[b.k] === 'bokaap' && !dressed ? 'plain' : KINDS[b.k])
   const r = seeded(b.ring[0][0], b.ring[0][1])
+  if (kind === 'flats') return addFlats(m, b, { heightAt, detail, r, roof })
   if (b.hero !== undefined && addHero(m, b, heightAt, detail)) return
   if (dressed) return addHouse(m, b, { heightAt, detail, r, roof, room: ctx.kerb, taken: ctx.taken, colour: (h) => ctx.paint.get(h)! })
   const look = { ...lookOf(kind, b, r), ...portrait?.look }, { skin } = look, { colour } = skin
@@ -306,7 +309,7 @@ function clutter(m: Mesher, b: Building, y: number, r: () => number) {
   for (let i = 0; i < 4; i++) put((r() - 0.5) * half[0] * 1.3, (r() - 0.5) * half[1] * 1.3, [1.1, 0.9, 0.9], hex(0xc9ccca), LAYER.metal)
 }
 
-function addFar(m: Mesher, b: City['far'][number]) {
+function addFar(m: Mesher, b: City['far'][number], heart: Pt) {
   const kind = KINDS[b.k]
   const r = seeded(b.ring[0][0], b.ring[0][1])
   const colour = shade(hex(pick(PALETTE[kind], r())), 0.85 + r() * 0.12)
@@ -314,7 +317,7 @@ function addFar(m: Mesher, b: City['far'][number]) {
   b.ring.forEach((_, i) => {
     const e = edgeOf(b.ring, i)
     // These are only ever seen from inside the area, so walls facing away are left out.
-    if (e.out[0] * -e.a[0] + e.out[1] * (100 - e.a[1]) < -250 * Math.hypot(...e.out)) return
+    if (e.out[0] * (heart[0] - e.a[0]) + e.out[1] * (heart[1] - e.a[1]) < -250 * Math.hypot(...e.out)) return
     new Face(m, e).panel(0, e.len, b.base - 3, top, 0, colour, ROW[kind], [0, 0, Math.max(1, Math.round(e.len / 4.5)), Math.max(1, Math.round((b.height + 3) / 3.4))])
   })
   const tiles = hex(pick(ROOFS, r()))
@@ -353,7 +356,7 @@ export function buildBuildings(city: City) {
   })
   const far: BufferGeometry[] = tiles(city.far, 700).map((list) => {
     const m = new Mesher()
-    for (const b of list) addFar(m, b)
+    for (const b of list) addFar(m, b, city.away?.heart ?? [0, 100])
     return m.build()
   })
   return { near, far }

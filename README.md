@@ -39,6 +39,22 @@ Everything you hear is worked out in code (`src/sound`), so there are no recordi
 
 Mama Zola's, on the corner of Long and Church Street, is a restaurant you can walk into (11:00 to 22:00). `src/city/venue.ts` holds its walls and tables, `src/life/diner.ts` its inside, and `src/life/Restaurant.tsx` the people in it.
 
+## Sea Point
+
+The Sea Point Promenade is a second place, reached by the Sea Point taxi at Long and Castle (R12, 25 game minutes) or from the menu when just looking around. Nothing of it is in the first download: `App.tsx` fetches `src/seapoint` and `public/seapoint` (about 190 KB) when someone goes there, and one place is drawn at a time.
+
+| What | Where |
+| --- | --- |
+| Layout: wall, beaches, pools, lawns, flats, sea bed | `pipeline/seapoint.ts`, run with `PLACE=seapoint npx tsx pipeline/seapoint.ts` |
+| Ground, steps, where people can walk | `src/seapoint/load.ts` |
+| Paving, sea wall, kiosks, pines, barriers | `src/seapoint/build.ts` |
+| Sea, sand, rocks, pool water, Robben Island | `src/seapoint/sea.ts` |
+| Blocks of flats | `src/city/flats.ts` |
+| Traffic, walkers, gulls, the clock while there | `src/seapoint/Promenade.tsx`, `Sound.tsx` |
+| Going there and back, saves made there | `move`, `arrived`, `landed`, `rideTo` in `src/life/store.ts` |
+
+`#sea:-2995,-745,15,0.06` stands at a point (x, z, compass bearing, tilt) with no controls, for screenshots.
+
 ## Photos
 
 The camera button turns the view round to the player. The picture is drawn sharper than the screen, cropped, and given the street's name (`src/ui/Photo.tsx`, `src/ui/picture.ts`). On the game's own website a phone can hand the picture and the play link to WhatsApp together. Inside another page, as on claude.ai, browsers forbid that, so players save or copy the picture and WhatsApp opens with the link written. For such a build, say where people can play:

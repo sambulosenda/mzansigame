@@ -10,7 +10,7 @@ import { GALLERIES } from './nights'
 import { ACROSS, BAND, BOARD, BRAAI, HANGS, mallAt, wallAt } from './mall'
 import { STOPS, buildLoop } from './route'
 
-export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cart' | 'cafe' | 'fruit' | 'eat' | 'clothes' | 'furniture' | 'braai' | 'band' | `gallery${number}` | `table${number}` | `stop${number}`
+export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cart' | 'cafe' | 'fruit' | 'eat' | 'clothes' | 'furniture' | 'braai' | 'band' | 'seapoint' | 'town' | `gallery${number}` | `table${number}` | `stop${number}`
 export type Spot = {
   id: SpotId
   label: string
@@ -51,6 +51,11 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     const { d, wait } = loop.stops[BASE], a = loop.path.sample(d), p = loop.path.sample(d + 8.5), out = (wait[0] - a.x) * a.dz - (wait[1] - a.z) * a.dx
     return { at: city.collider.resolve(p.x + p.dz * out, p.z - p.dx * out, 0.4), face: [p.dz, -p.dx] as Pt }
   })()
+  /** Taxis to Sea Point line up just behind the first stop, at Long and Castle. */
+  const rank = (() => {
+    const { d, wait } = loop.stops[0], a = loop.path.sample(d), p = loop.path.sample(d - 9), out = (wait[0] - a.x) * a.dz - (wait[1] - a.z) * a.dx
+    return { at: city.collider.resolve(p.x + p.dz * out, p.z - p.dx * out, 0.4), face: [-p.dz, p.dx] as Pt }
+  })()
   /** First Thursdays, in the Church Street mall. */
   const walls = HANGS.map(({ s, side }) => wallAt(city.collider.solidAt, s, side))
   const night: Spot[] = [
@@ -72,6 +77,7 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     { id: 'crew', label: 'Uncle Faiez’s taxi', ...crew },
     { id: 'cart', label: 'Lindiwe’s coffee cart', at: cartAt(0.3, 1.5), face: [-OUT[0], -OUT[1]] },
     { id: 'fruit', label: 'Fruit and snacks', at: fruit.at(0, 2.1), face: [-fruit.out[0], -fruit.out[1]] },
+    { id: 'seapoint', label: 'Taxi: Sea Point', ...rank },
     ...night,
     ...loop.stops.map((s, i): Spot => { const p = loop.path.sample(s.d); return { id: `stop${i}`, label: `Taxi: ${s.name}`, at: s.wait, face: [-p.dz, p.dx] } }),
   ]

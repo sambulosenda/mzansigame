@@ -135,7 +135,7 @@ export function Player({ city }: { city: City }) {
     labelIn.current -= dt
     if (labelIn.current < 0) {
       labelIn.current = 0.4
-      const street = indoors ? 'Mama Zola’s' : streetName(city, player.x, player.z)
+      const street = indoors ? 'Mama Zola’s' : streetName(city, player.x, player.z) || city.away?.label(player.x, player.z) || ''
       if (street !== useGame.getState().street) useGame.getState().set({ street })
     }
   }, -1)

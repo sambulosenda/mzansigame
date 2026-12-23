@@ -228,6 +228,29 @@ Houses are repainted often, so colours are of the year of the photo, mostly 2007
 - Which streets are cobbled.
 - Whether there should be a call to prayer, and whether music, parties or taxi hooting should keep away from the mosques or stop at prayer times.
 
+## Sea Point Promenade
+
+The wall, beaches, steps, pools, kiosks, car park, lawns, trees, benches and outlines of the flats come from the map. Heights are measured. These photos, seen on Wikimedia Commons, set the look. None of them is in the game.
+
+| Photo | Author | Licence | Taken | What it shows |
+| --- | --- | --- | --- | --- |
+| [Promenade, Sea Point, Cape Town - panoramio](<https://commons.wikimedia.org/wiki/File:Promenade,_Sea_Point,_Cape_Town_-_panoramio.jpg>) | ~ souTH AFRica ~ | CC BY 3.0 | 24 Jan 2013 | Coursed stone sea wall about 3 m over pale sand, posts with rails, car park, white-topped parapet by the Pavilion, date palms, Norfolk pines |
+| [Promenade, Sea Point, Cape Town - panoramio (3)](<https://commons.wikimedia.org/wiki/File:Promenade,_Sea_Point,_Cape_Town_-_panoramio_(3).jpg>) | ~ souTH AFRica ~ | CC BY 3.0 | 24 Jan 2013 | Dark red-brown rock shelves, small white kiosks with hipped roofs, brick-banded flats, Lion's Head |
+| [Aerial View of Sea Point, Cape Town South Africa](<https://commons.wikimedia.org/wiki/File:Aerial_View_of_Sea_Point,_Cape_Town_South_Africa.jpg>) | Hilton1949 | CC BY-SA 3.0 | 29 Jun 2009 | Twin kiosks at Rocklands, lawns with wind-shaped bushes, tall lamps, surf |
+| [Cape Town - Beach Road with tree](<https://commons.wikimedia.org/wiki/File:Cape_Town_-_Beach_Road_with_tree.jpg>) | Romaine | CC0 | 14 Jul 2018 | Norfolk pine, palms in the brick-edged strip down Beach Road, curved flats |
+| [Sea Point Pools 3](<https://commons.wikimedia.org/wiki/File:Sea_Point_Pools_3.jpg>) | Stephanie Martin | CC BY-SA 4.0 | 19 Apr 2017 | Black and white patterned terrace with round vents, brick-red deck, turquoise pools |
+| [Sea Point Promenade (17919667120)](<https://commons.wikimedia.org/wiki/File:Sea_Point_Promenade_(17919667120).jpg>) | David Stanley | CC BY 2.0 | 29 Mar 2015 | Grey block paving, posts about 2.4 m apart with pointed caps, low stone seating wall, lamp heads, green bins |
+| [An Eye On Robben Island (190900059)](<https://commons.wikimedia.org/wiki/File:An_Eye_On_Robben_Island_(190900059).jpeg>) | Rad Dougall | CC BY 3.0 | 21 Nov 2015 | Two steel rails, paving then lawn, Robben Island on the horizon. The glasses sculpture is left out: it is a recent artwork |
+
+**Guesses, for a Capetonian to check**
+
+- The promenade stands about 5 metres above the sea all along, and the shape of the rocks is made by rule. Only the edge of the beaches is mapped.
+- The grass between the car park and the Rocklands kiosks. The map leaves that strip empty.
+- Every block of flats has its mapped outline and height, but balconies and colours are by rule. None is a portrait of a real one yet.
+- Which taxi rank serves Sea Point, the fare, and where taxis stop on Beach Road.
+- The pools are closed to walk into, with a plain fence and no Pavilion building.
+- How busy the promenade is at each hour, and how many people run.
+
 ## No usable photo yet
 
 These stretches are still dressed by the rules for the street. Real fronts cover about a fifth of the Long Street frontage.

@@ -1,5 +1,6 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { Fragment, useEffect, useMemo, useRef } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import type { ReactNode } from 'react'
 import {
   BackSide, Color, CubeCamera, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedMesh, LinearMipmapLinearFilter,
   Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, Vector3, WebGLCubeRenderTarget,
@@ -38,46 +39,68 @@ import { PAVEMENT, ROAD, buildGround, buildStreets } from './streets'
 
 const HAZE = '#b4cbe0'
 
-export function Scene({ city, assets }: { city: City; assets: Assets }) {
-  const meshes = useMemo(() => ({
-    ...buildBuildings(city), ground: buildGround(city), streets: buildStreets(city), mountain: buildMountain(city.mountain), fixtures: buildFixtures(city),
-  }), [city])
+/** A part of the city: its ground, buildings, light, weather and people. What is particular to one place goes in `children`. */
+export function Stage({ city, assets, walks, children }: { city: City; assets: Assets; /** Where people walk, other than along Long Street. */ walks: Walk[]; children: (kit: { mats: Mats; street: { value: Texture | null } }) => ReactNode }) {
+  const meshes = useMemo(() => ({ ...buildBuildings(city), streets: city.away ? buildStreets(city.away.land, LAWN) : buildStreets(city), mountain: buildMountain(city.mountain), fixtures: buildFixtures(city) }), [city])
   /** What windows and paintwork reflect. Shared by every material, so it can be swapped in one place. */
   const street = useMemo<{ value: Texture | null }>(() => ({ value: null }), [])
-  const mats = useMemo(() => {
-    const layered = (n: number) => cityMaterial(assets.surfaces, street, { polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 2 })
-    return { city: cityMaterial(assets.surfaces, street), kerb: layered(1), road: layered(2), paint: layered(3), lace: laceMaterial(), leaves: leafMaterial(), crowd: cityMaterial(assets.surfaces, street, {}, 'each'), player: cityMaterial(assets.surfaces, street, {}, STRIDE), rock: mountainMaterial(assets.aerial, assets.surfaces) }
-  }, [assets, street])
+  const mats = useMemo(() => materials(assets, street, !!city.away), [assets, street, city])
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats])
+  const all = useRef<Group>(null)
+  // Hands the graphics memory back when the player leaves for another part of the city.
+  useLayoutEffect(() => { const g = all.current; return () => g?.traverse((o) => { if ('geometry' in o) (o as Mesh).geometry.dispose() }) }, [])
 
   return (
-    <>
+    <group ref={all}>
       <fog attach="fog" args={[HAZE, 300, 26000]} />
       <Light city={city} assets={assets} />
       <Weather city={city} />
       <Dome assets={assets} />
       <mesh geometry={meshes.mountain} material={mats.rock} />
-      <mesh rotation-x={-Math.PI / 2} position={[0, -1, -2000]}>
-        <planeGeometry args={[40000, 40000]} />
-        <meshStandardMaterial color="#1d4a63" roughness={0.25} />
-      </mesh>
-      <mesh geometry={meshes.ground} material={mats.city} receiveShadow />
       {meshes.streets.base.map((g) => <mesh key={g.id} geometry={g} material={mats.kerb} receiveShadow />)}
       {meshes.streets.top.map((g) => <mesh key={g.id} geometry={g} material={mats.road} receiveShadow />)}
       {meshes.streets.paint.map((g) => <mesh key={g.id} geometry={g} material={mats.paint} receiveShadow />)}
       {meshes.near.map((t) => <Tile key={t.away.id} tile={t} city={city} solid={mats.city} lace={mats.lace} reach={assets.phone ? 60 : 110} />)}
       {meshes.far.map((g) => <mesh key={g.id} geometry={g} material={mats.city} />)}
       {meshes.fixtures.map((g) => <Fixtures key={g.solid.id} of={g} solid={mats.city} leaves={mats.leaves} />)}
-      <LifeWorld city={city} assets={assets} street={street} solid={mats.city} crowd={mats.crowd} />
+      {children({ mats, street })}
       <Parked city={city} material={mats.city} />
-      <Bystanders city={city} assets={assets} street={street} />
-      <People city={city} material={mats.crowd} plain={assets.phone ? 16 : 28} />
+      <People city={city} walks={walks} material={mats.crowd} plain={assets.phone ? 16 : 28} />
       <Body material={mats.player} />
       <RobotLights city={city} lamps={SKY.lamps} />
-      <Tablecloth city={city} />
       <Mirror street={street} size={assets.phone ? 128 : 256} />
       <Post phone={assets.phone} />
-    </>
+    </group>
+  )
+}
+
+/** The lawns by the sea are watered and stay green all summer. */
+const LAWN: [number, number, number] = [0.62, 1.3, 0.7]
+
+export type Mats = ReturnType<typeof materials>
+function materials(assets: Assets, street: { value: Texture | null }, seaSide: boolean) {
+  const layered = (n: number) => cityMaterial(assets.surfaces, street, { polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 2 })
+  return { city: cityMaterial(assets.surfaces, street), kerb: layered(1), road: layered(2), paint: layered(3), lace: laceMaterial(), leaves: leafMaterial(), crowd: cityMaterial(assets.surfaces, street, {}, 'each'), player: cityMaterial(assets.surfaces, street, {}, STRIDE), rock: mountainMaterial(assets.aerial, assets.surfaces, seaSide) }
+}
+
+/** Long Street and the streets around it. */
+export function Scene({ city, assets }: { city: City; assets: Assets }) {
+  const ground = useMemo(() => buildGround(city), [city]), walks = useMemo(() => buildWalks(city), [city])
+  return (
+    <Stage city={city} assets={assets} walks={walks}>
+      {({ mats, street }) => (
+        <>
+          <mesh rotation-x={-Math.PI / 2} position={[0, -1, -2000]}>
+            <planeGeometry args={[40000, 40000]} />
+            <meshStandardMaterial color="#1d4a63" roughness={0.25} />
+          </mesh>
+          <mesh geometry={ground} material={mats.city} receiveShadow />
+          <LifeWorld city={city} assets={assets} street={street} solid={mats.city} crowd={mats.crowd} />
+          <Bystanders city={city} assets={assets} street={street} />
+          <Tablecloth city={city} />
+        </>
+      )}
+    </Stage>
   )
 }
 
@@ -286,8 +309,8 @@ function finish(mesh: InstancedMesh, count: number) {
 
 const SHIRTS = ['#d9483b', '#f0b429', '#2f8f83', '#4a6fb5', '#f3efe6', '#7a4fa3', '#e07a9b', '#3b3f46']
 
-function People({ city, material, plain }: { city: City; material: Material; plain: number }) {
-  const path = useMemo(() => createPath(city.route), [city]), walks = useMemo(() => buildWalks(city), [city]), camera = useThree((s) => s.camera)
+function People({ city, walks, material, plain }: { city: City; walks: Walk[]; material: Material; plain: number }) {
+  const path = useMemo(() => createPath(city.route), [city]), camera = useThree((s) => s.camera)
   // Only the player's own view sees walkers. In a reflection they would stand frozen until the next picture.
   useEffect(() => { camera.layers.enable(WALKING) }, [camera])
   return WALKERS.map((kind, i) => <Crowd key={kind} beyond={plain} city={city} material={material} path={path} walks={walks} kind={kind} seed={i + 3} />)
@@ -299,15 +322,15 @@ const WALKING = 1
 const GONE = 190
 /** People with somewhere to be. Everyone has their own pace, line and stride, and steps aside for the player. */
 function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** Metres beyond which walkers are drawn simply. */ beyond: number; city: City; material: Material; path: Path; walks: Walk[]; kind: PersonKind; seed: number }) {
-  const count = 7 + walks.reduce((n, w) => n + w.each, 0)
+  const street = city.away ? 0 : 7, count = street + walks.reduce((n, w) => n + w.each, 0)
   const whole = useRef<InstancedMesh>(null), plain = useRef<InstancedMesh>(null)
   const { levels, walkers, gaze } = useMemo(() => {
     const r = seeded(seed, 7), man = kind === 'man' || kind === 'jacket' || kind === 'elder' || kind === 'runner'
     // Long Street's pavements are measured from the middle of the road. The other walks are lines to follow as they are.
-    const lines = [...Array.from({ length: 7 }, () => long), ...walks.flatMap((w) => Array.from({ length: w.each }, () => w.path))]
-    const walkers = lines.map((path) => {
+    const lines = [...Array.from({ length: street }, () => ({ path: long, wide: 0.5, pace: 1 })), ...walks.flatMap((w) => Array.from({ length: w.each }, () => ({ path: w.path, wide: w.wide ?? 0.5, pace: kind === 'runner' ? w.run ?? 1 : 1 })))]
+    const walkers = lines.map(({ path, wide, pace }) => {
       const from = r() * path.length
-      return { path, rest: 0, from, d: from, side: path === long ? (r() > 0.5 ? 1 : -1) * (6.6 + r() * 0.7) : (r() - 0.5) * 0.5, way: r() > 0.5 ? 1 : -1, pace: 1.1 + r() * 0.45, speed: 1.2, size: (man ? 0.98 : 0.92) + r() * 0.08,
+      return { path, rest: 0, from, d: from, side: path === long ? (r() > 0.5 ? 1 : -1) * (6.6 + r() * 0.7) : (r() - 0.5) * wide, way: r() > 0.5 ? 1 : -1, pace: (1.1 + r() * 0.45) * pace, speed: 1.2, size: (man ? 0.98 : 0.92) + r() * 0.08,
       phase: r() * 6, drift: r() * 9, dodge: 0, x: NaN, z: 0, dx: 1, dz: 0 }
     })
     const levels = [false, true].map((far) => {
@@ -318,7 +341,7 @@ function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** 
       return { geometry, gait }
     })
     return { levels, walkers, gaze: new Vector3() }
-  }, [long, walks, count, kind, seed])
+  }, [long, walks, street, count, kind, seed])
   const m = useMemo(() => new Matrix4(), []), shirts = useMemo(() => walkers.map((_, i) => new Color(SHIRTS[(i * 3 + seed) % SHIRTS.length])), [walkers, seed])
   useEffect(() => () => levels.forEach((l) => l.geometry.dispose()), [levels])
   useFrame(({ camera }, raw) => {

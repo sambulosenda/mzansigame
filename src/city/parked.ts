@@ -7,7 +7,7 @@ import type { City } from './data'
 import { hasParking } from './layout'
 import { walkLine } from './props'
 
-const PAINTS = ['#f2f2ef', '#c9ccd0', '#8b9096', '#2b2f36', '#9e2b2b', '#2c4f7c', '#e8e4da', '#5a6a5c']
+export const PAINTS = ['#f2f2ef', '#c9ccd0', '#8b9096', '#2b2f36', '#9e2b2b', '#2c4f7c', '#e8e4da', '#5a6a5c']
 export type ParkedCar = { x: number; z: number; dx: number; dz: number; colour: string }
 
 /** The buckets of each flower seller, three rows deep. */
@@ -20,7 +20,7 @@ const known = new WeakMap<City, ReturnType<typeof find>>()
 export const parkedCars = (city: City) => { const had = known.get(city) ?? find(city); known.set(city, had); return had }
 
 function find(city: City) {
-  const cars: ParkedCar[] = []
+  const cars: ParkedCar[] = [...(city.away?.cars ?? [])]
   for (const s of city.streets) {
     if (!hasParking(s)) continue
     walkLine(s.line, 6.2, ([x, z], [dx, dz]) => {
@@ -37,5 +37,5 @@ function find(city: City) {
     }, 5)
   }
   const ring = ({ x, z, dx, dz }: ParkedCar) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]): Pt => [x + dx * 2.05 * a - dz * 0.88 * b, z + dz * 2.05 * a + dx * 0.88 * b])
-  return { cars, solids: [...cars.map(ring), cartRing(), ...flowerRings(city.props.flowers)].map((r) => ({ ring: r, top: 1e4 })) }
+  return { cars, solids: [...cars.map(ring), ...(city.away ? [] : [cartRing()]), ...flowerRings(city.props.flowers)].map((r) => ({ ring: r, top: 1e4 })) }
 }

@@ -4,3 +4,4 @@ data/raw
 *.tsbuildinfo
 shots
 dist-friends
+data/raw-seapoint

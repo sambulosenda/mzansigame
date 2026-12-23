@@ -41,7 +41,7 @@ import { FirstThursday, Hung } from './FirstThursday'
 import { ahead, buildPassing } from './route'
 import type { Lane } from './route'
 import { RENT, goal, hiring, shiftOver } from './rules'
-import { board, did, hire, inRoom, rank, reachStop, save, say, tick, useLife, world } from './store'
+import { arrived, board, did, hire, inRoom, rank, reachStop, save, say, tick, useLife, world } from './store'
 import { Sound } from '../sound/Sound'
 import { CARS, TAXIS, fleet, hull, inRoad, moveCars, moveTaxis, start, startTaxis } from './taxis'
 import type { Taxi } from './taxis'
@@ -51,6 +51,7 @@ const STILL = walk(), SHOPPER = walk()
 const usable = (s: Spot) => {
   const { life } = useLife.getState()
   if (s.id === 'braai' || s.id === 'band' || s.id.startsWith('gallery')) return !!life && nightOpen(life.week, life.day, life.time)
+  if (s.id === 'seapoint') return !shared.now
   return s.id.startsWith('table') ? !dining.busy[Number(s.id.slice(5))] : s.id !== 'dorm' || life?.lodging === 'dorm'
 }
 
@@ -74,7 +75,7 @@ export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; 
       world.put(s.at, id === 'home' || id === 'dorm' || id === 'cart' ? [s.face[1], -s.face[0]] : [-s.face[0], -s.face[1]])
     }
     shared.lengths = [places.loop.path.length, places.loop.cars.path.length]
-    useLife.setState({ ready: true })
+    arrived('town')
     return () => useLife.setState({ ready: false })
   }, [city, places])
 
@@ -88,7 +89,7 @@ export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; 
       <Sellers city={city} places={places} material={mats.still} />
       {playing && <Clock guide={guide} places={places} />}
       {playing && <Labels city={city} places={places} />}
-      {playing && <Pointer city={city} places={places} />}
+      {playing && <Pointer city={city} find={() => targetOf(places)} />}
       <Restaurant city={city} assets={assets} street={street} solid={solid} still={mats.still} />
       <Round city={city} places={places} crowdMaterial={crowd} still={mats.still} />
       <Coffee city={city} solid={solid} crowd={crowd} still={mats.still} />
@@ -100,7 +101,7 @@ export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; 
 }
 
 /** Game minutes in a real second. */
-const RATE = 0.5
+export const RATE = 0.5
 /** Runs the clock. Also works out what is in reach and where the next goal is. */
 function Clock({ guide, places }: { guide: ReturnType<typeof createGuide>; places: Places }) {
   const wait = useRef(0), sinceSave = useRef(0)
@@ -284,7 +285,7 @@ function Cars({ city, places, material }: { city: City; places: Places; material
 }
 
 /** One lane of traffic, sharing out the shapes in turn. */
-function Traffic({ city, lane, count, shapes, material, together }: { city: City; lane: Lane; count: number; shapes: Shape[]; material: Material; /** On a shared street the server drives these. */ together?: boolean }) {
+export function Traffic({ city, lane, count, shapes, material, together }: { city: City; lane: Lane; count: number; shapes: Shape[]; material: Material; /** On a shared street the server drives these. */ together?: boolean }) {
   const { cars, kinds } = useMemo(() => {
     const cars = start(lane, count)
     const kinds = [...new Set(shapes)].map((shape) => {
@@ -337,7 +338,7 @@ function Signs({ city, places, material }: { city: City; places: Places; materia
       // Beside where the player stands, not in the way.
       // At the clothes shop it goes on the far side, out of the picture while you try things on.
       const k = s.id === 'clothes' ? -1 : 1, side: Pt = [-s.face[1] * k, s.face[0] * k], x = s.at[0] + side[0] * 1.3, z = s.at[1] + side[1] * 1.3, y = city.ground.heightAt(x, z) + PAVEMENT
-      if (s.id.startsWith('stop')) {
+      if (s.id.startsWith('stop') || s.id === 'seapoint') {
         m.column([x, y, z], 0.04, 0.035, 2.6, POLE, 8, true, LAYER.metal)
         m.box([x, y + 1.95, z], s.face, [0.05, 0.62, 0.5], BLUE, 'fblrtu', LAYER.gloss)
         // A white minibus on the blue plate, both sides.
@@ -447,7 +448,7 @@ function Shopper({ city, places, material }: { city: City; places: Places; mater
 }
 
 /** Name tags over nearby places. */
-function Labels({ city, places }: { city: City; places: Places }) {
+export function Labels({ city, places }: { city: City; places: Pick<Places, 'spots'> }) {
   const [shown, setShown] = useState<Spot[]>([])
   const busy = useLife((s) => !!s.panel || s.riding >= 0 || !!s.life?.report), photo = useGame((s) => s.photo)
   const wait = useRef(0)
@@ -466,10 +467,10 @@ function Labels({ city, places }: { city: City; places: Places }) {
 }
 
 /** A ring on the ground and a soft column of light at the next goal. */
-function Pointer({ city, places }: { city: City; places: Places }) {
+export function Pointer({ city, find }: { city: City; find: () => Spot | null }) {
   const ref = useRef<Group>(null), beam = useRef<Mesh>(null)
   useFrame(({ clock }) => {
-    const target = targetOf(places), g = ref.current
+    const target = find(), g = ref.current
     if (!g || !target) return
     const s = useLife.getState(), [x, z] = target.at
     g.visible = !s.panel && s.riding < 0 && !useGame.getState().photo

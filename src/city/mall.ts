@@ -123,6 +123,6 @@ export function addMall(city: City, area: (x: number, z: number) => { m: Mesher 
   const roofed = unpackRing(props.flowerMarket)
   // Tents stand out on the pavement; under the roof there are only the flowers.
   spots(city, props.flowers).forEach((s, i, all) => flowers(on(s), s, hex([0x7f9a5a, 0x2f7d6a, 0x9cc0b8][i % 3]), i >= all.length - 3, dice(s)))
-  flowerRoof(area(...roofed[0]).m, roofed, city.ground.heightAt)
+  if (roofed.length) flowerRoof(area(...roofed[0]).m, roofed, city.ground.heightAt)
   berlinWall(area(...WALL_AT).m, city)
 }

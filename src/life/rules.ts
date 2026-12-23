@@ -256,6 +256,18 @@ export function endBar(s: Life): Life {
 
 export const boardTaxi = (s: Life): Life => mark(pay(s, 'taxi', -FARE), 'ride')
 
+/** Minutes between Long Street and Sea Point, waiting included. */
+export const FAR = 25
+/** A taxi to another part of the city. Nobody is left stranded: with less than the fare, the driver takes what there is. */
+export const rideFar = (s: Life): Life => pass(mark(pay(s, 'taxi', -Math.min(FARE, s.cash)), 'ride'), FAR)
+const SEA_AIR = 8
+/** The sea lifts everyone's mood, once a day. */
+export function seaAir(s: Life): Life {
+  if (s.did.includes('see:sea')) return s
+  const t = mark(s, 'see:sea')
+  return { ...t, mood: clamp(t.mood + SEA_AIR) }
+}
+
 /** Pays the week's rent, or a week up front to get a lost room back. */
 export const payRent = (s: Life): Life => (s.rentPaid || s.cash < RENT ? s : { ...pay(s, 'rent', -RENT), rentPaid: true, lodging: 'room' })
 

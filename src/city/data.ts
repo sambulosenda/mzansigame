@@ -6,14 +6,17 @@ import { createVenue } from './venue'
 import { kioskRings } from './kiosks'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
+import type { LampPost } from './lamps'
+import type { ParkedCar } from './parked'
 
-const get = async <T,>(name: string): Promise<T> => {
-  const res = await fetch(`./city/${name}.json`)
+/** Reads one of the map files. Each part of the city keeps its own folder. */
+export const get = async <T,>(name: string, from = 'city'): Promise<T> => {
+  const res = await fetch(`./${from}/${name}.json`)
   if (!res.ok) throw new Error(`Could not load ${name} (${res.status})`)
   return res.json()
 }
 
-type Files = { ground: GroundFile; mountain: MountainFile; buildings: CityFile; streets: StreetsFile; props: PropsFile }
+export type Files = { ground: GroundFile; mountain: MountainFile; buildings: CityFile; streets: StreetsFile; props: PropsFile }
 
 export async function loadCity() {
   const [ground, mountain, buildings, streets, props] = await Promise.all([
@@ -47,6 +50,19 @@ export function readCity({ ground, mountain, buildings, streets, props }: Files)
   }
 }
 
-export type City = ReturnType<typeof readCity>
+/** What is different in a part of the city away from Long Street, such as Sea Point. */
+export type Away = {
+  /** The same place without the shore, for laying streets on. */
+  land: City
+  posts: LampPost[]
+  cars: ParkedCar[]
+  /** Where people may walk: up to the barriers and the water. */
+  within: (x: number, z: number) => boolean
+  /** What the sign at the top of the screen says, where no street is near. */
+  label: (x: number, z: number) => string
+  /** The middle of it. Far walls that face away from here are never seen. */
+  heart: Pt
+}
+export type City = ReturnType<typeof readCity> & { away?: Away }
 export type Building = City['near'][number]
 export type Street = City['streets'][number]

@@ -10,8 +10,9 @@ export type LampPost = { foot: V3; /** Unit step from the post towards the road.
 /** Lamps put up for an evening, such as the strings over First Thursdays. `power` is a share of a street lamp's. */
 export const festive: { at: V3; power: number }[] = []
 
-/** Down both sides of Long Street in turn. */
+/** Down both sides of Long Street in turn. Other places say where theirs are. */
 export function lampPosts(city: City): LampPost[] {
+  if (city.away) return city.away.posts
   const out: LampPost[] = []
   walkLine(city.route, 32, (p, d, i) => {
     const side = i % 2 ? 1 : -1, x = p[0] - d[1] * 6.1 * side, z = p[1] + d[0] * 6.1 * side, y = city.ground.heightAt(x, z)

@@ -13,11 +13,11 @@ import { tube } from './loft'
 import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
 
-const TRUNK = hex(0x8a7a66), LEAF = [0x6f8a4c, 0x7d9652, 0x5f7d48, 0x8a9a58], METAL = hex(0x3b4046)
+export const TRUNK = hex(0x8a7a66), LEAF = [0x6f8a4c, 0x7d9652, 0x5f7d48, 0x8a9a58], METAL = hex(0x3b4046)
 const LAMP = hex(0x8d9496)
 
 /** A leafy card centred on `at`, shaded as part of a round crown around `heart`. */
-function card(leaves: Mesher, at: V3, heart: V3, size: number, r: () => number, colour: Rgb) {
+export function card(leaves: Mesher, at: V3, heart: V3, size: number, r: () => number, colour: Rgb) {
   const a = r() * 6.3, tilt = (r() - 0.5) * 1.8, roll = r() * 6.3
   const right: V3 = [Math.cos(a), 0, Math.sin(a)], up: V3 = [-Math.sin(a) * Math.sin(tilt), Math.cos(tilt), Math.cos(a) * Math.sin(tilt)]
   const out: V3 = [at[0] - heart[0], at[1] - heart[1] + 0.6, at[2] - heart[2]], len = Math.hypot(...out) || 1

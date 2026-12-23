@@ -15,7 +15,8 @@ const TOUCH = RADIUS - 0.005
 
 function create(city: City) {
   const still = createCollider([...city.walls.solids, ...city.far.map((b): Solid => ({ ring: b.ring, top: b.base + b.height })), ...parkedCars(city).solids, ...buildFixtures(city).flatMap((f) => f.footings)])
-  const { clear, resolve, add } = still
+  const { resolve, add } = still, within = city.away?.within ?? (() => true)
+  const clear = (x: number, z: number, radius: number) => within(x, z) && still.clear(x, z, radius)
 
   /** The nearest place to a point where someone fits. */
   const free = (x: number, z: number): Pt => {

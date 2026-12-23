@@ -11,7 +11,8 @@ import { Joystick } from './Joystick'
 import { LifeHud } from './LifeHud'
 import { Photo, startPhoto } from './Photo'
 
-export function Hud({ goTo }: { goTo: (v: Viewpoint) => void }) {
+type Goes = { goTo: (v: Viewpoint) => void; /** Looks around Sea Point without playing. */ lookAtSea: () => void }
+export function Hud({ goTo, lookAtSea }: Goes) {
   const { street, menu, photo, stats: showStats, set } = useGame()
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
   const playing = useLife((s) => !!s.life), still = useLife((s) => !!s.panel || s.riding >= 0 || !!s.life?.report)
@@ -34,7 +35,7 @@ export function Hud({ goTo }: { goTo: (v: Viewpoint) => void }) {
       </div>
       {showStats && <Speed />}
       {touch && !still && <Joystick />}
-      {menu && <Menu goTo={goTo} />}
+      {menu && <Menu goTo={goTo} lookAtSea={lookAtSea} />}
     </>
   )
 }
@@ -52,7 +53,7 @@ function Speed() {
   )
 }
 
-function Menu({ goTo }: { goTo: (v: Viewpoint) => void }) {
+function Menu({ goTo, lookAtSea }: Goes) {
   const { stats: showStats, set } = useGame()
   const playing = useLife((s) => !!s.life), friends = useFriends((s) => !!SERVER && s.phase !== 'off')
   const [sound, setHeard] = useState(soundOn)
@@ -85,6 +86,7 @@ function Menu({ goTo }: { goTo: (v: Viewpoint) => void }) {
             <li>There are three jobs: the coffee cart on Church Street, Auntie Joy’s stall on Greenmarket Square and Uncle Faiez’s taxi on Long Street. The last shifts start at {clock(STALL.lastStart)}.</li>
             <li>Eat before Food runs low, and sleep in your room from {clock(BEDTIME)}.</li>
             <li>Taxis stop at the blue signs. They cost {rand(FARE)} and save your legs.</li>
+            <li>For the sea, catch the Sea Point taxi at Long and Castle.</li>
           </ul>
         </>}
         {!playing && !friends && <h3 className="mt-5 font-bold">Go to a viewpoint</h3>}
@@ -94,6 +96,7 @@ function Menu({ goTo }: { goTo: (v: Viewpoint) => void }) {
               <button className="min-h-12 w-full border-b border-slate-200 py-2 text-left" onClick={() => { goTo(v); close() }}>{v.name}</button>
             </li>
           ))}
+          <li><button className="min-h-12 w-full border-b border-slate-200 py-2 text-left" onClick={() => { lookAtSea(); close() }}>Sea Point Promenade</button></li>
         </ul>}
         <button className={`${option} mt-4 w-full bg-slate-200`} onClick={() => set({ menu: false, bare: true })}>Hide controls for a screenshot</button>
         <p className="mt-1 text-sm text-slate-600">Tap the screen to bring them back.</p>

@@ -54,7 +54,7 @@ export function buildLane(city: Streets, off: number): Lane {
 }
 
 /** Shifts a loop of road sideways into a lane, and finds the robots along it. */
-function layLane(city: Streets, line: Pt[], off: number): Lane {
+export function layLane(city: Streets, line: Pt[], off: number): Lane {
   const middle = createPath(line)
   // Shift into the lane, then round off the corners by averaging nearby points.
   const n = Math.round(middle.length / 2)

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { compass } from '../life/compass'
 import type { SpotId } from '../life/places'
-import { DAYS, FARE, RENT, clock, goal, rand } from '../life/rules'
+import { DAYS, FAR, FARE, RENT, clock, goal, rand } from '../life/rules'
 import type { Goal, Life } from '../life/rules'
 import { forecast } from '../life/weather'
 import { NIGHT, isFirstThursday, nightOpen } from '../life/nights'
@@ -56,6 +56,7 @@ export function LifeHud({ touch }: { touch: boolean }) {
 
 /** Says which place the arrow means, so nobody has to guess what "a shift" is. */
 function aimed({ text, spot }: Goal, aim: SpotId | null) {
+  if (aim === 'town') return 'Taxi back to Long Street'
   const place = spot === 'work' ? { stall: 'Auntie Joy’s stall', crew: 'Uncle Faiez’s taxi', cart: 'the coffee cart' }[aim as string] : spot === 'cafe' ? { cafe: 'the Corner café', fruit: 'the fruit stall' }[aim as string] : undefined
   if (!place) return text
   return spot === 'cafe' ? `${text} at ${place}` : text.startsWith('Work another') ? `Work again at ${place}` : `${text} at ${place}`
@@ -130,6 +131,7 @@ function Action({ touch }: { touch: boolean }) {
     text = VERBS[near] ?? (near.startsWith('table') ? 'Sit down' : near.startsWith('gallery') ? 'Look at the pictures' : 'Wait for a taxi')
     if (near === 'home' && life?.lodging === 'dorm') text = `Get your room back for ${rand(RENT)}`
     if (near.startsWith('stop')) hint = Number(near.slice(4)) < 4 ? 'Goes up Long Street, then back down Loop' : 'Goes down Loop Street, then back up Long'
+    if (near === 'seapoint' || near === 'town') { text = near === 'town' ? `Taxi to Long Street for ${rand(Math.min(FARE, life?.cash ?? FARE))}` : `Taxi to Sea Point for ${rand(FARE)}`; hint = near === 'town' ? `About ${FAR} minutes, back to Long and Castle` : `The promenade and the beach, about ${FAR} minutes away` }
     if (near === 'crew') hint = 'Call people in, collect fares, give change'
     if (near.startsWith('gallery')) hint = life?.did.includes(near) ? 'You’ve been here tonight, but look as long as you like' : 'Two pictures, and the stories behind them'
     if (near === 'cart') hint = 'Take orders, make coffee, earn tips'
