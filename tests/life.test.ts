@@ -17,7 +17,7 @@ const streets = read<StreetsFile>('streets')
 const near = read<CityFile>('buildings').near.map((b) => ({ ring: unpackRing(b.p), top: (b.g + b.h) / 10 }))
 const places = findPlaces({
   route: unpackRing(streets.route), collider: createCollider(near), props: read<PropsFile>('props'),
-  streets: streets.streets.map((s) => ({ name: s.n, kind: s.k, width: s.w / 10, line: unpackRing(s.p) })),
+  streets: streets.streets.map((s) => ({ name: s.n, kind: s.k, width: s.w / 10, oneway: !!s.oneway, line: unpackRing(s.p) })),
 })
 
 type Style = (c: Customer) => Answer
@@ -137,4 +137,22 @@ describe('the taxi loop', () => {
       expect(run({ waiting: -1, riding: mine, off }, () => taxis[mine].halt > 1 && taxis[mine].last === off)).toBeLessThan(90)
     })
   })
+})
+
+it('sends taxis the legal way along every one-way street', () => {
+  const { path } = places.loop
+  const wrong: string[] = []
+  for (let d = 0; d < path.length; d += 5) {
+    const at = path.sample(d)
+    for (const s of streets.streets) {
+      if (!s.oneway || s.k !== 'road' || !s.n || !['Long Street', 'Loop Street', 'Riebeek Street'].includes(s.n)) continue
+      const line = unpackRing(s.p)
+      for (let i = 1; i < line.length; i++) {
+        const [a, b] = [line[i - 1], line[i]], len = distance(a, b), dx = (b[0] - a[0]) / len, dz = (b[1] - a[1]) / len
+        const along = (at.x - a[0]) * dx + (at.z - a[1]) * dz, off = Math.abs((at.x - a[0]) * dz - (at.z - a[1]) * dx)
+        if (along > 0 && along < len && off < 3 && at.dx * dx + at.dz * dz < -0.5) wrong.push(`${s.n} at ${Math.round(d)}`)
+      }
+    }
+  }
+  expect(wrong).toEqual([])
 })

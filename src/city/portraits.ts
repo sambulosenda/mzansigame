@@ -51,6 +51,18 @@ const PLAIN: Partial<Look> = { upper: 'sash', gable: 'none', grand: false, balco
 
 /** Listed from the sea end up towards the mountain. docs/reference-photos.md says which photographs each one follows. */
 const PORTRAITS: Portrait[] = [
+  { // Grey block with the dark canopy, above Strand Street.
+    at: [197, -238],
+    look: { skin: skin(0x9a9c9e, 0x2a2622), upper: 'strip', shop: 'modern', shopFrame: BLACK, canopy: true, grand: true },
+  },
+  { // Narrow red-brick front with one curved gable, beside it.
+    at: [192, -225], height: 11.6, storeys: 1, gables: 1,
+    look: { ...PLAIN, skin: skin(0xa85a3c, 0x2f4a3c, hex(0xc07a55)), upper: 'arched', gable: 'curved', grand: true, balconies: 0, shopFrame: hex(0x5a2f22) },
+  },
+  { // Brick and white slab across the road.
+    at: [226, -214],
+    look: { skin: { ...skin(0xffffff, 0x3a3a3a, WHITE, LAYER.brick), colour: [1, 1, 1] }, upper: 'strip', shop: 'modern', canopy: true, grand: true },
+  },
   { // Old YMCA, 44 Long Street, in the dark paint of 2018.
     at: [133, -164], height: 16.4, storeys: 3, pilasters: true, band: WHITE,
     look: { ...PLAIN, sign: 0, skin: skin(0x7b8286, 0xf3efe6), grand: true, ironRoof: hex(0x9aa09e) },
