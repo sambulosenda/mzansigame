@@ -17,6 +17,7 @@ import { buildMountain, mountainMaterial, plateauRim } from './mountain'
 import { Post } from './Post'
 import { carGeometry, personGeometry, taxiGeometry } from './loft'
 import { buildFixtures, createPath, walkLine } from './props'
+import { RobotLights } from './RobotLights'
 import { PAVEMENT, ROAD, buildGround, buildStreets } from './streets'
 
 /** Everyone else keeps a steady walk; the player's stride follows the controls. */
@@ -59,6 +60,7 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
       <Parked city={city} material={mats.city} />
       <People city={city} material={mats.crowd} />
       <Body city={city} material={mats.player} />
+      <RobotLights city={city} />
       <Tablecloth city={city} />
       <Mirror street={street} size={assets.phone ? 128 : 256} />
       <Post phone={assets.phone} />

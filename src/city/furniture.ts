@@ -1,8 +1,8 @@
 /** Robots (traffic lights), street name plates, bus stops, benches and bins. */
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
-import type { City } from './data'
-import { approaches, hasParking, junctions, leftOf, onRoad } from './layout'
+import type { City, Street } from './data'
+import { approaches, hasParking, junctions, leftOf, onRoad, once } from './layout'
 import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
 import { stopPlate, streetPlate, symbolPlate } from './plates'
@@ -12,11 +12,30 @@ const YELLOW = hex(0xe0a81c), BLACK = hex(0x17191b), WHITE = hex(0xf2f1ec), POLE
 const PAINT: Rgb = [1, 1, 1]
 type Area = [number, number, number, number]
 
+const step = (p: Pt, d: Pt, by: number): Pt => [p[0] + d[0] * by, p[1] + d[1] * by]
+const isFree = (city: City, [x, z]: Pt) => !city.collider.solidAt(x, city.ground.heightAt(x, z) + 1, z)
+
+export type RobotPost = { at: Pt; foot: number; /** The way its lenses look. */ back: Pt; street: Street; /** Where its traffic waits. */ line: Pt; to: Pt }
+
+/** Robots stand on both kerbs, facing the traffic they stop. */
+export const robotPosts = once((city: City): RobotPost[] => {
+  const out: RobotPost[] = []
+  for (const { at: line, to, street } of approaches(city))
+    for (const side of [1, -1]) {
+      const at = step(line, leftOf(to), (street.width / 2 + 0.55) * side)
+      if (isFree(city, at) && !out.some((o) => distance(o.at, at) < 1.2)) out.push({ at, foot: city.ground.heightAt(...at) + 0.18, back: [-to[0], -to[1]], street, line, to })
+    }
+  return out
+})
+
+export const LENSES = [0x2fd47a, 0xf0a828, 0xe23b38], LENS = 0.12
+/** Middle of lens `k` (green, orange, red from the bottom), `out` metres in front of the pole. */
+export const lensAt = ({ at, foot, back }: RobotPost, k: number, out: number): V3 => [at[0] + back[0] * out, foot + 2.79 + k * 0.33, at[1] + back[1] * out]
+
 export function addFurniture(city: City, area: (x: number, z: number) => { m: Mesher }) {
-  const { ground, collider, props } = city
-  const free = ([x, z]: Pt) => !collider.solidAt(x, ground.heightAt(x, z) + 1, z)
+  const { ground, props } = city
+  const free = (p: Pt) => isFree(city, p)
   const y = ([x, z]: Pt) => ground.heightAt(x, z) + 0.18
-  const step = (p: Pt, d: Pt, by: number): Pt => [p[0] + d[0] * by, p[1] + d[1] * by]
   const pole = (m: Mesher, p: Pt, high: number, r: number, colour: Rgb) => m.column([p[0], y(p), p[1]], r, r, high, colour, 8, true, LAYER.metal)
   /** Flat sign at height `up`, readable from both sides. `face` is the way its front looks. */
   const plate = (m: Mesher, p: Pt, face: Pt, up: number, wide: number, high: number, front: Area, back: Area | null = front) => {
@@ -27,30 +46,25 @@ export function addFurniture(city: City, area: (x: number, z: number) => { m: Me
     if (back) m.quad(at(w, 0, -0.02), at(-w, 0, -0.02), at(-w, high, -0.02), at(w, high, -0.02), PAINT, LAYER.plates, back)
     else m.quad(at(w, 0, -0.02), at(-w, 0, -0.02), at(-w, high, -0.02), at(w, high, -0.02), POLE, LAYER.metal)
   }
-  const meets = junctions(city), taken: Pt[] = []
+  const meets = junctions(city), taken: Pt[] = robotPosts(city).map((r) => r.at)
   const claim = (p: Pt, room = 1.2) => free(p) && !taken.some((t) => distance(t, p) < room) && !!taken.push(p)
 
-  // Yellow poles with white-rimmed black heads, on both kerbs, facing the traffic they stop.
-  for (const { at, to, street } of approaches(city)) {
-    const left = leftOf(to), back: Pt = [-to[0], -to[1]], go = street.name === 'Long Street'
-    for (const side of [1, -1]) {
-      const p = step(at, left, (street.width / 2 + 0.55) * side)
-      if (!claim(p)) continue
-      const { m } = area(...p), foot = y(p)
-      pole(m, p, 3.7, 0.06, YELLOW)
-      m.box([p[0], foot + 2.55, p[1]], [left[0], left[1]], [0.46, 1.16, 0.07], WHITE, 'fblrt', LAYER.gloss)
-      const head = step(p, back, 0.12)
-      m.box([head[0], foot + 2.6, head[1]], [left[0], left[1]], [0.36, 1.06, 0.2], BLACK, 'fblrt', LAYER.gloss)
-      ;[0x2fd47a, 0xf0a828, 0xe23b38].forEach((c, k) => {
-        const lit = k === (go ? 0 : 2), lens = step(p, back, 0.225), h = foot + 2.79 + k * 0.33, right: Pt = [back[1], -back[0]]
-        const rim = Array.from({ length: 10 }, (_, i): V3 => { const a = (i / 10) * Math.PI * 2; return [lens[0] + right[0] * Math.cos(a) * 0.12, h + Math.sin(a) * 0.12, lens[1] + right[1] * Math.cos(a) * 0.12] })
-        rim.forEach((v, i) => i > 1 && m.face(rim[0], rim[i - 1], v, lit ? hex(c) : shade(hex(c), 0.12), LAYER.plain))
-      })
-      // One-way arrow for drivers about to turn into Long Street's traffic.
-      const cross = meets.find((j) => distance(j.at, at) < 22 && [j.a, j.b].some((r) => r.street.name === street.name))
-      const other = cross && [cross.a, cross.b].find((r) => r.street.name !== street.name)
-      if (other?.street.oneway) plate(m, step(p, back, 0.1), back, 1.95, 0.62, 0.3, symbolPlate('oneway', other.dir[0] * left[0] + other.dir[1] * left[1] > 0), null)
-    }
+  // Yellow poles with white-rimmed black heads. The lit lens is drawn by RobotLights, since it changes.
+  for (const post of robotPosts(city)) {
+    const { at: p, foot, back, street, line, to } = post, left = leftOf(to), { m } = area(...p), right: Pt = [back[1], -back[0]]
+    pole(m, p, 3.7, 0.06, YELLOW)
+    m.box([p[0], foot + 2.55, p[1]], left, [0.46, 1.16, 0.07], WHITE, 'fblrt', LAYER.gloss)
+    const head = step(p, back, 0.12)
+    m.box([head[0], foot + 2.6, head[1]], left, [0.36, 1.06, 0.2], BLACK, 'fblrt', LAYER.gloss)
+    LENSES.forEach((c, k) => {
+      const [x, h, z] = lensAt(post, k, 0.225)
+      const rim = Array.from({ length: 10 }, (_, i): V3 => { const a = (i / 10) * Math.PI * 2; return [x + right[0] * Math.cos(a) * LENS, h + Math.sin(a) * LENS, z + right[1] * Math.cos(a) * LENS] })
+      rim.forEach((v, i) => i > 1 && m.face(rim[0], rim[i - 1], v, shade(hex(c), 0.12), LAYER.plain))
+    })
+    // One-way arrow for drivers about to turn into Long Street's traffic.
+    const cross = meets.find((j) => distance(j.at, line) < 22 && [j.a, j.b].some((r) => r.street.name === street.name))
+    const other = cross && [cross.a, cross.b].find((r) => r.street.name !== street.name)
+    if (other?.street.oneway) plate(m, step(p, back, 0.1), back, 1.95, 0.62, 0.3, symbolPlate('oneway', other.dir[0] * left[0] + other.dir[1] * left[1] > 0), null)
   }
 
   // A pole on one corner of each junction, carrying the names of both streets.
