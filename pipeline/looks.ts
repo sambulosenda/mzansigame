@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fromUrl } from 'geotiff'
 import proj4 from 'proj4'
 import sharp from 'sharp'
+import { FloatType } from 'three'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { AREA, RAW_DIR, toLonLat, toWorld } from './area'
 import { retry } from './net'
 import { LOOKS, TINT_LEVEL } from '../src/shared/looks'
@@ -62,7 +64,21 @@ async function packSky() {
   // Only the half above the horizon is ever seen.
   await sharp(picture, { limitInputPixels: false }).extract({ left: 0, top: 0, width: width!, height: Math.round(height! / 2) })
     .resize(4096, 1024, { fit: 'fill' }).jpeg({ quality: 84, mozjpeg: true }).toFile(`${OUT}/sky.jpg`)
-  writeFileSync(`${OUT}/sky.hdr`, await cached(`${FILES}/HDRIs/hdr/1k/${AREA.sky}_1k.hdr`))
+  await packLight(await cached(`${FILES}/HDRIs/hdr/1k/${AREA.sky}_1k.hdr`))
+}
+
+/** The sky's brightness as a PNG, because many hosts refuse .hdr files: colour in the top half, its power of two in the bottom half. */
+async function packLight(file: Buffer) {
+  const { width, height, data } = new HDRLoader().setDataType(FloatType).parse(new Uint8Array(file).buffer) as { width: number; height: number; data: Float32Array }
+  const out = Buffer.alloc(width * height * 2 * 3)
+  for (let i = 0; i < width * height; i++) {
+    const rgb = data.subarray(i * 4, i * 4 + 3), power = Math.ceil(Math.log2(Math.max(...rgb, 1e-6)))
+    for (let k = 0; k < 3; k++) {
+      out[i * 3 + k] = Math.round((rgb[k] / 2 ** power) * 255)
+      out[(width * height + i) * 3 + k] = power + 128
+    }
+  }
+  await sharp(out, { raw: { width, height: height * 2, channels: 3 } }).png({ compressionLevel: 9 }).toFile(`${OUT}/sky-light.png`)
 }
 
 /** Sentinel-2 true colour, straightened from the satellite's grid onto the game's metres. */

@@ -1,18 +1,36 @@
 /** Everything photographic the street needs: surfaces, sky and the satellite picture. */
 import {
-  ClampToEdgeWrapping, DataTexture, DataUtils, EquirectangularReflectionMapping, FloatType, HalfFloatType, LinearFilter, LinearSRGBColorSpace,
+  ClampToEdgeWrapping, DataTexture, DataUtils, EquirectangularReflectionMapping, HalfFloatType, LinearFilter, LinearSRGBColorSpace,
   RGBAFormat, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3,
 } from 'three'
-import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { loadSurfaces } from './surfaces'
 
 /** Compass bearing of the sun: north-west, so the mountain's city face and one side of Long Street are lit. */
 const SUN_BEARING = 318
 
+/** Reads back the sky's brightness: colour in the top half of the picture, its power of two in the bottom half. */
+async function readLight() {
+  const response = await fetch('./looks/sky-light.png')
+  if (!response.ok) throw new Error(`sky-light.png: ${response.status}`)
+  const picture = await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none' })
+  const { width } = picture, height = picture.height / 2
+  const canvas = Object.assign(document.createElement('canvas'), { width, height: height * 2 })
+  const paint = canvas.getContext('2d', { willReadFrequently: true })!
+  paint.drawImage(picture, 0, 0)
+  picture.close()
+  const bytes = paint.getImageData(0, 0, width, height * 2).data
+  const data = new Float32Array(width * height * 4)
+  for (let i = 0; i < width * height; i++) {
+    const scale = 2 ** (bytes[(width * height + i) * 4] - 128) / 255
+    for (let k = 0; k < 3; k++) data[i * 4 + k] = bytes[i * 4 + k] * scale
+    data[i * 4 + 3] = 1
+  }
+  return { width, height, data }
+}
+
 /** Turns the photographed sky so its sun stands at our bearing, and takes the sun itself out of the soft light. */
 async function loadSky() {
-  const raw = await new HDRLoader().setDataType(FloatType).loadAsync('./looks/sky.hdr')
-  const { width, height, data } = raw.image as { width: number; height: number; data: Float32Array }
+  const { width, height, data } = await readLight()
   let best = 0, at = 0
   for (let i = 0; i < width * height; i++) {
     const v = data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]
@@ -30,7 +48,6 @@ async function loadSky() {
       const from = (y * width + x) * 4, to = (y * width + ((x + shift + width) % width)) * 4
       for (let k = 0; k < 4; k++) turned[to + k] = DataUtils.toHalfFloat(Math.min(data[from + k], 12))
     }
-  raw.dispose()
   const light = new DataTexture(turned, width, height, RGBAFormat, HalfFloatType)
   light.mapping = EquirectangularReflectionMapping
   light.colorSpace = LinearSRGBColorSpace
