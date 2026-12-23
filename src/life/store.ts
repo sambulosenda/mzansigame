@@ -100,12 +100,23 @@ export function say(text: string) {
 /** How things stood when the player got into a taxi. Kept as the save until the ride ends, so leaving halfway costs nothing. */
 let beforeRide: Save | null = null
 
+/** The tab that wrote the save in the browser now. */
+const owner = () => { try { return (JSON.parse(localStorage.getItem(KEY) ?? 'null') as Save | null)?.by } catch { return undefined } }
+/** True once this tab has written the week it is playing. */
+let mine = false
+/** Another tab has taken the week over, so this one stops. */
+function handOver() { mine = false; close(); set({ saved: readSave(), elsewhere: true }) }
+
 export function save() {
   const { life } = get()
   if (!life) return
+  // Another tab may have saved something newer before this one was told.
+  const last = owner()
+  if (mine && last && last !== TAB) return handOver()
   const record: Save = get().riding >= 0 && beforeRide ? beforeRide : { life, at: [player.x, player.z] }
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...record, by: TAB }))
+    mine = true
     set({ saved: record, canSave: true })
   } catch { set({ saved: record, canSave: false }) }
 }
@@ -138,6 +149,7 @@ export const crowd: {
 } = { stand: () => {}, come: () => {}, out: () => {}, leave: () => {} }
 
 export function begin(fresh: boolean) {
+  mine = false
   set({ elsewhere: false })
   const { saved } = get()
   if (fresh || !saved) {
@@ -472,8 +484,9 @@ useLife.subscribe((s, was) => {
 addEventListener('pagehide', save)
 // The tab that opened the week last keeps it. Any other stops, so an old copy never overwrites a newer one.
 addEventListener('storage', (e) => {
-  if (e.key !== KEY && e.key !== null) return
-  set({ saved: readSave() })
-  if (get().life) { close(); set({ elsewhere: true }) }
+  // Late news of an older save doesn't stop the tab that has saved since.
+  if ((e.key !== KEY && e.key !== null) || (mine && owner() === TAB)) return
+  if (get().life) handOver()
+  else set({ saved: readSave() })
 })
 document.addEventListener('visibilitychange', () => { if (document.hidden) save() })
