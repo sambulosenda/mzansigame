@@ -43,10 +43,10 @@ const TOWN: Choice[] = [
 /** On a First Thursday there is only one place to be. */
 const NIGHT_OUT = task('Visit two galleries tonight', 'Church Street, 17:00 to 21:00', ['gallery0', 'gallery1', 'gallery2', 'gallery3'], 2)
 
-/** Steps through a list so nothing comes back until the rest have had a turn. The step has no factor in common with the length. */
+/** Steps through a list so nothing comes back until the rest have had a turn. The step has no factor in common with the length. A stand-in comes from further along, so it isn’t yesterday’s or tomorrow’s. */
 const turn = (list: Choice[], n: number, step: number, day: number) => {
   const pick = list[(n * step) % list.length]
-  return pick.not?.(day) ? list[(n * step + 1) % list.length] : pick
+  return pick.not?.(day) ? list[(n * step + 3) % list.length] : pick
 }
 export function tasksFor(week: number, day: number): Task[] {
   const n = (week - 1) * 7 + day - 1
