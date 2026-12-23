@@ -96,11 +96,14 @@ function Room({ venue, assets, street, solid, still }: { venue: Venue; assets: A
     // Diners breathe and lean a little as they talk.
     people.current.forEach((mesh, k) => {
       if (!mesh) return
+      let n = 0
       SEATS.forEach(({ table, side }, i) => {
-        const on = seats.current[i].here && i % KINDS.length === k, { s: a, t: b } = TABLES[table], sway = Math.sin(c.clock * 0.7 + seats.current[i].turn) * 0.07, [x, y, z] = venue.at(a + side * CHAIR, 0, b)
+        if (!seats.current[i].here || i % KINDS.length !== k) return
+        const { s: a, t: b } = TABLES[table], sway = Math.sin(c.clock * 0.7 + seats.current[i].turn) * 0.07, [x, y, z] = venue.at(a + side * CHAIR, 0, b)
         const dx = -venue.along[0] * side, dz = -venue.along[1] * side
-        mesh.setMatrixAt(i, place(kit.m, x, y, z, dx * Math.cos(sway) - dz * Math.sin(sway), dz * Math.cos(sway) + dx * Math.sin(sway), on ? 0.97 : GONE))
+        mesh.setMatrixAt(n++, place(kit.m, x, y, z, dx * Math.cos(sway) - dz * Math.sin(sway), dz * Math.cos(sway) + dx * Math.sin(sway), 0.97))
       })
+      mesh.count = n
       mesh.instanceMatrix.needsUpdate = true
     })
     const put = (mesh: InstancedMesh, [x, y, z]: readonly [number, number, number], [dx, dz]: Pt, scale = 1) => { mesh.setMatrixAt(0, place(kit.m, x, y, z, dx, dz, scale)); mesh.instanceMatrix.needsUpdate = true }

@@ -9,8 +9,8 @@ import { loadSurfaces } from './surfaces'
 const SUN_BEARING = 318
 
 /** Reads back the sky's brightness: colour in the top half of the picture, its power of two in the bottom half. */
-async function readLight() {
-  const response = await fetch('./looks/sky-light.png')
+async function readLight(from: string) {
+  const response = await fetch(`${from}/sky-light.png`)
   if (!response.ok) throw new Error(`sky-light.png: ${response.status}`)
   const picture = await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none' })
   const { width } = picture, height = picture.height / 2
@@ -29,8 +29,8 @@ async function readLight() {
 }
 
 /** Turns the photographed sky so its sun stands at our bearing, and takes the sun itself out of the soft light. */
-async function loadSky() {
-  const { width, height, data } = await readLight()
+async function loadSky(from: string) {
+  const { width, height, data } = await readLight(from)
   let best = 0, at = 0
   for (let i = 0; i < width * height; i++) {
     const v = data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]
@@ -59,9 +59,11 @@ async function loadSky() {
 
 export async function loadAssets(progress: (done: number) => void) {
   const phone = matchMedia('(pointer: coarse)').matches
+  // Phones get their own, smaller pictures: a quarter of the download, and no larger than they can show.
+  const from = phone ? './looks/phone' : './looks', type = phone ? 'webp' : 'jpg'
   const pictures = new TextureLoader()
   const [surfaces, sky, dome, aerial] = await Promise.all([
-    loadSurfaces(phone ? 512 : 1024, progress), loadSky(), pictures.loadAsync('./looks/sky.jpg'), pictures.loadAsync('./looks/aerial.jpg'),
+    loadSurfaces(phone ? 512 : 1024, (name) => `${from}/${name}.${type}`, progress), loadSky(from), pictures.loadAsync(`${from}/sky.${type}`), pictures.loadAsync(`${from}/aerial.${type}`),
   ])
   dome.colorSpace = aerial.colorSpace = SRGBColorSpace
   dome.wrapS = RepeatWrapping

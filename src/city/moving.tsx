@@ -1,5 +1,6 @@
 /** Helpers for people and vehicles, which are drawn many times from one shape. */
 import { useEffect, useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
 import type { RefObject } from 'react'
 import { Matrix4, PlaneGeometry, Quaternion, ShaderMaterial, Vector3 } from 'three'
 import type { InstancedMesh } from 'three'
@@ -17,6 +18,7 @@ export function Patches({ of, count, size }: { of: RefObject<InstancedMesh | nul
   const geometry = useMemo(() => new PlaneGeometry(...size).rotateX(-Math.PI / 2).translate(0, 0.015, 0), [size[0], size[1]])
   // Shares the owner's positions, so the two never drift apart.
   useEffect(() => { if (ref.current && of.current) ref.current.instanceMatrix = of.current.instanceMatrix }, [of])
+  useFrame(() => { if (ref.current && of.current) ref.current.count = of.current.count })
   return <instancedMesh ref={ref} args={[geometry, patch, count]} frustumCulled={false} />
 }
 

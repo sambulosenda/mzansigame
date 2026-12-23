@@ -167,7 +167,7 @@ const SURFACE = /* glsl */ `
   }
 `
 
-/** Stride of one person, or `'each'` when every copy carries its own in a `gait` attribute: phase, swing and speed. */
+/** Stride of one person, or `'each'` when every copy carries its own in a `gait` attribute: phase, swing, speed, and a number that picks their skin and trousers. */
 export type Walk = { phase: { value: number }; swing: { value: number }; speed: { value: number } } | 'each'
 
 /** Moves legs and arms, and gives each walker their own skin and trousers. */
@@ -175,10 +175,10 @@ const WALKER = {
   colour: `
     if (color.r > 0.99 && color.b < 0.01) {
       vec3 tones[4] = vec3[4](vec3(0.085, 0.036, 0.018), vec3(0.17, 0.078, 0.04), vec3(0.3, 0.16, 0.09), vec3(0.5, 0.3, 0.2));
-      vColor.rgb = tones[(gl_InstanceID * 7 + gl_InstanceID / 3) % 4];
+      vColor.rgb = tones[(WHO * 7 + WHO / 3) % 4];
     } else if (color.g > 0.99 && color.b < 0.01) {
       vec3 cloth[4] = vec3[4](vec3(0.025, 0.035, 0.07), vec3(0.018), vec3(0.16, 0.13, 0.09), vec3(0.05, 0.075, 0.13));
-      vColor.rgb = cloth[(gl_InstanceID * 5 + 1) % 4];
+      vColor.rgb = cloth[(WHO * 5 + 1) % 4];
     }`,
 }
 
@@ -188,7 +188,7 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, mains: SKY.mains, windTime: WIND.time, wind: WIND.strength, lit: SKY.lit, roomAt: SKY.roomAt, roomSize: SKY.roomSize, ...(walk && walk !== 'each' && { walkPhase: walk.phase, walkSwing: walk.swing, walkSpeed: walk.speed }) })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float layer;\nuniform float windTime, wind;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (walk ? `\n${walk === 'each' ? 'attribute vec3 gait;' : 'uniform float walkPhase, walkSwing, walkSpeed;'}\n${GAIT}` : ''))
+      .replace('#include <common>', '#include <common>\nattribute float layer;\nuniform float windTime, wind;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (walk ? `\n#define WHO ${walk === 'each' ? 'int(gait.w + 0.5)' : 'gl_InstanceID'}\n${walk === 'each' ? 'attribute vec4 gait;' : 'uniform float walkPhase, walkSwing, walkSpeed;'}\n${GAIT}` : ''))
       // Colours are stored as square roots to keep dark tones smooth in 8 bits.
       .replace('#include <color_vertex>', `
         vColor = vec4(color.rgb * color.rgb, 1.0);

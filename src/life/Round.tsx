@@ -65,7 +65,7 @@ function Riders({ city, places, material }: { city: City; places: Places; materi
   const kit = useMemo(() => {
     const r = seeded(41, 9)
     const shapes = KINDS.map((kind) => {
-      const geometry = personGeometry(kind), gait = new InstancedBufferAttribute(new Float32Array(EACH * 3), 3)
+      const geometry = personGeometry(kind), gait = new InstancedBufferAttribute(new Float32Array(EACH * 4), 4)
       gait.setUsage(DynamicDrawUsage)
       geometry.setAttribute('gait', gait)
       return { geometry, gait }
@@ -173,7 +173,7 @@ function Riders({ city, places, material }: { city: City; places: Places; materi
       const out = w.out(w.x, w.z), floor = out < 1.15 ? TAXI_FLOOR : out < 2.3 ? ROAD : PAVEMENT
       w.up += (floor - w.up) * Math.min(1, dt * 9)
       const inside = w.state === 'away' && w.hold > 0 && out < 1
-      shapes[kind].gait.setXYZ(slot, w.phase, w.swing, Math.max(0.8, w.speed))
+      shapes[kind].gait.setXYZW(slot, w.phase, w.swing, Math.max(0.8, w.speed), slot)
       mesh.setMatrixAt(slot, place(m, w.x, city.ground.heightAt(w.x, w.z) + w.up, w.z, w.dx, w.dz, w.state === 'none' || inside ? GONE : w.size * (out < 1.15 ? 0.94 : 1)))
     })
     meshes.current.forEach((mesh, k) => { if (mesh) { mesh.visible = busy; mesh.instanceMatrix.needsUpdate = true; shapes[k].gait.needsUpdate = true } })

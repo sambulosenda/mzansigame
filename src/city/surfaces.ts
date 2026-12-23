@@ -45,7 +45,7 @@ function paintSigns(c: CanvasRenderingContext2D, size: number, from: number) {
 
 export type Surfaces = { colour: DataArrayTexture; detail: DataArrayTexture }
 
-export async function loadSurfaces(size: number, progress: (done: number) => void): Promise<Surfaces> {
+export async function loadSurfaces(size: number, file: (name: string) => string, progress: (done: number) => void): Promise<Surfaces> {
   const layer = size * size * 4
   const colour = new Uint8Array(layer * COUNT), detail = new Uint8Array(layer * COUNT)
   const canvas = document.createElement('canvas')
@@ -56,9 +56,9 @@ export async function loadSurfaces(size: number, progress: (done: number) => voi
   const store = (into: Uint8Array, at: number) => into.set(c.getImageData(0, 0, size, size).data, at * layer)
 
   let done = 0
-  await Promise.all(LOOK_NAMES.flatMap((name, i) => [[colour, name], [detail, `${name}-n`]].map(async ([into, file]) => {
-    const res = await fetch(`./looks/${file}.jpg`)
-    if (!res.ok) throw new Error(`Could not load ${file} (${res.status})`)
+  await Promise.all(LOOK_NAMES.flatMap((name, i) => [[colour, name], [detail, `${name}-n`]].map(async ([into, name]) => {
+    const res = await fetch(file(name as string))
+    if (!res.ok) throw new Error(`Could not load ${name} (${res.status})`)
     const image = await createImageBitmap(await res.blob())
     c.drawImage(image, 0, 0, size, size)
     image.close()

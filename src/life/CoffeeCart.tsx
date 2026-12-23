@@ -58,7 +58,7 @@ function Queue({ city, material }: { city: City; material: Material }) {
   const kit = useMemo(() => ({
     m: new Matrix4(), day: -1,
     shapes: KINDS.map((kind) => {
-      const geometry = personGeometry(kind), gait = new InstancedBufferAttribute(new Float32Array(EACH * 3), 3)
+      const geometry = personGeometry(kind), gait = new InstancedBufferAttribute(new Float32Array(EACH * 4), 4)
       gait.setUsage(DynamicDrawUsage)
       geometry.setAttribute('gait', gait)
       return { geometry, gait }
@@ -92,7 +92,7 @@ function Queue({ city, material }: { city: City; material: Material }) {
       if (go) { const step = Math.min(gap, p.speed * dt); p.s += (gs / gap) * step; p.t += (gt / gap) * step; p.phase = (p.phase + strideTurn(step, Math.max(0.5, p.speed))) % (Math.PI * 2) }
       const [x, z] = cartAt(p.s, p.t), mesh = refs.current[i % KINDS.length], slot = Math.floor(i / KINDS.length)
       mesh?.setMatrixAt(slot, place(m, x, cartFloor(city.ground), z, AXIS[0] * p.dx + OUT[0] * p.dz, AXIS[1] * p.dx + OUT[1] * p.dz, p.here ? 0.93 + (i % 3) * 0.03 : GONE))
-      shapes[i % KINDS.length].gait.setXYZ(slot, p.phase, p.swing, Math.max(0.8, p.speed))
+      shapes[i % KINDS.length].gait.setXYZW(slot, p.phase, p.swing, Math.max(0.8, p.speed), slot)
     })
     refs.current.forEach((mesh, k) => { if (mesh) { mesh.instanceMatrix.needsUpdate = true; shapes[k].gait.needsUpdate = true } })
   })

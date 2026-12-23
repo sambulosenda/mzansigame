@@ -48,7 +48,7 @@ The area is set in `pipeline/area.ts`. Behind a proxy, run fetch with `NODE_USE_
 
 `pipeline/buildings.ts` is the only file that knows where building shapes and heights come from. Shapes are OpenStreetMap's. Heights are the City of Cape Town's 2023 laser survey; commercial use of that data is **not confirmed**, so set `USE_CITY_HEIGHTS` to `false` and rebuild to run on open sources only.
 
-`pipeline/looks.ts` packs the scanned surfaces, sky and satellite picture into `public/looks`.
+`pipeline/looks.ts` packs the scanned surfaces, sky and satellite picture into `public/looks`. `npm run city:phone` makes the smaller copies phones download, in `public/looks/phone`.
 
 ## How accurate it is
 

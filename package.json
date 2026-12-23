@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc",
     "city:fetch": "tsx pipeline/fetch.ts",
-    "city:build": "tsx pipeline/build.ts"
+    "city:build": "tsx pipeline/build.ts",
+    "city:phone": "tsx pipeline/phone.ts"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
