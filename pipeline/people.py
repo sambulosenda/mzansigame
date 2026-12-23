@@ -786,8 +786,13 @@ def main():
     save()
 
 
+# Made, but worn by nobody yet. Take a name out of here before using it in `loft.ts`.
+SPARE = {'man.afro', 'man.braids', 'man.cornrows', 'man.under', 'man.short04', 'woman.coils', 'woman.locs', 'woman.ponytail01'}
+
+
 def save():
     OUT.mkdir(parents=True, exist_ok=True)
+    for name in SPARE: del PIECES[name]
     head, blob = {}, bytearray()
     for name, levels in PIECES.items():
         head[name] = []
