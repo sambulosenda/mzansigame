@@ -93,3 +93,8 @@ describe('a round as the gaatjie', () => {
     expect(r.readLife(JSON.stringify(old))!.trip).toBeNull()
   })
 })
+
+it('gives the seats of people who climb out to those still waiting', () => {
+  const full: g.Trip = { ...g.openTrip(() => 0.5), calls: g.PATIENCE, kerb: [2], aboard: [{ people: 3, off: 5, paid: false }, { people: 11, off: 6, paid: true }] }
+  expect(g.call(full, () => 0.1, 60)).toMatchObject({ left: 3, came: [2] })
+})

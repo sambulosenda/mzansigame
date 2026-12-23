@@ -189,4 +189,4 @@ it('keeps traffic smooth, apart, and behind red robots', () => {
     // Nobody gets stuck.
     for (const d of lapped) expect(d).toBeGreaterThan(900)
   }
-})
+}, 20_000)

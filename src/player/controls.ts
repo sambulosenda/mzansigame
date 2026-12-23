@@ -18,7 +18,7 @@ export function useKeyboard() {
       input.y = y / len
     }
     const down = (e: KeyboardEvent) => {
-      if (e.code.startsWith('Shift')) input.run = true
+      if (e.code.startsWith('Shift')) input.shift = true
       if (e.code === 'Escape' && !e.defaultPrevented) useGame.getState().set(useGame.getState().bare ? { bare: false } : { menu: !useGame.getState().menu })
       if (!KEYS[e.code] || !useGame.getState().started) return
       e.preventDefault()
@@ -26,10 +26,10 @@ export function useKeyboard() {
       update()
     }
     const up = (e: KeyboardEvent) => {
-      if (e.code.startsWith('Shift')) input.run = false
+      if (e.code.startsWith('Shift')) input.shift = false
       if (held.delete(e.code)) update()
     }
-    const clear = () => { held.clear(); input.run = false; update() }
+    const clear = () => { held.clear(); input.shift = false; update() }
     addEventListener('keydown', down)
     addEventListener('keyup', up)
     addEventListener('blur', clear)

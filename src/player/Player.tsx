@@ -53,7 +53,7 @@ export function Player({ city }: { city: City }) {
     const push = held || view.shot || view.ride ? 0 : Math.min(1, Math.hypot(input.x, input.y))
     // Build up to speed and slow down over a few steps, like a body with weight.
     const indoors = !!city.venue?.holds(player.x, player.z)
-    const aim = (indoors ? STROLL : input.run ? RUN : WALK) * push
+    const aim = (indoors ? STROLL : input.run || input.shift ? RUN : WALK) * push
     pace.current += (aim - pace.current) * Math.min(1, dt * (aim > pace.current ? 5 : 11))
     if (aim === 0 && pace.current < 0.15) pace.current = 0
     // Leaning into the south-easter slows you down, and it helps you along the other way.

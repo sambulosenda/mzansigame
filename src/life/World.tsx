@@ -107,7 +107,8 @@ function Clock({ places }: { places: Places }) {
       useLife.setState({ waiting: -1, hired: false, taxiHere: false })
     }
     const target = targetOf(places)
-    if (target) { compass.gap = distance(here, target.at); compass.bearing = Math.atan2(target.at[0] - here[0], here[1] - target.at[1]) }
+    // During a round the taxi keeps its own distance to the next stop here.
+    if (target && !s.life.trip) { compass.gap = distance(here, target.at); compass.bearing = Math.atan2(target.at[0] - here[0], here[1] - target.at[1]) }
   })
   return null
 }
@@ -129,7 +130,8 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
   const { geometry, door, open, m, part, taxis, units } = useMemo(() => ({ geometry: taxiGeometry(), door: taxiDoorGeometry(), open: new Float32Array(TAXIS), m: new Matrix4(), part: new Matrix4(), taxis: startTaxis(loop), units: Array.from({ length: TAXIS }, newUnit) }), [loop])
   const last = useRef(0)
   useFrame((_, raw) => {
-    const dt = Math.min(raw, 0.05), s = useLife.getState()
+    // Opening the menu holds a ride where it is, like the clock.
+    const s = useLife.getState(), still = s.riding >= 0 && useGame.getState().menu, dt = still ? 0 : Math.min(raw, 0.05)
     robotClock.seconds += dt
     const trip = s.riding >= 0 ? s.life?.trip : null
     if (trip) {
@@ -156,8 +158,9 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
     }, robotClock.seconds)
     taxis.forEach((t, i) => {
       steer(units[i], loop, t, city, AXLES)
+      if (still) units[i].speed = 0
       const u = units[i], x = (u.front.x + u.back.x) / 2, z = (u.front.z + u.back.z) / 2
-      fleet[i] = { x, z, speed: t.speed, halt: t.halt, blocked: !!stuck[i] }
+      fleet[i] = { x, z, speed: units[i].speed, halt: t.halt, blocked: !!stuck[i] }
       if (i !== s.riding) return
       if (trip && !trip.moving) { last.current = Math.atan2(u.front.x - u.back.x, -(u.front.z - u.back.z)); return }
       const facing = Math.atan2(u.front.x - u.back.x, -(u.front.z - u.back.z))

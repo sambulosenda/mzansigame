@@ -56,7 +56,7 @@ export function call(t: Trip, random: Random, mood: number): { trip: Trip; came:
   // Whoever hasn't paid yet has nothing to lose by getting out.
   if (t.calls >= PATIENCE && random() < 0.4) {
     const k = aboard.findIndex((g) => !g.paid)
-    if (k >= 0) { left = aboard[k].people; aboard.splice(k, 1) }
+    if (k >= 0) { left = aboard[k].people; room += left; aboard.splice(k, 1) }
   }
   for (const people of t.kerb) {
     if (random() < chance && people <= room) {

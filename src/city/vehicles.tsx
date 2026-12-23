@@ -38,7 +38,7 @@ export function settle(u: Unit, axles: Axles, dt: number) {
   const turned = (u.speed * dt) / axles.r
   u.spin = (u.spin + Math.min(MOST, turned)) % (Math.PI * 2)
   // Spokes smear once they pass too quickly to follow. The gap between the limits stops it flickering.
-  if (dt > 0) u.blurred = turned / dt > (u.blurred ? 17 : 21) || turned > MOST
+  if (dt > 0) u.blurred = turned / dt > (u.blurred ? 17 : 21) || turned > MOST * (u.blurred ? 0.8 : 1)
   u.braking = push < -0.6 || (u.speed < 0.3 && u.braking) || u.speed < 0.05
   // Damped springs: the nose lifts when pulling away and dips under braking, and corners tip the body outwards.
   const spring = (at: number, rate: number, aim: number) => { const r = rate + ((aim - at) * 70 - rate * 7) * dt; return [at + r * dt, r] as const }

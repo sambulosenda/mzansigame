@@ -14,7 +14,9 @@ import { forecast, news } from './weather'
 import type { Life, Meal } from './rules'
 
 const KEY = 'long-street-life'
-type Save = { life: Life; at: Pt }
+/** `by` is the tab that wrote it, so carrying on an unchanged week still tells other tabs about it. */
+type Save = { life: Life; at: Pt; by?: string }
+const TAB = Math.random().toString(36).slice(2)
 
 function readSave(): Save | null {
   try {
@@ -85,7 +87,7 @@ export function save() {
   if (!life) return
   const record: Save = get().riding >= 0 && beforeRide ? beforeRide : { life, at: [player.x, player.z] }
   try {
-    localStorage.setItem(KEY, JSON.stringify(record))
+    localStorage.setItem(KEY, JSON.stringify({ ...record, by: TAB }))
     set({ saved: record, canSave: true })
   } catch { set({ saved: record, canSave: false }) }
 }
@@ -288,7 +290,11 @@ export function hire(taxi: number) {
   const { life } = get()
   if (!life) return
   const next = rules.startTrip(life)
-  if (!next.trip) return
+  if (!next.trip) {
+    // The day moved on while they waited.
+    set({ hired: false, waiting: -1, taxiHere: false })
+    return say(rules.shiftBlock(life, 'taxi') ?? 'Uncle Faiez drove on without you.')
+  }
   beforeRide = null
   set({ riding: taxi, off: -1, waiting: -1, hired: false, taxiHere: false, panel: 'taxi', reply: '' })
   crowd.stand(stopAt(0), next.trip.kerb)
