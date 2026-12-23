@@ -1,6 +1,9 @@
 /** Step 1: download the raw map data for the area into data/raw. */
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { AREA, RAW_DIR } from './area'
+import { fetchLooks } from './looks'
+import { retry } from './net'
 import { readOverture } from './overture'
 import { cutRaster, saveRaster } from './rasters'
 
@@ -37,3 +40,22 @@ if (!only.length || only.includes('rasters')) {
   saveRaster('terrain', (await cutRaster(terrain, AREA.terrain, false))!)
   console.log('rasters saved')
 }
+
+if (!only.length || only.includes('heights')) {
+  const { west, south, east, north } = AREA.backdrop
+  const rows: { height: number; rings: number[][][] }[] = []
+  for (let from = 0, more = true; more; from += 2000) {
+    const query = new URLSearchParams({
+      where: '1=1', geometry: [west, south, east, north].join(), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326',
+      spatialRel: 'esriSpatialRelIntersects', outFields: 'BLD_HGHT', orderByFields: 'OBJECTID', resultOffset: String(from), resultRecordCount: '2000', f: 'json',
+    })
+    // The City's server drops connections from Node's fetch, but answers curl.
+    const page = await retry(async () => JSON.parse(execFileSync('curl', ['-sf', '-m', '90', `${AREA.cityHeights}?${query}`], { maxBuffer: 1e8 }).toString()))
+    if (!page.features) throw new Error(JSON.stringify(page))
+    for (const f of page.features) if (f.attributes.BLD_HGHT > 0) rows.push({ height: f.attributes.BLD_HGHT, rings: f.geometry.rings })
+    more = page.features.length === 2000
+  }
+  save('city-heights', rows)
+}
+
+if (!only.length || only.includes('looks')) await fetchLooks()

@@ -4,12 +4,15 @@ import { unpackRing } from '../shared/format'
 import { distance, nearestOnSegment } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import type { City, Street } from './data'
-import { LAYER } from './facades'
+import { LAYER } from './surfaces'
 import { Mesher, hex } from './mesher'
-import type { Rgb } from './mesher'
+import type { Rgb, V3 } from './mesher'
 
-const PAVING = hex(0xc2b8a6), ASPHALT = hex(0x55565c), KERB = hex(0xdcd6c8), LINE = hex(0xf5f2ea)
-const COBBLE = hex(0xa89a88), GRASS = hex(0x7d9a4e), BRICK = hex(0xb98f76)
+const WHITE: Rgb = [1, 1, 1], LINE = hex(0xd9d6cc), KERB = hex(0xb9b6ae), TAR = hex(0x6b6a69), BRICK = hex(0xa5705c), SLAB = hex(0xa8a199)
+/** Height of the road surface and of the pavement beside it, above the bare ground. */
+export const ROAD = 0.05, PAVEMENT = 0.18
+/** Paved width beside the kerb that is raised to pavement height. */
+const WALKWAY = 3.2
 
 export function buildGround(city: City) {
   const { ground } = city
@@ -19,7 +22,7 @@ export function buildGround(city: City) {
       const x = ground.x0 + c * ground.step, z = ground.z0 + r * ground.step
       const h = (dx: number, dz: number) => ground.heightAt(x + dx, z + dz)
       const nx = (h(-10, 0) - h(10, 0)) / 20, nz = (h(0, -10) - h(0, 10)) / 20, len = Math.hypot(nx, 1, nz)
-      m.vertex([x, ground.y[r * ground.cols + c], z], [nx / len, 1 / len, nz / len], PAVING, x / 5, z / 5, LAYER.paving)
+      m.vertex([x, ground.y[r * ground.cols + c], z], [nx / len, 1 / len, nz / len], SLAB, x, z, LAYER.slabs)
     }
   for (let r = 0; r + 1 < ground.rows; r++)
     for (let c = 0; c + 1 < ground.cols; c++) {
@@ -41,7 +44,7 @@ function resample(line: Pt[], every: number): Pt[] {
 }
 
 function ribbon(m: Mesher, city: City, line: Pt[], half: number, lift: number, colour: Rgb, layer: number, offset = 0) {
-  const pts = resample(line, 12)
+  const pts = resample(line, 10)
   let left = -1, right = -1
   pts.forEach((p, i) => {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]
@@ -49,7 +52,7 @@ function ribbon(m: Mesher, city: City, line: Pt[], half: number, lift: number, c
     const nx = -(b[1] - a[1]) / len, nz = (b[0] - a[0]) / len
     const put = (side: number) => {
       const x = p[0] + nx * (offset + side * half), z = p[1] + nz * (offset + side * half)
-      return m.vertex([x, city.ground.heightAt(x, z) + lift, z], [0, 1, 0], colour, x / 5, z / 5, layer)
+      return m.vertex([x, city.ground.heightAt(x, z) + lift, z], [0, 1, 0], colour, x, z, layer)
     }
     const l = put(-1), r = put(1)
     if (i) { m.tri(left, right, l); m.tri(l, right, r) }
@@ -59,7 +62,7 @@ function ribbon(m: Mesher, city: City, line: Pt[], half: number, lift: number, c
 
 /** Round end caps hide the notches where road pieces meet. */
 function cap(m: Mesher, city: City, p: Pt, radius: number, lift: number, colour: Rgb, layer: number) {
-  const at = (x: number, z: number) => m.vertex([x, city.ground.heightAt(x, z) + lift, z], [0, 1, 0], colour, x / 5, z / 5, layer)
+  const at = (x: number, z: number) => m.vertex([x, city.ground.heightAt(x, z) + lift, z], [0, 1, 0], colour, x, z, layer)
   const c = at(...p), n = 8
   const rim = Array.from({ length: n }, (_, i) => at(p[0] + Math.cos((i / n) * Math.PI * 2) * radius, p[1] + Math.sin((i / n) * Math.PI * 2) * radius))
   rim.forEach((v, i) => m.tri(c, rim[(i + 1) % n], v))
@@ -85,7 +88,7 @@ function drape(m: Mesher, city: City, ring: Pt[], lift: number, colour: Rgb, lay
         let poly = ring
         for (let i = 0; i < 3 && poly.length; i++) poly = clip(poly, tri[i], tri[(i + 1) % 3])
         if (poly.length < 3) continue
-        const v = poly.map(([px, pz]) => m.vertex([px, heightAt(px, pz) + lift, pz], [0, 1, 0], colour, px / 4, pz / 4, layer))
+        const v = poly.map(([px, pz]) => m.vertex([px, heightAt(px, pz) + lift, pz], [0, 1, 0], colour, px, pz, layer))
         const f = earcut(poly.flat())
         for (let i = 0; i < f.length; i += 3) {
           const [p, q, s] = [poly[f[i]], poly[f[i + 1]], poly[f[i + 2]]]
@@ -103,7 +106,42 @@ function markings(m: Mesher, city: City, s: Street) {
   const crossing = (p: Pt) => others.some((o) => o.line.some((q, i) => i > 0 && distance(p, nearestOnSegment(p, o.line[i - 1], q)) < o.width / 2 + 2.5))
   for (let i = 0; i + 1 < pts.length; i += 2) {
     if (crossing(pts[i]) || crossing(pts[i + 1])) continue
-    ribbon(m, city, [pts[i], pts[i + 1]], 0.07, 0.09, LINE, LAYER.blank)
+    ribbon(m, city, [pts[i], pts[i + 1]], 0.06, ROAD + 0.012, LINE, LAYER.stucco)
+  }
+}
+
+/** Raised pavements with a granite kerb on both sides, open where another road joins. */
+function pavements(m: Mesher, city: City, s: Street, roads: Street[]) {
+  const pts = resample(s.line, 2.5), half = s.width / 2, kerb = 0.16
+  const [x0, x1] = [Math.min(...pts.map((p) => p[0])) - 25, Math.max(...pts.map((p) => p[0])) + 25]
+  const [z0, z1] = [Math.min(...pts.map((p) => p[1])) - 25, Math.max(...pts.map((p) => p[1])) + 25]
+  const others = roads.filter((o) => o !== s && o.line.some((p, i) => i > 0
+    && Math.max(p[0], o.line[i - 1][0]) > x0 && Math.min(p[0], o.line[i - 1][0]) < x1 && Math.max(p[1], o.line[i - 1][1]) > z0 && Math.min(p[1], o.line[i - 1][1]) < z1))
+  const onRoad = (p: Pt) => others.some((o) => o.line.some((q, i) => i > 0 && distance(p, nearestOnSegment(p, o.line[i - 1], q)) < o.width / 2 + 0.05))
+  const brick = s.name === 'Long Street' || s.name === 'Church Street' || s.name === 'Bree Street'
+  for (const side of [-1, 1]) {
+    const at = (i: number, out: number, lift: number): V3 => {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], len = distance(a, b) || 1
+      const x = pts[i][0] - ((b[1] - a[1]) / len) * out * side, z = pts[i][1] + ((b[0] - a[0]) / len) * out * side
+      return [x, city.ground.heightAt(x, z) + lift, z]
+    }
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const test = at(i, half + 0.3, 0), next = at(i + 1, half + 0.3, 0)
+      if (onRoad([test[0], test[2]]) || onRoad([next[0], next[2]])) continue
+      const strip = (o0: number, y0: number, o1: number, y1: number, colour: Rgb, layer: number, flat: boolean) => {
+        const q: [V3, V3, V3, V3] = side > 0 ? [at(i + 1, o0, y0), at(i, o0, y0), at(i, o1, y1), at(i + 1, o1, y1)] : [at(i, o0, y0), at(i + 1, o0, y0), at(i + 1, o1, y1), at(i, o1, y1)]
+        if (!flat) return m.quad(...q, colour, layer, [i * 2.5, 0, (i + 1) * 2.5, 0.2])
+        const v = q.map((p) => m.vertex(p, [0, 1, 0], colour, p[0], p[2], layer))
+        m.tri(v[0], v[1], v[2])
+        m.tri(v[0], v[2], v[3])
+      }
+      strip(half, ROAD - 0.05, half, PAVEMENT, KERB, LAYER.granite, false)
+      strip(half, PAVEMENT, half + kerb, PAVEMENT + 0.005, KERB, LAYER.granite, true)
+      const far = at(i, half + 1.6, 1)
+      const out = half + (city.collider.solidAt(far[0], far[1], far[2]) ? 1.8 : WALKWAY)
+      strip(half + kerb, PAVEMENT, out, PAVEMENT, brick ? BRICK : SLAB, brick ? LAYER.brickPaving : LAYER.slabs, true)
+      strip(out, PAVEMENT, out + 0.05, -0.05, KERB, LAYER.granite, false)
+    }
   }
 }
 
@@ -117,23 +155,21 @@ export function buildStreets(city: City) {
     areas.set(key, area)
     return area
   }
-  for (const s of city.props.greens.map(unpackRing)) drape(areaAt(s[0]).base, city, s, 0.04, GRASS, LAYER.grass)
-  for (const s of city.props.squares.map(unpackRing)) drape(areaAt(s[0]).base, city, s, 0.05, COBBLE, LAYER.cobble)
+  for (const s of city.props.greens.map(unpackRing)) drape(areaAt(s[0]).base, city, s, 0.2, WHITE, LAYER.grass)
+  for (const s of city.props.squares.map(unpackRing)) drape(areaAt(s[0]).base, city, s, 0.2, WHITE, LAYER.cobble)
   const capped = new Set<string>()
+  const wheeled = city.streets.filter((s) => s.kind !== 'foot')
   for (const s of city.streets) {
     const { base, top, paint } = areaAt(s.line[Math.floor(s.line.length / 2)])
     const half = s.width / 2
-    if (s.kind === 'foot') { ribbon(base, city, s.line, half, 0.05, BRICK, LAYER.cobble); continue }
-    const ends = [s.line[0], s.line[s.line.length - 1]].filter((e) => {
+    if (s.kind === 'foot') { ribbon(base, city, s.line, half, PAVEMENT + 0.02, BRICK, LAYER.brickPaving); continue }
+    if (s.kind === 'road') pavements(base, city, s, wheeled)
+    ribbon(top, city, s.line, half, ROAD, TAR, LAYER.asphalt)
+    for (const e of [s.line[0], s.line[s.line.length - 1]]) {
       const key = `${e.map(Math.round)},${s.width}`
-      return !capped.has(key) && capped.add(key)
-    })
-    if (s.kind === 'road') {
-      ribbon(base, city, s.line, half + 0.3, 0.06, KERB, LAYER.blank)
-      for (const e of ends) cap(base, city, e, half + 0.3, 0.06, KERB, LAYER.blank)
+      if (!capped.has(key)) cap(top, city, e, half, ROAD, TAR, LAYER.asphalt)
+      capped.add(key)
     }
-    ribbon(top, city, s.line, half, 0.08, ASPHALT, LAYER.asphalt)
-    for (const e of ends) cap(top, city, e, half, 0.08, ASPHALT, LAYER.asphalt)
     if (s.kind === 'road' && s.width > 7) markings(paint, city, s)
   }
   const built = (part: 'base' | 'top' | 'paint') => [...areas.values()].map((a) => a[part]).filter((m) => !m.empty).map((m) => m.build())

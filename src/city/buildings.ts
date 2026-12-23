@@ -6,10 +6,12 @@ import type { Kind } from '../shared/format'
 import { distance, nearestOnSegment, orientedBox, signedArea } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import type { Building, City } from './data'
-import { LAYER } from './facades'
 import { addHero } from './heroes'
+import { Face, awning, canopy, cornice, edgeOf, fascia, parapet, quoins, shopBay, sign, veranda, windowBay } from './kit'
+import type { GableStyle, ShopStyle, Skin, WindowStyle } from './kit'
 import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
+import { LAYER } from './surfaces'
 
 const PALETTE: Record<Kind, number[]> = {
   shop: [0xe9dfc8, 0xd9c7a2, 0xc9d3cf, 0xe3cdb8, 0xb9c4b0, 0xd8b48c],
@@ -22,22 +24,26 @@ const PALETTE: Record<Kind, number[]> = {
   civic: [0xf1ead9, 0xe3d8bf, 0xd9cdb4],
   plain: [0xd8d0be, 0xc8c0ae, 0xbdb7a9],
 }
-const ROOFS = [0x9c5a44, 0xa8674d, 0x7d8286, 0x8f9498, 0x8a4f3f, 0x6e7a74]
-const FLAT = [0xa9a49a, 0x9a958c, 0xb7b1a5, 0x8d8a84]
+const ROOFS = [0x8c5040, 0x9a6048, 0x6f7478, 0x7d8286, 0x7a4638, 0x5e6a64]
+const FLAT = [0xa9a49a, 0x8a857c, 0xb7b1a5, 0x77746e]
 const CANOPY = [0x2f5d4a, 0x7c2f2b, 0x6b7378, 0x39536b, 0x8a8f91]
-const TRIM = hex(0xf4efe3)
+const TRIM = hex(0xf1ebdd)
+const FRAMES = [0xf3efe6, 0xf3efe6, 0x24443a, 0x3a2a20, 0x23303c, 0x6d2a26]
 
-/** [upper wall, street-level wall, storey height, street storey height, bay width] */
-const DRESS: Record<Kind, [number, number, number, number, number]> = {
-  shop: [LAYER.sash, LAYER.decoShop, 3.4, 4, 3.6],
-  victorian: [LAYER.sash, LAYER.victorianShop, 3.6, 4.1, 2.9],
-  deco: [LAYER.decoWindow, LAYER.decoShop, 3.4, 4.2, 3.6],
-  office: [LAYER.officeWindow, LAYER.lobby, 3.4, 4.4, 3.8],
-  tower: [LAYER.curtain, LAYER.lobby, 3.5, 5, 3.2],
-  bokaap: [LAYER.cottageWindow, LAYER.cottageDoor, 3.2, 3.4, 3.6],
-  house: [LAYER.houseWindow, LAYER.houseWindow, 3.2, 3.2, 4.2],
-  civic: [LAYER.houseWindow, LAYER.houseWindow, 3.8, 3.8, 4.4],
-  plain: [LAYER.houseWindow, LAYER.sideWall, 3.3, 3.6, 4.4],
+/** Storey height, street storey height, bay width. */
+const DRESS: Record<Kind, [number, number, number]> = {
+  shop: [3.4, 4, 3.4], victorian: [3.7, 4.2, 2.9], deco: [3.5, 4.3, 3.6], office: [3.5, 4.6, 3.8], tower: [3.6, 5, 3.2],
+  bokaap: [3.2, 3.4, 3.4], house: [3.2, 3.2, 4.2], civic: [3.9, 3.9, 4.2], plain: [3.4, 3.6, 4.4],
+}
+/** What the walls are made of, by how common it is. */
+const WALLS: Record<Kind, number[]> = {
+  shop: [LAYER.plaster, LAYER.stucco, LAYER.plaster], victorian: [LAYER.plaster, LAYER.stucco, LAYER.plaster],
+  deco: [LAYER.stucco, LAYER.plaster, LAYER.stucco, LAYER.brick], office: [LAYER.concrete, LAYER.stucco, LAYER.brick, LAYER.concrete],
+  tower: [LAYER.concrete, LAYER.stucco], bokaap: [LAYER.stucco, LAYER.plaster], house: [LAYER.stucco], civic: [LAYER.stucco], plain: [LAYER.plaster],
+}
+const ROW: Record<Kind, number> = {
+  shop: LAYER.sashRow, victorian: LAYER.sashRow, deco: LAYER.sashRow, office: LAYER.officeRow, tower: LAYER.curtainRow,
+  bokaap: LAYER.sashRow, house: LAYER.sashRow, civic: LAYER.sashRow, plain: LAYER.sashRow,
 }
 
 /** Repeatable random numbers, so the street looks the same for everyone. */
@@ -52,21 +58,8 @@ export function seeded(a: number, b: number) {
 }
 const pick = <T,>(list: T[], r: number) => list[Math.floor(r * list.length) % list.length]
 
-export type Edge = { a: Pt; b: Pt; len: number; dir: Pt; out: Pt }
-export function edgeOf(ring: Pt[], i: number): Edge {
-  const a = ring[i], b = ring[(i + 1) % ring.length]
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6
-  const dir: Pt = [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
-  return { a, b, len, dir, out: [dir[1], -dir[0]] }
-}
-
-/** A wall seen from outside, between two heights. */
-export function wall(m: Mesher, e: Edge, y0: number, y1: number, colour: Rgb, layer = 0, uv: [number, number, number, number] = [0, 0, 1, 1], low = 1) {
-  m.quad([e.b[0], y0, e.b[1]], [e.a[0], y0, e.a[1]], [e.a[0], y1, e.a[1]], [e.b[0], y1, e.b[1]], colour, layer, uv, low)
-}
-
-export function roof(m: Mesher, ring: Pt[], y: number, colour: Rgb, layer: number = LAYER.flatRoof) {
-  const first = ring.map(([x, z]) => m.vertex([x, y, z], [0, 1, 0], colour, x / 8, z / 8, layer))
+export function roof(m: Mesher, ring: Pt[], y: number, colour: Rgb, layer: number = LAYER.bitumen) {
+  const first = ring.map(([x, z]) => m.vertex([x, y, z], [0, 1, 0], colour, x, z, layer))
   const tris = earcut(ring.flat())
   for (let i = 0; i < tris.length; i += 3) {
     const [a, b, c] = [tris[i], tris[i + 1], tris[i + 2]]
@@ -76,191 +69,175 @@ export function roof(m: Mesher, ring: Pt[], y: number, colour: Rgb, layer: numbe
 }
 
 /** Pitched roof over a roughly rectangular footprint. */
-export function hipRoof(m: Mesher, ring: Pt[], y: number, colour: Rgb, rise?: number) {
+export function hipRoof(m: Mesher, ring: Pt[], y: number, colour: Rgb, rise?: number, layer: number = LAYER.iron) {
   const { centre: [cx, cz], axis: [ux, uz], half: [l, w] } = orientedBox(ring)
   const high = y + (rise ?? Math.min(3.2, w * 0.55)), over = 0.35
   const at = (s: number, t: number, h: number): V3 => [cx + ux * s - uz * t, h, cz + uz * s + ux * t]
   const L = l + over, W = w + over, ridge = Math.max(0.01, l - w)
   const A = at(-L, W, y), B = at(L, W, y), C = at(L, -W, y), D = at(-L, -W, y), R = at(ridge, 0, high), S = at(-ridge, 0, high)
-  const n = L / 1.6
-  m.quad(A, B, R, S, colour, LAYER.iron, [0, 0, n, 1])
-  m.quad(C, D, S, R, colour, LAYER.iron, [0, 0, n, 1])
-  m.face(B, C, R, colour, LAYER.iron)
-  m.face(D, A, S, colour, LAYER.iron)
+  m.quad(A, B, R, S, colour, layer, [0, 0, L * 2, W * 1.2])
+  m.quad(C, D, S, R, colour, layer, [0, 0, L * 2, W * 1.2])
+  m.face(B, C, R, colour, layer, [[0, 0], [W * 2, 0], [W, W * 1.2]])
+  m.face(D, A, S, colour, layer, [[0, 0], [W * 2, 0], [W, W * 1.2]])
 }
 
-type Lace = Mesher
 type Ctx = {
-  m: Mesher; lace: Lace
-  /** Balconies, mouldings and awnings: left off tiles too far away to see them. */
+  m: Mesher; lace: Mesher
+  /** Real windows, balconies and mouldings: left off tiles too far away to see them. */
   detail: boolean
   heightAt: (x: number, z: number) => number
   /** Metres of pavement between a point and the kerb of Long Street. */
   pavement: (p: Pt) => number
 }
 
-/** Two-storey iron veranda over the pavement: the thing people remember about Long Street. */
-function veranda(ctx: Ctx, e: Edge, street: number, storey: number, tiers: number, r: () => number) {
-  const { m, lace, heightAt } = ctx
-  const deep = Math.min(2.4, Math.max(1.1, ctx.pavement([(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2]) - 0.25))
-  const bays = Math.max(1, Math.round(e.len / 3.1))
-  const canopy = hex(pick(CANOPY, r()))
-  const p = (along: number, out: number, y: number): V3 =>
-    [e.a[0] + e.dir[0] * along + e.out[0] * out, y, e.a[1] + e.dir[1] * along + e.out[1] * out]
-  const top = street + storey * tiers
-  // Seen from the road, `b` is on the left and `a` on the right.
-  for (let i = 0; i <= bays; i++) {
-    const along = Math.min(e.len - 0.1, Math.max(0.1, (i * e.len) / bays))
-    const [x, , z] = p(along, deep - 0.1, 0)
-    const y = heightAt(x, z)
-    m.box([x, y - 0.1, z], e.dir, [0.13, top - y, 0.13], TRIM, 'fblr')
-  }
-  for (let t = 0; t < tiers; t++) {
-    const y = street + storey * t
-    m.quad(p(e.len, deep, y - 0.18), p(0, deep, y - 0.18), p(0, deep, y + 0.05), p(e.len, deep, y + 0.05), TRIM)
-    m.quad(p(e.len, deep, y + 0.05), p(0, deep, y + 0.05), p(0, 0, y + 0.05), p(e.len, 0, y + 0.05), hex(0x8b7a66))
-    m.quad(p(0, deep, y - 0.18), p(e.len, deep, y - 0.18), p(e.len, 0, y - 0.18), p(0, 0, y - 0.18), hex(0xcfc6b4))
-    lace.quad(p(e.len, deep, y + 0.05), p(0, deep, y + 0.05), p(0, deep, y + 1.05), p(e.len, deep, y + 1.05), TRIM, 0, [0, 0, bays * 2, 1])
-    lace.quad(p(e.len, deep, y - 0.6), p(0, deep, y - 0.6), p(0, deep, y - 0.16), p(e.len, deep, y - 0.16), TRIM, 0, [0, 0, bays * 4, 1])
-    for (const s of [0, e.len]) lace.quad(p(s, deep, y + 0.05), p(s, 0, y + 0.05), p(s, 0, y + 1.05), p(s, deep, y + 1.05), TRIM, 0, [0, 0, 1.6, 1])
-  }
-  const low = top - 0.55, high = top + 0.25
-  m.quad(p(e.len, deep + 0.25, low), p(0, deep + 0.25, low), p(0, 0, high), p(e.len, 0, high), canopy, LAYER.iron, [0, 0, e.len / 1.6, 1])
-  m.quad(p(0, deep + 0.25, low - 0.02), p(e.len, deep + 0.25, low - 0.02), p(e.len, 0, high - 0.02), p(0, 0, high - 0.02), hex(0xd9d2c2))
-  lace.quad(p(e.len, deep, low - 0.42), p(0, deep, low - 0.42), p(0, deep, low + 0.05), p(e.len, deep, low + 0.05), TRIM, 0, [0, 0, bays * 4, 1])
+type Look = {
+  skin: Skin; upper: WindowStyle; shop: ShopStyle; gable: GableStyle
+  balconies: number; grand: boolean; canopy: boolean; awning: number; iron: Rgb; ironRoof: Rgb; sign: number
 }
 
-function awning(m: Mesher, e: Edge, y: number, colour: Rgb, striped: boolean) {
-  const inset = 0.3, deep = 1.5
-  const p = (along: number, out: number, h: number): V3 =>
-    [e.a[0] + e.dir[0] * along + e.out[0] * out, h, e.a[1] + e.dir[1] * along + e.out[1] * out]
-  const l = inset, h = e.len - inset, uv: [number, number, number, number] = [0, 0, (h - l) / 2.4, 1]
-  const layer = striped ? LAYER.stripes : LAYER.blank
-  m.quad(p(h, deep, y - 0.7), p(l, deep, y - 0.7), p(l, 0, y), p(h, 0, y), colour, layer, uv)
-  m.quad(p(h, deep, y - 0.95), p(l, deep, y - 0.95), p(l, deep, y - 0.7), p(h, deep, y - 0.7), colour, layer, uv)
-  m.quad(p(l, deep, y - 0.72), p(h, deep, y - 0.72), p(h, 0, y - 0.02), p(l, 0, y - 0.02), shade(colour, 0.6))
-}
-
-function sign(m: Mesher, e: Edge, y: number, r: () => number) {
-  const wide = Math.min(4.2, e.len * 0.7), high = wide / 4
-  const c = e.len / 2, i = Math.floor(r() * 4)
-  const p = (along: number, h: number): V3 => [e.a[0] + e.dir[0] * along + e.out[0] * 0.12, h, e.a[1] + e.dir[1] * along + e.out[1] * 0.12]
-  m.quad(p(c + wide / 2, y), p(c - wide / 2, y), p(c - wide / 2, y + high), p(c + wide / 2, y + high),
-    TRIM, r() > 0.5 ? LAYER.signsA : LAYER.signsB, [0.01, (3 - i) / 4 + 0.01, 0.99, (4 - i) / 4 - 0.01])
-}
-
-function parapet(m: Mesher, e: Edge, y: number, colour: Rgb, gable: boolean) {
-  const mid: V3 = [(e.a[0] + e.b[0]) / 2 + e.out[0] * 0.1, y - 0.35, (e.a[1] + e.b[1]) / 2 + e.out[1] * 0.1]
-  // The box's front has to face the road, so its length runs against the wall direction.
-  const axis: Pt = [-e.dir[0], -e.dir[1]]
-  m.box(mid, axis, [e.len + 0.1, 0.25, 0.42], TRIM, 'fblrt')
-  m.box([mid[0] - e.out[0] * 0.1, y - 0.1, mid[2] - e.out[1] * 0.1], axis, [e.len, 0.8, 0.22], colour, 'fblrt')
-  if (!gable) return
-  const w = Math.min(4.5, e.len * 0.45), base = y + 0.7
-  const at = (s: number, h: number, out: number): V3 =>
-    [(e.a[0] + e.b[0]) / 2 - e.dir[0] * s + e.out[0] * out, base + h, (e.a[1] + e.b[1]) / 2 - e.dir[1] * s + e.out[1] * out]
-  const outline: [number, number][] = [[-w / 2, 0], [w / 2, 0], [w / 2, 0.5], [w * 0.22, 1.1], [0, 1.7], [-w * 0.22, 1.1], [-w / 2, 0.5]]
-  for (let i = 1; i + 1 < outline.length; i++) {
-    m.face(at(...outline[0], 0.12), at(...outline[i], 0.12), at(...outline[i + 1], 0.12), colour)
-    m.face(at(...outline[0], -0.1), at(...outline[i + 1], -0.1), at(...outline[i], -0.1), colour)
+/** Decides once per building how it is dressed, so all its fronts match. */
+function lookOf(kind: Kind, b: Building, r: () => number): Look {
+  const layer = pick(WALLS[kind], r())
+  const colour = layer === LAYER.brick ? ([1, 1, 1] as Rgb) : shade(hex(pick(PALETTE[kind], r())), 0.86 + r() * 0.12)
+  const dark = r() > 0.55
+  const uppers: Record<Kind, WindowStyle[]> = {
+    shop: ['sash', 'casement'], victorian: ['sash', 'sash', 'arched'], deco: ['steel', 'casement', 'steel'], office: ['strip', 'strip', 'steel'],
+    tower: ['strip'], bokaap: ['cottage'], house: ['casement'], civic: ['sash'], plain: ['casement'],
   }
-  for (let i = 2; i < outline.length; i++) {
-    const p = outline[i - 1], q = outline[i]
-    m.quad(at(...p, 0.18), at(...p, -0.14), at(...q, -0.14), at(...q, 0.18), TRIM)
+  return {
+    skin: { colour, layer, trim: kind === 'bokaap' ? hex(0xf7f5ef) : dark ? shade(colour, 1.25) : TRIM, frame: hex(kind === 'bokaap' ? pick([0xf3efe6, 0x2b4a3c, 0x4a2f1f], r()) : pick(FRAMES, r())) },
+    upper: pick(uppers[kind], r()), shop: kind === 'victorian' || kind === 'shop' ? 'victorian' : kind === 'deco' ? 'modern' : 'lobby',
+    gable: kind === 'victorian' ? pick<GableStyle>(['none', 'curved', 'pediment', 'stepped', 'curved'], r()) : 'none',
+    balconies: r() > 0.2 ? (b.height > 11 && r() > 0.4 ? 2 : 1) : 0, grand: r() > 0.4, canopy: r() > 0.35, awning: r(),
+    iron: hex(pick([0xf1eee4, 0xf1eee4, 0x1f3d33, 0x20262c, 0xd8e0dc], r())), ironRoof: hex(pick(CANOPY, r())), sign: Math.floor(r() * 8),
   }
-}
-
-/** Corner piers and a string course, which give flat fronts some relief in raking light. */
-function mouldings(m: Mesher, e: Edge, level: number, first: number, top: number) {
-  const axis: Pt = [-e.dir[0], -e.dir[1]]
-  for (const along of [0.22, e.len - 0.22])
-    m.box([e.a[0] + e.dir[0] * along + e.out[0] * 0.07, level, e.a[1] + e.dir[1] * along + e.out[1] * 0.07], axis, [0.44, top - level - 0.3, 0.16], TRIM, 'flr')
-  m.box([(e.a[0] + e.b[0]) / 2 + e.out[0] * 0.08, first - 0.14, (e.a[1] + e.b[1]) / 2 + e.out[1] * 0.08], axis, [e.len, 0.24, 0.2], TRIM, 'ftu')
 }
 
 function addBuilding(ctx: Ctx, b: Building) {
-  const { m, heightAt, detail } = ctx
+  const { m, lace, heightAt, detail } = ctx
   const kind = KINDS[b.k]
   const r = seeded(b.ring[0][0], b.ring[0][1])
-  if (b.hero !== undefined && addHero(m, b, heightAt)) return
-  const colour = shade(hex(pick(PALETTE[kind], r())), 0.92 + r() * 0.12)
-  const [upper, ground, storey, streetStorey, bay] = DRESS[kind]
+  if (b.hero !== undefined && addHero(m, b, heightAt, detail)) return
+  const look = lookOf(kind, b, r), { skin } = look, { colour } = skin
+  const [storey, streetStorey, bay] = DRESS[kind]
   const top = b.base + b.height
-  const allGlass = kind === 'tower' || kind === 'office'
-  const shopfront = kind === 'victorian' ? pick([LAYER.victorianShop, LAYER.paleShop, LAYER.cafeShop], r()) : ground
-  const arched = r() > 0.6
-  const style = r(), tall = kind === 'shop' && r() > 0.5 ? LAYER.houseWindow : upper
+  const offices = kind === 'tower' || kind === 'office'
   const longest = Math.max(...b.ring.map((_, i) => (Number(b.w[i]) >= WALL.street ? edgeOf(b.ring, i).len : 0)))
 
   b.ring.forEach((_, i) => {
     const e = edgeOf(b.ring, i)
     if (e.len < 0.05) return
-    const faces = Number(b.w[i])
-    const level = Math.min(heightAt(...e.a), heightAt(...e.b))
-    const bottom = level - 0.4
-    if (faces === WALL.party || (e.len < 1.6 && !allGlass)) return wall(m, e, bottom, top, colour, LAYER.stucco, [0, 0, e.len / 8, b.height / 8], 0.8)
-    const bays = Math.max(1, Math.round(e.len / bay))
+    const f = new Face(m, e), faces = Number(b.w[i]), L = e.len
+    const level = Math.max(heightAt(...e.a), heightAt(...e.b)) + 0.16
+    const bottom = Math.min(heightAt(...e.a), heightAt(...e.b)) - 0.4
+    if (faces === WALL.party || L < 1.6) return f.panel(0, L, bottom, top, 0, colour, skin.layer, undefined, 0.7)
     const front = faces >= WALL.street
     const first = Math.min(level + streetStorey, top - 0.3)
-    const storeys = Math.max(1, Math.round((top - first) / storey))
-    if (!front && !allGlass) {
-      return wall(m, e, bottom, top, shade(colour, 0.95), b.height > 3.5 ? LAYER.sideWall : LAYER.stucco, [0, 0, Math.max(1, Math.round(e.len / 5)), Math.max(1, Math.round(b.height / 3.4))], 0.8)
-    }
-    if (detail) wall(m, e, bottom, level, shade(colour, 0.6))
-    wall(m, e, detail ? level : bottom, first, colour, shopfront, [0, 0, bays, 1], 0.86)
-    if (kind === 'victorian' && front) {
-      const high = (top - first) / storeys
-      for (let s = 0; s < storeys; s++) {
-        const layer = s === 0 && faces === WALL.longStreet && style > 0.22 ? LAYER.balconyDoors : arched ? LAYER.archedSash : LAYER.sash
-        wall(m, e, first + s * high, first + (s + 1) * high, colour, layer, [0, 0, bays, 1])
+    const storeys = Math.max(1, Math.round((top - first) / storey)), high = (top - first) / storeys
+    const bays = Math.max(1, Math.round(L / bay)), wide = L / bays
+    if (!front || !detail) {
+      const rows = Math.max(1, Math.round((top - level) / storey))
+      f.panel(0, L, bottom, level, 0, colour, skin.layer, undefined, 0.75)
+      if (b.height < 3.5) return f.panel(0, L, level, top, 0, colour, skin.layer)
+      if (!front) {
+        // Side walls: mostly blank, with a window here and there.
+        const every = offices ? 1 : 2.2
+        for (let k = 0; k < bays; k++) {
+          const window = offices || (k * 7 + i) % Math.round(every) === 0
+          f.panel(k * wide, (k + 1) * wide, level, top, 0, window ? shade(colour, 0.95) : colour, window ? ROW[kind] : skin.layer, window ? [k, 0, k + 1, rows] : undefined)
+        }
+        return
       }
-    } else if (top - first > 1.2) wall(m, e, first, top, colour, tall, [0, 0, bays, storeys])
-    else wall(m, e, first, top, colour)
-    if (!front || !detail) return
-    if ((kind === 'victorian' || kind === 'deco') && e.len > 4) mouldings(m, e, level, first, top)
-
-    if (kind === 'victorian' && faces === WALL.longStreet && e.len > 4.5) {
-      const tiers = b.height > 10.5 && style > 0.45 ? 2 : 1
-      if (style > 0.22) veranda(ctx, e, first, (top - first) / storeys, Math.min(tiers, storeys), r)
-      else awning(m, e, first - 0.1, hex(pick(CANOPY, r())), r() > 0.5)
-      parapet(m, e, top, colour, e.len > 6 && style > 0.5)
-      if (e.len === longest && style <= 0.22) sign(m, e, first - 0.05, r)
-      else if (e.len === longest) sign(m, e, first - 1.35, r)
-    } else if (kind === 'bokaap' && e.len > 3) {
-      parapet(m, e, top, colour, false)
-      if (e.len === longest) m.box([(e.a[0] + e.b[0]) / 2 + e.out[0] * 0.6, bottom, (e.a[1] + e.b[1]) / 2 + e.out[1] * 0.6], [-e.dir[0], -e.dir[1]], [e.len * 0.9, 0.75, 1.2], hex(0xc9bfae), 'flrt')
-    } else if ((kind === 'shop' || kind === 'deco') && e.len > 3.5) {
-      parapet(m, e, top, colour, false)
-      if (style > 0.45) awning(m, e, first - 0.1, hex(pick([0x2f5d4a, 0x9b2f35, 0xe0a93b, 0x2d5a86, 0x3a3f44], r())), r() > 0.4)
-      if (e.len === longest && e.len > 5 && r() > 0.45) sign(m, e, first + 0.02, r)
+      f.panel(0, L, level, first, 0, shade(colour, 0.8), LAYER.shopRow, [0, 0, bays, 1])
+      f.panel(0, L, first, top, 0, colour, ROW[kind], [0, 0, bays, storeys])
+      if (kind === 'victorian' || kind === 'deco' || kind === 'shop') f.block(0, L, top, top + 0.8, -0.24, 0, colour, 'fblrt', skin.layer)
+      return
     }
+
+    f.panel(0, L, bottom, level, 0, colour, offices ? LAYER.granite : skin.layer, undefined, 0.6)
+    const balconied = kind === 'victorian' && faces === WALL.longStreet && L > 4.5 ? Math.min(look.balconies, storeys) : 0
+    const seed = Math.floor(r() * 1000)
+    const homes = kind === 'bokaap' || kind === 'house' || kind === 'plain' || kind === 'civic'
+    for (let k = 0; k < bays; k++) {
+      const s0 = k * wide, s1 = s0 + wide
+      if (homes) {
+        const door = kind === 'bokaap' && k === Math.floor(bays / 2)
+        windowBay(f, s0, s1, level, first, door ? 'doors' : look.upper, skin, seed + k * 13)
+      } else shopBay(f, s0, s1, level, first, look.shop, skin, k + (seed % 3), seed + k * 13, look.shop !== 'lobby' && (seed + k * 5) % 9 === 0)
+      for (let s = 0; s < storeys; s++) {
+        if (top - first < 1.6) { f.panel(s0, s1, first, top, 0, colour, skin.layer); break }
+        const style = kind === 'victorian' && s < balconied ? 'doors' : look.upper
+        windowBay(f, s0, s1, first + s * high, first + (s + 1) * high, style, skin, seed + k * 17 + s * 31)
+      }
+    }
+    if (homes) {
+      if (kind === 'bokaap') {
+        parapet(f, top, 0.5, skin, look.grand && L > 5 ? 'curved' : 'none')
+        cornice(f, top - 0.45, skin.trim, 0.8, false)
+        // The raised stoep in front of the door.
+        if (L === longest) f.block(L * 0.08, L * 0.92, bottom, level + 0.02, 0, 1.15, hex(0xb9a48f), 'flrt', LAYER.concrete)
+      } else if (kind === 'civic') cornice(f, top - 0.4, skin.trim, 1, true)
+      return
+    }
+    if (look.shop !== 'lobby') fascia(f, first, Math.min(0.62, streetStorey * 0.17), shade(skin.frame, 0.9), skin.trim)
+
+    if (offices) {
+      // Upright fins and floor bands catch the sun on otherwise flat blocks.
+      if (look.grand) for (let k = 0; k <= bays; k++) f.block(Math.max(0, k * wide - 0.14), Math.min(L, k * wide + 0.14), first, top, 0, 0.32, colour, 'flr', skin.layer)
+      else for (let s = 0; s <= storeys; s++) f.block(0, L, first + s * high - 0.12, first + s * high + 0.12, 0, 0.16, shade(colour, 1.1), 'flrtu', LAYER.concrete)
+      f.block(0, L, top, top + 1, -0.25, 0.1, colour, 'fblrtu', skin.layer)
+      if (look.canopy && L > 6) canopy(f, first - 0.5, Math.min(2.6, Math.max(1.2, ctx.pavement([(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2]) - 0.5)), shade(colour, 0.95))
+      return
+    }
+    cornice(f, top - 0.36, skin.trim, kind === 'victorian' ? 1.1 : 0.8, kind === 'victorian' && look.grand)
+    parapet(f, top, kind === 'victorian' ? 0.75 : 0.6, skin, kind === 'victorian' ? look.gable : 'none')
+    if (kind === 'victorian' && look.grand && L > 5) quoins(f, first + 0.05, top - 0.5, skin.trim)
+    if (balconied) {
+      const room = ctx.pavement([(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2])
+      veranda(f, lace, first, high, { posts: look.iron, roof: look.ironRoof, tiers: balconied, deep: Math.min(2.5, Math.max(1.1, room - 0.3)) }, (p) => heightAt(p[0], p[2]))
+      if (L === longest) sign(f, first + 0.12, Math.min(4, L * 0.6), look.sign, Math.min(2.5, Math.max(1.1, room - 0.3)) + 0.03)
+      return
+    }
+    if (kind === 'deco' && look.canopy && L > 5) canopy(f, first - 0.4, 1.9, colour)
+    else if (look.awning > 0.4 && L > 3.5) awning(f, first - 0.75, hex(pick([0x2f5d4a, 0x8b2f33, 0xd09a3b, 0x2d5a86, 0x3a3f44], look.awning * 7 % 1)), look.awning > 0.7)
+    if (L === longest && L > 4) sign(f, first - 0.68, Math.min(2.4, L * 0.5), look.sign)
   })
 
+  const crown = heightOfRoof(kind, top)
   if (kind === 'house' && b.ring.length <= 6) hipRoof(m, b.ring, top, hex(pick(ROOFS, r())))
   else {
-    roof(m, b.ring, top, hex(pick(FLAT, r())))
-    if (b.height > 18 && detail) {
-      // Lift and plant rooms break up the flat tops of the taller blocks.
-      const { centre, axis, half } = orientedBox(b.ring)
-      if (half[1] > 5) m.box([centre[0], top, centre[1]], axis, [half[0] * 0.6, 3.2, half[1] * 0.7], shade(colour, 0.9))
-    }
+    roof(m, b.ring, crown, hex(pick(FLAT, r())), LAYER.bitumen)
+    if (b.height > 9 && detail) clutter(m, b, crown, r)
   }
 }
+const heightOfRoof = (kind: Kind, top: number) => (kind === 'victorian' || kind === 'bokaap' ? top + 0.1 : top + 0.02)
 
-function addFar(m: Mesher, b: City['far'][number], pitched: boolean) {
+/** Lift rooms, water tanks and air-conditioning units break up flat roofs. */
+function clutter(m: Mesher, b: Building, y: number, r: () => number) {
+  const { centre, axis, half } = orientedBox(b.ring)
+  if (half[1] < 4) return
+  const put = (s: number, t: number, size: V3, colour: Rgb, layer: number) => {
+    const p: V3 = [centre[0] + axis[0] * s - axis[1] * t, y, centre[1] + axis[1] * s + axis[0] * t]
+    m.box(p, axis, size, colour, 'fblrt', layer)
+  }
+  if (b.height > 16) put((r() - 0.5) * half[0] * 0.6, 0, [Math.min(9, half[0] * 0.7), 3, Math.min(6, half[1] * 0.8)], hex(0xb9b3a6), LAYER.concrete)
+  for (let i = 0; i < 4; i++) put((r() - 0.5) * half[0] * 1.3, (r() - 0.5) * half[1] * 1.3, [1.1, 0.9, 0.9], hex(0xc9ccca), LAYER.metal)
+}
+
+function addFar(m: Mesher, b: City['far'][number]) {
   const kind = KINDS[b.k]
   const r = seeded(b.ring[0][0], b.ring[0][1])
-  const colour = shade(hex(pick(PALETTE[kind], r())), 0.9 + r() * 0.12)
-  const top = b.base + b.height, layer = kind === 'house' ? LAYER.houseWindow : kind === 'office' ? LAYER.officeWindow : LAYER.curtain
+  const colour = shade(hex(pick(PALETTE[kind], r())), 0.85 + r() * 0.12)
+  const top = b.base + b.height
   b.ring.forEach((_, i) => {
     const e = edgeOf(b.ring, i)
     // These are only ever seen from inside the area, so walls facing away are left out.
     if (e.out[0] * -e.a[0] + e.out[1] * (100 - e.a[1]) < -250 * Math.hypot(...e.out)) return
-    wall(m, e, b.base - 3, top, colour, layer, [0, 0, Math.max(1, Math.round(e.len / 4.5)), Math.max(1, Math.round((b.height + 3) / 3.4))])
+    new Face(m, e).panel(0, e.len, b.base - 3, top, 0, colour, ROW[kind], [0, 0, Math.max(1, Math.round(e.len / 4.5)), Math.max(1, Math.round((b.height + 3) / 3.4))])
   })
   const tiles = hex(pick(ROOFS, r()))
-  if (kind === 'house' && b.ring.length === 4 && pitched) hipRoof(m, b.ring, top, tiles)
-  else roof(m, b.ring, top, kind === 'house' ? tiles : hex(pick(FLAT, r())))
+  if (kind === 'house' && b.ring.length === 4) hipRoof(m, b.ring, top, tiles)
+  else roof(m, b.ring, top, kind === 'house' ? tiles : hex(pick(FLAT, r())), LAYER.bitumen)
 }
 
 /** Groups buildings into square tiles so the camera can skip the ones behind it. */
@@ -273,9 +250,9 @@ function tiles<T extends { ring: Pt[] }>(list: T[], size: number) {
   return [...out.values()]
 }
 
-const NEAR_TILE = 180
+const NEAR_TILE = 90
 
-export function buildBuildings(city: City, light: boolean) {
+export function buildBuildings(city: City) {
   const long = city.streets.filter((s) => s.name === 'Long Street')
   const pavement = (p: Pt) => Math.min(...long.flatMap((s) => s.line.slice(1).map((b, i) => distance(p, nearestOnSegment(p, s.line[i], b)) - s.width / 2)))
   const tile = (list: Building[], detail: boolean) => {
@@ -283,14 +260,15 @@ export function buildBuildings(city: City, light: boolean) {
     for (const b of list) addBuilding({ m, lace, detail, pavement, heightAt: city.ground.heightAt }, b)
     return { solid: m.build(), lace: lace.empty ? null : lace.build() }
   }
+  // Full detail is heavy, so it is only built for a tile once the player gets close to it.
   const near = tiles(city.near, NEAR_TILE).map((list) => {
-    const close = tile(list, true), away = tile(list, false).solid
-    const { center, radius } = close.solid.boundingSphere!
-    return { close: close.solid, lace: close.lace, away, x: center.x, z: center.z, radius }
+    const away = tile(list, false).solid
+    const { center, radius } = away.boundingSphere!
+    return { away, close: () => tile(list, true), x: center.x, z: center.z, radius }
   })
   const far: BufferGeometry[] = tiles(city.far, 700).map((list) => {
     const m = new Mesher()
-    for (const b of list) addFar(m, b, !light)
+    for (const b of list) addFar(m, b)
     return m.build()
   })
   return { near, far }

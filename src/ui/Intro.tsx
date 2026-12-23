@@ -1,6 +1,6 @@
 import { useGame } from '../store'
 
-export function Intro({ ready, error, retry }: { ready: boolean; error: string; retry: () => void }) {
+export function Intro({ ready, progress, error, retry }: { ready: boolean; progress: number; error: string; retry: () => void }) {
   const touch = matchMedia('(pointer: coarse)').matches
   return (
     <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-ink/85 via-ink/25 to-transparent p-6 pb-10 text-white sm:p-12">
@@ -16,7 +16,7 @@ export function Intro({ ready, error, retry }: { ready: boolean; error: string; 
           className="mt-6 h-14 w-fit rounded-full bg-sun px-10 text-lg font-bold text-ink disabled:opacity-60" disabled={!ready}
           onClick={() => useGame.getState().set({ started: true })}
         >
-          {ready ? 'Start walking' : 'Building the street…'}
+          {ready ? 'Start walking' : progress < 1 ? `Loading ${Math.round(progress * 100)}%` : 'Building the street…'}
         </button>
       )}
       <p className="mt-5 text-sm text-white/85">

@@ -206,7 +206,7 @@ function kindOf(b: (typeof near)[number], walls: string): Kind {
   if (b.height > 42) return 'tower'
   if (inside(b.at, BO_KAAP) && b.height < 11) return 'bokaap'
   // Rows of balconied Victorians survive above Strand Street; below it the street is offices.
-  if (walls.includes(String(WALL.longStreet)) && b.at[1] > -330 && b.height < 17) return 'victorian'
+  if (walls.includes(String(WALL.longStreet)) && b.at[1] > -330 && b.height < 18.5) return 'victorian'
   if (b.height > 20) return 'office'
   const inside_cbd = b.at[0] - b.at[1] * -0.2 > -300 && b.at[1] < 420
   if (b.height < 8 && !inside_cbd) return 'house'
@@ -228,7 +228,7 @@ const nearRows = near.map((b) => {
   const w = wallDigits(b)
   const kind = kindOf(b, w)
   // Long Street's balconied rows are at least two storeys; the satellite flattens the narrow ones.
-  if (kind === 'victorian' && b.heightFrom !== 'surveyed' && b.heightFrom !== 'floors') b.height = Math.max(b.height, 7.8)
+  if (kind === 'victorian' && b.heightFrom !== 'laser' && b.heightFrom !== 'surveyed' && b.heightFrom !== 'floors') b.height = Math.max(b.height, 7.8)
   return row(b, b.ring, kind, w)
 })
 const farRows = far.flatMap((b) => {
@@ -291,4 +291,10 @@ console.log('Long Street frontage', near.filter((_, i) => nearRows[i].w.includes
     }
   console.log('trees', props.trees.length / 2, 'signals', props.signals.length / 2, 'lamps', props.lamps.length / 2, 'stalls', props.stalls.length / 3, 'square', square.length, centre)
   write('props', props)
+}
+
+{
+  const known = near.filter((b) => b.heightFrom === 'laser' && b.floors)
+  const per = known.map((b) => b.height / b.floors!).sort((a, b) => a - b)
+  console.log('metres a floor where both are known', per.length, [0.1, 0.5, 0.9].map((q) => per[Math.floor(per.length * q)]?.toFixed(1)).join(' '))
 }

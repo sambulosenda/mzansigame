@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry } from 'three'
+import { LAYER } from './surfaces'
 
 export type Rgb = [number, number, number]
 export type V3 = [number, number, number]
@@ -27,14 +28,17 @@ export class Mesher {
 
   tri(a: number, b: number, c: number) { this.idx.push(a, b, c) }
 
-  /** Corners run anticlockwise seen from the front: bottom left, bottom right, top right, top left. */
-  quad(a: V3, b: V3, c: V3, d: V3, colour: Rgb, layer = 0, uv: [number, number, number, number] = [0, 0, 1, 1], low = 1) {
+  /**
+   * Corners run anticlockwise seen from the front: bottom left, bottom right, top right, top left.
+   * Surface coordinates default to metres, so scans keep their real size.
+   */
+  quad(a: V3, b: V3, c: V3, d: V3, colour: Rgb, layer: number = LAYER.plain, uv?: [number, number, number, number], low = 1) {
     const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]]
     const n: V3 = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
     const len = Math.hypot(...n) || 1
     n[0] /= len; n[1] /= len; n[2] /= len
     const dark = low === 1 ? colour : shade(colour, low)
-    const [u0, v0, u1, v1] = uv
+    const [u0, v0, u1, v1] = uv ?? [0, 0, Math.hypot(...e1), Math.hypot(...e2)]
     const i = this.vertex(a, n, dark, u0, v0, layer)
     this.vertex(b, n, dark, u1, v0, layer)
     this.vertex(c, n, colour, u1, v1, layer)
@@ -43,7 +47,7 @@ export class Mesher {
   }
 
   /** Flat triangle, anticlockwise from the front. */
-  face(a: V3, b: V3, c: V3, colour: Rgb, layer = 0, uvs: [number, number][] = [[0, 0], [1, 0], [0.5, 1]]) {
+  face(a: V3, b: V3, c: V3, colour: Rgb, layer: number = LAYER.plain, uvs: [number, number][] = [[0, 0], [1, 0], [0.5, 1]]) {
     const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
     const n: V3 = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
     const len = Math.hypot(...n) || 1
@@ -58,7 +62,7 @@ export class Mesher {
    * A box standing on `centre`, turned so its length follows `axis`.
    * `sides` limits which faces are drawn: f(ront) b(ack) l(eft) r(ight) t(op) u(nder).
    */
-  box(centre: V3, axis: [number, number], size: V3, colour: Rgb, sides = 'fblrt', layer = 0) {
+  box(centre: V3, axis: [number, number], size: V3, colour: Rgb, sides = 'fblrt', layer: number = LAYER.plain) {
     const [ux, uz] = axis, [len, high, deep] = [size[0] / 2, size[1], size[2] / 2]
     const at = (s: number, y: number, t: number): V3 =>
       [centre[0] + ux * len * s - uz * deep * t, centre[1] + y * high, centre[2] + uz * len * s + ux * deep * t]
@@ -71,13 +75,13 @@ export class Mesher {
   }
 
   /** Tapered column. Set `top` to 0 for a cone. */
-  column(centre: V3, bottom: number, top: number, high: number, colour: Rgb, sides = 6, cap = false) {
+  column(centre: V3, bottom: number, top: number, high: number, colour: Rgb, sides = 6, cap = false, layer: number = LAYER.plain) {
     for (let i = 0; i < sides; i++) {
       const a = (i / sides) * Math.PI * 2, b = ((i + 1) / sides) * Math.PI * 2
       const at = (t: number, r: number, y: number): V3 => [centre[0] + Math.cos(t) * r, centre[1] + y, centre[2] + Math.sin(t) * r]
-      if (top > 0) this.quad(at(b, bottom, 0), at(a, bottom, 0), at(a, top, high), at(b, top, high), colour)
-      else this.face(at(b, bottom, 0), at(a, bottom, 0), [centre[0], centre[1] + high, centre[2]], colour)
-      if (cap) this.face(at(b, top, high), at(a, top, high), [centre[0], centre[1] + high, centre[2]], colour)
+      if (top > 0) this.quad(at(b, bottom, 0), at(a, bottom, 0), at(a, top, high), at(b, top, high), colour, layer)
+      else this.face(at(b, bottom, 0), at(a, bottom, 0), [centre[0], centre[1] + high, centre[2]], colour, layer)
+      if (cap) this.face(at(b, top, high), at(a, top, high), [centre[0], centre[1] + high, centre[2]], colour, layer)
     }
   }
 

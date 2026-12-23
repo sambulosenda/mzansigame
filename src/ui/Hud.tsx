@@ -36,7 +36,7 @@ function Speed() {
 }
 
 function Menu({ goTo }: { goTo: (v: Viewpoint) => void }) {
-  const { quality, stats: showStats, set, setQuality } = useGame()
+  const { stats: showStats, set } = useGame()
   const close = () => set({ menu: false })
   const option = 'h-12 flex-1 rounded-lg px-4 font-semibold'
   return (
@@ -47,15 +47,7 @@ function Menu({ goTo }: { goTo: (v: Viewpoint) => void }) {
           <button className="h-12 rounded-full bg-ink px-5 font-bold text-white" onClick={close} autoFocus>Close</button>
         </div>
 
-        <h3 className="mt-6 font-bold">Graphics</h3>
-        <div className="mt-2 flex gap-2">
-          {(['low', 'high'] as const).map((q) => (
-            <button key={q} aria-pressed={quality === q} className={`${option} ${quality === q ? 'bg-sea text-white' : 'bg-slate-200'}`} onClick={() => setQuality(q)}>
-              {q === 'low' ? 'Fast' : 'Detailed'}
-            </button>
-          ))}
-        </div>
-        <label className="mt-3 flex h-12 items-center gap-3">
+        <label className="mt-4 flex h-12 items-center gap-3">
           <input type="checkbox" className="size-5 accent-sea" checked={showStats} onChange={(e) => set({ stats: e.target.checked })} />
           Show frame rate
         </label>
@@ -74,8 +66,10 @@ function Menu({ goTo }: { goTo: (v: Viewpoint) => void }) {
         <h3 className="mt-7 font-bold">Map credits</h3>
         <div className="mt-2 space-y-2 text-sm leading-relaxed text-slate-700">
           <p>Streets, building outlines, trees and place names © <a className="underline" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, under the Open Database Licence, via the <a className="underline" href="https://overturemaps.org">Overture Maps Foundation</a>.</p>
-          <p>Some building outlines from Google Open Buildings and Microsoft. Most building heights are estimates from <a className="underline" href="https://sites.research.google/gr/open-buildings/temporal">Google Open Buildings 2.5D Temporal</a>, under CC BY 4.0, adjusted to local floor counts.</p>
+          <p>Some building outlines from Google Open Buildings and Microsoft. Most building heights: City of Cape Town 2023 laser survey, shared out within terraces. The rest are estimates from <a className="underline" href="https://sites.research.google/gr/open-buildings/temporal">Google Open Buildings 2.5D Temporal</a>, under CC BY 4.0.</p>
           <p>Mountain and ground: produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
+          <p>Colours of the mountain: contains modified Copernicus Sentinel data 2026.</p>
+          <p>Surface scans and sky from <a className="underline" href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
           <p>Shop names are invented. Landmarks are simplified and not endorsed by their owners.</p>
         </div>
       </section>

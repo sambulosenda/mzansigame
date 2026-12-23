@@ -1,5 +1,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { loadAssets } from './city/assets'
+import type { Assets } from './city/assets'
 import { loadCity } from './city/data'
 import type { City } from './city/data'
 import { Scene } from './city/Scene'
@@ -23,6 +25,8 @@ export function goTo(city: City, v: Viewpoint) {
   input.pitch = v.pitch ?? 0.02
 }
 
+const LIMIT = Number(new URLSearchParams(location.search).get('frames'))
+
 /** #view-3 opens the third viewpoint with no controls, for screenshots. */
 function openHash(city: City) {
   const n = Number(/^#view-(\d+)$/.exec(location.hash)?.[1])
@@ -35,18 +39,20 @@ function openHash(city: City) {
 
 /** Counts frames, and drops the resolution on phones that can't keep up. */
 function Meter() {
-  const { gl, setDpr } = useThree()
-  const state = useRef({ frames: 0, since: performance.now(), slow: 0, dpr: 0 })
+  const { gl, setDpr, setFrameloop } = useThree()
+  const state = useRef({ frames: 0, since: performance.now(), slow: 0, total: 0 })
   useFrame(() => {
     const s = state.current
     s.frames++
+    // ?frames=20 stops after that many frames, for screenshots on machines with no graphics card.
+    if (LIMIT && ++s.total >= LIMIT) { setFrameloop('never'); document.title = 'still' }
     const now = performance.now(), gone = now - s.since
     if (gone < 1000) return
     stats.fps = Math.round((s.frames * 1000) / gone)
     stats.calls = gl.info.render.calls
     stats.triangles = gl.info.render.triangles
     s.slow = stats.fps < 28 && gone < 2000 ? s.slow + 1 : 0
-    if (s.slow >= 4 && gl.getPixelRatio() > 0.8) {
+    if (!LIMIT && s.slow >= 4 && gl.getPixelRatio() > 0.8) {
       setDpr(Math.max(0.75, gl.getPixelRatio() * 0.8))
       s.slow = 0
     }
@@ -59,16 +65,18 @@ function Meter() {
 export function App() {
   const [city, setCity] = useState<City | null>(null)
   const [error, setError] = useState('')
-  const quality = useGame((s) => s.quality), started = useGame((s) => s.started), bare = useGame((s) => s.bare)
+  const [assets, setAssets] = useState<Assets | null>(null), [progress, setProgress] = useState(0)
+  const started = useGame((s) => s.started), bare = useGame((s) => s.bare)
   const stage = useRef<HTMLDivElement>(null)
   useKeyboard()
   useLook(stage)
 
   const load = useCallback(() => {
     setError('')
-    loadCity().then((c) => {
+    Promise.all([loadCity(), loadAssets(setProgress)]).then(([c, a]) => {
       goTo(c, START)
       openHash(c)
+      setAssets(a)
       setCity(c)
     }).catch((e: Error) => setError(e.message))
   }, [])
@@ -83,19 +91,19 @@ export function App() {
   return (
     <div className="relative h-full font-sans text-ink">
       <div ref={stage} className="absolute inset-0 touch-none">
-        {city && (
+        {city && assets && (
           <Canvas
-            key={quality} shadows={quality === 'high' ? 'percentage' : false} dpr={quality === 'high' ? [1, 2] : [1, 1.5]} flat
-            camera={{ fov: 62, near: 0.25, far: 20000 }} gl={{ antialias: quality === 'high', powerPreference: 'high-performance' }}
+            shadows="percentage" dpr={[1, assets.phone ? 1.5 : 2]} flat
+            camera={{ fov: 62, near: 0.25, far: 20000 }} gl={{ antialias: false, powerPreference: 'high-performance' }}
           >
-            <Scene city={city} />
+            <Scene city={city} assets={assets} />
             <Player city={city} />
             <Meter />
           </Canvas>
         )}
       </div>
       {started && !bare && city && <Hud goTo={(v) => goTo(city, v)} />}
-      {!started && <Intro ready={!!city} error={error} retry={load} />}
+      {!started && <Intro ready={!!city} progress={progress} error={error} retry={load} />}
       {bare && (
         <button
           className="absolute inset-0 opacity-0" aria-label="Show the controls again"

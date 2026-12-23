@@ -1,131 +1,178 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import {
-  BackSide, Color, DirectionalLight, DynamicDrawUsage, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, 
-  MeshLambertMaterial, Quaternion, ShaderMaterial, SphereGeometry, Vector3,
+  BackSide, Color, CubeCamera, DirectionalLight, DynamicDrawUsage, HalfFloatType, IcosahedronGeometry, InstancedMesh, LinearMipmapLinearFilter,
+  Matrix4, Mesh, MeshLambertMaterial, PMREMGenerator, Quaternion, ShaderMaterial, SphereGeometry, Vector3, WebGLCubeRenderTarget,
 } from 'three'
-import type { BufferGeometry, Material } from 'three'
-import { player, useGame } from '../store'
-import type { Quality } from '../store'
+import type { BufferGeometry, Material, Texture } from 'three'
+import { player } from '../store'
 import type { Pt } from '../shared/geometry'
+import type { Assets } from './assets'
 import { buildBuildings, seeded } from './buildings'
 import type { City } from './data'
-import { createFacades } from './facades'
 import { cityMaterial, laceMaterial } from './materials'
-import { buildMountain, plateauRim } from './mountain'
+import { buildMountain, mountainMaterial, plateauRim } from './mountain'
+import { Post } from './Post'
 import { buildFixtures, carGeometry, createPath, personGeometry, taxiGeometry, walkLine } from './props'
-import { buildGround, buildStreets } from './streets'
+import { PAVEMENT, ROAD, buildGround, buildStreets } from './streets'
 
 const UP = new Vector3(0, 1, 0)
-/** Summer mid-afternoon: high in the north-west, so the mountain's city face is lit. */
-const SUN = new Vector3(-0.42, 0.78, -0.5).normalize()
-const HAZE = '#b9d3e6'
+const HAZE = '#b4cbe0'
 
-export function Scene({ city }: { city: City }) {
-  const quality = useGame((s) => s.quality)
-  const meshes = useMemo(() => {
-    const buildings = buildBuildings(city, quality === 'low'), streets = buildStreets(city)
-    return { ...buildings, ground: buildGround(city), streets, mountain: buildMountain(city.mountain), fixtures: buildFixtures(city) }
-  }, [city, quality])
+export function Scene({ city, assets }: { city: City; assets: Assets }) {
+  const meshes = useMemo(() => ({
+    ...buildBuildings(city), ground: buildGround(city), streets: buildStreets(city), mountain: buildMountain(city.mountain), fixtures: buildFixtures(city),
+  }), [city])
+  /** What windows and paintwork reflect. Shared by every material, so it can be swapped in one place. */
+  const street = useMemo<{ value: Texture | null }>(() => ({ value: null }), [])
   const mats = useMemo(() => {
-    const facades = createFacades(quality === 'high' ? 256 : 128)
-    const layered = (n: number) => cityMaterial(facades, { polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 2 })
-    return { facades, city: cityMaterial(facades), kerb: layered(1), road: layered(2), paint: layered(3), lace: laceMaterial(), rock: new MeshLambertMaterial({ vertexColors: true, flatShading: true }) }
-  }, [quality])
+    const layered = (n: number) => cityMaterial(assets.surfaces, street, { polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 2 })
+    return { city: cityMaterial(assets.surfaces, street), kerb: layered(1), road: layered(2), paint: layered(3), lace: laceMaterial(), rock: mountainMaterial(assets.aerial, assets.surfaces) }
+  }, [assets, street])
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats])
 
   return (
     <>
-      <fog attach="fog" args={[HAZE, 350, 15000]} />
-      <hemisphereLight args={['#cfe6ff', '#b09c82', 2.1]} />
-      <Sun quality={quality} />
-      <Sky />
+      <fog attach="fog" args={[HAZE, 250, 17000]} />
+      <Light assets={assets} />
+      <Dome assets={assets} />
       <mesh geometry={meshes.mountain} material={mats.rock} />
       <mesh rotation-x={-Math.PI / 2} position={[0, -1, -2000]}>
         <planeGeometry args={[40000, 40000]} />
-        <meshLambertMaterial color="#2f7fa6" />
+        <meshStandardMaterial color="#1d4a63" roughness={0.25} />
       </mesh>
       <mesh geometry={meshes.ground} material={mats.city} receiveShadow />
       {meshes.streets.base.map((g) => <mesh key={g.id} geometry={g} material={mats.kerb} receiveShadow />)}
       {meshes.streets.top.map((g) => <mesh key={g.id} geometry={g} material={mats.road} receiveShadow />)}
       {meshes.streets.paint.map((g) => <mesh key={g.id} geometry={g} material={mats.paint} receiveShadow />)}
-      {meshes.near.map((t) => <Tile key={t.close.id} tile={t} solid={mats.city} lace={mats.lace} reach={quality === 'high' ? 260 : 130} />)}
+      {meshes.near.map((t) => <Tile key={t.away.id} tile={t} solid={mats.city} lace={mats.lace} reach={assets.phone ? 60 : 110} />)}
       {meshes.far.map((g) => <mesh key={g.id} geometry={g} material={mats.city} />)}
       {meshes.fixtures.map((g) => <mesh key={g.id} geometry={g} material={mats.city} castShadow receiveShadow />)}
       <Traffic city={city} material={mats.city} />
       <Parked city={city} material={mats.city} />
       <People city={city} material={mats.city} />
       <Tablecloth city={city} />
+      <Mirror street={street} size={assets.phone ? 128 : 256} />
+      <Post phone={assets.phone} />
     </>
   )
 }
 
 type NearTile = ReturnType<typeof buildBuildings>['near'][number]
 
-/** Shows balconies and mouldings close up, and plain walls further away. */
+/** At most one tile a frame is built in full, so walking stays smooth; the first frames build all at once. */
+const building = { frame: -1, warm: 0 }
+
+/** Shows real windows, balconies and mouldings close up, and plain walls further away. */
 function Tile({ tile, solid, lace, reach }: { tile: NearTile; solid: Material; lace: Material; reach: number }) {
   const ref = useRef<Mesh>(null), trim = useRef<Mesh>(null)
-  useFrame(() => {
-    if (!ref.current) return
-    const close = Math.hypot(player.x - tile.x, player.z - tile.z) - tile.radius < reach
-    ref.current.geometry = close ? tile.close : tile.away
-    if (trim.current) trim.current.visible = close
-  })
+  const full = useRef<ReturnType<NearTile['close']> | null>(null)
+  const drop = () => {
+    full.current?.solid.dispose()
+    full.current?.lace?.dispose()
+    full.current = null
+  }
+  useEffect(() => drop, [])
+  useFrame(({ gl }) => {
+    if (!ref.current || !trim.current) return
+    const gap = Math.hypot(player.x - tile.x, player.z - tile.z) - tile.radius
+    if (gap < reach && !full.current) {
+      const now = gl.info.render.frame
+      if (building.frame === now && building.warm > 60) return
+      building.frame = now
+      building.warm++
+      full.current = tile.close()
+      gl.shadowMap.needsUpdate = true
+    } else if (gap > reach * 1.4 && full.current) drop()
+    const f = full.current
+    ref.current.geometry = f ? f.solid : tile.away
+    trim.current.visible = !!f?.lace
+    if (f?.lace) trim.current.geometry = f.lace
+  }, -0.5)
   return (
     <>
-      <mesh ref={ref} geometry={tile.close} material={solid} castShadow receiveShadow />
-      {tile.lace && <mesh ref={trim} geometry={tile.lace} material={lace} castShadow />}
+      <mesh ref={ref} geometry={tile.away} material={solid} castShadow receiveShadow />
+      <mesh ref={trim} material={lace} castShadow receiveShadow visible={false} />
     </>
   )
 }
 
-/** The city stands still, so shadows are redrawn only when the player has moved on a little. */
-function Sun({ quality }: { quality: Quality }) {
-  const { gl } = useThree()
+/** Photographed sky light plus one sun. The city stands still, so shadows are redrawn only as the player moves. */
+function Light({ assets }: { assets: Assets }) {
+  const { gl, scene } = useThree()
   const light = useRef<DirectionalLight>(null)
   const last = useRef<Pt>([Infinity, 0])
+  const reach = assets.phone ? 70 : 110
   useEffect(() => {
+    const maker = new PMREMGenerator(gl)
+    const soft = maker.fromEquirectangular(assets.sky.light)
+    scene.environment = soft.texture
+    scene.environmentIntensity = 0.95
+    maker.dispose()
     gl.shadowMap.autoUpdate = false
     last.current = [Infinity, 0]
-  }, [gl, quality])
+    return () => { scene.environment = null; soft.dispose() }
+  }, [gl, scene, assets])
   useFrame(() => {
     const l = light.current
-    if (!l || quality !== 'high' || Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 25) return
+    if (!l || Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 12) return
     last.current = [player.x, player.z]
-    l.target.position.set(player.x, player.y, player.z)
-    l.position.copy(l.target.position).addScaledVector(SUN, 400)
+    // Look a little ahead of the player, where most of the picture is.
+    l.target.position.set(player.x + Math.sin(player.facing) * reach * 0.45, player.y, player.z - Math.cos(player.facing) * reach * 0.45)
+    l.position.copy(l.target.position).addScaledVector(assets.sky.sun, 300)
     l.target.updateMatrixWorld()
     gl.shadowMap.needsUpdate = true
   })
+  const map = assets.phone ? 2048 : 4096
   return (
     <directionalLight
-      key={quality} ref={light} color="#fff1d6" intensity={2.5} position={SUN.clone().multiplyScalar(400).toArray()}
-      castShadow={quality === 'high'} shadow-mapSize={[2048, 2048]} shadow-bias={-0.0006} shadow-normalBias={0.25}
-      shadow-camera-left={-150} shadow-camera-right={150} shadow-camera-top={150} shadow-camera-bottom={-150}
-      shadow-camera-near={50} shadow-camera-far={800}
+      ref={light} color="#ffeacb" intensity={4.6} castShadow shadow-mapSize={[map, map]} shadow-bias={-0.0003} shadow-normalBias={0.05} shadow-radius={2}
+      shadow-camera-left={-reach} shadow-camera-right={reach} shadow-camera-top={reach} shadow-camera-bottom={-reach}
+      shadow-camera-near={20} shadow-camera-far={600}
     />
   )
 }
 
-function Sky() {
+function Dome({ assets }: { assets: Assets }) {
   const { geometry, material } = useMemo(() => ({
-    geometry: new SphereGeometry(18000, 24, 12),
+    geometry: new SphereGeometry(18000, 48, 24),
     material: new ShaderMaterial({
       side: BackSide, depthWrite: false, fog: false,
-      uniforms: { sun: { value: SUN }, high: { value: new Color('#2f77c4') }, low: { value: new Color(HAZE) } },
+      uniforms: { picture: { value: assets.dome }, turn: { value: assets.sky.turn }, haze: { value: new Color(HAZE) }, sun: { value: assets.sky.sun } },
       vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform vec3 sun, high, low; varying vec3 d;
+      fragmentShader: `uniform sampler2D picture; uniform vec3 haze, sun; uniform float turn; varying vec3 d;
         void main() {
           vec3 n = normalize(d);
-          vec3 c = mix(low, high, pow(clamp(n.y * 1.5, 0.0, 1.0), 0.6));
-          float s = max(dot(n, sun), 0.0);
-          c += vec3(1.0, 0.9, 0.7) * (pow(s, 900.0) * 3.0 + pow(s, 12.0) * 0.12);
+          float u = atan(n.z, n.x) / 6.2831853 + 0.5 - turn;
+          vec3 c = textureGrad(picture, vec2(u, asin(clamp(n.y, 0.0, 1.0)) / 1.5707963), vec2(0.0), vec2(0.0)).rgb;
+          // The picture was toned for a screen; open the bright end up again.
+          c = c * 0.95 / (1.08 - 0.75 * c);
+          c = mix(haze, c, smoothstep(-0.01, 0.12, n.y));
+          c += vec3(1.0, 0.86, 0.62) * pow(max(dot(n, sun), 0.0), 1200.0) * 18.0;
           gl_FragColor = vec4(c, 1.0);
-          #include <colorspace_fragment>
         }`,
     }),
-  }), [])
+  }), [assets])
   return <mesh geometry={geometry} material={material} renderOrder={-1} frustumCulled={false} />
+}
+
+/** Photographs the street in all directions as the player walks, for glass and paint to reflect. */
+function Mirror({ street, size }: { street: { value: Texture | null }; size: number }) {
+  const { gl, scene } = useThree()
+  const last = useRef<Pt>([Infinity, 0])
+  const shots = useRef(0)
+  const eyes = useMemo(() => [0, 1].map(() => new CubeCamera(0.5, 20000, new WebGLCubeRenderTarget(size, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter }))), [size])
+  useEffect(() => () => eyes.forEach((e) => e.renderTarget.dispose()), [eyes])
+  useFrame(() => {
+    // Two pictures take turns, because a surface can't reflect the picture it is being drawn into.
+    if (shots.current > 1 && Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 18) return
+    last.current = [player.x, player.z]
+    const eye = eyes[shots.current++ % 2]
+    eye.position.set(player.x, player.y + 2.6, player.z)
+    eye.update(gl, scene)
+    street.value = eye.renderTarget.texture
+  }, 0.5)
+  return null
 }
 
 function Instances({ geometry, material, count, setup, shadow = true }: {
@@ -180,7 +227,7 @@ function ParkedArea({ city, spots, geometry, material }: { city: City; spots: Sp
   const setup = useMemo(() => (mesh: InstancedMesh) => {
     const m = new Matrix4()
     spots.forEach((s, i) => {
-      mesh.setMatrixAt(i, place(m, s.x, city.ground.heightAt(s.x, s.z) + 0.08, s.z, s.dx, s.dz))
+      mesh.setMatrixAt(i, place(m, s.x, city.ground.heightAt(s.x, s.z) + ROAD, s.z, s.dx, s.dz))
       mesh.setColorAt(i, new Color(s.colour))
     })
   }, [spots, city])
@@ -207,7 +254,7 @@ function Traffic({ city, material }: { city: City; material: Material }) {
       const wait = ahead > -3 && ahead < 9 && beside < 1.8
       car.speed += ((wait ? 0 : 7 + (i % 3)) - car.speed) * Math.min(1, dt * (wait ? 6 : 1.2))
       car.d = (car.d + car.speed * dt) % path.length
-      mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + 0.08, z, at.dx, at.dz))
+      mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + ROAD, z, at.dx, at.dz))
     })
     mesh.instanceMatrix.needsUpdate = true
   })
@@ -240,7 +287,7 @@ function People({ city, material }: { city: City; material: Material }) {
       const x = at.x - at.dz * w.side, z = at.z + at.dx * w.side
       const hidden = city.collider.solidAt(x, 0, z)
       const bob = Math.abs(Math.sin(clock.elapsedTime * 5 + w.step)) * 0.05
-      mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + bob, z, at.dx * way, at.dz * way, hidden ? 0.0001 : w.size))
+      mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + PAVEMENT + bob, z, at.dx * way, at.dz * way, hidden ? 0.0001 : w.size))
     })
     mesh.instanceMatrix.needsUpdate = true
   })

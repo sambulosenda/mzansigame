@@ -1,34 +1,68 @@
-import { BufferAttribute, BufferGeometry, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, MeshStandardMaterial, Vector3 } from 'three'
+import type { Texture } from 'three'
 import type { MountainFile } from '../shared/format'
-import { hex } from './mesher'
-import type { Rgb } from './mesher'
+import { TERRAIN_BOX } from '../shared/terrain'
+import { LAYER } from './surfaces'
+import type { Surfaces } from './surfaces'
 
-const ROCK = hex(0x8f8880), DARK_ROCK = hex(0x77706a), FYNBOS = hex(0x65704f), DRY = hex(0x84825a), PINE = hex(0x4d6046), TOWN = hex(0xb9b1a0)
-
-const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-
-/** Table Mountain, Devil's Peak, Lion's Head and Signal Hill: sandstone where steep, fynbos where not. */
+/** Table Mountain, Devil's Peak, Lion's Head and Signal Hill, with the satellite picture laid over them. */
 export function buildMountain({ v, f }: MountainFile) {
-  const pos = new Float32Array(f.length * 3), col = new Float32Array(f.length * 3)
-  const a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3()
-  for (let i = 0; i < f.length; i += 3) {
-    a.fromArray(v, f[i] * 3); b.fromArray(v, f[i + 1] * 3); c.fromArray(v, f[i + 2] * 3)
-    n.copy(b).sub(a).cross(c.clone().sub(a)).normalize()
-    if (n.y < 0) { [b.x, b.y, b.z, c.x, c.y, c.z] = [c.x, c.y, c.z, b.x, b.y, b.z]; n.negate() }
-    const y = (a.y + b.y + c.y) / 3, jitter = (((f[i] * 73 + f[i + 1] * 31) % 17) / 17 - 0.5) * 0.12
-    const steep = Math.min(1, Math.max(0, ((y > 480 ? 0.93 : 0.84) - n.y) / 0.2))
-    const plants = y < 90 ? TOWN : y < 330 ? mix(PINE, DRY, Math.min(1, Math.max(0, (y - 120) / 160 + jitter * 3))) : FYNBOS
-    const colour = mix(plants, y > 550 && n.y < 0.6 ? ROCK : DARK_ROCK, y < 90 ? 0 : steep)
-    for (const [k, p] of [a, b, c].entries()) {
-      p.toArray(pos, (i + k) * 3)
-      for (let j = 0; j < 3; j++) col[(i + k) * 3 + j] = colour[j] * (1 + jitter)
-    }
-  }
+  const { x0, z0, x1, z1 } = TERRAIN_BOX
   const g = new BufferGeometry()
-  g.setAttribute('position', new BufferAttribute(pos, 3))
-  g.setAttribute('color', new BufferAttribute(col, 3))
+  const uv = new Float32Array((v.length / 3) * 2)
+  for (let i = 0; i < v.length / 3; i++) uv.set([(v[i * 3] - x0) / (x1 - x0), 1 - (v[i * 3 + 2] - z0) / (z1 - z0)], i * 2)
+  const index: number[] = []
+  for (let i = 0; i < f.length; i += 3) {
+    const [a, b, c] = [f[i] * 3, f[i + 1] * 3, f[i + 2] * 3]
+    const up = (v[b + 2] - v[a + 2]) * (v[c] - v[a]) - (v[b] - v[a]) * (v[c + 2] - v[a + 2])
+    index.push(f[i], up > 0 ? f[i + 1] : f[i + 2], up > 0 ? f[i + 2] : f[i + 1])
+  }
+  g.setAttribute('position', new BufferAttribute(new Float32Array(v), 3))
+  g.setAttribute('uv', new BufferAttribute(uv, 2))
+  g.setIndex(index)
   g.computeVertexNormals()
   return g
+}
+
+/** Satellite colour from above; on cliffs, where a picture from space smears, scanned rock in level beds. */
+export function mountainMaterial(aerial: Texture, surfaces: Surfaces) {
+  const material = new MeshStandardMaterial({ map: aerial, roughness: 0.95 })
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail } })
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace, vUp;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvPlace = transformed; vUp = normal;')
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `
+      precision highp sampler2DArray;
+      uniform sampler2DArray surfaceColour, surfaceDetail;
+      varying vec3 vPlace, vUp;
+      float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+      float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+      float layered(vec2 p) { return noise(p) * 0.5 + noise(p * 2.1 + 7.0) * 0.3 + noise(p * 4.7 + 3.0) * 0.2; }
+      void main() {`)
+      .replace('#include <map_fragment>', `
+        vec3 up = normalize(vUp);
+        vec3 land = texture2D(map, vMapUv).rgb;
+        land = pow(land, vec3(0.86)) * 1.5;
+        float flank = abs(up.x) > abs(up.z) ? vPlace.z : vPlace.x;
+        vec2 face = vec2(flank, vPlace.y);
+        float rough = layered(vPlace.xz * 0.011) - 0.5;
+        float cliff = smoothstep(0.86, 0.6, up.y + rough * 0.22) * smoothstep(140.0, 260.0, vPlace.y);
+        vec3 scan = texture(surfaceColour, vec3(face / vec2(150.0, 90.0), ${LAYER.rock})).rgb * 2.0;
+        // Sandstone lies in near-level beds, cut by steep gullies.
+        float bed = layered(vec2(flank * 0.004, vPlace.y * 0.09)), gully = layered(vec2(flank * 0.035, vPlace.y * 0.006));
+        vec3 stone = mix(vec3(0.17, 0.155, 0.14), vec3(0.42, 0.37, 0.31), smoothstep(0.25, 0.75, bed)) * mix(0.5, 1.15, smoothstep(0.25, 0.65, gully));
+        stone *= mix(vec3(1.0), scan, 0.6);
+        float bushes = layered(vPlace.xz * 0.06);
+        land *= 0.7 + 0.6 * bushes;
+        stone = mix(stone, vec3(0.1, 0.12, 0.055), smoothstep(0.55, 0.75, bushes) * smoothstep(0.35, 0.7, up.y) * 0.8);
+        diffuseColor.rgb = mix(land, stone, cliff);`)
+      .replace('#include <normal_fragment_maps>', `
+        vec3 bump = vec3(layered(face * vec2(0.035, 0.006) + 11.0) - 0.5, (layered(vec2(flank * 0.004, vPlace.y * 0.09)) - 0.5) * 0.6, layered(vPlace.zy * vec2(0.035, 0.006) + 5.0) - 0.5);
+        bump += (vec3(layered(vPlace.xz * 0.04), 0.5, layered(vPlace.zx * 0.04 + 9.0)) - 0.5) * 0.5 * (1.0 - cliff);
+        normal = normalize(normal + (viewMatrix * vec4(bump * 1.5, 0.0)).xyz);`)
+  }
+  return material
 }
 
 /** Points along the front rim of the plateau, where the tablecloth cloud pours over. */

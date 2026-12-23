@@ -1,0 +1,93 @@
+/** Stacks the photo-scanned surfaces, plus a few painted ones, into two texture arrays. */
+import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three'
+import { LOOKS, LOOK_NAMES, TINT_LEVEL } from '../shared/looks'
+import type { Look, LookName } from '../shared/looks'
+
+const PAINTED = ['signsA', 'signsB', 'stripes'] as const
+type Painted = (typeof PAINTED)[number]
+/** Surfaces made in the shader, with no picture behind them. */
+const SHADED = { plain: 40, gloss: 41, metal: 42, glass: 43, shopGlass: 44, sashRow: 45, officeRow: 46, curtainRow: 47, shopRow: 48 } as const
+
+export const LAYER = {
+  ...Object.fromEntries([...LOOK_NAMES, ...PAINTED].map((name, i) => [name, i])) as Record<LookName | Painted, number>,
+  ...SHADED,
+}
+const COUNT = LOOK_NAMES.length + PAINTED.length
+
+/** Metres to texture repeats, and the brightness correction for tinted scans. */
+export const LAYER_SCALE = Array.from({ length: COUNT }, (_, i) => (i < LOOK_NAMES.length ? 1 / LOOKS[LOOK_NAMES[i]].metres : 1))
+export const LAYER_GAIN = Array.from({ length: COUNT }, (_, i) => (i < LOOK_NAMES.length && (LOOKS[LOOK_NAMES[i]] as Look).tint ? 1 / TINT_LEVEL : 1))
+
+/** Invented names only. Real brands wait for a signed deal. */
+export const SIGNS = [
+  'KAAP KOFFIE', 'LANGSTRAAT BOOKS', 'Mama Zola’s', 'THE STOEP', 'Boeta’s Gatsby', 'TAFELBERG VINYL', 'Ubuntu Fabrics', 'BACKPACKERS',
+]
+
+function paintSigns(c: CanvasRenderingContext2D, size: number, from: number) {
+  const boards = [['#17332b', '#f4e3b2'], ['#8c1f28', '#fff4dc'], ['#1e1b16', '#f2c230'], ['#1d3f72', '#ffffff']]
+  const row = size / 4
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  for (let i = 0; i < 4; i++) {
+    const [board, ink] = boards[(i + from / 4) % 4]
+    c.fillStyle = board
+    c.fillRect(0, i * row, size, row)
+    c.strokeStyle = c.fillStyle = ink
+    c.lineWidth = size / 170
+    c.strokeRect(size * 0.02, (i + 0.09) * row, size * 0.96, row * 0.82)
+    let px = row * 0.56
+    do c.font = `700 ${px--}px Georgia, "Times New Roman", serif`
+    while (c.measureText(SIGNS[from + i]).width > size * 0.88)
+    c.fillText(SIGNS[from + i], size / 2, (i + 0.53) * row)
+  }
+}
+
+export type Surfaces = { colour: DataArrayTexture; detail: DataArrayTexture }
+
+export async function loadSurfaces(size: number, progress: (done: number) => void): Promise<Surfaces> {
+  const layer = size * size * 4
+  const colour = new Uint8Array(layer * COUNT), detail = new Uint8Array(layer * COUNT)
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const c = canvas.getContext('2d', { willReadFrequently: true })!
+  // Canvas rows start at the top, texture rows at the bottom.
+  c.setTransform(1, 0, 0, -1, 0, size)
+  const store = (into: Uint8Array, at: number) => into.set(c.getImageData(0, 0, size, size).data, at * layer)
+
+  let done = 0
+  await Promise.all(LOOK_NAMES.flatMap((name, i) => [[colour, name], [detail, `${name}-n`]].map(async ([into, file]) => {
+    const res = await fetch(`./looks/${file}.jpg`)
+    if (!res.ok) throw new Error(`Could not load ${file} (${res.status})`)
+    const image = await createImageBitmap(await res.blob())
+    c.drawImage(image, 0, 0, size, size)
+    image.close()
+    store(into as Uint8Array, i)
+    progress(++done / (LOOK_NAMES.length * 2))
+  })))
+
+  for (const [k, name] of PAINTED.entries()) {
+    if (name === 'stripes') {
+      c.fillStyle = '#fff'
+      c.fillRect(0, 0, size, size)
+      c.fillStyle = '#e9dfc9'
+      for (let x = 0; x < 4; x++) c.fillRect((x * size) / 4, 0, size / 8, size)
+    } else paintSigns(c, size, k * 4)
+    store(colour, LOOK_NAMES.length + k)
+    c.fillStyle = 'rgb(128,128,150)'
+    c.fillRect(0, 0, size, size)
+    store(detail, LOOK_NAMES.length + k)
+  }
+
+  const array = (data: Uint8Array<ArrayBuffer>, srgb: boolean) => {
+    const t = new DataArrayTexture(data, size, size, COUNT)
+    t.wrapS = t.wrapT = RepeatWrapping
+    t.minFilter = LinearMipmapLinearFilter
+    t.magFilter = LinearFilter
+    t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace
+    t.generateMipmaps = true
+    t.anisotropy = 8
+    t.needsUpdate = true
+    return t
+  }
+  return { colour: array(colour, true), detail: array(detail, false) }
+}

@@ -3,7 +3,7 @@ import { distance, nearestOnSegment } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import { seeded } from './buildings'
 import type { City } from './data'
-import { LAYER } from './facades'
+import { LAYER } from './surfaces'
 import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
 
@@ -42,8 +42,8 @@ function stall(m: Mesher, at: V3, axis: Pt, colour: Rgb) {
   const side: Pt = [-axis[1], axis[0]]
   const p = (s: number, y: number, t: number): V3 => [at[0] + axis[0] * s + side[0] * t, at[1] + y, at[2] + axis[1] * s + side[1] * t]
   for (const s of [-1.6, 1.6]) for (const t of [-1.2, 1.2]) m.box(p(s, 0, t), axis, [0.07, 2.2, 0.07], METAL, 'fblr')
-  m.quad(p(-1.8, 2.15, 1.4), p(1.8, 2.15, 1.4), p(1.8, 2.8, 0), p(-1.8, 2.8, 0), colour, LAYER.stripes, [0, 0, 2, 1])
-  m.quad(p(1.8, 2.15, -1.4), p(-1.8, 2.15, -1.4), p(-1.8, 2.8, 0), p(1.8, 2.8, 0), colour, LAYER.stripes, [0, 0, 2, 1])
+  m.quad(p(-1.8, 2.15, 1.4), p(1.8, 2.15, 1.4), p(1.8, 2.8, 0), p(-1.8, 2.8, 0), colour, LAYER.stripes, [0, 0, 3, 1])
+  m.quad(p(1.8, 2.15, -1.4), p(-1.8, 2.15, -1.4), p(-1.8, 2.8, 0), p(1.8, 2.8, 0), colour, LAYER.stripes, [0, 0, 3, 1])
   m.box(p(0, 0, 0.5), axis, [3, 0.85, 1], hex(0x8a6b4d), 'fblrt')
   for (let i = 0; i < 5; i++) m.box(p(-1.2 + i * 0.6, 0.85, 0.5), axis, [0.4, 0.15 + (i % 3) * 0.14, 0.6], hex([0xd9483b, 0xf0b429, 0x2f8f83, 0x7a4fa3, 0xe0e0d8][i]), 'fblrt')
 }
