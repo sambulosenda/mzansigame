@@ -58,23 +58,23 @@ function lantern(m: Mesher, { at, p }: Spot, r: () => number) {
   }
 }
 
-/** Little coloured cups standing in for flower heads. `where` takes two numbers from -1 to 1. */
+/** Low coloured domes standing in for flower heads. `where` takes two numbers from -1 to 1. */
 function blooms(m: Mesher, where: (u: number, v: number) => V3, n: number, size: number, r: () => number, one?: Rgb) {
   for (let i = 0; i < n; i++) {
     const a = r() * 6.28, d = Math.sqrt(r()), k = one && r() < 0.8 ? one : hex(PETALS[Math.floor(r() * PETALS.length)])
-    m.column(where(Math.cos(a) * d, Math.sin(a) * d), size * 0.45, size, size * (0.9 + r() * 0.6), shade(r() < 0.08 ? hex(0x4f7a3a) : k, 0.75 + r() * 0.3), 5, true, LAYER.stucco)
+    m.column(where(Math.cos(a) * d, Math.sin(a) * d), size, 0, size * (0.6 + r() * 0.5), shade(r() < 0.08 ? hex(0x4f7a3a) : k, 0.75 + r() * 0.3), 5, false, LAYER.stucco)
   }
 }
 
 /** Flower seller: a tent of green canvas over tiers of white buckets packed with flowers. */
 function flowers(m: Mesher, { p, axis }: Spot, canvas: Rgb, tent: boolean, r: () => number) {
-  for (let row = 0; row < 3; row++) {
+  for (let row = 0; row < (tent ? 3 : 2); row++) {
     if (row) m.box(p(0, 0, 0.5 - row * 0.55), axis, [3.2, row * 0.28, 0.5], hex(0x4a4238), 'fblrt', LAYER.planks)
     for (let i = 0; i < 7; i++) {
       const s = -1.4 + i * 0.47, t = 0.5 - row * 0.55, y = row * 0.28, one = hex(PETALS[Math.floor(r() * PETALS.length)])
-      m.column(p(s, y, t), 0.14, 0.18, 0.34, hex([0xe9e7df, 0xe9e7df, 0x2a2d30][Math.floor(r() * 3)]), 7, false, LAYER.gloss)
-      m.column(p(s, y + 0.3, t), 0.12, 0.17, 0.18, hex(0x4c7038), 6, true, LAYER.stucco)
-      blooms(m, (u, v) => p(s + u * 0.21, y + 0.5 + (1 - u * u - v * v) * 0.12, t + v * 0.21), 8, 0.1, r, one)
+      m.column(p(s, y, t), 0.14, 0.18, 0.34, hex([0xe9e7df, 0xe9e7df, 0x2a2d30][Math.floor(r() * 3)]), 6, false, LAYER.gloss)
+      m.column(p(s, y + 0.3, t), 0.2, 0, 0.24, hex(0x4c7038), 6, false, LAYER.stucco)
+      blooms(m, (u, v) => p(s + u * 0.21, y + 0.5 + (1 - u * u - v * v) * 0.12, t + v * 0.21), 9, 0.095, r, one)
     }
   }
   if (!tent) return
