@@ -3,6 +3,7 @@ import { setSound, soundOn } from '../sound/mixer'
 import { stats, useGame } from '../store'
 import { VIEWPOINTS } from '../viewpoints'
 import type { Viewpoint } from '../viewpoints'
+import { BEDTIME, FARE, RENT, STALL, clock, rand } from '../life/rules'
 import { leave, useLife } from '../life/store'
 import { SERVER, useFriends } from '../friends/shared'
 import { FriendsHud } from './FriendsHud'
@@ -76,6 +77,16 @@ function Menu({ goTo }: { goTo: (v: Viewpoint) => void }) {
 
         <button className={`${option} mt-4 w-full bg-slate-200`} onClick={friends ? () => void import('../friends/link').then((l) => l.leave()) : leave}>{friends ? 'Leave this street' : playing ? 'Save and go to the start screen' : 'Back to the start screen'}</button>
 
+        {playing && <>
+          <h3 className="mt-6 font-bold">How to play</h3>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5 leading-snug text-slate-700">
+            <li>Make {rand(RENT)} for the rent by Sunday night, and pay it in your room.</li>
+            <li>The yellow arrow shows what to do next. Walk to the yellow light and tap the button that appears.</li>
+            <li>There are three jobs: the coffee cart on Church Street, Auntie Joy’s stall on Greenmarket Square and Uncle Faiez’s taxi on Long Street. The last shifts start at {clock(STALL.lastStart)}.</li>
+            <li>Eat before Food runs low, and sleep in your room from {clock(BEDTIME)}.</li>
+            <li>Taxis stop at the blue signs. They cost {rand(FARE)} and save your legs.</li>
+          </ul>
+        </>}
         {!playing && !friends && <h3 className="mt-5 font-bold">Go to a viewpoint</h3>}
         {!playing && !friends && <ul className="mt-1">
           {VIEWPOINTS.map((v) => (

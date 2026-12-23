@@ -22,7 +22,7 @@ export const ROUND = { opens: 6 * 60, lastStart: 14 * 60, minutesEach: 32 }
 export const CART = { opens: 6.5 * 60, lastStart: 14 * 60, minutesEach: 29 }
 /** Below these you are too hungry or tired to start a shift. */
 export const FIT = { food: 12, energy: 30 }
-const BEDTIME = 18 * 60
+export const BEDTIME = 18 * 60
 
 export type Kind = 'wage' | 'food' | 'taxi' | 'rent' | 'bed' | 'things' | 'bonus'
 export type Entry = { day: number; kind: Kind; amount: number }
@@ -341,6 +341,12 @@ export const shopOpen = (time: number) => time >= SHOPS.opens && time <= SHOPS.c
 
 export type Goal = { text: string; spot: 'work' | 'cafe' | 'home' | 'shops' | 'gallery' }
 /** The next useful thing to do, for the pointer on screen. */
+/** The jobs you can start now. Before any has opened, the first to open. */
+export const hiring = (time: number) => {
+  const open = ([['stall', STALL], ['crew', ROUND], ['cart', CART]] as const).filter(([, { opens, lastStart }]) => time >= opens && time <= lastStart).map(([id]) => id)
+  return open.length ? open : (['crew'] as const)
+}
+
 export function goal(s: Life): Goal {
   if (s.food < 30 && s.cash >= 20 && s.time < 21 * 60) return { text: 'Get something to eat', spot: 'cafe' }
   if (s.energy >= 15 && isFirstThursday(s.week, s.day) && s.time >= 16.5 * 60 && s.time < 20.75 * 60) {
@@ -351,8 +357,9 @@ export function goal(s: Life): Goal {
   if (s.lodging === 'dorm' && s.cash >= RENT) return { text: 'Pay a week’s rent to get your room back', spot: 'home' }
   if (!s.rentPaid && s.cash >= RENT + 100) return { text: 'Go home and pay the rent', spot: 'home' }
   if (s.rentPaid && !s.owned.length && s.shiftsToday && s.cash >= 250 && storeOpen(s.time)) return { text: 'Treat yourself to clothes or something for your room', spot: 'shops' }
-  if (s.time <= STALL.lastStart) return { text: s.shiftsToday ? 'Work a second shift, or take the day off' : 'Work a shift: market, taxi or coffee', spot: 'work' }
-  return { text: 'Head home when you’re ready', spot: 'home' }
+  if (s.time <= STALL.lastStart) return { text: s.shiftsToday ? 'Work another shift, or explore' : 'Work a shift', spot: 'work' }
+  // Too late for work and too early for bed.
+  return { text: tasksFor(s.week, s.day).every((t) => isDone(t, s.did)) ? 'Free until evening: explore, or rest at home' : 'Free until evening: tap Today for ideas', spot: 'home' }
 }
 
 export const clock = (time: number) => {

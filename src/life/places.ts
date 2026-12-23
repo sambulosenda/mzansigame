@@ -86,7 +86,9 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     { mark: 'see:square', at: work.at(0, 6), within: 22 }, { mark: 'see:top', at: loop.stops[3].wait, within: 28 }, { mark: 'see:mall', at: mallAt(54, 0), within: 8 },
     { mark: 'see:flowers', at: [333.5, 51.5], within: 14 },
   ]
-  return { loop, walls, sights, spots, music, work, fruit, spot: (id: SpotId) => spots.find((s) => s.id === id)! }
+  /** Where a new player first stands: past the café, a short walk from the coffee cart, looking down Long Street. */
+  const arrive = door(829)
+  return { loop, walls, sights, arrive, spots, music, work, fruit, spot: (id: SpotId) => spots.find((s) => s.id === id)! }
 }
 export type Places = ReturnType<typeof findPlaces>
 

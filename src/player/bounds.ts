@@ -53,7 +53,7 @@ function create(city: City) {
   const had = new Set<string>()
   /** Adds things that only appear later, once each. `when` says whether they are there now. */
   const put = (key: string, solids: Solid[], when?: () => boolean) => { if (!had.has(key)) solids.forEach((s) => add(when ? { ...s, when } : s)); had.add(key) }
-  return { clear: (x: number, z: number) => clear(x, z, TOUCH), free, step, dodge, add: put }
+  return { clear: (x: number, z: number) => clear(x, z, TOUCH), /** With a little to spare on every side. */ roomy: (x: number, z: number) => clear(x, z, RADIUS + 0.06), free, step, dodge, add: put }
 }
 
 const known = new WeakMap<City, ReturnType<typeof create>>()

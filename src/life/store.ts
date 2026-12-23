@@ -49,6 +49,8 @@ type State = {
   panel: Panel
   /** The spot in reach, and its distance pointer. */
   near: SpotId | null
+  /** The spot the yellow arrow points to. */
+  aim: SpotId | null
   /** Waiting at this taxi stop, or -1. */
   waiting: number
   /** A taxi has pulled up beside the player. */
@@ -85,7 +87,7 @@ type State = {
 }
 
 export const useLife = create<State>(() => ({
-  ready: false, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, won: null,
+  ready: false, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, won: null,
 }))
 const get = useLife.getState, set = useLife.setState
 
@@ -129,7 +131,7 @@ function apply(next: Life) {
 }
 
 /** Moves the player, set by the 3D world once it is ready. */
-export const world: { put: (at: Pt, face?: Pt, /** Behind a counter, where nobody could walk. */ exact?: boolean) => void; go: (id: SpotId) => void } = { put: () => {}, go: () => {} }
+export const world: { put: (at: Pt, face?: Pt, /** Behind a counter, where nobody could walk. */ exact?: boolean) => void; go: (id: SpotId) => void; /** Where a new week 1 begins. */ arrive: () => void } = { put: () => {}, go: () => {}, arrive: () => {} }
 
 /** Gets the player into the taxi standing at a stop. Set by the 3D world, which knows where the taxis are. */
 export const rank: { board: (stop: number) => void; hire: (stop: number) => void; /** Puts a taxi back at a stop, to carry on a saved round. */ resume: (stop: number) => number; /** Lets the player out at the end of a round. */ drop: (stop: number) => void } = {
@@ -154,8 +156,8 @@ export function begin(fresh: boolean) {
   const { saved } = get()
   if (fresh || !saved) {
     set({ life: rules.newLife(Date.now()) })
-    world.go('home')
-    say(`You’ve got a room, a bag and ${rules.rand(rules.START_CASH)}. Rent is ${rules.rand(rules.RENT)} on Sunday night.`)
+    world.arrive()
+    say(`Your room is up the road. The rent, ${rules.rand(rules.RENT)}, is due on Sunday night.`)
   } else {
     const { shift, trip, bar } = saved.life
     set({ life: saved.life, panel: shift ? 'stall' : trip ? 'taxi' : bar ? 'coffee' : null })

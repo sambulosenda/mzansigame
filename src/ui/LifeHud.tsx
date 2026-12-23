@@ -1,19 +1,20 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { compass } from '../life/compass'
 import type { SpotId } from '../life/places'
 import { DAYS, FARE, RENT, clock, goal, rand } from '../life/rules'
+import type { Goal, Life } from '../life/rules'
 import { forecast } from '../life/weather'
 import { NIGHT, isFirstThursday, nightOpen } from '../life/nights'
 import { isDone, tasksFor } from '../life/tasks'
 import { open, rank, use, useLife } from '../life/store'
 import { STOPS } from '../life/route'
-import { input, useGame } from '../store'
+import { input, player, useGame } from '../store'
 import { LifePanel } from './LifePanel'
 
 export const BUTTON = 'min-h-12 rounded-full bg-sun px-6 font-bold text-ink shadow-md disabled:opacity-50'
 
 export function LifeHud({ touch }: { touch: boolean }) {
-  const life = useLife((s) => s.life)!, note = useLife((s) => s.note), dawn = useLife((s) => s.dawn), panel = useLife((s) => s.panel), canSave = useLife((s) => s.canSave), won = useLife((s) => s.won)
+  const life = useLife((s) => s.life)!, note = useLife((s) => s.note), dawn = useLife((s) => s.dawn), panel = useLife((s) => s.panel), canSave = useLife((s) => s.canSave), won = useLife((s) => s.won), aim = useLife((s) => s.aim)
   const street = useGame((s) => s.street)
   const { outage, windy } = forecast(life.week, life.day)
   const news = !outage || life.time >= outage.to ? '' : life.time >= outage.from ? `Power off until ${clock(outage.to)}` : `Load-shedding ${clock(outage.from)} to ${clock(outage.to)}`
@@ -29,30 +30,62 @@ export function LifeHud({ touch }: { touch: boolean }) {
             <span className="font-semibold">{DAYS[life.day - 1].slice(0, 3)} {clock(life.time)}</span>
             <span className="text-sm text-white/80">{life.rentPaid ? 'Rent paid' : low ? `Rent ${rand(RENT)} due Sunday` : 'Rent is ready to pay'}</span>
           </p>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid min-w-56 grid-cols-3 gap-3">
             <Need name="Food" value={life.food} /><Need name="Energy" value={life.energy} /><Need name="Mood" value={life.mood} />
           </div>
         </div>
-        {!panel && <Target text={goal(life).text} />}
+        {!panel && <Target text={aimed(goal(life), aim)} />}
         {!panel && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
           {!life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Today’s tasks, ${done} of ${tasks.length} done`} onClick={(e) => { e.currentTarget.blur(); if (useLife.getState().riding < 0) open('today') }}>Today {tasks.map((t) => <span key={t.text} aria-hidden="true" className={`size-3 rounded-full border-2 border-[#2e7d4f] ${isDone(t, life.did) ? 'bg-[#2e7d4f]' : ''}`} />)}</button>}
+          {street && <span className="rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 font-bold text-white shadow">{street}</span>}
           {night && <span className="rounded bg-[#8c1f5c] px-2.5 py-1 text-white">{night}</span>}{news && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">{news}</span>}{windy && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">South-easter blowing</span>}</div>}
-        {street && !panel && <p className="mt-2 w-fit rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 text-sm font-bold text-white shadow">{street}</p>}
         {!canSave && <p className="mt-2 w-fit rounded bg-ink/80 px-2.5 py-1 text-sm text-white">This browser won’t save your progress.</p>}
+        {/* Under the rest, so nothing is ever hidden behind a message. It reaches past the buttons on the right. */}
+        <div className="-mr-20 flex flex-col items-center gap-2 pt-3">
+          {note && <p key={note.id} role="status" className="note w-fit max-w-sm rounded-lg bg-white px-4 py-2.5 text-center font-semibold shadow-lg">{note.text}</p>}
+          {won && <p key={won.id} role="status" className="note w-fit max-w-sm rounded-lg bg-[#2e7d4f] px-4 py-2.5 text-center font-bold text-white shadow-lg">{won.text}</p>}
+        </div>
       </div>
       {!panel && !life.report && <Action touch={touch} />}
+      {!panel && !life.report && isNew(life) && <Coach touch={touch} />}
       <LifePanel />
-      {note && <p key={note.id} role="status" className="note pointer-events-none absolute inset-x-4 top-52 z-20 mx-auto w-fit max-w-sm rounded-lg bg-white px-4 py-2.5 text-center font-semibold shadow-lg">{note.text}</p>}
-      {won && <p key={won.id} role="status" className="note pointer-events-none absolute inset-x-4 top-[17.5rem] z-20 mx-auto w-fit max-w-sm rounded-lg bg-[#2e7d4f] px-4 py-2.5 text-center font-bold text-white shadow-lg">{won.text}</p>}
       {dawn && <div key={dawn.id} className="dawn pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-black text-3xl font-bold text-white">{dawn.text}</div>}
     </>
   )
 }
 
+/** Says which place the arrow means, so nobody has to guess what "a shift" is. */
+function aimed({ text, spot }: Goal, aim: SpotId | null) {
+  const place = spot === 'work' ? { stall: 'Auntie Joy’s stall', crew: 'Uncle Faiez’s taxi', cart: 'the coffee cart' }[aim as string] : spot === 'cafe' ? { cafe: 'the Corner café', fruit: 'the fruit stall' }[aim as string] : undefined
+  if (!place) return text
+  return spot === 'cafe' ? `${text} at ${place}` : text.startsWith('Work another') ? `Work again at ${place}` : `${text} at ${place}`
+}
+
+const isNew = (life: Life) => life.week === 1 && life.day === 1 && !life.shiftsToday
+/** How far the lesson has come. Kept here because panels take it off the screen. */
+let lesson = 0
+/** Teaches walking, looking and running, one at a time, each until it has been done. */
+function Coach({ touch }: { touch: boolean }) {
+  const [step, setStep] = useState(lesson), from = useRef({ x: player.x, z: player.z, yaw: input.yaw })
+  useEffect(() => {
+    from.current = { x: player.x, z: player.z, yaw: input.yaw }
+    const since = performance.now(), check = setInterval(() => {
+      const { x, z, yaw } = from.current
+      const done = step === 0 ? Math.hypot(player.x - x, player.z - z) > 3 : step === 1 ? Math.abs(input.yaw - yaw) > 0.25 : performance.now() - since > 12000 || ((input.run || input.shift) && performance.now() - since > 4000)
+      if (done) setStep((lesson = step + 1))
+    }, 250)
+    return () => clearInterval(check)
+  }, [step])
+  const text = (touch ? ['Hold the white circle and push it to walk.', 'Drag anywhere on the street to look around.', 'Follow the arrow to the yellow light. Tap Run to get there faster.']
+    : ['Hold W or the up arrow to walk.', 'Drag with the mouse to look around.', 'Follow the arrow to the yellow light. Hold Shift to run.'])[step]
+  if (!text) return null
+  return <p key={step} role="status" className={`pointer-events-none absolute z-10 rounded-xl bg-white px-4 py-3 text-lg leading-snug font-bold shadow-lg ${touch ? 'bottom-[calc(max(2rem,env(safe-area-inset-bottom))+14rem)] left-6 max-w-64 short:bottom-[calc(max(2rem,env(safe-area-inset-bottom))+4rem)] short:left-44 short:max-w-none' : 'inset-x-4 bottom-28 mx-auto w-fit'}`}>{text}</p>
+}
+
 function Need({ name, value }: { name: string; value: number }) {
   const low = value < 25
   return (
-    <div role="meter" aria-label={name} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100} className="w-20 sm:w-24">
+    <div role="meter" aria-label={name} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100} className="min-w-0 sm:w-24">
       <p className="flex justify-between text-xs font-semibold"><span>{name}</span>{low && <span>Low</span>}</p>
       <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/25"><div className={`h-full rounded-full ${low ? 'bg-[#ff6b4a]' : 'bg-white'}`} style={{ width: `${value}%` }} /></div>
     </div>
@@ -116,7 +149,7 @@ function Action({ touch }: { touch: boolean }) {
   }, [])
   if (!text && !hint) return null
   return (
-    <div className={`pointer-events-none absolute bottom-[max(2rem,env(safe-area-inset-bottom))] z-10 flex flex-col gap-2 ${touch && riding < 0 ? 'right-5 max-w-[calc(100%-12.5rem)] items-end text-right' : 'inset-x-4 items-center text-center'}`}>
+    <div className={`pointer-events-none absolute bottom-[max(2rem,env(safe-area-inset-bottom))] z-10 flex flex-col gap-2 ${touch && riding < 0 ? 'right-5 max-w-[calc(100%-12.5rem)] short:max-w-[calc(100%-20rem)] items-end text-right' : 'inset-x-4 items-center text-center'}`}>
       {hint && <p className="rounded-lg bg-ink/80 px-3 py-1.5 text-sm font-semibold text-white">{hint}</p>}
       {act && <button className={`${BUTTON} pointer-events-auto text-lg`} onClick={(e) => { e.currentTarget.blur(); act!() }}>{text}{!touch && <kbd className="ml-3 rounded border border-ink/40 px-1.5 font-sans text-sm">E</kbd>}</button>}
     </div>

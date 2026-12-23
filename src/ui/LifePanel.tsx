@@ -326,7 +326,7 @@ function Fares() {
 const PICK = 'min-h-11 flex-1 rounded-xl px-1 py-1.5 text-sm leading-tight font-bold sm:text-base'
 /** Work as the barista: put the order together, then stop the machine at the right moment. */
 function Cart() {
-  const bar = useLife((s) => s.life!.bar!), reply = useLife((s) => s.reply), brewing = useLife((s) => s.brewing)
+  const bar = useLife((s) => s.life!.bar!), first = useLife((s) => s.life!.week === 1 && !s.life!.ledger.some((e) => e.kind === 'wage')), reply = useLife((s) => s.reply), brewing = useLife((s) => s.brewing)
   if (barOver(bar)) {
     return (
       <Sheet title="Shift done">
@@ -344,13 +344,14 @@ function Cart() {
     <Sheet title={`Customer ${bar.served + 1} of ${CUSTOMERS}`}>
       <p role="status" className="mt-1 min-h-6 text-sm leading-snug text-slate-600">{reply || 'Make what they ask for. A good cup earns a better tip.'}</p>
       <p className="mt-1 text-lg leading-snug">“{bar.order.line}”</p>
-      {brewing ? <Dial target={bar.order.target} seconds={bar.order.seconds} /> : <Order key={`${bar.served}-${bar.order.again}`} />}
+      {brewing ? <Dial target={bar.order.target} seconds={bar.order.seconds} /> : <Order key={`${bar.served}-${bar.order.again}`} first={first && bar.served === 0} />}
     </Sheet>
   )
 }
 
-function Order() {
-  const [base, setBase] = useState<Base | null>(null), [top, setTop] = useState<Top | null>(null), [sugar, setSugar] = useState(0), [help, setHelp] = useState(false)
+/** Opens with the recipes showing for someone who has never made a coffee here. */
+function Order({ first }: { first: boolean }) {
+  const [base, setBase] = useState<Base | null>(null), [top, setTop] = useState<Top | null>(null), [sugar, setSugar] = useState(0), [help, setHelp] = useState(first)
   const row = (name: string, options: [string, boolean, () => void][]) => (
     <div role="group" aria-label={name} className="mt-2 flex gap-1.5">
       {options.map(([text, on, choose]) => <button key={text} aria-pressed={on} onClick={choose} className={`${PICK} ${on ? 'bg-ink text-white' : 'bg-slate-200'}`}>{text}</button>)}

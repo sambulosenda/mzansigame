@@ -28,6 +28,7 @@ import { Friends } from '../friends/Friends'
 import { SERVER, shared } from '../friends/shared'
 import { Coffee } from './CoffeeCart'
 import { compass } from './compass'
+import { createGuide } from './guide'
 import { Round } from './Round'
 import { findPlaces, nearestSpot, stopAt } from './places'
 import type { Places, Spot } from './places'
@@ -39,7 +40,7 @@ import { nightOpen } from './nights'
 import { FirstThursday, Hung } from './FirstThursday'
 import { ahead, buildPassing } from './route'
 import type { Lane } from './route'
-import { RENT, goal, shiftOver } from './rules'
+import { RENT, goal, hiring, shiftOver } from './rules'
 import { board, did, hire, inRoom, rank, reachStop, save, say, tick, useLife, world } from './store'
 import { Sound } from '../sound/Sound'
 import { CARS, TAXIS, fleet, hull, inRoad, moveCars, moveTaxis, start, startTaxis } from './taxis'
@@ -54,7 +55,8 @@ const usable = (s: Spot) => {
 }
 
 export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; assets: Assets; street: { value: Texture | null }; solid: Material; crowd: Material }) {
-  const places = useMemo(() => findPlaces(city), [city])
+  // Worked out while the street loads, not when someone presses start.
+  const places = useMemo(() => findPlaces(city), [city]), guide = useMemo(() => createGuide(city), [city])
   const mats = useMemo(() => ({ still: cityMaterial(assets.surfaces, street, {}, STILL), shopper: cityMaterial(assets.surfaces, street, {}, SHOPPER) }), [assets, street])
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats])
   const playing = useLife((s) => !!s.life)
@@ -65,6 +67,7 @@ export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; 
       Object.assign(player, { x: px, z: pz, y: city.ground.heightAt(px, pz) })
       if (face) { player.facing = Math.atan2(face[0], -face[1]); input.yaw = player.facing }
     }
+    world.arrive = () => { const { at, face } = places.arrive; world.put(at, [face[1], -face[0]]) }
     world.go = (id) => {
       const s = places.spot(id)
       // Come out of a door looking down the street, so the camera isn't pressed against the wall. The same goes for the coffee cart.
@@ -83,7 +86,7 @@ export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; 
       <Cars city={city} places={places} material={solid} />
       <Signs city={city} places={places} material={solid} />
       <Sellers city={city} places={places} material={mats.still} />
-      {playing && <Clock places={places} />}
+      {playing && <Clock guide={guide} places={places} />}
       {playing && <Labels city={city} places={places} />}
       {playing && <Pointer city={city} places={places} />}
       <Restaurant city={city} assets={assets} street={street} solid={solid} still={mats.still} />
@@ -99,7 +102,7 @@ export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; 
 /** Game minutes in a real second. */
 const RATE = 0.5
 /** Runs the clock. Also works out what is in reach and where the next goal is. */
-function Clock({ places }: { places: Places }) {
+function Clock({ guide, places }: { guide: ReturnType<typeof createGuide>; places: Places }) {
   const wait = useRef(0), sinceSave = useRef(0)
   useFrame((_, raw) => {
     wait.current += Math.min(raw, 0.2)
@@ -121,8 +124,10 @@ function Clock({ places }: { places: Places }) {
     }
     if (s.riding < 0) for (const v of places.sights) if (distance(here, v.at) < v.within) did(v.mark)
     const target = targetOf(places)
+    const aim = target?.id ?? null
+    if (aim !== s.aim) useLife.setState({ aim })
     // During a round the taxi keeps its own distance to the next stop here.
-    if (target && !s.life.trip) { compass.gap = distance(here, target.at); compass.bearing = Math.atan2(target.at[0] - here[0], here[1] - target.at[1]) }
+    if (target && !s.life.trip) { const { at, gap } = guide(here, target.at); compass.gap = gap; compass.bearing = Math.atan2(at[0] - here[0], here[1] - at[1]) }
   })
   return null
 }
@@ -133,7 +138,7 @@ function targetOf(places: Places) {
   const { spot } = goal(life)
   if (spot === 'home') return places.spot(life.lodging === 'dorm' && life.cash < RENT ? 'dorm' : 'home')
   const here: Pt = [player.x, player.z], left = places.spots.filter((s) => s.id.startsWith('gallery') && !life.did.includes(s.id))
-  const options = spot === 'gallery' && left.length ? left : (spot === 'cafe' ? ['cafe', 'fruit'] as const : spot === 'shops' ? ['clothes', 'furniture'] as const : ['stall', 'crew', 'cart'] as const).map(places.spot)
+  const options = spot === 'gallery' && left.length ? left : (spot === 'cafe' ? ['cafe', 'fruit'] as const : spot === 'shops' ? ['clothes', 'furniture'] as const : hiring(life.time)).map(places.spot)
   return options.reduce((best, s) => (distance(here, s.at) < distance(here, best.at) ? s : best))
 }
 

@@ -12,6 +12,8 @@ body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--color-sun); outline-offset: 2px; }
 
+/* A phone held sideways. */
+@custom-variant short (@media (max-height: 500px));
 .note { animation: note 5s ease-out forwards; }
 @keyframes note { 0% { opacity: 0; transform: translateY(-8px); } 6%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; visibility: hidden; } }
 .words { animation: shout 5s ease-out forwards; }

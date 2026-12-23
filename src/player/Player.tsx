@@ -124,7 +124,8 @@ export function Player({ city }: { city: City }) {
       let free = 0.6
       while (free < reach && !city.walls.solidAt(player.x + dir.x * (free + 0.4), y + dir.y * free, player.z + dir.z * (free + 0.4))) free += 0.3
       look.dist = free < look.dist ? free : Math.min(free, look.dist + dt * 4)
-      camera.position.set(player.x + dir.x * look.dist, y + 0.35 + dir.y * look.dist, player.z + dir.z * look.dist)
+      // Pressed up against a wall, it looks over the player's head rather than into it.
+      camera.position.set(player.x + dir.x * look.dist, y + 0.35 + dir.y * look.dist + Math.max(0, 3 - look.dist) * 0.22, player.z + dir.z * look.dist)
       if (city.venue?.holds(camera.position.x, camera.position.z)) camera.position.y = Math.min(camera.position.y, city.venue.floor + HIGH - 1.45)
       camera.position.y = Math.max(camera.position.y, city.ground.heightAt(camera.position.x, camera.position.z) + 0.4)
     }

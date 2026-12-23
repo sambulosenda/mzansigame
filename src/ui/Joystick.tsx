@@ -32,7 +32,7 @@ export function Joystick() {
     <>
     <button
       aria-pressed={run} onClick={() => setRun(!run)}
-      className={`absolute bottom-[calc(max(2rem,env(safe-area-inset-bottom))+10rem)] left-6 h-12 w-36 touch-none rounded-full border-2 font-bold ${run ? 'border-sun bg-sun text-ink' : 'border-white/60 bg-ink/45 text-white'}`}
+      className={`absolute bottom-[calc(max(2rem,env(safe-area-inset-bottom))+10rem)] left-6 h-12 w-36 touch-none short:bottom-[max(2rem,env(safe-area-inset-bottom))] short:left-44 short:w-28 rounded-full border-2 font-bold ${run ? 'border-sun bg-sun text-ink' : 'border-white/60 bg-ink/45 text-white'}`}
     >
       {run ? 'Running' : 'Run'}
     </button>
