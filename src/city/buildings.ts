@@ -8,10 +8,10 @@ import type { Pt } from '../shared/geometry'
 import type { Building, City } from './data'
 import { addHero } from './heroes'
 import { Face, awning, canopy, cornice, edgeOf, fascia, parapet, quoins, shopBay, sign, veranda, windowBay } from './kit'
-import type { GableStyle, ShopStyle, Skin, WindowStyle } from './kit'
+import type { GableStyle, Iron, ShopStyle, Skin, WindowStyle } from './kit'
 import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
-import { dormerRoof, portraitOf, turret } from './portraits'
+import { cornerTower, dormerRoof, portraitOf } from './portraits'
 import { LAYER } from './surfaces'
 
 const PALETTE: Record<Kind, number[]> = {
@@ -102,6 +102,8 @@ export type Look = {
   shopFrame?: Rgb
   skin: Skin; upper: WindowStyle; shop: ShopStyle; gable: GableStyle
   balconies: number; grand: boolean; canopy: boolean; awning: number; iron: Rgb; ironRoof: Rgb; sign: number
+  /** How the balcony differs from the usual iron-lace veranda. */
+  porch?: Pick<Iron, 'rail' | 'open' | 'columns' | 'board'>
 }
 
 /** Decides once per building how it is dressed, so all its fronts match. */
@@ -130,14 +132,20 @@ function addBuilding(ctx: Ctx, b: Building) {
   const portrait = portraitOf(b)
   const look = { ...lookOf(kind, b, r), ...portrait?.look }, { skin } = look, { colour } = skin
   const [storey, streetStorey, bay] = DRESS[kind]
-  const top = b.base + b.height
+  const top = b.base + (portrait?.height ?? b.height)
   const offices = kind === 'tower' || kind === 'office'
   const longest = Math.max(...b.ring.map((_, i) => (Number(b.w[i]) >= WALL.street ? edgeOf(b.ring, i).len : 0)))
 
   const corners = b.ring.length
+  /** What a wall looks out on. A cut-off corner counts as part of the Long Street front it joins. */
+  const facing = (i: number) => {
+    const at = (i + corners) % corners, own = Number(b.w[at])
+    if (!portrait?.wraps || own === WALL.party || edgeOf(b.ring, at).len > 6) return own
+    return [at + 1, at + corners - 1].some((k) => Number(b.w[k % corners]) === WALL.longStreet) ? WALL.longStreet : own
+  }
   const hasVeranda = (i: number) => {
-    const at = (i + corners) % corners, faces = Number(b.w[at]), { len } = edgeOf(b.ring, at)
-    return kind === 'victorian' && (faces === WALL.longStreet || (!!portrait?.wraps && faces === WALL.street)) && len > (portrait?.wraps ? 3 : 4.5)
+    const faces = facing(i), { len } = edgeOf(b.ring, (i + corners) % corners)
+    return kind === 'victorian' && (faces === WALL.longStreet || (!!portrait?.wraps && faces === WALL.street)) && len > (portrait?.wraps ? 1.6 : 4.5)
   }
   /** How far a veranda must spread at a corner to meet the one round the bend. */
   const meets = (i: number, next: number, deep: number) => {
@@ -149,13 +157,13 @@ function addBuilding(ctx: Ctx, b: Building) {
   b.ring.forEach((_, i) => {
     const e = edgeOf(b.ring, i)
     if (e.len < 0.05) return
-    const f = new Face(m, e), faces = Number(b.w[i]), L = e.len
+    const f = new Face(m, e), faces = facing(i), L = e.len
     const level = Math.max(heightAt(...e.a), heightAt(...e.b)) + 0.16
     const bottom = Math.min(heightAt(...e.a), heightAt(...e.b)) - 0.4
     if (faces === WALL.party || L < 1.6) return f.panel(0, L, bottom, top, 0, colour, skin.layer, undefined, 0.7)
     const front = faces >= WALL.street
     const first = Math.min(level + streetStorey, top - 0.3)
-    const storeys = Math.max(1, Math.round((top - first) / storey)), high = (top - first) / storeys
+    const storeys = portrait?.storeys ?? Math.max(1, Math.round((top - first) / storey)), high = (top - first) / storeys
     const bays = Math.max(1, Math.round(L / bay)), wide = L / bays
     if (!front || !detail) {
       const rows = Math.max(1, Math.round((top - level) / storey))
@@ -218,16 +226,21 @@ function addBuilding(ctx: Ctx, b: Building) {
     }
     cornice(f, top - 0.36, skin.trim, kind === 'victorian' ? 1.1 : 0.8, kind === 'victorian' && look.grand)
     if (portrait?.band) for (let s = 1; s < storeys; s++) f.block(0, L, first + s * high - 0.16, first + s * high + 0.16, 0, 0.06, portrait.band, 'flrtu', LAYER.stucco)
-    if (!portrait?.dormers) parapet(f, top, kind === 'victorian' ? 0.75 : 0.6, skin, kind === 'victorian' ? look.gable : 'none')
+    // Raised strips between the windows.
+    if (portrait?.pilasters) for (let k = 0; k <= bays; k++) f.block(Math.max(0, k * wide - 0.16), Math.min(L, k * wide + 0.16), first, top - 0.36, 0, 0.09, skin.trim, 'flr', LAYER.stucco)
+    if (!portrait?.dormers || portrait.gables) {
+      const crest = portrait?.crest ? { ...skin, colour: portrait.crest } : skin
+      parapet(f, top, kind === 'victorian' ? 0.75 : 0.6, crest, kind === 'victorian' && (!portrait?.gables || faces === WALL.longStreet) ? look.gable : 'none', portrait?.gables, portrait?.balustrade)
+    }
     if (kind === 'victorian' && look.grand && L > 5) quoins(f, first + 0.05, top - 0.5, skin.trim)
     if (balconied) {
       const room = ctx.pavement([(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2])
       const deep = portrait?.wraps ? 1.9 : Math.min(2.5, Math.max(1.1, room - 0.3))
-      veranda(f, lace, first, high, { posts: look.iron, roof: look.ironRoof, tiers: balconied, deep }, (p) => heightAt(p[0], p[2]), [meets(i, i + 1, deep), meets(i, i - 1, deep)])
+      veranda(f, lace, first, high, { posts: look.iron, roof: look.ironRoof, tiers: balconied, deep, ...look.porch }, (p) => heightAt(p[0], p[2]), [meets(i, i + 1, deep), meets(i, i - 1, deep)])
       if (L === longest) sign(f, first + 0.12, Math.min(4, L * 0.6), look.sign, deep + 0.03)
       return
     }
-    if (kind === 'deco' && look.canopy && L > 5) canopy(f, first - 0.4, 1.9, colour)
+    if ((kind === 'deco' || portrait) && look.canopy && L > 5) canopy(f, first - 0.4, 1.9, colour)
     else if (look.awning > 0.4 && L > 3.5) awning(f, first - 0.75, hex(pick([0x2f5d4a, 0x8b2f33, 0xd09a3b, 0x2d5a86, 0x3a3f44], look.awning * 7 % 1)), look.awning > 0.7)
     if (L === longest && L > 4) sign(f, first - 0.68, Math.min(2.4, L * 0.5), look.sign)
   })
@@ -235,8 +248,8 @@ function addBuilding(ctx: Ctx, b: Building) {
   if (portrait) b.ring.forEach((_, i) => {
     const e = edgeOf(b.ring, i)
     if (!hasVeranda(i)) return
-    if (portrait.turret && e.len < 6 && Number(b.w[i]) === WALL.longStreet) turret(m, e, b.base + streetStorey, top, 2, skin, portrait.band ?? skin.trim, detail)
-    else if (portrait.dormers) dormerRoof(m, e, top, skin, detail)
+    if (portrait.corner && e.len < 6 && facing(i) === WALL.longStreet) cornerTower(m, e, b.base + streetStorey, top, portrait, skin, detail)
+    else if (portrait.dormers) dormerRoof(m, e, top, skin, portrait.dormers, detail)
   })
 
   const crown = heightOfRoof(kind, top)

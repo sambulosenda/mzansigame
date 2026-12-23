@@ -219,12 +219,13 @@ export function quoins(f: Face, y0: number, y1: number, trim: Rgb) {
   }
 }
 
-export type GableStyle = 'none' | 'pediment' | 'curved' | 'stepped'
+export type GableStyle = 'none' | 'pediment' | 'curved' | 'stepped' | 'board'
 
-/** Low wall hiding the roof, with piers, coping and sometimes a gable. */
-export function parapet(f: Face, y: number, high: number, skin: Skin, gable: GableStyle) {
+/** Low wall hiding the roof, with piers, coping and sometimes a row of gables. `open` makes it a row of balusters. */
+export function parapet(f: Face, y: number, high: number, skin: Skin, gable: GableStyle, gables = 1, open = false) {
   const { colour, layer, trim } = skin, L = f.len
-  f.block(0, L, y, y + high, -0.24, 0, colour, 'fblr', layer)
+  if (open) balusters(f, 0.2, L - 0.2, y, y + high, -0.12, trim, 0.36, 0.09)
+  else f.block(0, L, y, y + high, -0.24, 0, colour, 'fblr', layer)
   f.block(-0.04, L + 0.04, y + high, y + high + 0.1, -0.3, 0.07, trim, 'fblrtu', LAYER.stucco)
   const piers = Math.max(1, Math.round(L / 4.5))
   for (let i = 0; i <= piers; i++) {
@@ -233,8 +234,13 @@ export function parapet(f: Face, y: number, high: number, skin: Skin, gable: Gab
     f.block(s - 0.26, s + 0.26, y + high + 0.28, y + high + 0.38, -0.36, 0.12, trim, 'fblrtu', LAYER.stucco)
   }
   if (gable === 'none' || L < 5) return
-  const w = Math.min(5.5, L * 0.5), c = L / 2, base = y + high + 0.1
+  for (let i = 0; i < gables; i++) gableOn(f, ((i + 0.5) * L) / gables, Math.min(5.5, (L / gables) * (gables > 1 ? 0.66 : 0.5)), y + high + 0.1, skin, gable)
+}
+
+/** One gable of width `w`, centred at `c`, standing on the parapet. */
+function gableOn(f: Face, c: number, w: number, base: number, { colour, layer, trim }: Skin, gable: Exclude<GableStyle, 'none'>) {
   const half: [number, number][] = gable === 'pediment' ? [[w / 2, 0], [w / 2, 0.12], [0, w * 0.24]]
+    : gable === 'board' ? [[w / 2, 0], [w / 2, 0.95], [0, 0.95]]
     : gable === 'stepped' ? [[w / 2, 0], [w / 2, 0.45], [w * 0.3, 0.45], [w * 0.3, 0.95], [w * 0.13, 0.95], [w * 0.13, 1.4], [0, 1.4]]
       : [[w / 2, 0], [w / 2, 0.3], [w * 0.4, 0.42], [w * 0.31, 0.75], [w * 0.27, 1.05], [w * 0.2, 1.25], [w * 0.1, 1.5], [0, 1.58]]
   const outline = [...half, ...half.slice(0, -1).reverse().map(([s, h]): [number, number] => [-s, h])]
@@ -250,6 +256,7 @@ export function parapet(f: Face, y: number, high: number, skin: Skin, gable: Gab
     const pull = ([s, h]: [number, number]): [number, number] => [s * 0.92, h * 0.92 - 0.04]
     f.m.quad(put(pull(p), 0.1), put(p, 0.1), put(q, 0.1), put(pull(q), 0.1), trim, LAYER.stucco)
   }
+  if (gable === 'board') return
   // Urn or ball on top.
   const top = Math.max(...outline.map((p) => p[1]))
   f.m.column(f.at(c, base + top, -0.1), 0.16, 0.1, 0.18, trim, 8, false, LAYER.stucco)
@@ -257,11 +264,27 @@ export function parapet(f: Face, y: number, high: number, skin: Skin, gable: Gab
   f.m.column(f.at(c, base + top + 0.34, -0.1), 0.17, 0.02, 0.24, trim, 8, false, LAYER.stucco)
 }
 
-export type Iron = { posts: Rgb; roof: Rgb; tiers: number; deep: number }
+/** Row of upright bars or small stone posts. */
+function balusters(f: Face, s0: number, s1: number, y0: number, y1: number, o: number, colour: Rgb, gap: number, thick: number) {
+  const n = Math.max(1, Math.round((s1 - s0) / gap))
+  for (let i = 0; i < n; i++) f.m.column(f.at(s0 + ((i + 0.5) * (s1 - s0)) / n, y0, o), thick, thick, y1 - y0, colour, 4, false, LAYER.stucco)
+}
+
+export type Iron = {
+  posts: Rgb; roof: Rgb; tiers: number; deep: number
+  /** What stops you falling off: iron lace unless said otherwise. */
+  rail?: 'lace' | 'solid' | 'bars' | 'none'
+  /** The top tier is a deck under the sky, with no posts or roof above it. */
+  open?: boolean
+  /** Round masonry columns at street level in place of slim iron posts. */
+  columns?: boolean
+  /** Colour of the painted board along each deck, and of a solid balcony wall. */
+  board?: Rgb
+}
 
 /** Iron veranda over the pavement: the thing people remember about Long Street. `grow` widens its outer edge at the left and right ends. */
 export function veranda(f: Face, lace: Mesher, street: number, storey: number, iron: Iron, groundAt: (p: V3) => number, grow: [number, number] = [0, 0]) {
-  const { posts, roof, tiers, deep } = iron, L = f.len, { m } = f
+  const { posts, roof, tiers, deep, rail = 'lace', open = false, columns = false, board } = iron, L = f.len, { m } = f
   // Where it carries on round a corner, each end spreads so the two outer edges meet.
   const l = (o: number) => (-grow[0] * o) / deep, r = (o: number) => L + (grow[1] * o) / deep, l1 = l(deep), r1 = r(deep), wide = r1 - l1
   const bays = Math.max(1, Math.round(wide / 3.1)), top = street + storey * tiers - 0.35
@@ -270,25 +293,40 @@ export function veranda(f: Face, lace: Mesher, street: number, storey: number, i
   for (let i = 0; i <= bays; i++) {
     const s = Math.min(r1 - (grow[1] ? 0 : 0.12), Math.max(l1 + (grow[0] ? 0 : 0.12), l1 + (i * wide) / bays)), o = deep - 0.12
     const foot = f.at(s, 0, o), y = groundAt(foot) + 0.16
-    m.column([foot[0], y, foot[2]], 0.13, 0.1, 0.5, posts, 8, true, LAYER.gloss)
-    m.column([foot[0], y + 0.5, foot[2]], 0.062, 0.052, street - y - 0.62, posts, 8, false, LAYER.gloss)
-    m.column([foot[0], street - 0.42, foot[2]], 0.06, 0.12, 0.16, posts, 8, false, LAYER.gloss)
-    for (let t = 0; t < tiers; t++) m.column([foot[0], street + storey * t, foot[2]], 0.055, 0.05, storey - (t === tiers - 1 ? 0.35 : 0), posts, 8, false, LAYER.gloss)
+    if (columns) {
+      m.column([foot[0], y, foot[2]], 0.21, 0.21, 0.35, posts, 8, true, LAYER.stucco)
+      m.column([foot[0], y + 0.35, foot[2]], 0.15, 0.125, street - y - 0.75, posts, 8, false, LAYER.stucco)
+      m.column([foot[0], street - 0.4, foot[2]], 0.13, 0.22, 0.2, posts, 8, false, LAYER.stucco)
+    } else {
+      m.column([foot[0], y, foot[2]], 0.13, 0.1, 0.5, posts, 8, true, LAYER.gloss)
+      m.column([foot[0], y + 0.5, foot[2]], 0.062, 0.052, street - y - 0.62, posts, 8, false, LAYER.gloss)
+      m.column([foot[0], street - 0.42, foot[2]], 0.06, 0.12, 0.16, posts, 8, false, LAYER.gloss)
+    }
+    for (let t = 0; t < (open ? tiers - 1 : tiers); t++) m.column([foot[0], street + storey * t, foot[2]], 0.055, 0.05, storey - (t === tiers - 1 ? 0.35 : 0), posts, 8, false, LAYER.gloss)
   }
   for (let t = 0; t < tiers; t++) {
     const y = street + storey * t, cap = t === tiers - 1 ? top : y + storey - 0.16
-    f.block(l1, r1, y - 0.2, y + 0.02, deep - 0.09, deep, posts, 'fblrtu', LAYER.gloss)
+    f.block(l1, r1, y - (board ? 0.5 : 0.2), y + 0.02, deep - 0.09, deep, board ?? posts, 'fblrtu', LAYER.gloss)
     m.quad(f.at(l1, y + 0.03, deep), f.at(r1, y + 0.03, deep), f.at(L, y + 0.03, 0), f.at(0, y + 0.03, 0), hex(0xa08a70), LAYER.planks, [l1, 0, r1, deep])
     m.quad(f.at(0, y - 0.05, 0), f.at(L, y - 0.05, 0), f.at(r1, y - 0.05, deep), f.at(l1, y - 0.05, deep), hex(0xcabfa8), LAYER.planks, [l1, 0, r1, deep])
     for (let s = 0.4; s < L; s += 0.8) f.block(s - 0.04, s + 0.04, y - 0.17, y - 0.05, 0, deep - 0.08, hex(0xb7ab93), 'lru')
     const n = Math.max(1, Math.round(wide / 1.05))
-    web(l1, r1, y + 0.05, y + 1.05, deep - 0.05, deep - 0.05, n)
-    for (const [s, open] of [[0.03, grow[0]], [L - 0.03, grow[1]]]) if (!open) web(s, s, y + 0.05, y + 1.05, deep, 0, 2)
-    f.block(l1, r1, y + 1.02, y + 1.08, deep - 0.085, deep - 0.015, posts, 'fbtu', LAYER.gloss)
+    const ends = [[0.03, grow[0]], [L - 0.03, grow[1]]].filter(([, joined]) => !joined).map(([s]) => s)
+    if (rail === 'solid') {
+      f.block(l1, r1, y, y + 0.98, deep - 0.12, deep, board ?? posts, 'fblr', LAYER.stucco)
+      for (const s of ends) f.block(s - 0.05, s + 0.05, y, y + 0.98, 0, deep, board ?? posts, 'lr', LAYER.stucco)
+    } else if (rail !== 'none') {
+      if (rail === 'bars') balusters(f, l1, r1, y + 0.05, y + 1.05, deep - 0.05, posts, 0.17, 0.018)
+      else web(l1, r1, y + 0.05, y + 1.05, deep - 0.05, deep - 0.05, n)
+      for (const s of ends) web(s, s, y + 0.05, y + 1.05, deep, 0, 2)
+    }
+    if (rail !== 'none') f.block(l1, r1, y + 1.02, y + 1.08, deep - 0.085, deep - 0.015, posts, 'fbtu', LAYER.gloss)
     // Frieze under the eaves, dropping lower beside each post.
-    web(l1, r1, cap - 0.42, cap, deep - 0.05, deep - 0.05, n * 2, 0.55, 1)
-    web(l1, r1, y - 0.55, y - 0.2, deep - 0.05, deep - 0.05, n * 2, 0.55, 1)
+    if (rail !== 'lace') continue
+    if (!open || t < tiers - 1) web(l1, r1, cap - 0.42, cap, deep - 0.05, deep - 0.05, n * 2, 0.55, 1)
+    if (!board) web(l1, r1, y - 0.55, y - 0.2, deep - 0.05, deep - 0.05, n * 2, 0.55, 1)
   }
+  if (open) return
   // Rounded corrugated-iron roof.
   const steps = 5, rise = 0.75, lip = deep + 0.22, lap = grow.map((g) => (g ? 0 : 0.05))
   const curve = (k: number): [number, number] => [lip * Math.cos((k / steps) * Math.PI / 2) ** 0.9, top + 0.02 + rise * Math.sin((k / steps) * Math.PI / 2) * 0.95]

@@ -18,14 +18,26 @@ export type Portrait = {
   /** Any point inside the footprint, in world metres. */
   at: Pt
   look: Partial<Look>
+  /** Metres from pavement to eaves, where photographs show the measured height is wrong for the street front. */
+  height?: number
+  /** Floors above the street floor. */
+  storeys?: number
   /** Veranda carries on round the corner into the side street. */
   wraps?: boolean
   /** Painted band at each floor line. */
   band?: Rgb
-  /** Steep slate roof with gabled windows. */
-  dormers?: boolean
-  /** Eight-sided tower on the cut-off corner. */
-  turret?: boolean
+  /** Raised strips between the windows, in the trim colour. */
+  pilasters?: boolean
+  /** Paint of the wall above the eaves, where it differs. */
+  crest?: Rgb
+  /** Stone balusters above the eaves in place of a wall. */
+  balustrade?: boolean
+  /** How many gables stand along the Long Street front. */
+  gables?: number
+  /** Steep roof in this colour, with gabled windows. */
+  dormers?: Rgb
+  /** What stands on the cut-off corner. */
+  corner?: 'spire' | 'dome' | 'mansard' | 'lantern'
 }
 
 /** Fresh paint looks like plastic in this light: pull it towards grey. */
@@ -33,20 +45,95 @@ const weathered = (c: Rgb): Rgb => {
   const grey = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1
   return c.map((v) => (v * 0.72 + grey * 0.28) * 0.92) as Rgb
 }
-const skin = (colour: number, frame: number, trim: Rgb = WHITE): Skin => ({ colour: weathered(hex(colour)), layer: LAYER.stucco, trim, frame: hex(frame) })
+const skin = (colour: number, frame: number, trim: Rgb = WHITE, layer: number = LAYER.stucco): Skin => ({ colour: weathered(hex(colour)), layer, trim, frame: hex(frame) })
+const BLACK = hex(0x24211e), YELLOW = weathered(hex(0xffc200)), ORANGE = weathered(hex(0xd4502a))
+const PLAIN: Partial<Look> = { upper: 'sash', gable: 'none', grand: false, balconies: 1, iron: WHITE, awning: 0, canopy: false }
 
+/** Listed from the sea end up towards the mountain. docs/reference-photos.md says which photographs each one follows. */
 const PORTRAITS: Portrait[] = [
-  { // Blue Lodge, 206-208 Long Street: placed by its photographs' map tags and the hostel's address at the Bloem Street corner.
-    at: [-296, 310], wraps: true, band: hex(0xd9a441), dormers: true, turret: true,
-    look: { skin: skin(0x5b8fb8, 0xf3efe6), upper: 'sash', shopFrame: hex(0xd9692a), gable: 'none', balconies: 2, sign: 2, grand: false, iron: WHITE, ironRoof: hex(0x9fb4bf) },
+  { // Old YMCA, 44 Long Street, in the dark paint of 2018.
+    at: [133, -164], height: 16.4, storeys: 3, pilasters: true, band: WHITE,
+    look: { ...PLAIN, sign: 0, skin: skin(0x7b8286, 0xf3efe6), grand: true, ironRoof: hex(0x9aa09e) },
   },
-  { // The long yellow building at 223 Long Street.
-    at: [-242, 292],
-    look: { skin: skin(0xffc200, 0x2a2622, hex(0xf7d560)), upper: 'sash', gable: 'stepped', balconies: 1, sign: 3, grand: false, iron: hex(0x24211e), ironRoof: hex(0x5b5f60) },
+  { // Cameraland corner, 68 Long Street.
+    at: [84, -108], height: 13, storeys: 2, wraps: true, gables: 3, corner: 'lantern',
+    look: { ...PLAIN, sign: 5, skin: skin(0x5f5953, 0x2a2622), grand: true, gable: 'pediment', iron: BLACK, porch: { open: true, board: hex(0x4a443d) } },
+  },
+  { // Winchester House, 72-74 Long Street.
+    at: [65, -88], height: 13.4, storeys: 3, wraps: true, band: WHITE, dormers: hex(0x6d6258), corner: 'mansard',
+    look: { ...PLAIN, sign: 1, skin: skin(0xa08c78, 0x3a2a20), grand: true, porch: { open: true, rail: 'bars' } },
+  },
+  { // Ochre building with the dark two-storey veranda, next to Winchester House.
+    at: [47, -80], height: 13, storeys: 2,
+    look: { ...PLAIN, sign: 6, skin: skin(0xe6b656, 0x3a2a20, hex(0xe9cf8c)), balconies: 2, iron: hex(0x1f3d33), porch: { open: true }, ironRoof: hex(0x5b5f60) },
+  },
+  { // Green building beside Windsor House.
+    at: [85, -66], height: 11.5, storeys: 2,
+    look: { ...PLAIN, sign: 4, skin: skin(0x58a05c, 0x24443a), grand: true, porch: { open: true } },
+  },
+  { // Windsor House, 1922.
+    at: [68, -47], height: 12, storeys: 2,
+    look: { ...PLAIN, sign: 0, skin: skin(0xe4e4e2, 0x4a2a20), grand: true, gable: 'board', porch: { open: true, rail: 'solid', columns: true } },
+  },
+  { // 134-136 Long Street, 1903.
+    at: [-107, 101], height: 11, storeys: 2, gables: 1, dormers: SLATE,
+    look: { ...PLAIN, sign: 6, skin: skin(0xe6d9b4, 0xf3efe6), gable: 'curved', iron: hex(0xe9e2cc), porch: { open: true, rail: 'bars', board: hex(0xe6dcc0) } },
+  },
+  { // Tyne Buildings, 140 Long Street.
+    at: [-145, 142], height: 9.6, storeys: 1, wraps: true, gables: 1,
+    look: { ...PLAIN, sign: 5, skin: skin(0x5a635f, 0x4a2a20), grand: true, gable: 'board', iron: hex(0x66706b), porch: { open: true, rail: 'solid', columns: true } },
+  },
+  { // 142 Long Street, 1898.
+    at: [-154, 154], height: 12.2, storeys: 2, band: WHITE, gables: 1,
+    look: { ...PLAIN, sign: 1, skin: skin(0xa9b0b8, 0xf3efe6), gable: 'stepped', iron: hex(0xdedfdd), porch: { open: true, rail: 'bars', columns: true, board: WHITE } },
+  },
+  { // Wiener Building, corner of Leeuwen Street.
+    at: [-166, 170], height: 12.2, storeys: 2, wraps: true, pilasters: true, band: WHITE, dormers: hex(0xa8382a), corner: 'dome',
+    look: { ...PLAIN, sign: 4, skin: skin(0x8a544f, 0xf3efe6), iron: hex(0x7a4a45), porch: { open: true, rail: 'none', columns: true, board: hex(0x7a4a45) } },
+  },
+  { // Flat-fronted blue and white block beside 197.
+    at: [-184, 228], height: 13, storeys: 3,
+    look: { ...PLAIN, sign: 3, skin: skin(0x5f8fb4, 0xf3efe6), upper: 'strip', shop: 'modern', balconies: 0, canopy: true },
+  },
+  { // 197 Long Street, 1895.
+    at: [-193, 236], height: 8.6, storeys: 1, balustrade: true,
+    look: { ...PLAIN, sign: 2, skin: skin(0x7a2a26, 0xf3efe6), gable: 'pediment', porch: { columns: true, board: hex(0x8a2f2a) }, ironRoof: hex(0x9aa09e) },
+  },
+  { // Corner of Pepper Street, 178 Long Street.
+    at: [-222, 227], height: 9, storeys: 1, wraps: true, crest: weathered(hex(0x8a2f2a)),
+    look: { ...PLAIN, sign: 0, skin: skin(0xe9dcb8, 0x6d2a26), upper: 'arched', shopFrame: hex(0x8a2f2a), balconies: 0 },
   },
   { // Long Street Backpackers, 209 Long Street.
-    at: [-207, 262],
-    look: { skin: skin(0xd4502a, 0xf3efe6), upper: 'sash', gable: 'pediment', balconies: 1, sign: 7, grand: true, iron: WHITE, ironRoof: hex(0x7c2f2b) },
+    at: [-207, 262], height: 12, storeys: 2,
+    look: { ...PLAIN, skin: { ...skin(0xffffff, 0x2a2622, hex(0xc9b9a4), LAYER.brick), colour: [1, 1, 1] }, balconies: 2, sign: 7, iron: BLACK, porch: { rail: 'solid', board: ORANGE }, ironRoof: hex(0x6a5038) },
+  },
+  { // The long yellow bar at 223 Long Street.
+    at: [-242, 292], gables: 1, crest: YELLOW,
+    look: { ...PLAIN, skin: skin(0x4a4642, 0x2a2622, hex(0xf7d560)), gable: 'board', sign: 3, iron: YELLOW, porch: { rail: 'bars', board: YELLOW }, ironRoof: hex(0x8a9090) },
+  },
+  { // Black and white corner next to it.
+    at: [-262, 312], height: 8.4, storeys: 1, dormers: SLATE,
+    look: { ...PLAIN, sign: 5, skin: skin(0x5e5c57, 0xf3efe6), ironRoof: hex(0x5b5f60) },
+  },
+  { // Blue Lodge, 206-208 Long Street: placed by its photographs' map tags and the hostel's address at the Bloem Street corner.
+    at: [-296, 310], wraps: true, band: hex(0xd9a441), dormers: SLATE, corner: 'spire',
+    look: { ...PLAIN, skin: skin(0x5b8fb8, 0xf3efe6), shopFrame: hex(0xd9692a), balconies: 2, sign: 2, ironRoof: hex(0x9fb4bf) },
+  },
+  { // Carnival Court, 259 Long Street.
+    at: [-315, 375], height: 12.4, storeys: 2, gables: 3,
+    look: { ...PLAIN, sign: 4, skin: skin(0xefe3c4, 0x3a2a20), gable: 'curved', grand: true, balconies: 2, iron: BLACK, shopFrame: BLACK, porch: { open: true }, ironRoof: hex(0x5b5f60) },
+  },
+  { // Three bars in a row by Orphan Lane: blue posts, then orange, then white.
+    at: [-350, 402], height: 7.6, storeys: 1,
+    look: { ...PLAIN, sign: 4, skin: skin(0xe8e2d2, 0x3a2a20), iron: hex(0x3f5f8c), porch: { rail: 'bars', board: hex(0xd9a441) }, ironRoof: hex(0xdedfdd) },
+  },
+  {
+    at: [-357, 410], height: 7.6, storeys: 1,
+    look: { ...PLAIN, sign: 0, skin: skin(0xe07a26, 0x3a2a20), iron: hex(0xd98a35), porch: { rail: 'bars' }, ironRoof: hex(0x6b7378) },
+  },
+  {
+    at: [-364, 417], height: 7.6, storeys: 1,
+    look: { ...PLAIN, sign: 4, skin: skin(0xd7d9d8, 0x3a2a20), porch: { rail: 'bars', columns: true }, ironRoof: hex(0x9aa09e) },
   },
 ]
 
@@ -56,10 +143,10 @@ const setBack = (e: Edge, by: number): Edge =>
   ({ ...e, a: [e.a[0] - e.out[0] * by, e.a[1] - e.out[1] * by], b: [e.b[0] - e.out[0] * by, e.b[1] - e.out[1] * by] })
 
 /** Slate slope above one street front, with a white gabled window every few metres. */
-export function dormerRoof(m: Mesher, e: Edge, y: number, look: Skin, detail: boolean) {
+export function dormerRoof(m: Mesher, e: Edge, y: number, look: Skin, slate: Rgb, detail: boolean) {
   const f = new Face(m, e), L = e.len, high = 3, deep = 2.4
-  m.quad(f.at(0, y, -0.3), f.at(L, y, -0.3), f.at(L, y + high, -deep), f.at(0, y + high, -deep), SLATE, LAYER.slates)
-  m.quad(f.at(L, y, -deep), f.at(0, y, -deep), f.at(0, y + high, -deep), f.at(L, y + high, -deep), SLATE, LAYER.slates)
+  m.quad(f.at(0, y, -0.3), f.at(L, y, -0.3), f.at(L, y + high, -deep), f.at(0, y + high, -deep), slate, LAYER.slates)
+  m.quad(f.at(L, y, -deep), f.at(0, y, -deep), f.at(0, y + high, -deep), f.at(L, y + high, -deep), slate, LAYER.slates)
   m.face(f.at(0, y, -deep), f.at(0, y, -0.3), f.at(0, y + high, -deep), look.colour, look.layer)
   m.face(f.at(L, y, -0.3), f.at(L, y, -deep), f.at(L, y + high, -deep), look.colour, look.layer)
   const n = Math.max(1, Math.round(L / 3.6)), wide = 0.85, wall = 1.9, ridge = wall + 0.85
@@ -71,17 +158,34 @@ export function dormerRoof(m: Mesher, e: Edge, y: number, look: Skin, detail: bo
     front.block(l, r, y + 0.1, y + wall, back, 0, WHITE, 'lr', LAYER.stucco)
     m.face(front.at(l - 0.12, y + wall, 0.02), front.at(r + 0.12, y + wall, 0.02), front.at(s, y + ridge, 0.02), WHITE, LAYER.stucco)
     const [L0, R0] = [l - 0.2, r + 0.2], eave = y + wall - 0.08, top = y + ridge + 0.03
-    m.quad(front.at(L0, eave, back), front.at(L0, eave, 0.18), front.at(s, top, 0.18), front.at(s, top, back), SLATE, LAYER.slates)
-    m.quad(front.at(R0, eave, 0.18), front.at(R0, eave, back), front.at(s, top, back), front.at(s, top, 0.18), SLATE, LAYER.slates)
+    m.quad(front.at(L0, eave, back), front.at(L0, eave, 0.18), front.at(s, top, 0.18), front.at(s, top, back), slate, LAYER.slates)
+    m.quad(front.at(R0, eave, 0.18), front.at(R0, eave, back), front.at(s, top, back), front.at(s, top, 0.18), slate, LAYER.slates)
   }
 }
 
-/** Tower over a cut-off corner, from the first floor up past the roof, under a pointed slate cap. */
-export function turret(m: Mesher, e: Edge, from: number, top: number, storeys: number, look: Skin, band: Rgb, detail: boolean) {
+/** What crowns a cut-off corner: a tower with windows, a slate-clad peak, or an open lantern. */
+export function cornerTower(m: Mesher, e: Edge, from: number, top: number, p: Portrait, look: Skin, detail: boolean) {
+  const { storeys = 2, corner } = p, band = p.band ?? look.trim
   const radius = Math.min(2.3, e.len * 0.55), c: Pt = [(e.a[0] + e.b[0]) / 2 - e.out[0] * radius * 0.78, (e.a[1] + e.b[1]) / 2 - e.out[1] * radius * 0.78]
   // One flat side faces the corner. Clockwise from above, like every footprint.
   const turn = Math.atan2(e.out[1], e.out[0]) + Math.PI / 8
   const ring = Array.from({ length: 8 }, (_, i): Pt => [c[0] + Math.cos(turn + (i * Math.PI) / 4) * radius, c[1] + Math.sin(turn + (i * Math.PI) / 4) * radius])
+  const roof = p.dormers ?? SLATE
+  if (corner === 'mansard' || corner === 'lantern') {
+    const at = (y: number): V3 => [c[0], y, c[1]]
+    if (corner === 'mansard') {
+      m.column(at(top), 2.5, 1.15, 6, roof, 8, true, LAYER.slates)
+      m.column(at(top + 6), 0.04, 0.02, 1.6, shade(look.trim, 0.5), 6, false, LAYER.metal)
+      return
+    }
+    const y = top + 0.75
+    m.column(at(y), 1.15, 1.15, 0.9, look.trim, 8, true, LAYER.stucco)
+    for (let i = 0; i < 8; i++) m.column([c[0] + Math.cos(turn + (i * Math.PI) / 4) * 0.85, y + 0.9, c[1] + Math.sin(turn + (i * Math.PI) / 4) * 0.85], 0.13, 0.11, 1.7, look.trim, 6, false, LAYER.stucco)
+    m.column(at(y + 2.6), 1.25, 1.25, 0.35, look.trim, 8, true, LAYER.stucco)
+    m.column(at(y + 2.95), 1, 0, 2.3, hex(0x8a7a66), 8, false, LAYER.slates)
+    m.column(at(y + 5.2), 0.04, 0.02, 1.8, BLACK, 6, false, LAYER.metal)
+    return
+  }
   const high = (top - from) / storeys, crown = top + 3
   ring.forEach((_, i) => {
     const f = new Face(m, edgeOf(ring, i)), L = f.len
@@ -95,6 +199,15 @@ export function turret(m: Mesher, e: Edge, from: number, top: number, storeys: n
     f.block(-0.08, L + 0.08, crown - 0.15, crown + 0.15, 0, 0.28, look.trim, 'ftu', LAYER.stucco)
   })
   const at = (y: number): V3 => [c[0], y, c[1]]
+  if (corner === 'dome') {
+    // Quarter circle, in four rings.
+    for (let k = 0; k < 4; k++) {
+      const [a, b] = [(k * Math.PI) / 8, ((k + 1) * Math.PI) / 8], wide = radius + 0.2
+      m.column(at(crown + 0.12 + Math.sin(a) * 1.5), Math.cos(a) * wide, Math.cos(b) * wide, (Math.sin(b) - Math.sin(a)) * 1.5, roof, 12, false, LAYER.slates)
+    }
+    m.column(at(crown + 1.6), 0.12, 0.03, 0.8, look.trim, 6, false, LAYER.stucco)
+    return
+  }
   m.column(at(crown + 0.12), radius + 0.35, 0, 4.2, SLATE, 8, false, LAYER.slates)
   m.column(at(crown + 4), 0.14, 0.14, 0.3, look.trim, 8, true, LAYER.gloss)
   m.column(at(crown + 4.3), 0.05, 0.02, 1.3, shade(look.trim, 0.6), 6, false, LAYER.metal)
