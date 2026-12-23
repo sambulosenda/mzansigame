@@ -53,7 +53,10 @@ export function Sound({ city, places }: { city: City; places: Places }) {
       if (went.moving) setTimeout(() => { if (useLife.getState().life?.trip) play('toot', { gain: 0.35, indoors: true }) }, 700)
     }
     if (went && before && went.hands.length < before.hands.length) play('coins', { gain: 0.4, indoors: true })
-    if (was.brewing && !s.brewing && s.panel === 'coffee') { play('plate', { gain: 0.4, indoors: true }); if ((s.life.bar?.tips.length ?? 0) > (was.life.bar?.tips.length ?? 0)) setTimeout(() => { if (useLife.getState().life) play('coins', { gain: 0.35, indoors: true }) }, 350) }
+    if (was.brewing && !s.brewing && s.panel === 'coffee') play('plate', { gain: 0.4, indoors: true })
+    // The tip is counted just after the machine stops, as a change of its own.
+    const tips = s.life.bar?.tips ?? []
+    if (tips.length > (was.life.bar?.tips.length ?? 0) && tips[tips.length - 1] > 0) setTimeout(() => { if (useLife.getState().life) play('coins', { gain: 0.35, indoors: true }) }, 350)
     if ((s.riding >= 0) !== (was.riding >= 0)) play('slide', { gain: 0.7, indoors: true })
     if (s.taxiHere && !was.taxiHere) play('slide', { gain: 0.6, at: above(player.x, player.z, 1) })
     if (s.life.week === was.life.week && s.life.day === was.life.day && gunBetween(s.life.day, was.life.time, s.life.time)) {

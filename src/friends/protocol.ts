@@ -47,13 +47,13 @@ export type Mover = { d: number; speed: number; blocked: boolean }
 export type Walker = { slot: number; x: number; z: number; facing: number; speed: number }
 export type Frame = { ms: number; taxis: Mover[]; cars: Mover[]; walkers: Walker[] }
 
-const VEHICLE = 3, WALKER = 11, HEAD = 5, TURN = Math.PI * 2
+const VEHICLE = 3, WALKER = 11, HEAD = 9, TURN = Math.PI * 2
 const angle = (a: number) => Math.round((((a % TURN) + TURN) % TURN) / TURN * 256) & 255
 /** Packs a frame: about 150 bytes with a full street. `lengths` are the taxi and car lanes, in metres. */
 export function pack(f: Frame, lengths: [number, number]) {
   const all = [...f.taxis, ...f.cars], bytes = new Uint8Array(HEAD + all.length * VEHICLE + f.walkers.length * WALKER), v = new DataView(bytes.buffer)
-  v.setUint32(0, f.ms)
-  v.setUint8(4, f.walkers.length)
+  v.setFloat64(0, f.ms)
+  v.setUint8(8, f.walkers.length)
   all.forEach((t, i) => {
     const at = HEAD + i * VEHICLE
     v.setUint16(at, Math.floor((t.d / lengths[i < f.taxis.length ? 0 : 1]) * 65536) & 65535)
@@ -73,7 +73,7 @@ export function pack(f: Frame, lengths: [number, number]) {
 export function unpack(bytes: Uint8Array, lengths: [number, number]): Frame | null {
   const vehicles = TAXIS + CARS
   if (bytes.length < HEAD) return null
-  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), count = v.getUint8(4)
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), count = v.getUint8(8)
   if (bytes.length !== HEAD + vehicles * VEHICLE + count * WALKER) return null
   const all = Array.from({ length: vehicles }, (_, i): Mover => {
     const at = HEAD + i * VEHICLE, s = v.getUint8(at + 2)
@@ -83,7 +83,7 @@ export function unpack(bytes: Uint8Array, lengths: [number, number]): Frame | nu
     const at = HEAD + vehicles * VEHICLE + i * WALKER
     return { slot: v.getUint8(at), x: v.getFloat32(at + 1), z: v.getFloat32(at + 5), facing: (v.getUint8(at + 9) / 256) * TURN, speed: v.getUint8(at + 10) / 32 }
   })
-  return { ms: v.getUint32(0), taxis: all.slice(0, TAXIS), cars: all.slice(TAXIS), walkers }
+  return { ms: v.getFloat64(0), taxis: all.slice(0, TAXIS), cars: all.slice(TAXIS), walkers }
 }
 
 /** A player telling the server where they are. */

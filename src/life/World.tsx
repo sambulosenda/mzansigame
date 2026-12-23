@@ -158,7 +158,8 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
     }
     const stuck: boolean[] = []
     if (now) now.taxis.forEach((t, i) => { stuck[i] = t.blocked })
-    else moveTaxis(loop, taxis, dt, {
+    // Even standing still, a taxi beside its stop would arrive.
+    else if (!still) moveTaxis(loop, taxis, dt, {
       waiting: s.waiting, riding: s.riding, off: s.off,
       blocked: (i) => {
         return (stuck[i] = inTheWay(loop, taxis[i].d, 2.7))

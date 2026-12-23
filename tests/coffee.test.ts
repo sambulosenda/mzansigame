@@ -36,6 +36,7 @@ it('takes a wrong cup back once, then loses the customer', () => {
   const { order } = s.bar!
   const first = r.handCup(s, wrong(order), order.target)!
   expect(first).toMatchObject({ made: 'wrong', tip: 0 })
+  expect(first.life.mood).toBeLessThan(s.mood - 1.5)
   s = first.life
   expect(s.bar).toMatchObject({ served: 0, order: { ...order, again: true } })
   const mended = r.handCup(s, right(order), order.target)!, straight = c.tipFor('perfect', false, s.mood)

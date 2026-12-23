@@ -216,7 +216,7 @@ export function startBar(s: Life): Life {
 export function handCup(s: Life, cup: Cup, at: number): { life: Life; made: Made; tip: number } | null {
   if (!s.bar || coffee.barOver(s.bar)) return null
   const { bar } = s, made = coffee.hand(bar.order, cup, at)
-  if (made === 'wrong') return { made, tip: 0, life: { ...pass(s, 5, 0.5), mood: clamp(s.mood - 1.5), bar: { ...bar, order: { ...bar.order, again: true } } } }
+  if (made === 'wrong') { const t = pass(s, 5, 0.5); return { made, tip: 0, life: { ...t, mood: clamp(t.mood - 1.5), bar: { ...bar, order: { ...bar.order, again: true } } } } }
   const tip = made === 'gone' ? 0 : coffee.tipFor(made, bar.order.again, s.mood), t = pass(s, CART.minutesEach, 3.4), r = roller(s), served = bar.served + 1
   const order = served < coffee.CUSTOMERS ? coffee.nextOrder(r.random, served) : bar.order
   return {

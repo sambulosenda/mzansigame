@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { createStreet, readAsk } from '../server/street'
 import { readCity } from '../src/city/data'
 import { createMotion } from '../src/friends/motion'
-import { CODE, MOST, PHRASES, WAVE, newCode, packMe, timeOn, unpack, unpackMe } from '../src/friends/protocol'
+import { CODE, MOST, PHRASES, WAVE, newCode, pack, packMe, timeOn, unpack, unpackMe } from '../src/friends/protocol'
 import type { Frame } from '../src/friends/protocol'
 import { ahead } from '../src/life/route'
 import { findPlaces } from '../src/life/places'
@@ -69,6 +69,9 @@ it('sends the street in small packets that arrive as they left', () => {
   expect(Math.hypot(w.x - p.x, w.z - p.z)).toBeLessThan(0.001)
   expect(Math.cos(w.facing - p.facing)).toBeGreaterThan(0.999)
   expect(unpack(bytes.subarray(0, 40), s.lengths)).toBeNull()
+  // A street that has been open for two months still counts upwards.
+  const ms = 60 * 86_400_000
+  expect(unpack(pack({ ...f, ms }, s.lengths), s.lengths)!.ms).toBe(ms)
 })
 
 it('makes taxis stop for whoever is in the road, for everyone', () => {

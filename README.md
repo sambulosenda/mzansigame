@@ -56,7 +56,13 @@ npx tsx server/pretend.ts <street code> 7    # seven pretend players for that st
 | Smooth movement from ten updates a second | `src/friends/motion.ts` |
 | Friends' bodies and screens | `src/friends/Friends.tsx`, `src/ui/FriendsHud.tsx`, `src/ui/FriendsStart.tsx` |
 
-The server refuses anyone moving faster than a run, and any name, phrase or garment that isn't on the lists. It doesn't yet check walls, and taxis can't be ridden together. Set `SITES` to the game's web address before hosting it.
+The server refuses anyone moving faster than a run, and any name, phrase or garment that isn't on the lists. It doesn't yet check walls, and taxis can't be ridden together.
+
+To host it, set `SITES` to the game's web address on the server, and build the game with the server's own address:
+
+```sh
+VITE_FRIENDS_SERVER=https://your-server.example npx vite build --outDir dist-friends
+```
 
 ## How the city is made
 

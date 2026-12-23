@@ -10,11 +10,15 @@ const known = (n: Nick | null) => (n && FIRST[n[0]] && LAST[n[1]] ? n : another(
 
 export function FriendsStart({ back }: { back: () => void }) {
   const [nick, setNick] = useState(() => known(readNick())), [link] = useState(invited)
-  const { phase, error } = useFriends(), busy = phase === 'joining'
+  const [loading, setLoading] = useState(false)
+  const { phase, error } = useFriends(), busy = loading || phase === 'joining'
   const other = 'h-12 rounded-full bg-white/20 px-6 font-semibold text-white disabled:opacity-60'
   const go = async () => {
     keepNick(nick)
+    // Busy from the first tap, so nobody goes Back to their week and is then pulled onto the street.
+    setLoading(true)
     try { await (await import('../friends/link')).join(link || newCode(), nick) } catch { useFriends.setState({ phase: 'off', error: 'The street didn’t load. Check your connection and try again.' }) }
+    setLoading(false)
   }
   return (
     <div className="mt-6">

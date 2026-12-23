@@ -29,11 +29,14 @@ export async function join(code: string, nick: Nick) {
   const { lengths } = shared, motion = createMotion(lengths), mine = room
   // Old places are no use after a gap, and the next one replaces them all.
   Object.assign(mine.reconnection, { minUptime: 0, maxEnqueuedMessages: 0, maxRetries: 12, maxDelay: 3000 })
-  mine.onMessage('frame', (bytes: Uint8Array) => { const f = unpack(bytes, lengths); if (f) motion.add(f, performance.now()) })
-  mine.onMessage('people', (people: Person[]) => set({ people }))
-  mine.onMessage('said', ({ slot, what }: Said) => set({ said: { ...get().said, [slot]: { what, id: ++ids } } }))
-  mine.onMessage('back', (at: [number, number]) => world.put(at))
-  mine.onMessage('welcome', (w: Welcome) => {
+  // Messages still on their way when someone leaves mean nothing any more.
+  const on = <T,>(type: string, then: (message: T) => void) => mine.onMessage(type, (message: T) => { if (room === mine) then(message) })
+  on('frame', (bytes: Uint8Array) => { const f = unpack(bytes, lengths); if (f) motion.add(f, performance.now()) })
+  // Places are used again, so what someone said goes when they do.
+  on('people', (people: Person[]) => set({ people, said: Object.fromEntries(Object.entries(get().said).filter(([slot]) => people.some((p) => p.slot === +slot))) }))
+  on('said', ({ slot, what }: Said) => set({ said: { ...get().said, [slot]: { what, id: ++ids } } }))
+  on('back', (at: [number, number]) => world.put(at))
+  on('welcome', (w: Welcome) => {
     set({ slot: w.slot, people: w.people })
     const back = get().phase === 'lost'
     set({ phase: 'on' })
