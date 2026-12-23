@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { setSound, soundOn } from '../sound/mixer'
 import { stats, useGame } from '../store'
 import { VIEWPOINTS } from '../viewpoints'
 import type { Viewpoint } from '../viewpoints'
@@ -42,6 +43,7 @@ function Speed() {
 function Menu({ goTo }: { goTo: (v: Viewpoint) => void }) {
   const { stats: showStats, set } = useGame()
   const playing = useLife((s) => !!s.life)
+  const [sound, setHeard] = useState(soundOn)
   const close = () => set({ menu: false })
   const option = 'h-12 flex-1 rounded-lg px-4 font-semibold'
   return (
@@ -53,6 +55,10 @@ function Menu({ goTo }: { goTo: (v: Viewpoint) => void }) {
         </div>
 
         <label className="mt-4 flex h-12 items-center gap-3">
+          <input type="checkbox" className="size-5 accent-sea" checked={sound} onChange={(e) => { setSound(e.target.checked); setHeard(e.target.checked) }} />
+          Sound
+        </label>
+        <label className="flex h-12 items-center gap-3">
           <input type="checkbox" className="size-5 accent-sea" checked={showStats} onChange={(e) => set({ stats: e.target.checked })} />
           Show frame rate
         </label>

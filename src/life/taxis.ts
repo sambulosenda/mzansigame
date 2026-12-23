@@ -7,6 +7,9 @@ const CRUISE = 9, HURRY = 14, GAP = 8
 
 export type Taxi = { d: number; speed: number; /** Seconds left at a stop. */ halt: number; /** Stop just served, so it isn't served twice. */ last: number }
 
+/** Where each taxi is drawn, for anything that needs to hear or see them. */
+export const fleet: { x: number; z: number; speed: number; halt: number; blocked: boolean }[] = []
+
 export const startTaxis = (loop: Loop): Taxi[] =>
   Array.from({ length: TAXIS }, (_, i) => ({ d: (loop.path.length * (i + 0.35)) / TAXIS, speed: CRUISE, halt: 0, last: -1 }))
 

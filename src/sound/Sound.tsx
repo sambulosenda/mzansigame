@@ -1,0 +1,116 @@
+/** Decides what can be heard from where the player stands, many times a second. */
+import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import type { City } from '../city/data'
+import type { Places } from '../life/places'
+import { say, useLife } from '../life/store'
+import { fleet } from '../life/taxis'
+import { toWorld } from '../shared/projection'
+import { STRIDE, daytime, input, player, useGame, view } from '../store'
+import { barMusic, busy, gulls, gunBetween, hadedas, market, shopMusic } from './day'
+import { isReady, listen, muffle, play, prepare, running } from './mixer'
+import type { At, Voice } from './mixer'
+import type { SoundName } from './synth'
+
+const [GUN_X, GUN_Z] = toWorld([18.4118, -33.9153])
+const GUN: At = { x: GUN_X, y: 120, z: GUN_Z }
+const EARS = 1.7
+
+export function Sound({ city, places }: { city: City; places: Places }) {
+  const voices = useRef(new Map<string, Voice>())
+  const t = useRef({ next: 0, toot: 4, stuck: 0, bird: 5, foot: 0 })
+  const crowd = useMemo(() => {
+    // One murmur for every handful of stalls.
+    const { stalls } = city.props, all: At[] = []
+    for (let i = 0; i < stalls.length; i += 3 * 9) { const x = stalls[i] / 10, z = stalls[i + 1] / 10; all.push({ x, y: city.ground.heightAt(x, z) + 1.5, z }) }
+    return all.slice(0, 5)
+  }, [city])
+  const doors = useMemo(() => places.music.map((m) => ({ ...m, spot: { x: m.at[0], y: city.ground.heightAt(...m.at) + 2, z: m.at[1] } })), [city, places])
+  const above = (x: number, z: number, up: number): At => ({ x, y: city.ground.heightAt(x, z) + up, z })
+
+  useEffect(() => {
+    const all = voices.current, making = setInterval(() => { if (!prepare()) clearInterval(making) }, 80)
+    return () => { clearInterval(making); all.forEach((v) => v.stop()); all.clear() }
+  }, [])
+
+  // One-off sounds that follow from what the player does.
+  useEffect(() => useLife.subscribe((s, was) => {
+    if (!s.life || !was.life) return
+    const got = s.life.cash - was.life.cash
+    if (got) play(got > 0 ? 'coins' : 'pay', { gain: 0.5, indoors: true })
+    if (s.panel !== was.panel && [s.panel, was.panel].some((p) => p === 'room' || p === 'dorm')) play('door', { gain: 0.6, indoors: true })
+    if ((s.riding >= 0) !== (was.riding >= 0)) play('slide', { gain: 0.7, indoors: true })
+    if (s.taxiHere && !was.taxiHere) play('slide', { gain: 0.6, at: above(player.x, player.z, 1) })
+    if (s.life.week === was.life.week && s.life.day === was.life.day && gunBetween(s.life.day, was.life.time, s.life.time)) {
+      play('gun', { at: GUN, near: 900, fade: 1, indoors: true })
+      if (s.life.week === 1) say('Boom! That’s the noon gun on Signal Hill.')
+    }
+  }), [city])
+
+  useFrame((_, raw) => {
+    const d = running(), c = t.current, all = voices.current
+    if (!d) return
+    const dt = Math.min(raw, 0.2)
+
+    // A foot lands each half turn of the stride.
+    const foot = Math.floor(STRIDE.phase.value / Math.PI)
+    if (foot !== c.foot) {
+      c.foot = foot
+      if (STRIDE.swing.value > 0.2 && !view.shot && !view.ride) play((['step0', 'step1', 'step2', 'step3'] as const)[(foot * 7 + (foot >> 2)) & 3], { gain: 0.4 + 0.2 * STRIDE.swing.value, rate: 0.94 + Math.random() * 0.12 })
+    }
+
+    if ((c.next -= dt) > 0) return
+    const gone = 0.1 - c.next
+    c.next = 0.1
+    const started = useGame.getState().started, { riding, waiting, panel } = useLife.getState(), h = daytime.minutes / 60
+    const inRoom = panel === 'room' || panel === 'dorm'
+    const yaw = view.shot ? Math.atan2(view.shot.look[0] - view.shot.eye[0], view.shot.eye[2] - view.shot.look[2]) : input.yaw
+    listen(d, { x: player.x, y: player.y + EARS, z: player.z }, yaw)
+    muffle(d, !started ? 0 : inRoom ? 0.45 : riding >= 0 ? 0.6 : 1)
+    if (!started) return
+
+    /** Keeps a repeating sound going at this loudness. Starts it when first heard. */
+    const keep = (id: string, name: SoundName, gain: number, more: Parameters<typeof play>[1] = {}) => {
+      let v = all.get(id)
+      if (!v && gain > 0.01 && isReady(name)) { v = play(name, { ...more, loop: true, gain: 0 }) ?? undefined; if (v) all.set(id, v) }
+      if (v && gain <= 0.01) { v.stop(); all.delete(id) } else v?.gain(gain, 0.3)
+      return v
+    }
+    const far = (p: { x: number; z: number }) => Math.hypot(p.x - player.x, p.z - player.z)
+
+    keep('hum', 'hum', 0.27 * busy(h))
+    keep('wind', 'wind', 0.2)
+    crowd.forEach((at, i) => keep(`crowd${i}`, 'chatter', far(at) < 150 ? 0.95 * market(h) : 0, { at, near: 6, fade: 1.6, rate: 0.94 + i * 0.03 }))
+    doors.forEach((m, i) => keep(`door${i}`, m.tune, far(m.spot) < 90 ? (m.when === 'shop' ? 0.4 * shopMusic(h) : 0.75 * barMusic(h)) : 0, { at: m.spot, near: 3.5, fade: 2, muffle: m.when === 'shop' ? 2600 : 1300 }))
+
+    let nearest = -1
+    fleet.forEach((taxi, i) => {
+      const mine = i === riding, gap = far(taxi)
+      const v = keep(`taxi${i}`, 'engine', mine ? 0.7 : gap < 130 ? 0.6 : 0, { at: above(taxi.x, taxi.z, 0.8), near: 5, fade: 1.5 })
+      v?.rate(0.8 + taxi.speed * 0.085)
+      v?.move(above(taxi.x, taxi.z, 0.8))
+      if (!mine && (nearest < 0 || gap < far(fleet[nearest]))) nearest = i
+    })
+    // Taxis hoot at anyone who might want a ride, and lean on it when someone stands in the road.
+    const taxi = fleet[nearest]
+    c.toot -= gone
+    c.stuck = taxi?.blocked && !view.shot ? c.stuck + gone : 0
+    if (taxi && riding < 0 && !view.shot) {
+      const at = above(taxi.x, taxi.z, 1), rate = 0.92 + (nearest % 4) * 0.06, gap = far(taxi)
+      if (c.stuck > 1.2) { play('hoot', { at, near: 9, gain: 0.55, rate }); c.stuck = -3; c.toot = 8 }
+      else if (c.toot < 0 && gap < (waiting >= 0 ? 60 : 38) && taxi.speed > 1) {
+        play('toot', { at, near: 9, gain: 0.5, rate })
+        if (waiting >= 0 || Math.random() > 0.45) setTimeout(() => play('whistle', { at: above(taxi.x, taxi.z, 1.5), near: 8, gain: 0.28, rate }), 620)
+        c.toot = waiting >= 0 ? 9 : 14 + Math.random() * 16
+      }
+    }
+
+    if ((c.bird -= gone) < 0) {
+      c.bird = 9 + Math.random() * 22
+      const a = Math.random() * Math.PI * 2, out = 25 + Math.random() * 45, at = above(player.x + Math.cos(a) * out, player.z + Math.sin(a) * out, 24)
+      if (Math.random() < hadedas(h)) play('hadeda', { at, near: 28, gain: 0.5, rate: 0.95 + Math.random() * 0.1 })
+      else if (Math.random() < gulls(h)) play('gull', { at, near: 28, gain: 0.35, rate: 0.9 + Math.random() * 0.2 })
+    }
+  })
+  return null
+}

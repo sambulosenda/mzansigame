@@ -43,7 +43,12 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     { id: 'fruit', label: 'Fruit and snacks', at: fruit.at(0, 2.1), face: [-fruit.out[0], -fruit.out[1]] },
     ...loop.stops.map((s, i): Spot => { const p = loop.path.sample(s.d); return { id: `stop${i}`, label: `Taxi: ${s.name}`, at: s.wait, face: [-p.dz, p.dx] } }),
   ]
-  return { loop, spots, work, fruit, spot: (id: SpotId) => spots.find((s) => s.id === id)! }
+  /** Doorways with music coming out: the café's radio, a shop, and bars that open for the evening. */
+  const music: { at: Pt; tune: 'piano' | 'goema' | 'marimba'; when: 'shop' | 'bar' }[] = [
+    { at: door(806).at, tune: 'goema', when: 'shop' }, { at: door(470).at, tune: 'marimba', when: 'shop' },
+    { at: door(610).at, tune: 'piano', when: 'bar' }, { at: door(905).at, tune: 'marimba', when: 'bar' }, { at: door(1020).at, tune: 'piano', when: 'bar' },
+  ]
+  return { loop, spots, music, work, fruit, spot: (id: SpotId) => spots.find((s) => s.id === id)! }
 }
 export type Places = ReturnType<typeof findPlaces>
 

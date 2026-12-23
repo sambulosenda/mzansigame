@@ -31,6 +31,8 @@ Progress is saved in the browser's local storage under `long-street-life`. `test
 
 Prices, wages, the wording and the taxi route are guesses. The PRD asks for paid Capetonian reviewers before release.
 
+Everything you hear is worked out in code (`src/sound`), so there are no recordings to credit or download. The tunes are original.
+
 ## How the city is made
 
 | Step | Command | What it does |

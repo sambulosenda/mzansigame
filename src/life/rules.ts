@@ -7,7 +7,7 @@ import type { Answer, Customer } from './haggle'
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 export const RENT = 1100, FARE = 12, DORM = 80, START_CASH = 150
-export const WAKE = 7 * 60, MIDNIGHT = 24 * 60
+export const WAKE = 7 * 60, NOON = 12 * 60, MIDNIGHT = 24 * 60, SUNDAY = 7
 export const STALL = { opens: 8 * 60, lastStart: 14 * 60, basePay: 100, customers: 6, minutesEach: 40 }
 /** Below these you are too hungry or tired to start a shift. */
 export const FIT = { food: 12, energy: 30 }

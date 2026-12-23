@@ -24,7 +24,8 @@ import { buildRoom } from './room'
 import { ahead } from './route'
 import { RENT, goal, shiftOver } from './rules'
 import { board, rank, save, say, tick, useLife, world } from './store'
-import { TAXIS, moveTaxis, startTaxis } from './taxis'
+import { Sound } from '../sound/Sound'
+import { TAXIS, fleet, moveTaxis, startTaxis } from './taxis'
 
 const STILL: Walk = { phase: { value: 0 }, swing: { value: 0 } }
 const SHOPPER: Walk = { phase: { value: 0 }, swing: { value: 0 } }
@@ -56,6 +57,7 @@ export function LifeWorld({ city, assets, street, solid }: { city: City; assets:
 
   return (
     <>
+      <Sound city={city} places={places} />
       <Taxis city={city} places={places} material={solid} />
       <Signs city={city} places={places} material={solid} />
       <Sellers city={city} places={places} material={mats.still} />
@@ -118,12 +120,13 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
       if (s.off === -2) useLife.setState({ off: next, nextStop: next })
       else if (s.off < 0 && next !== s.nextStop) useLife.setState({ nextStop: next })
     }
+    const stuck: boolean[] = []
     moveTaxis(loop, taxis, dt, {
       waiting: s.waiting, riding: s.riding, off: s.off,
       blocked: (i) => {
         if (s.riding >= 0 || view.shot) return false
         const at = path.sample(taxis[i].d), f = (player.x - at.x) * at.dx + (player.z - at.z) * at.dz
-        return f > -3 && f < 9 && Math.abs((player.x - at.x) * at.dz - (player.z - at.z) * at.dx) < 1.8
+        return (stuck[i] = f > -3 && f < 9 && Math.abs((player.x - at.x) * at.dz - (player.z - at.z) * at.dx) < 1.8)
       },
     })
     taxis.forEach((t, i) => {
@@ -131,6 +134,7 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
       const a = path.sample(t.d + 1.7), b = path.sample(t.d - 1.6), len = Math.hypot(a.x - b.x, a.z - b.z) || 1
       const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, dx = (a.x - b.x) / len, dz = (a.z - b.z) / len
       mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + ROAD, z, dx, dz))
+      fleet[i] = { x, z, speed: t.speed, halt: t.halt, blocked: !!stuck[i] }
       if (i !== s.riding) return
       const facing = Math.atan2(dx, -dz)
       if (!view.ride) { view.ride = true; input.yaw = facing; input.pitch = 0.16; useGame.getState().set({ hidden: true }) }
