@@ -31,7 +31,7 @@ The area is set in `pipeline/area.ts`. Behind a proxy, run fetch with `NODE_USE_
 
 - Streets and building outlines are OpenStreetMap's, placed to within a few centimetres of their mapped position.
 - **Most building heights are measured, but shared out.** Of the 1,849 buildings in the walkable area, 1,726 use the City's laser survey. The City often gives a whole terrace one height, so neighbours are told apart with satellite data. The other 123 are estimates or mapped values.
-- **Fronts are invented.** Position, footprint and height are real; windows, colours, shops and balconies follow rules for each street, not the actual buildings.
+- **Most fronts are invented.** Position, footprint and height are real; windows, colours, shops and balconies follow rules for each street. A few well-known Long Street buildings are dressed to match photographs in `src/city/portraits.ts`. Shop names are always invented.
 - The ground is a 30 m satellite model with buildings filtered out, so street slopes are approximate.
 - Shopfronts, colours and landmark details are designed by rule, not copied from the real buildings.
 

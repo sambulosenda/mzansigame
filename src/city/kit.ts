@@ -259,14 +259,16 @@ export function parapet(f: Face, y: number, high: number, skin: Skin, gable: Gab
 
 export type Iron = { posts: Rgb; roof: Rgb; tiers: number; deep: number }
 
-/** Iron veranda over the pavement: the thing people remember about Long Street. */
-export function veranda(f: Face, lace: Mesher, street: number, storey: number, iron: Iron, groundAt: (p: V3) => number) {
+/** Iron veranda over the pavement: the thing people remember about Long Street. `grow` widens its outer edge at the left and right ends. */
+export function veranda(f: Face, lace: Mesher, street: number, storey: number, iron: Iron, groundAt: (p: V3) => number, grow: [number, number] = [0, 0]) {
   const { posts, roof, tiers, deep } = iron, L = f.len, { m } = f
-  const bays = Math.max(1, Math.round(L / 3.1)), top = street + storey * tiers - 0.35
+  // Where it carries on round a corner, each end spreads so the two outer edges meet.
+  const l = (o: number) => (-grow[0] * o) / deep, r = (o: number) => L + (grow[1] * o) / deep, l1 = l(deep), r1 = r(deep), wide = r1 - l1
+  const bays = Math.max(1, Math.round(wide / 3.1)), top = street + storey * tiers - 0.35
   const web = (s0: number, s1: number, y0: number, y1: number, o0: number, o1: number, n: number, v0 = 0, v1 = 1) =>
     lace.quad(f.at(s0, y0, o0), f.at(s1, y0, o1), f.at(s1, y1, o1), f.at(s0, y1, o0), posts, 0, [0, v0, n, v1])
   for (let i = 0; i <= bays; i++) {
-    const s = Math.min(L - 0.12, Math.max(0.12, (i * L) / bays)), o = deep - 0.12
+    const s = Math.min(r1 - (grow[1] ? 0 : 0.12), Math.max(l1 + (grow[0] ? 0 : 0.12), l1 + (i * wide) / bays)), o = deep - 0.12
     const foot = f.at(s, 0, o), y = groundAt(foot) + 0.16
     m.column([foot[0], y, foot[2]], 0.13, 0.1, 0.5, posts, 8, true, LAYER.gloss)
     m.column([foot[0], y + 0.5, foot[2]], 0.062, 0.052, street - y - 0.62, posts, 8, false, LAYER.gloss)
@@ -275,27 +277,27 @@ export function veranda(f: Face, lace: Mesher, street: number, storey: number, i
   }
   for (let t = 0; t < tiers; t++) {
     const y = street + storey * t, cap = t === tiers - 1 ? top : y + storey - 0.16
-    f.block(0, L, y - 0.2, y + 0.02, deep - 0.09, deep, posts, 'fblrtu', LAYER.gloss)
-    f.shelf(0, L, y + 0.03, 0, deep, hex(0xa08a70), LAYER.planks)
-    f.shelf(0, L, y - 0.05, 0, deep, hex(0xcabfa8), LAYER.planks, true)
+    f.block(l1, r1, y - 0.2, y + 0.02, deep - 0.09, deep, posts, 'fblrtu', LAYER.gloss)
+    m.quad(f.at(l1, y + 0.03, deep), f.at(r1, y + 0.03, deep), f.at(L, y + 0.03, 0), f.at(0, y + 0.03, 0), hex(0xa08a70), LAYER.planks, [l1, 0, r1, deep])
+    m.quad(f.at(0, y - 0.05, 0), f.at(L, y - 0.05, 0), f.at(r1, y - 0.05, deep), f.at(l1, y - 0.05, deep), hex(0xcabfa8), LAYER.planks, [l1, 0, r1, deep])
     for (let s = 0.4; s < L; s += 0.8) f.block(s - 0.04, s + 0.04, y - 0.17, y - 0.05, 0, deep - 0.08, hex(0xb7ab93), 'lru')
-    const n = Math.max(1, Math.round(L / 1.05))
-    web(0, L, y + 0.05, y + 1.05, deep - 0.05, deep - 0.05, n)
-    for (const s of [0.03, L - 0.03]) web(s, s, y + 0.05, y + 1.05, deep, 0, 2)
-    f.block(0, L, y + 1.02, y + 1.08, deep - 0.085, deep - 0.015, posts, 'fbtu', LAYER.gloss)
+    const n = Math.max(1, Math.round(wide / 1.05))
+    web(l1, r1, y + 0.05, y + 1.05, deep - 0.05, deep - 0.05, n)
+    for (const [s, open] of [[0.03, grow[0]], [L - 0.03, grow[1]]]) if (!open) web(s, s, y + 0.05, y + 1.05, deep, 0, 2)
+    f.block(l1, r1, y + 1.02, y + 1.08, deep - 0.085, deep - 0.015, posts, 'fbtu', LAYER.gloss)
     // Frieze under the eaves, dropping lower beside each post.
-    web(0, L, cap - 0.42, cap, deep - 0.05, deep - 0.05, n * 2, 0.55, 1)
-    web(0, L, y - 0.55, y - 0.2, deep - 0.05, deep - 0.05, n * 2, 0.55, 1)
+    web(l1, r1, cap - 0.42, cap, deep - 0.05, deep - 0.05, n * 2, 0.55, 1)
+    web(l1, r1, y - 0.55, y - 0.2, deep - 0.05, deep - 0.05, n * 2, 0.55, 1)
   }
   // Rounded corrugated-iron roof.
-  const steps = 5, rise = 0.75, lip = deep + 0.22
+  const steps = 5, rise = 0.75, lip = deep + 0.22, lap = grow.map((g) => (g ? 0 : 0.05))
   const curve = (k: number): [number, number] => [lip * Math.cos((k / steps) * Math.PI / 2) ** 0.9, top + 0.02 + rise * Math.sin((k / steps) * Math.PI / 2) * 0.95]
   for (let k = 0; k < steps; k++) {
     const [o0, y0] = curve(k), [o1, y1] = curve(k + 1), r0 = k * 0.6, r1 = r0 + 0.6
-    m.quad(f.at(-0.05, y0, o0), f.at(L + 0.05, y0, o0), f.at(L + 0.05, y1, o1), f.at(-0.05, y1, o1), roof, LAYER.iron, [0, r0, L, r1])
-    m.quad(f.at(-0.05, y0 - 0.03, o0), f.at(-0.05, y1 - 0.03, o1), f.at(L + 0.05, y1 - 0.03, o1), f.at(L + 0.05, y0 - 0.03, o0), hex(0xd4cbb8), LAYER.planks)
+    m.quad(f.at(l(o0) - lap[0], y0, o0), f.at(r(o0) + lap[1], y0, o0), f.at(r(o1) + lap[1], y1, o1), f.at(l(o1) - lap[0], y1, o1), roof, LAYER.iron, [0, r0, L, r1])
+    m.quad(f.at(l(o0) - lap[0], y0 - 0.03, o0), f.at(l(o1) - lap[0], y1 - 0.03, o1), f.at(r(o1) + lap[1], y1 - 0.03, o1), f.at(r(o0) + lap[1], y0 - 0.03, o0), hex(0xd4cbb8), LAYER.planks)
   }
-  f.block(-0.05, L + 0.05, top - 0.09, top + 0.06, lip - 0.03, lip + 0.05, posts, 'fblrtu', LAYER.gloss)
+  f.block(l(lip) - lap[0], r(lip) + lap[1], top - 0.09, top + 0.06, lip - 0.03, lip + 0.05, posts, 'fblrtu', LAYER.gloss)
 }
 
 /** Flat concrete canopy over the pavement, as on the lower street's offices. */

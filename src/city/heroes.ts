@@ -37,7 +37,7 @@ const LOOKS: Record<(typeof HEROES)[number], Look> = {
     colour: hex(0xf3e6c8), window: 'arched', storeys: 2, roof: [1, 1, 1], roofing: LAYER.clayTiles,
     extra: (m, f, top) => { for (const s of [-0.85, 0.85]) minaret(m, f.p(s, 0.8, top - 1), 4, hex(0xf3e6c8), hex(0x3d8a80)) },
   },
-  palmMosque: { colour: hex(0xf4efe2), window: 'sash', storeys: 2, height: 7.8 },
+  palmMosque: { colour: hex(0xd3dac6), window: 'sash', storeys: 2, height: 7.8 },
   townHouse: {
     colour: WHITE, window: 'sash', storeys: 2, height: 10,
     extra(m, f, top) {

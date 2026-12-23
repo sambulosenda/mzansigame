@@ -100,7 +100,7 @@ export function buildFixtures(city: City) {
     const p = at(props.stalls, i)
     stall(area(p[0], p[2]).m, p, [Math.cos(a), Math.sin(a)], hex([0x9c3a33, 0x2c5f8a, 0x35694c, 0xc7bfae][(i / 3) % 4]))
   }
-  // Lamp posts down both sides of Long Street, and the palms outside the Palm Tree Mosque.
+  // Lamp posts down both sides of Long Street, and the palm outside the Palm Tree Mosque.
   walkLine(city.route, 32, (p, d, i) => {
     const side = i % 2 ? 1 : -1, x = p[0] - d[1] * 6.1 * side, z = p[1] + d[0] * 6.1 * side, y = ground.heightAt(x, z)
     if (collider.solidAt(x, y + 1, z)) return
@@ -120,10 +120,8 @@ export function buildFixtures(city: City) {
     const x = mosque.ring.reduce((s, p) => s + p[0], 0) / mosque.ring.length, z = mosque.ring.reduce((s, p) => s + p[1], 0) / mosque.ring.length
     const kerb = nearestOnRoute(city.route, [x, z]), len = distance(kerb.at, [x, z])
     const out: Pt = [(x - kerb.at[0]) / len, (z - kerb.at[1]) / len]
-    for (const s of [-3.5, 3.5]) {
-      const px = kerb.at[0] + out[0] * 7 - out[1] * s, pz = kerb.at[1] + out[1] * 7 + out[0] * s
-      { const a = area(px, pz); palm(a.m, a.leaves, [px, ground.heightAt(px, pz), pz], 9 + s * 0.2) }
-    }
+    const px = kerb.at[0] + out[0] * 7 - out[1] * 3.5, pz = kerb.at[1] + out[1] * 7 + out[0] * 3.5, a = area(px, pz)
+    palm(a.m, a.leaves, [px, ground.heightAt(px, pz), pz], 10.5)
   }
   return [...areas.values()].map(({ m, leaves }) => ({ solid: m.build(), leaves: leaves.empty ? null : leaves.build() }))
 }
