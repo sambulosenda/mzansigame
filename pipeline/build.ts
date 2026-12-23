@@ -278,18 +278,20 @@ console.log('Long Street frontage', near.filter((_, i) => nearRows[i].w.includes
       if (/pedestrian|plaza/.test(t.class)) props.squares.push(packRing(clockwise(ring)))
     }
   }
-  // Greenmarket Square trades from rows of stalls around the middle of the square.
-  const square = segments.filter((s) => s.names?.primary === 'Greenmarket Square').flatMap((s) => s.geometry.coordinates.map(toWorld)) as Pt[]
-  const centre = mid(square)
-  const { axis: [ux, uz] } = orientedBox(square.length > 2 ? square : [centre, [centre[0] + 1, centre[1]], [centre[0], centre[1] + 1]])
-  for (let a = -4; a <= 4; a++)
-    for (let b = -4; b <= 4; b++) {
-      const p: Pt = [centre[0] + ux * a * 4.6 - uz * b * 6, centre[1] + uz * a * 4.6 + ux * b * 6]
+  // Greenmarket Square: the cobbled block inside Burg, Shortmarket and Longmarket Streets. The map has the streets but not the
+  // square, so its corners are where they cross.
+  const [w, n, e, south]: Pt[] = [[82.3, -15], [120.3, -57.6], [147.5, -33.9], [108.1, 10.5]]
+  const along = distance(w, n), wide = distance(n, e), [ux, uz] = [(n[0] - w[0]) / along, (n[1] - w[1]) / along]
+  const on = (s: number, t: number): Pt => [w[0] + ux * s + ((e[0] - n[0]) * t) / wide, w[1] + uz * s + ((e[1] - n[1]) * t) / wide]
+  props.squares.push(packRing(clockwise([w, n, e, south])))
+  for (let s = 7; s < along - 5; s += 4.4)
+    for (const t of [0.2, 0.42, 0.64, 0.86].map((k) => k * wide)) {
+      const p = on(s, t)
       const clear = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([dx, dz]) => !blocked([p[0] + dx, p[1] + dz]))
-      const road = streets.some((s) => s.k !== 'foot' && s.line.some((q, i) => i && distance(p, nearestOnSegment(p, s.line[i - 1], q)) < s.w / 20 + 2.5))
+      const road = streets.some((r) => r.k !== 'foot' && r.line.some((q, i) => i && distance(p, nearestOnSegment(p, r.line[i - 1], q)) < r.w / 20 + 2.5))
       if (clear && !road) props.stalls.push(Math.round(p[0] * 10), Math.round(p[1] * 10), Math.round((Math.atan2(uz, ux) * 180) / Math.PI))
     }
-  console.log('trees', props.trees.length / 2, 'signals', props.signals.length / 2, 'lamps', props.lamps.length / 2, 'stalls', props.stalls.length / 3, 'square', square.length, centre)
+  console.log('trees', props.trees.length / 2, 'signals', props.signals.length / 2, 'lamps', props.lamps.length / 2, 'stalls', props.stalls.length / 3, 'square', along.toFixed(0), wide.toFixed(0))
   write('props', props)
 }
 

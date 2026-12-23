@@ -66,8 +66,30 @@ function stall(m: Mesher, at: V3, axis: Pt, colour: Rgb) {
   for (const s of [-1.6, 1.6]) for (const t of [-1.2, 1.2]) m.box(p(s, 0, t), axis, [0.07, 2.2, 0.07], METAL, 'fblr')
   m.quad(p(-1.8, 2.15, 1.4), p(1.8, 2.15, 1.4), p(1.8, 2.8, 0), p(-1.8, 2.8, 0), colour, LAYER.stripes, [0, 0, 3, 1])
   m.quad(p(1.8, 2.15, -1.4), p(-1.8, 2.15, -1.4), p(-1.8, 2.8, 0), p(1.8, 2.8, 0), colour, LAYER.stripes, [0, 0, 3, 1])
-  m.box(p(0, 0, 0.5), axis, [3, 0.85, 1], hex(0x8a6b4d), 'fblrt')
-  for (let i = 0; i < 5; i++) m.box(p(-1.2 + i * 0.6, 0.85, 0.5), axis, [0.4, 0.15 + (i % 3) * 0.14, 0.6], hex([0xd9483b, 0xf0b429, 0x2f8f83, 0x7a4fa3, 0xe0e0d8][i]), 'fblrt')
+  for (const k of [-1, 1]) {
+    m.quad(p(-1.8 * k, 1.93, 1.4 * k), p(1.8 * k, 1.93, 1.4 * k), p(1.8 * k, 2.15, 1.4 * k), p(-1.8 * k, 2.15, 1.4 * k), colour, LAYER.stripes, [0, 0, 3, 1])
+    m.quad(p(1.8 * k, 2.12, 1.4 * k), p(-1.8 * k, 2.12, 1.4 * k), p(-1.8 * k, 2.77, 0), p(1.8 * k, 2.77, 0), shade(colour, 0.5), LAYER.stucco)
+  }
+  // Trestle table under a cloth, crowded with small goods in rows.
+  const r = seeded(at[0], at[2]), cloth = hex([0x7a2e2b, 0x274a66, 0x3d5a3c, 0xd8cdb4, 0x1f1f22][Math.floor(r() * 5)])
+  m.box(p(0, 0.12, 0.45), axis, [3.1, 0.72, 1.1], cloth, 'fblrt', LAYER.stucco)
+  const goods = [0x9c4a3c, 0xc79a45, 0x4d7f78, 0x6b5a80, 0xd6cfbf, 0x5f4632, 0x35424c, 0xb98560, 0xa9a08c], kind = Math.floor(r() * 3)
+  for (let i = 0; i < 12; i++)
+    for (let j = 0; j < 3; j++) {
+      if (r() < 0.12) continue
+      const c = shade(hex(goods[Math.floor(r() * goods.length)]), 0.7 + r() * 0.4), q = p(-1.4 + i * 0.255 + r() * 0.05, 0.84, 0.1 + j * 0.34), high = 0.05 + r() * 0.24
+      if (kind === 0) m.column(q, 0.05 + r() * 0.04, 0.03 + r() * 0.07, high + 0.06, c, 7, true, LAYER.gloss)
+      else if (kind === 1) m.box(q, axis, [0.2, high * 0.4, 0.27], c, 'fblrt', LAYER.stucco)
+      else { m.column(q, 0.07, 0.05, high, c, 6, true, LAYER.planks); m.column([q[0], q[1] + high, q[2]], 0.055, 0.02, 0.1, shade(c, 0.7), 6, true, LAYER.planks) }
+    }
+  // Shirts and cloths hung along the back.
+  m.box(p(0, 2.02, -1.1), axis, [3.3, 0.03, 0.03], METAL, 'fbtu')
+  for (let i = 0; i < 9; i++) {
+    const s = -1.4 + i * 0.35, long = 0.75 + r() * 0.6, c = shade(hex(goods[Math.floor(r() * goods.length)]), 0.75 + r() * 0.3), w = 0.16, t = -1.1 + (r() - 0.5) * 0.08
+    m.quad(p(s - w, 2.02 - long, t), p(s + w, 2.02 - long, t + 0.03), p(s + w, 2.02, -1.1), p(s - w, 2.02, -1.1), c, LAYER.stucco)
+    m.quad(p(s + w, 2.02 - long, t + 0.03), p(s - w, 2.02 - long, t), p(s - w, 2.02, -1.1), p(s + w, 2.02, -1.1), c, LAYER.stucco)
+  }
+  if (r() > 0.4) m.box(p(1.15, 0, -0.55), axis, [0.55, 0.38, 0.4], hex(0x9a7a54), 'fblrt', LAYER.planks)
 }
 
 /** Everything that stands still, merged by area so the camera can skip what it can't see. */
@@ -98,7 +120,7 @@ export function buildFixtures(city: City) {
   for (let i = 0; i < props.stalls.length; i += 3) {
     const a = (props.stalls[i + 2] * Math.PI) / 180
     const p = at(props.stalls, i)
-    stall(area(p[0], p[2]).m, p, [Math.cos(a), Math.sin(a)], hex([0x9c3a33, 0x2c5f8a, 0x35694c, 0xc7bfae][(i / 3) % 4]))
+    stall(area(p[0], p[2]).m, p, [Math.cos(a), Math.sin(a)], hex([0x9c3a33, 0x2c5f8a, 0x35694c, 0xc7bfae][Math.floor(seeded(p[0], p[2])() * 4)]))
   }
   // Lamp posts down both sides of Long Street, and the palm outside the Palm Tree Mosque.
   walkLine(city.route, 32, (p, d, i) => {

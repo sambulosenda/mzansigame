@@ -69,26 +69,34 @@ function wheel(m: Mesher, x: number, z: number, r: number) {
   const disc = (rad: number, out: number, colour: Rgb, layer: number) => ring(rad, out).forEach((p, i, all) => m.face([x, r, z + out * side], all[(i + 1) % n], p, colour, layer))
   // Dark wheel arch behind, then tyre, rim and spokes.
   ring(r + 0.055, -0.012).forEach((p, i, all) => m.face([x, r, z - 0.012 * side], all[(i + 1) % n], p, BLACK))
-  loft(m, [ring(r, -0.05), ring(r, 0.0), ring(r - 0.03, 0.03), ring(r * 0.68, 0.035)], () => ({ colour: TYRE }))
-  disc(r * 0.68, 0.012, hex(0x2a2c2e), LAYER.metal)
-  for (let k = 0; k < 5; k++) {
-    const a = (k / 5) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), w = r * 0.11
-    const at = (d: number, e: number): V3 => [x + c * d - s * e, r + s * d + c * e, z + 0.03 * side]
-    const q: [V3, V3, V3, V3] = [at(0, -w), at(r * 0.66, -w), at(r * 0.66, w), at(0, w)]
+  loft(m, [ring(r * 0.6, -0.23), ring(r - 0.03, -0.22), ring(r, -0.18), ring(r, 0.0), ring(r - 0.03, 0.03), ring(r * 0.7, 0.035)], () => ({ colour: TYRE }))
+  // Bright lip, dark well, then five pairs of spokes standing proud of it.
+  loft(m, [ring(r * 0.7, 0.036), ring(r * 0.63, 0.034), ring(r * 0.6, 0.005)], () => ({ colour: RIM, layer: LAYER.metal }))
+  disc(r * 0.62, 0.006, hex(0x2a2c2e), LAYER.metal)
+  for (let k = 0; k < 10; k++) {
+    const a = (Math.floor(k / 2) / 5) * Math.PI * 2 + (k % 2 ? 0.2 : -0.2), c = Math.cos(a), s = Math.sin(a), w = r * 0.055
+    const at = (d: number, e: number): V3 => [x + c * d - s * e, r + s * d + c * e, z + (0.036 - 0.01 * (d / r)) * side]
+    const q: [V3, V3, V3, V3] = [at(0, -w), at(r * 0.64, -w * 1.3), at(r * 0.64, w * 1.3), at(0, w)]
     if (side > 0) m.quad(...q, RIM, LAYER.metal)
     else m.quad(q[1], q[0], q[3], q[2], RIM, LAYER.metal)
   }
   disc(r * 0.17, 0.036, RIM, LAYER.metal)
 }
 
+/** Lamps, grille, bumpers and plates. `nose` and `tail` are the ends of the body, `z` how far out the lamps sit. */
 function lights(m: Mesher, nose: number, tail: number, y: number, z: number, back: number) {
   for (const s of [-1, 1]) {
-    m.box([nose, y, z * s], AXIS, [0.14, 0.13, 0.32], hex(0xe9eef0), 'frblt', LAYER.gloss)
+    m.box([nose - 0.02, y - 0.02, z * s], AXIS, [0.2, 0.15, 0.34], hex(0xdfe6ea), 'frblt', LAYER.gloss)
+    m.box([nose + 0.085, y + 0.015, z * s], AXIS, [0.01, 0.08, 0.2], hex(0x59646b), 'r', LAYER.metal)
     m.box([tail, back, z * s * 1.03], AXIS, [0.12, 0.2, 0.2], hex(0x8e1515), 'fblrt', LAYER.gloss)
+    m.box([nose + 0.1, y - 0.27, z * s * 1.05], AXIS, [0.08, 0.08, 0.14], hex(0xc9cfd2), 'r', LAYER.gloss)
   }
-  m.box([nose + 0.045, y - 0.05, 0], AXIS, [0.06, 0.13, z * 1.1], BLACK, 'r')
-  m.box([nose + 0.055, y - 0.3, 0], AXIS, [0.06, 0.14, z * 1.7], hex(0x222427), 'r')
-  for (const x of [nose + 0.065, tail - 0.045]) m.box([x, x > 0 ? y - 0.28 : back - 0.16, 0], AXIS, [0.05, 0.11, 0.5], hex(0xe8e6da), x > 0 ? 'r' : 'l')
+  m.box([nose + 0.06, y, 0], AXIS, [0.1, 0.11, z * 1.25], BLACK, 'rtu')
+  for (const k of [0.025, 0.065]) m.box([nose + 0.075, y + k, 0], AXIS, [0.08, 0.012, z * 1.2], RIM, 'rt', LAYER.metal)
+  // Bumpers wrap the full width, so the car doesn't hang over its wheels.
+  m.box([nose - 0.02, y - 0.36, 0], AXIS, [0.28, 0.25, z * 2.9], hex(0x1d1f21), 'rfbtlu', LAYER.stucco)
+  m.box([tail + 0.03, back - 0.42, 0], AXIS, [0.24, 0.24, z * 2.9], hex(0x1d1f21), 'lfbtru', LAYER.stucco)
+  for (const x of [nose + 0.125, tail - 0.1]) m.box([x, x > 0 ? y - 0.24 : back - 0.16, 0], AXIS, [0.03, 0.11, 0.5], hex(0xe8e6da), x > 0 ? 'r' : 'l')
 }
 
 export type CarShape = 'hatch' | 'sedan' | 'suv'
@@ -158,11 +166,26 @@ export function personGeometry(kind: 'man' | 'woman' | 'player') {
     tube(m, [[0.07, 0.76, a * 1.12, 0.018, 0.03], [0.07, 0.83, a * 1.13, 0.032, 0.026], [0.05, 0.89, a * 1.12, 0.026, 0.026], [0.01, 1.1, a * 1.07, 0.037, 0.036], [0, 1.14, a * 1.06, 0.036, 0.034]], SKIN, LAYER.plain, 8, arm)
   }
   const still: [number, number] = [0, 0]
-  tube(m, [[0, 0.86, 0, 0.1, hip], [0, 0.95, 0, 0.115, hip + 0.015], [0.005, 1.08, 0, 0.1, woman ? 0.13 : 0.155], [0.015, 1.26, 0, 0.118, chest - 0.01], [0.005, 1.4, 0, 0.105, chest], [0, 1.47, 0, 0.07, chest * 0.62], [0, 1.5, 0, 0.055, 0.06]], WHITE, LAYER.plain, 12, still)
+  tube(m, [[0, 0.84, 0, 0.085, hip - 0.01], [0, 0.88, 0, 0.108, hip + 0.008], [0, 0.95, 0, 0.115, hip + 0.015]], TROUSERS, LAYER.plain, 12, still)
+  tube(m, [[0, 0.95, 0, 0.115, hip + 0.015], [0.005, 1.08, 0, 0.1, woman ? 0.13 : 0.155], [0.015, 1.26, 0, 0.118, chest - 0.01], [0.005, 1.4, 0, 0.105, chest], [0, 1.47, 0, 0.07, chest * 0.62], [0, 1.5, 0, 0.055, 0.06]], WHITE, LAYER.plain, 12, still)
   tube(m, [[0, 1.46, 0, 0.05, 0.05], [0.012, 1.55, 0, 0.048, 0.048], [0.035, 1.575, 0, 0.065, 0.05], [0.03, 1.63, 0, 0.09, 0.068], [0.022, 1.7, 0, 0.096, 0.075], [0.01, 1.75, 0, 0.088, 0.07], [0, 1.79, 0, 0.04, 0.035]], SKIN, LAYER.plain, 12, still)
   tube(m, woman
     ? [[-0.075, 1.42, 0, 0.035, 0.075], [-0.06, 1.55, 0, 0.06, 0.088], [-0.03, 1.66, 0, 0.085, 0.09], [-0.012, 1.74, 0, 0.1, 0.086], [0, 1.795, 0, 0.066, 0.055], [0, 1.815, 0, 0.01, 0.01]]
     : [[-0.05, 1.62, 0, 0.055, 0.073], [-0.022, 1.7, 0, 0.088, 0.083], [-0.004, 1.755, 0, 0.1, 0.082], [0, 1.795, 0, 0.066, 0.055], [0, 1.81, 0, 0.01, 0.01]], hair, LAYER.plain, 12, still)
+  // Face: nose, brows, eyes, mouth and ears, small enough to read as features rather than shapes.
+  const dot = (x: number, y: number, z: number, rx: number, ry: number, rz: number, colour: Rgb) =>
+    tube(m, [[x, y - ry, z, 0.001, 0.001], [x, y - ry * 0.6, z, rx * 0.8, rz * 0.8], [x, y, z, rx, rz], [x, y + ry * 0.6, z, rx * 0.8, rz * 0.8], [x, y + ry, z, 0.001, 0.001]], colour, LAYER.plain, 7, still)
+  tube(m, [[0.112, 1.628, 0, 0.022, 0.019], [0.118, 1.642, 0, 0.022, 0.017], [0.112, 1.685, 0, 0.012, 0.009]], SKIN, LAYER.plain, 7, still)
+  dot(0.106, 1.598, 0, 0.012, 0.008, 0.025, hex(0x5a2f29))
+  for (const s of [-1, 1]) {
+    dot(0.098, 1.684, 0.032 * s, 0.013, 0.006, 0.012, hex(0xb8aea4))
+    dot(0.106, 1.684, 0.031 * s, 0.0075, 0.0065, 0.0065, hex(0x120c08))
+    dot(0.103, 1.704, 0.033 * s, 0.012, 0.005, 0.02, hair)
+    if (!woman) dot(0.014, 1.672, 0.078 * s, 0.018, 0.03, 0.01, SKIN)
+    // A shirt collar breaks up the plain cloth.
+    if (kind === 'man') dot(0.075, 1.487, 0.028 * s, 0.03, 0.02, 0.03, hex(0xe9e4d8))
+  }
+  tube(m, [[0, 0.925, 0, 0.119, hip + 0.017], [0, 0.965, 0, 0.12, hip + 0.017]], hex(0x2a1d14), LAYER.gloss, 12, still)
   if (kind !== 'man') tube(m, [[-0.17, 1.0, 0, 0.07, 0.12], [-0.19, 1.08, 0, 0.1, 0.15], [-0.18, 1.3, 0, 0.09, 0.145], [-0.15, 1.42, 0, 0.05, 0.1], [-0.15, 1.44, 0, 0.01, 0.02]], kind === 'player' ? hex(0x7d2f28) : hex(0x3b3f46), LAYER.plain, 10, still)
   return m.build()
 }

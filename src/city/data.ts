@@ -2,6 +2,7 @@ import { unpackRing } from '../shared/format'
 import type { CityFile, GroundFile, MountainFile, PropsFile, StreetsFile } from '../shared/format'
 import { createGround } from './ground'
 import { createCollider } from './collider'
+import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 
 const get = async <T,>(name: string): Promise<T> => {
@@ -18,6 +19,12 @@ export async function loadCity() {
   const near = buildings.near.map((b) => ({ ...b, ring: unpackRing(b.p), base: b.g / 10, height: b.h / 10 }))
   const far = buildings.far.map((b) => ({ ...b, ring: unpackRing(b.p), base: b.g / 10, height: b.h / 10 }))
   const lines = streets.streets.map((s) => ({ name: s.n, kind: s.k, width: s.w / 10, line: unpackRing(s.p) as Pt[] }))
+  // Crossings leave stubs a few metres long with a width of their own: give them their neighbours', or the kerb bulges.
+  for (const s of lines) {
+    if (!s.name || s.line.length > 2 || distance(s.line[0], s.line[1]) > 12) continue
+    const joined = lines.filter((o) => o !== s && o.name === s.name && s.line.some((p) => o.line.some((q) => distance(p, q) < 0.2)))
+    if (joined.length) s.width = Math.max(...joined.map((o) => o.width))
+  }
   return {
     ground: createGround(ground), mountain, near, far, streets: lines, route: unpackRing(streets.route), props,
     collider: createCollider(near.map((b) => ({ ring: b.ring, top: b.base + b.height }))),
