@@ -17,9 +17,9 @@ const patch = new ShaderMaterial({
 export function Patches({ of, count, size }: { of: RefObject<InstancedMesh | null>; count: number; size: [number, number] }) {
   const ref = useRef<InstancedMesh>(null)
   const geometry = useMemo(() => new PlaneGeometry(...size).rotateX(-Math.PI / 2).translate(0, 0.015, 0), [size[0], size[1]])
-  // Shares the owner's positions, so the two never drift apart.
-  useEffect(() => { if (ref.current && of.current) ref.current.instanceMatrix = of.current.instanceMatrix }, [of])
-  useFrame(() => { if (ref.current && of.current) ref.current.count = of.current.count })
+  // Shares the owner's positions, so the two never drift apart, and is seen by the same cameras.
+  useEffect(() => { if (ref.current && of.current) { ref.current.instanceMatrix = of.current.instanceMatrix; ref.current.layers.mask = of.current.layers.mask } }, [of])
+  useFrame(() => { if (ref.current && of.current) { ref.current.count = of.current.count; ref.current.visible = of.current.visible } })
   return <instancedMesh ref={ref} args={[geometry, patch, count]} frustumCulled={false} />
 }
 

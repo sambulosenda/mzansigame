@@ -109,7 +109,13 @@ export function save() {
     set({ saved: record, canSave: true })
   } catch { set({ saved: record, canSave: false }) }
 }
-const apply = (life: Life) => { set({ life }); save() }
+function apply(next: Life) {
+  const { life: old, panel } = get()
+  // Work and meals move the clock on too, and may carry it past the noon gun. Out of doors, that counts.
+  const heard = old && old.week === next.week && old.day === next.day && !inRoom(panel) && panel !== 'dorm' && gunBetween(next.day, old.time, next.time)
+  set({ life: heard ? rules.mark(next, 'gun') : next })
+  save()
+}
 
 /** Moves the player, set by the 3D world once it is ready. */
 export const world: { put: (at: Pt, face?: Pt) => void; go: (id: SpotId) => void } = { put: () => {}, go: () => {} }

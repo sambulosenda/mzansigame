@@ -116,7 +116,7 @@ function Room({ venue, assets, street, solid, still }: { venue: Venue; assets: A
       c.wait += dt
       if (c.wait > 1.2) { c.carrying = order.meal.dish ?? 'tea'; c.path = wayTo(TABLES[seat]); c.back = false; c.at = 0 }
     } else if (order?.stage === 'eating') {
-      c.wait += dt
+      if (!useGame.getState().menu) c.wait += dt
       if (c.wait > 5) { c.wait = 0; finishMeal() }
     } else if (!order) { c.wait = 0; if (c.carrying) { c.carrying = null; c.back = true } }
     const legs = c.path.slice(1).map((p, i) => distance(p, c.path[i])), whole = legs.reduce((a, b) => a + b, 0)

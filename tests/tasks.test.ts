@@ -42,6 +42,11 @@ describe('daily tasks', () => {
   })
 })
 
+it('turns away a save from a week that cannot be', () => {
+  for (const week of [0, -1, 1.5]) expect(r.readLife(JSON.stringify({ ...r.newLife(1), week }))).toBeNull()
+  expect(r.readLife(JSON.stringify(r.newLife(1)))).not.toBeNull()
+})
+
 describe('First Thursdays', () => {
   const night = { ...r.newLife(2), day: 4, time: NIGHT.opens, cash: 500, mood: 40 }
   it('comes once every four weeks, and is that day’s task', () => {

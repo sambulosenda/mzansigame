@@ -35,9 +35,9 @@ it('stands every parked car with all four wheels on the road, on hills too', () 
     for (const a of [axles.front, axles.back]) for (const s of [-1, 1]) {
       p.set(a, 0, axles.out * s).applyMatrix4(m)
       const top = road(p.x, p.z)
-      if (top === null) continue
       wheels++
-      expect(Math.abs(p.y - top)).toBeLessThan(0.05)
+      expect(top, `no road under a wheel at ${Math.round(p.x)},${Math.round(p.z)}`).not.toBeNull()
+      expect(Math.abs(p.y - top!)).toBeLessThan(0.05)
     }
   }
   expect(wheels).toBeGreaterThan(500)

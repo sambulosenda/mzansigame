@@ -32,7 +32,8 @@ export function seatedGeometry(kind: PersonKind, wear?: Dressed) {
     }
     p.setXY(i, x0 + (x - x0) * firm, y0 - DROP + (y - y0 + DROP) * firm)
     n.setXY(i, nx0 + (nx - nx0) * firm, ny0 + (ny - ny0) * firm)
-    limb.setXY(i, PART.body, 0)
+    // On the body and head this holds how far out a layer of hair is, which stays.
+    limb.setXY(i, PART.body, part === PART.body ? limb.getY(i) : 0)
   }
   g.computeBoundingSphere()
   return g

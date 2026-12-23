@@ -66,6 +66,8 @@ To host it, set `SITES` to the game's web address on the server, and build the g
 VITE_FRIENDS_SERVER=https://your-server.example npx vite build --outDir dist-friends
 ```
 
+The server itself speaks plain HTTP. Put it behind a proxy or a host that handles HTTPS and passes on both web requests and WebSocket upgrades.
+
 ## How the city is made
 
 | Step | Command | What it does |

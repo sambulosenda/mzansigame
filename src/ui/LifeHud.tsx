@@ -3,7 +3,7 @@ import { compass } from '../life/compass'
 import type { SpotId } from '../life/places'
 import { DAYS, FARE, RENT, clock, goal, rand } from '../life/rules'
 import { forecast } from '../life/weather'
-import { gathering, isFirstThursday } from '../life/nights'
+import { NIGHT, isFirstThursday, nightOpen } from '../life/nights'
 import { isDone, tasksFor } from '../life/tasks'
 import { open, rank, use, useLife } from '../life/store'
 import { STOPS } from '../life/route'
@@ -18,7 +18,7 @@ export function LifeHud({ touch }: { touch: boolean }) {
   const { outage, windy } = forecast(life.week, life.day)
   const news = !outage || life.time >= outage.to ? '' : life.time >= outage.from ? `Power off until ${clock(outage.to)}` : `Load-shedding ${clock(outage.from)} to ${clock(outage.to)}`
   const tasks = tasksFor(life.week, life.day), done = tasks.filter((t) => isDone(t, life.did)).length
-  const night = isFirstThursday(life.week, life.day) && life.time < 21 * 60 ? (gathering(life.week, life.day, life.time) > 0 ? 'First Thursdays until 21:00' : 'First Thursdays from 17:00') : ''
+  const night = isFirstThursday(life.week, life.day) && life.time < NIGHT.closes ? (nightOpen(life.week, life.day, life.time) ? `First Thursdays until ${clock(NIGHT.closes)}` : `First Thursdays from ${clock(NIGHT.opens)}`) : ''
   const low = life.cash < RENT && !life.rentPaid
   return (
     <>

@@ -372,7 +372,7 @@ export function readLife(text: string | null): Life | null {
     const s = JSON.parse(text ?? 'null') as Life | null, blank = newLife(0)
     if (!s || s.v !== 1) return null
     for (const k of ['seed', 'week', 'day', 'time', 'cash', 'food', 'energy', 'mood'] as const) if (!Number.isFinite(s[k])) return null
-    if (s.day < 1 || s.day > 7 || s.cash < 0 || s.time < 0 || s.time > MIDNIGHT || !Array.isArray(s.ledger)) return null
+    if (!Number.isInteger(s.week) || s.week < 1 || !Number.isInteger(s.day) || s.day < 1 || s.day > 7 || s.cash < 0 || s.time < 0 || s.time > MIDNIGHT || !Array.isArray(s.ledger)) return null
     if (!s.ledger.every((e) => numbers(e, ['day', 'amount']) && typeof e.kind === 'string')) return null
     if (s.lodging !== undefined && s.lodging !== 'room' && s.lodging !== 'dorm') return null
     if (s.shift && !goodShift(s.shift)) return null

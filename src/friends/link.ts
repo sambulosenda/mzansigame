@@ -27,6 +27,7 @@ export async function join(code: string, nick: Nick) {
     return set({ phase: 'off', error: WORDS[(e as { code?: number }).code ?? 0] ?? 'The street didn’t answer. Check your connection and try again.' })
   }
   const { lengths } = shared, motion = createMotion(lengths), mine = room
+  let entered = false
   // Old places are no use after a gap, and the next one replaces them all.
   Object.assign(mine.reconnection, { minUptime: 0, maxEnqueuedMessages: 0, maxRetries: 12, maxDelay: 3000 })
   // Messages still on their way when someone leaves mean nothing any more.
@@ -38,9 +39,10 @@ export async function join(code: string, nick: Nick) {
   on('back', (at: [number, number]) => world.put(at))
   on('welcome', (w: Welcome) => {
     set({ slot: w.slot, people: w.people })
-    const back = get().phase === 'lost'
     set({ phase: 'on' })
-    if (back) return
+    // Only the first welcome puts them on the street, even if the line dropped before it came.
+    if (entered) return
+    entered = true
     world.put(w.at)
     player.facing = input.yaw = w.facing
     shared.motion = motion

@@ -174,7 +174,7 @@ export const CLOTH_FRAGMENT = {
         vec2 q = vec2(vBody.z, vBody.y - 1.285) / 0.1;
         if (vBody.x > 0.0 && abs(vLimb.x) < 0.5 && abs(q.x) < 1.2) {
           float w = fwidth(q.y) + 1e-4;
-          float top = 0.34 - 0.55 * smoothstep(0.52, 0.8, abs(q.x + 0.05)) + 0.03 * noise(vec2(q.x * 14.0, 2.0)) - 0.12 * smoothstep(0.02, 0.0, abs(q.x - 0.62) - 0.05);
+          float top = 0.34 - 0.55 * smoothstep(0.52, 0.8, abs(q.x + 0.05)) + 0.03 * noise(vec2(q.x * 14.0, 2.0)) - 0.12 * (1.0 - smoothstep(0.0, 0.02, abs(q.x - 0.62) - 0.05));
           float hill = inside(q.y - top, w) * inside(-0.3 - q.y, w), sun = inside(length(q - vec2(0.42, 0.52)) - 0.2, w) * (1.0 - inside(q.y - top, w));
           float sea = inside(abs(q.y + 0.42) - 0.025, w) + inside(abs(q.y + 0.54) - 0.025, w) * step(abs(q.x), 0.7);
           float on = inside(abs(q.x) - 1.0, w);
