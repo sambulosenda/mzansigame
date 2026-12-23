@@ -21,6 +21,7 @@ import { LAYER } from '../city/surfaces'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import { STRIDE, daytime, input, player, useGame, view } from '../store'
+import { Coffee } from './Coffee'
 import { compass } from './compass'
 import { Round } from './Round'
 import { findPlaces, nearestSpot, stopAt } from './places'
@@ -56,8 +57,8 @@ export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; 
     }
     world.go = (id) => {
       const s = places.spot(id)
-      // Come out of a door looking down the street, so the camera isn't pressed against the wall.
-      world.put(s.at, id === 'home' || id === 'dorm' ? [s.face[1], -s.face[0]] : [-s.face[0], -s.face[1]])
+      // Come out of a door looking down the street, so the camera isn't pressed against the wall. The same goes for the coffee cart.
+      world.put(s.at, id === 'home' || id === 'dorm' || id === 'cart' ? [s.face[1], -s.face[0]] : [-s.face[0], -s.face[1]])
     }
     useLife.setState({ ready: true })
     return () => useLife.setState({ ready: false })
@@ -75,6 +76,7 @@ export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; 
       {playing && <Pointer city={city} places={places} />}
       <Restaurant city={city} assets={assets} street={street} solid={solid} still={mats.still} />
       <Round city={city} places={places} crowdMaterial={crowd} still={mats.still} />
+      <Coffee city={city} solid={solid} crowd={crowd} still={mats.still} />
       <Shopper city={city} places={places} material={mats.shopper} />
       <Camera city={city} places={places} material={solid} />
     </>
@@ -115,8 +117,8 @@ function targetOf(places: Places) {
   if (!life) return null
   const { spot } = goal(life)
   if (spot === 'home') return places.spot(life.lodging === 'dorm' && life.cash < RENT ? 'dorm' : 'home')
-  const here: Pt = [player.x, player.z], options = (spot === 'cafe' ? ['cafe', 'fruit'] as const : ['stall', 'crew'] as const).map(places.spot)
-  return distance(here, options[0].at) <= distance(here, options[1].at) ? options[0] : options[1]
+  const here: Pt = [player.x, player.z], options = (spot === 'cafe' ? ['cafe', 'fruit'] as const : ['stall', 'crew', 'cart'] as const).map(places.spot)
+  return options.reduce((best, s) => (distance(here, s.at) < distance(here, best.at) ? s : best))
 }
 
 /** Minibus taxis go round the loop, stop for the player when asked, and brake for anyone in the road. */

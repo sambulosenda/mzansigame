@@ -15,7 +15,7 @@ it('makes every sound clean: no gaps, clipping or lean to one side', () => {
 })
 it('repeats the loops without a click', () => {
   for (const { name, wave } of made) {
-    if (!['hum', 'wind', 'engine', 'chatter', 'piano', 'goema', 'marimba'].includes(name)) continue
+    if (!['hum', 'wind', 'steam', 'engine', 'chatter', 'piano', 'goema', 'marimba'].includes(name)) continue
     // The jump at the seam is no bigger than the biggest jump inside the sound.
     let inside = 0
     for (let i = 1; i < wave.length; i++) inside = Math.max(inside, Math.abs(wave[i] - wave[i - 1]))

@@ -1,7 +1,8 @@
-/** Cars parked along the kerb: where they stand, and their shapes for the player to bump into. */
+/** Cars parked along the kerb: where they stand, and their shapes for the player to bump into, along with the coffee cart's. */
 import type { Pt } from '../shared/geometry'
 import { seeded } from './buildings'
 import { STOPS } from '../life/route'
+import { cartRing } from './cart'
 import { createCollider } from './collider'
 import type { City } from './data'
 import { walkLine } from './props'
@@ -31,5 +32,5 @@ function find(city: City) {
     }, 5)
   }
   const ring = ({ x, z, dx, dz }: ParkedCar) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]): Pt => [x + dx * 2.05 * a - dz * 0.88 * b, z + dz * 2.05 * a + dx * 0.88 * b])
-  return { cars, solid: createCollider(cars.map((c) => ({ ring: ring(c), top: 1e4 }))) }
+  return { cars, solid: createCollider(cars.map((c) => ({ ring: ring(c), top: 1e4 })).concat({ ring: cartRing(), top: 1e4 })) }
 }

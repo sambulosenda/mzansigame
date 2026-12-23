@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { BASES, BASE_PAY, CUSTOMERS, DRINKS, FINE, PERFECT, TOPS, barOver, barPay, recipe } from '../life/coffee'
+import type { Base, Top } from '../life/coffee'
 import { compass } from '../life/compass'
 import { FARE, MONEY, PATIENCE, ROUND, SEATS, canCall, changeFor, seated, shareOf, tripOver, tripPay, waiting } from '../life/gaatjie'
 import { GOODS, middle } from '../life/haggle'
@@ -7,7 +9,7 @@ import { DAYS, DORM, MENUS, RENT, STALL, canMake, canSleep, clock, rand, shiftOv
 import type { Meal } from '../life/rules'
 import { stopAt } from '../life/places'
 import { STOPS } from '../life/route'
-import { bed, callOut, closePanel, doneReading, finishShift, finishTrip, handBack, nap, order, phone, pullOff, rent, serve, shop, useLife } from '../life/store'
+import { bed, brew, callOut, closePanel, doneReading, finishBar, finishShift, finishTrip, handBack, handCup, nap, order, phone, pullOff, rent, serve, shop, useLife } from '../life/store'
 import { useGame } from '../store'
 import { BUTTON } from './LifeHud'
 
@@ -45,6 +47,7 @@ export function LifePanel() {
   if (panel === 'room' || panel === 'dorm') return <Bed dorm={panel === 'dorm'} />
   if (panel === 'taxi' && life.trip) return <Round />
   if (panel === 'stall' && life.shift) return <Stall />
+  if (panel === 'coffee' && life.bar) return <Cart />
   return null
 }
 
@@ -205,6 +208,83 @@ function Fares() {
         <button className="min-h-12 rounded-xl bg-slate-200 px-4 font-bold disabled:opacity-45" disabled={!given.length} onClick={() => setGiven(given.slice(0, -1))}>Take back</button>
         <button className="min-h-12 flex-1 rounded-xl bg-sun px-2 font-bold tabular-nums disabled:opacity-45" disabled={!sum && changeFor(hand) > 0} onClick={() => { handBack(sum); setGiven([]) }}>Hand over {rand(sum)}</button>
       </div>
+    </>
+  )
+}
+
+const PICK = 'min-h-11 flex-1 rounded-xl px-1 py-1.5 text-sm leading-tight font-bold sm:text-base'
+/** Work as the barista: put the order together, then stop the machine at the right moment. */
+function Cart() {
+  const bar = useLife((s) => s.life!.bar!), reply = useLife((s) => s.reply), brewing = useLife((s) => s.brewing)
+  if (barOver(bar)) {
+    return (
+      <Sheet title="Shift done">
+        <dl className="mt-3 grid grid-cols-[1fr_auto] gap-y-1.5 text-lg">
+          <dt>Pay for the shift</dt><dd className="text-right tabular-nums">{rand(BASE_PAY)}</dd>
+          <dt>Tips from {bar.tips.length} {bar.tips.length === 1 ? 'customer' : 'customers'}</dt><dd className="text-right tabular-nums">{rand(barPay(bar) - BASE_PAY)}</dd>
+          <dt className="font-extrabold">You earned</dt><dd className="text-right font-extrabold tabular-nums">{rand(barPay(bar))}</dd>
+        </dl>
+        {reply && <p className="mt-3 text-slate-600">Last customer: {reply}</p>}
+        <button className={`${BUTTON} mt-4 w-full`} onClick={finishBar}>Take your pay</button>
+      </Sheet>
+    )
+  }
+  return (
+    <Sheet title={`Customer ${bar.served + 1} of ${CUSTOMERS}`}>
+      <p role="status" className="mt-1 min-h-6 text-sm leading-snug text-slate-600">{reply || 'Make what they ask for. A good cup earns a better tip.'}</p>
+      <p className="mt-1 text-lg leading-snug">“{bar.order.line}”</p>
+      {brewing ? <Dial target={bar.order.target} seconds={bar.order.seconds} /> : <Order key={`${bar.served}-${bar.order.again}`} />}
+    </Sheet>
+  )
+}
+
+function Order() {
+  const [base, setBase] = useState<Base | null>(null), [top, setTop] = useState<Top | null>(null), [sugar, setSugar] = useState(0), [help, setHelp] = useState(false)
+  const row = (name: string, options: [string, boolean, () => void][]) => (
+    <div role="group" aria-label={name} className="mt-2 flex gap-1.5">
+      {options.map(([text, on, choose]) => <button key={text} aria-pressed={on} onClick={choose} className={`${PICK} ${on ? 'bg-ink text-white' : 'bg-slate-200'}`}>{text}</button>)}
+    </div>
+  )
+  return (
+    <>
+      {row('Base', (Object.keys(BASES) as Base[]).map((b) => [BASES[b], base === b, () => setBase(b)]))}
+      {row('Add', (Object.keys(TOPS) as Top[]).map((t) => [TOPS[t], top === t, () => setTop(t)]))}
+      {row('Sugar', ['No sugar', 'One sugar', 'Two sugars'].map((n, i) => [n, sugar === i, () => setSugar(i)]))}
+      <div className="mt-3 flex gap-2">
+        <button aria-expanded={help} className="min-h-12 rounded-xl bg-slate-200 px-4 font-bold" onClick={() => setHelp(!help)}>Recipes</button>
+        <button className="min-h-12 flex-1 rounded-xl bg-sun px-2 font-bold disabled:opacity-45" disabled={!base || !top} onClick={() => brew({ base: base!, top: top!, sugar })}>Start the machine</button>
+      </div>
+      {help && <ul className="mt-3 grid gap-x-4 text-sm leading-relaxed sm:grid-cols-2">{DRINKS.map((d, i) => <li key={d.name}><b className="inline-block first-letter:uppercase">{d.name}</b>: {recipe(i)}</li>)}</ul>}
+    </>
+  )
+}
+
+/** The needle climbs, and the cup is best when it stops inside the green. Left too long, it boils over. */
+function Dial({ target, seconds }: { target: number; seconds: number }) {
+  const needle = useRef<HTMLDivElement>(null), at = useRef(0), held = useRef(false)
+  // A finger going down stops the needle, and lifting it hands the cup over, so the tap can't land on what comes next.
+  const stop = () => { if (at.current > 6) handCup(at.current) }
+  useEffect(() => {
+    let frame = 0, was = performance.now()
+    const move = (now: number) => {
+      // By what has been shown on screen, so a slow phone is never unfair.
+      if (!useGame.getState().menu && !held.current) at.current = Math.min(100, at.current + (Math.min(100, Math.max(0, now - was)) / 10 / seconds))
+      was = now
+      if (needle.current) needle.current.style.left = `${at.current}%`
+      if (at.current >= 100) handCup(100)
+      else frame = requestAnimationFrame(move)
+    }
+    frame = requestAnimationFrame(move)
+    return () => cancelAnimationFrame(frame)
+  }, [seconds])
+  const band = (r: number, colour: string) => { const from = target - r, to = Math.min(100, target + r); return <div className={`absolute inset-y-0 ${colour}`} style={{ left: `${from}%`, width: `${to - from}%` }} /> }
+  return (
+    <>
+      <div aria-hidden="true" className="relative mt-5 h-9 overflow-hidden rounded-lg bg-slate-200">
+        {band(FINE, 'bg-[#bfe0c4]')}{band(PERFECT, 'bg-[#2e7d4f]')}
+        <div ref={needle} className="absolute inset-y-0 w-1.5 -translate-x-1/2 bg-ink" />
+      </div>
+      <button autoFocus className="mt-4 min-h-16 w-full rounded-xl bg-sun text-xl font-extrabold" onPointerDown={() => { held.current = at.current > 6 }} onPointerCancel={() => { held.current = false }} onPointerLeave={() => { held.current = false }} onClick={stop}>Stop in the green</button>
     </>
   )
 }

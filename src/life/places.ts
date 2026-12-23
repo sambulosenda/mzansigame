@@ -2,12 +2,13 @@
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import type { City } from '../city/data'
+import { OUT, cartAt } from '../city/cart'
 import { createPath } from '../city/props'
 import { CHAIR, TABLES } from '../city/venue'
 import type { Venue } from '../city/venue'
 import { STOPS, buildLoop } from './route'
 
-export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cafe' | 'fruit' | 'eat' | `table${number}` | `stop${number}`
+export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cart' | 'cafe' | 'fruit' | 'eat' | `table${number}` | `stop${number}`
 export type Spot = {
   id: SpotId
   label: string
@@ -58,6 +59,7 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     { id: 'cafe', label: 'Corner café', ...door(800) },
     { id: 'stall', label: 'Auntie Joy’s stall', at: work.at(0, 2.1), face: [-work.out[0], -work.out[1]] },
     { id: 'crew', label: 'Uncle Faiez’s taxi', ...crew },
+    { id: 'cart', label: 'Lindiwe’s coffee cart', at: cartAt(0.3, 1.5), face: [-OUT[0], -OUT[1]] },
     { id: 'fruit', label: 'Fruit and snacks', at: fruit.at(0, 2.1), face: [-fruit.out[0], -fruit.out[1]] },
     ...loop.stops.map((s, i): Spot => { const p = loop.path.sample(s.d); return { id: `stop${i}`, label: `Taxi: ${s.name}`, at: s.wait, face: [-p.dz, p.dx] } }),
   ]

@@ -291,7 +291,15 @@ function marimba(): Wave {
   return level(b.w, 0.8)
 }
 
+/** The steam wand of a coffee machine. */
+function steam(): Wave {
+  const w = blank(3), r = dice(31), f = filter(), g = filter()
+  for (let i = 0; i < w.length; i++) { const t = i / RATE, x = r() * 2 - 1; w[i] = f(x, 3400 + 300 * Math.sin(TAU * t * 3), 0.7).high * 0.7 + g(x, 1300 + 500 * Math.sin(TAU * 0.4 * t), 5).band * (0.5 + 0.2 * Math.sin(TAU * t * 17)) }
+  return level(loop(w, 0.5), 0.7)
+}
+
 export const SOUNDS = {
+  steam,
   hum, wind, engine, whistle, slide, gun, hadeda, gull, chatter, coins, pay, plate, door, piano, goema, marimba,
   toot: () => hooter(392, [[0, 0.1], [0.19, 0.17]]), hoot: () => hooter(370, [[0, 0.55], [0.7, 0.9]]),
   step0: () => step(0), step1: () => step(1), step2: () => step(2), step3: () => step(3),

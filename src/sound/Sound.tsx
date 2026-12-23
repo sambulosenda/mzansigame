@@ -50,6 +50,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
       if (went.moving) setTimeout(() => play('toot', { gain: 0.35, indoors: true }), 700)
     }
     if (went && before && went.hands.length < before.hands.length) play('coins', { gain: 0.4, indoors: true })
+    if (was.brewing && !s.brewing && s.panel === 'coffee') { play('plate', { gain: 0.4, indoors: true }); if ((s.life.bar?.tips.length ?? 0) > (was.life.bar?.tips.length ?? 0)) setTimeout(() => play('coins', { gain: 0.35, indoors: true }), 350) }
     if ((s.riding >= 0) !== (was.riding >= 0)) play('slide', { gain: 0.7, indoors: true })
     if (s.taxiHere && !was.taxiHere) play('slide', { gain: 0.6, at: above(player.x, player.z, 1) })
     if (s.life.week === was.life.week && s.life.day === was.life.day && gunBetween(s.life.day, was.life.time, s.life.time)) {
@@ -73,7 +74,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     if ((c.next -= dt) > 0) return
     const gone = 0.1 - c.next
     c.next = 0.1
-    const started = useGame.getState().started, { riding, waiting, panel } = useLife.getState(), h = daytime.minutes / 60
+    const started = useGame.getState().started, { riding, waiting, panel } = useLife.getState(), { brewing } = useLife.getState(), h = daytime.minutes / 60
     const powered = SKY.mains.value > 0.5, dining = !!city.venue?.holds(player.x, player.z), full = fullness(daytime.minutes)
     const inRoom = panel === 'room' || panel === 'dorm'
     const yaw = view.shot ? Math.atan2(view.shot.look[0] - view.shot.eye[0], view.shot.eye[2] - view.shot.look[2]) : input.yaw
@@ -93,6 +94,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     keep('hum', 'hum', 0.27 * busy(h) * (powered ? 1 : 0.55))
     const blow = WIND.strength.value
     keep('wind', 'wind', 0.12 + 0.85 * blow * blow)?.rate(0.9 + 0.35 * blow)
+    keep('steam', 'steam', panel === 'coffee' && brewing ? 0.35 : 0, { indoors: true })
     // Generators start up where people can't do without.
     keep('generator', 'engine', !powered && full && city.venue && far(generator) < 60 ? 0.5 : 0, { at: generator, near: 4, fade: 1.8, rate: 1.35 })
     crowd.forEach((at, i) => keep(`crowd${i}`, 'chatter', far(at) < 150 ? 0.95 * market(h) : 0, { at, near: 6, fade: 1.6, rate: 0.94 + i * 0.03 }))

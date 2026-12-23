@@ -2,6 +2,8 @@
  * The rules of a week on Long Street: time, needs, money, rent.
  * Every function takes a life and returns the next one, so a server can run the same rules later.
  */
+import * as coffee from './coffee'
+import type { Bar, Cup, Made } from './coffee'
 import * as gaatjie from './gaatjie'
 import type { Change, Trip } from './gaatjie'
 import { GOODS, answer, meet } from './haggle'
@@ -13,6 +15,7 @@ export const RENT = 1100, FARE = gaatjie.FARE, DORM = 80, START_CASH = 150
 export const WAKE = 7 * 60, NOON = 12 * 60, MIDNIGHT = 24 * 60, SUNDAY = 7
 export const STALL = { opens: 8 * 60, lastStart: 14 * 60, basePay: 100, customers: 6, minutesEach: 40 }
 export const ROUND = { opens: 6 * 60, lastStart: 14 * 60, minutesEach: 32 }
+export const CART = { opens: 6.5 * 60, lastStart: 14 * 60, minutesEach: 29 }
 /** Below these you are too hungry or tired to start a shift. */
 export const FIT = { food: 12, energy: 30 }
 const BEDTIME = 18 * 60
@@ -40,6 +43,8 @@ export type Life = {
   shift: Shift | null
   /** A round as the gaatjie. */
   trip: Trip | null
+  /** A shift at the coffee cart. */
+  bar: Bar | null
   /** Every change to `cash` this week. */
   ledger: Entry[]
   /** Set when a week ends, until the player has read it. */
@@ -48,7 +53,7 @@ export type Life = {
 
 export const newLife = (seed: number): Life => ({
   v: 1, seed: seed >>> 0, week: 1, day: 1, time: WAKE + 30, cash: START_CASH, food: 55, energy: 90, mood: 60,
-  lodging: 'room', rentPaid: false, phoned: false, shiftsToday: 0, shift: null, trip: null, ledger: [], report: null,
+  lodging: 'room', rentPaid: false, phoned: false, shiftsToday: 0, shift: null, trip: null, bar: null, ledger: [], report: null,
 })
 
 const clamp = (v: number) => Math.min(100, Math.max(0, v))
@@ -98,10 +103,11 @@ export function eat(s: Life, meal: Meal): Life {
 /** Too hungry to work and too poor to eat would be a dead end, so whoever you work for shares their lunch. */
 export const broke = (s: Life) => s.food < FIT.food && s.cash < 20
 
+const JOBS = { stall: { ...STALL, early: 'The stall opens at' }, taxi: { ...ROUND, early: 'The first round is at' }, cart: { ...CART, early: 'The coffee cart opens at' } }
 /** Why a shift can't start now, or null when it can. */
-export function shiftBlock(s: Life, job: 'stall' | 'taxi' = 'stall'): string | null {
-  const { opens, lastStart } = job === 'stall' ? STALL : ROUND
-  if (s.time < opens) return job === 'stall' ? `The stall opens at ${clock(opens)}.` : `The first round is at ${clock(opens)}.`
+export function shiftBlock(s: Life, job: keyof typeof JOBS = 'stall'): string | null {
+  const { opens, lastStart, early } = JOBS[job]
+  if (s.time < opens) return `${early} ${clock(opens)}.`
   if (s.time > lastStart) return `Too late to start today. Shifts start before ${clock(lastStart)}.`
   if (s.food < FIT.food && !broke(s)) return 'You’re too hungry to work. Eat something first.'
   if (s.energy < FIT.energy) return 'You’re too tired to work. Get some rest first.'
@@ -121,7 +127,7 @@ function roller(s: Life) {
 }
 
 export function startShift(s: Life): Life {
-  if (shiftBlock(s) || s.shift || s.trip) return s
+  if (shiftBlock(s) || s.shift || s.trip || s.bar) return s
   const r = roller(s), customer = meet(r.random, s.mood)
   return { ...s, food: broke(s) ? 35 : s.food, seed: r.seed(), shift: { served: 0, customer, sales: [], lost: 0 } }
 }
@@ -152,7 +158,7 @@ export function endShift(s: Life): Life {
 }
 
 export function startTrip(s: Life): Life {
-  if (shiftBlock(s, 'taxi') || s.shift || s.trip) return s
+  if (shiftBlock(s, 'taxi') || s.shift || s.trip || s.bar) return s
   const r = roller(s), trip = gaatjie.openTrip(r.random)
   return { ...s, food: broke(s) ? 35 : s.food, seed: r.seed(), trip }
 }
@@ -184,6 +190,32 @@ export function reachStop(s: Life) {
 export function endTrip(s: Life): Life {
   if (!s.trip || !gaatjie.tripOver(s.trip) || s.trip.hands.length) return s
   return { ...pay(s, 'wage', gaatjie.tripPay(s.trip)), trip: null, shiftsToday: s.shiftsToday + 1 }
+}
+
+export function startBar(s: Life): Life {
+  if (shiftBlock(s, 'cart') || s.shift || s.trip || s.bar) return s
+  const r = roller(s), order = coffee.nextOrder(r.random, 0)
+  return { ...s, food: broke(s) ? 35 : s.food, seed: r.seed(), bar: { served: 0, order, tips: [], lost: 0 } }
+}
+
+/** Hands a cup to whoever is next. `at` is where the dial was stopped. */
+export function handCup(s: Life, cup: Cup, at: number): { life: Life; made: Made; tip: number } | null {
+  if (!s.bar || coffee.barOver(s.bar)) return null
+  const { bar } = s, made = coffee.hand(bar.order, cup, at)
+  if (made === 'wrong') return { made, tip: 0, life: { ...pass(s, 5, 0.5), mood: clamp(s.mood - 1.5), bar: { ...bar, order: { ...bar.order, again: true } } } }
+  const tip = made === 'gone' ? 0 : coffee.tipFor(made, bar.order.again, s.mood), t = pass(s, CART.minutesEach, 3.4), r = roller(s), served = bar.served + 1
+  const order = served < coffee.CUSTOMERS ? coffee.nextOrder(r.random, served) : bar.order
+  return {
+    made, tip, life: {
+      ...t, seed: r.seed(), mood: clamp(t.mood + (made === 'perfect' ? 1.5 : made === 'gone' ? -2 : 0.5)),
+      bar: { served, order, tips: made === 'gone' ? bar.tips : [...bar.tips, tip], lost: bar.lost + (made === 'gone' ? 1 : 0) },
+    },
+  }
+}
+
+export function endBar(s: Life): Life {
+  if (!s.bar || !coffee.barOver(s.bar)) return s
+  return { ...pay(s, 'wage', coffee.barPay(s.bar)), bar: null, shiftsToday: s.shiftsToday + 1 }
 }
 
 export const boardTaxi = (s: Life): Life => pay(s, 'taxi', -FARE)
@@ -219,7 +251,7 @@ export function sleep(s: Life, rough = false): Life {
   const good = rough ? 65 : dorm ? 82 : 100
   const morning: Life = {
     ...bed, food: clamp(s.food - 14), energy: s.food < 10 ? good - 25 : good, mood: clamp(s.mood + (rough ? -12 : dorm ? 0 : 8)),
-    time: rough ? WAKE + 120 : WAKE, phoned: false, shiftsToday: 0, shift: null, trip: null,
+    time: rough ? WAKE + 120 : WAKE, phoned: false, shiftsToday: 0, shift: null, trip: null, bar: null,
   }
   return s.day === 7 ? closeWeek(morning) : { ...morning, day: s.day + 1 }
 }
@@ -238,7 +270,7 @@ export function goal(s: Life): Goal {
   if (s.energy < FIT.energy || s.time >= BEDTIME) return { text: 'Go home and sleep', spot: 'home' }
   if (s.lodging === 'dorm' && s.cash >= RENT) return { text: 'Pay a week’s rent to get your room back', spot: 'home' }
   if (!s.rentPaid && s.cash >= RENT + 100) return { text: 'Go home and pay the rent', spot: 'home' }
-  if (s.time <= STALL.lastStart) return { text: s.shiftsToday ? 'Work a second shift, or take the day off' : 'Work a shift, at the market or on a taxi', spot: 'work' }
+  if (s.time <= STALL.lastStart) return { text: s.shiftsToday ? 'Work a second shift, or take the day off' : 'Work a shift: market, taxi or coffee', spot: 'work' }
   return { text: 'Head home when you’re ready', spot: 'home' }
 }
 
@@ -264,6 +296,7 @@ export function readLife(text: string | null): Life | null {
     if (s.lodging !== undefined && s.lodging !== 'room' && s.lodging !== 'dorm') return null
     if (s.shift && !goodShift(s.shift)) return null
     if (s.trip && (s.shift || !gaatjie.goodTrip(s.trip))) return null
+    if (s.bar && (s.shift || s.trip || !coffee.goodBar(s.bar))) return null
     if (s.report && !numbers(s.report, ['week', 'earned', 'food', 'taxi', 'rent', 'bed', 'cash'])) return null
     return { ...blank, ...s }
   } catch { return null }

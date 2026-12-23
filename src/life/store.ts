@@ -3,6 +3,8 @@ import { create } from 'zustand'
 import { isOpen } from '../city/venue'
 import type { Pt } from '../shared/geometry'
 import { daytime, player, useGame, view } from '../store'
+import { barPay } from './coffee'
+import type { Cup } from './coffee'
 import { changeFor, tripPay } from './gaatjie'
 import type { Answer } from './haggle'
 import { stopAt } from './places'
@@ -21,7 +23,7 @@ function readSave(): Save | null {
   } catch { return null }
 }
 
-export type Panel = 'room' | 'dorm' | 'cafe' | 'fruit' | 'stall' | 'table' | 'taxi' | null
+export type Panel = 'room' | 'dorm' | 'cafe' | 'fruit' | 'stall' | 'table' | 'taxi' | 'coffee' | null
 
 type State = {
   /** The 3D world is up and can move the player. */
@@ -50,6 +52,9 @@ type State = {
   /** What you last shouted as the gaatjie, and whether people are still getting in. */
   shout: { text: string; id: number } | null
   boarding: boolean
+  /** The last cup made at the coffee cart, and whether the machine is running. */
+  made: Cup | null
+  brewing: boolean
   /** Shown over black while a night passes. */
   dawn: { text: string; id: number } | null
   /** What the last customer said back. */
@@ -60,7 +65,7 @@ type State = {
 }
 
 export const useLife = create<State>(() => ({
-  ready: false, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, note: null, dawn: null, reply: '', seat: -1, order: null,
+  ready: false, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', seat: -1, order: null,
 }))
 const get = useLife.getState, set = useLife.setState
 
@@ -114,13 +119,13 @@ export function begin(fresh: boolean) {
     world.go('home')
     say(`You’ve got a room, a bag and ${rules.rand(rules.START_CASH)}. Rent is ${rules.rand(rules.RENT)} on Sunday night.`)
   } else {
-    const { shift, trip } = saved.life
-    set({ life: saved.life, panel: shift ? 'stall' : trip ? 'taxi' : null })
+    const { shift, trip, bar } = saved.life
+    set({ life: saved.life, panel: shift ? 'stall' : trip ? 'taxi' : bar ? 'coffee' : null })
     if (trip) {
       beforeRide = null
       set({ riding: rank.resume(stopAt(trip.stop)), off: -1 })
       crowd.stand(stopAt(trip.stop + (trip.moving ? 1 : 0)), trip.kerb)
-    } else if (shift) world.go('stall')
+    } else if (shift || bar) world.go(bar ? 'cart' : 'stall')
     else world.put(saved.at)
   }
   save()
@@ -136,7 +141,7 @@ function close() {
   view.shot = null
   view.ride = false
   daytime.reset()
-  set({ life: null, panel: null, seat: -1, order: null, waiting: -1, hired: false, riding: -1, off: -1, taxiHere: false, near: null, shout: null, boarding: false, reply: '' })
+  set({ life: null, panel: null, seat: -1, order: null, waiting: -1, hired: false, riding: -1, off: -1, taxiHere: false, near: null, shout: null, boarding: false, made: null, brewing: false, reply: '' })
   useGame.getState().set({ started: false, menu: false, hidden: false })
 }
 
@@ -190,6 +195,13 @@ export function use(id: SpotId) {
     if (rules.broke(life)) say('Auntie Joy sees you’re hungry and shares her lunch.')
     set({ panel: 'stall', reply: '' })
     return apply(rules.startShift(life))
+  }
+  if (id === 'cart') {
+    const why = rules.shiftBlock(life, 'cart')
+    if (why) return say(why)
+    if (rules.broke(life)) say('Lindiwe sees you’re hungry and gives you a muffin.')
+    set({ panel: 'coffee', reply: '', made: null, brewing: false })
+    return apply(rules.startBar(life))
   }
   if (id === 'crew') {
     const why = rules.shiftBlock(life, 'taxi')
@@ -249,6 +261,25 @@ export function finishShift() {
   const earned = rules.shiftPay(life.shift)
   apply(rules.endShift(life))
   set({ panel: null, reply: '' })
+  say(`Shift done. You earned ${rules.rand(earned)}.`)
+}
+
+/** Starts the machine. The panel runs the dial and says where it was stopped. */
+export const brew = (made: Cup) => set({ made, brewing: true, reply: '' })
+const THANKS = { perfect: ['“Yoh, that’s a proper coffee!”', '“Perfect. You’ve got the touch.”', '“Now that’s how you start a day.”'], fine: ['“Thanks, that’s nice.”', '“Lekker, thank you.”', '“Shot, have a good one.”'], bad: ['“Hmm. It’s a bit off, but thanks.”', '“It’s hot, at least.”', '“I’ll drink it.”'] }
+export function handCup(at: number) {
+  const { life, made: cup, brewing } = get(), out = life && cup && brewing && rules.handCup(life, cup, at)
+  if (!life?.bar || !out) return
+  const { made, tip } = out
+  set({ brewing: false, reply: made === 'wrong' ? '“Sorry, that’s not what I asked for.” Make it again.' : made === 'gone' ? 'Wrong again. They gave up and walked off.' : `${THANKS[made][life.bar.served % 3]} ${rules.rand(tip)} tip.` })
+  apply(out.life)
+}
+export function finishBar() {
+  const { life } = get()
+  if (!life?.bar) return
+  const earned = barPay(life.bar)
+  apply(rules.endBar(life))
+  set({ panel: null, reply: '', made: null })
   say(`Shift done. You earned ${rules.rand(earned)}.`)
 }
 

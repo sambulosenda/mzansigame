@@ -22,6 +22,7 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | --- | --- |
 | Rules: time, needs, money, rent, sleep | `src/life/rules.ts`, pure functions so a server can run them later |
 | Bargaining at the stall | `src/life/haggle.ts` |
+| Orders and tips at the coffee cart | `src/life/coffee.ts` |
 | Taxi loop up Long Street and down Loop Street, with seven stops | `src/life/route.ts`, `src/life/taxis.ts` |
 | Room, stall, café and stops on the map | `src/life/places.ts` |
 | What the 3D scene adds | `src/life/World.tsx`, `src/life/room.ts` |
