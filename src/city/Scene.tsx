@@ -20,7 +20,10 @@ import { LifeWorld } from '../life/World'
 import { strideTurn } from './gait'
 import { carGeometry, personGeometry } from './loft'
 import type { PersonKind } from './loft'
-import { buildFixtures, createPath, walkLine } from './props'
+import { parkedCars } from './parked'
+import type { ParkedCar } from './parked'
+import { buildFixtures, createPath } from './props'
+import { RobotLights } from './RobotLights'
 import { PAVEMENT, ROAD, buildGround, buildStreets } from './streets'
 
 const HAZE = '#b4cbe0'
@@ -59,6 +62,7 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
       <Parked city={city} material={mats.city} />
       <People city={city} material={mats.crowd} />
       <Body city={city} material={mats.player} />
+      <RobotLights city={city} lamps={SKY.lamps} />
       <Tablecloth city={city} />
       <Mirror street={street} size={assets.phone ? 128 : 256} />
       <Post phone={assets.phone} />
@@ -176,28 +180,11 @@ function Instances({ geometry, material, count, setup, shadow = true }: {
 }
 
 const SHAPES = ['hatch', 'sedan', 'suv'] as const
-const PAINTS = ['#f2f2ef', '#c9ccd0', '#8b9096', '#2b2f36', '#9e2b2b', '#2c4f7c', '#e8e4da', '#5a6a5c']
-
-type Spot = { x: number; z: number; dx: number; dz: number; colour: string }
 
 function Parked({ city, material }: { city: City; material: Material }) {
   const { shapes, areas } = useMemo(() => {
-    const spots: Spot[] = []
-    const lined = ['Long Street', 'Loop Street', 'Bree Street', 'Church Street', 'Wale Street', 'Chiappini Street', 'Rose Street', 'Burg Street']
-    for (const s of city.streets) {
-      if (!s.name || !lined.includes(s.name) || s.width < 7) continue
-      walkLine(s.line, 6.2, ([x, z], [dx, dz]) => {
-        const r = seeded(x, z)
-        for (const side of [-1, 1]) {
-          if (r() < 0.5) continue
-          const off = s.width / 2 - 1.05, px = x - dz * off * side, pz = z + dx * off * side
-          // Keep corners clear.
-          if (city.streets.some((o) => o.name !== s.name && o.kind !== 'service' && o.line.some((q) => Math.hypot(q[0] - px, q[1] - pz) < 13))) continue
-          spots.push({ x: px, z: pz, dx, dz, colour: PAINTS[Math.floor(r() * PAINTS.length)] })
-        }
-      }, 5)
-    }
-    const areas = new Map<string, Spot[]>()
+    const { cars: spots } = parkedCars(city)
+    const areas = new Map<string, ParkedCar[]>()
     for (const s of spots) {
       const key = `${Math.floor(s.x / 400)},${Math.floor(s.z / 400)}`
       areas.set(key, [...(areas.get(key) ?? []), s])
@@ -210,7 +197,7 @@ function Parked({ city, material }: { city: City; material: Material }) {
   }))
 }
 
-function ParkedArea({ city, spots, geometry, material }: { city: City; spots: Spot[]; geometry: BufferGeometry; material: Material }) {
+function ParkedArea({ city, spots, geometry, material }: { city: City; spots: ParkedCar[]; geometry: BufferGeometry; material: Material }) {
   const setup = useMemo(() => (mesh: InstancedMesh) => {
     const m = new Matrix4()
     spots.forEach((s, i) => {

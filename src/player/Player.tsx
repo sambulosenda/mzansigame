@@ -4,6 +4,7 @@ import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import type { City } from '../city/data'
 import { distance, nearestOnSegment } from '../shared/geometry'
 import { strideTurn } from '../city/gait'
+import { parkedCars } from '../city/parked'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { STRIDE, input, player, useGame, view } from '../store'
 
@@ -55,7 +56,7 @@ export function Player({ city }: { city: City }) {
       const { ground } = city
       let x = MathUtils.clamp(player.x + Math.sin(heading) * speed * dt, ground.x0 + 45, ground.x1 - 45)
       let z = MathUtils.clamp(player.z - Math.cos(heading) * speed * dt, ground.z0 + 45, ground.z1 - 45)
-      ;[x, z] = city.collider.resolve(x, z, RADIUS)
+      ;[x, z] = city.collider.resolve(...parkedCars(city).solid.resolve(x, z, RADIUS), RADIUS)
       player.x = x
       player.z = z
       const turn = ((heading - player.facing + Math.PI * 3) % (Math.PI * 2)) - Math.PI

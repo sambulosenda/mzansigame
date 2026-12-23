@@ -98,25 +98,28 @@ export function wheelGeometry(r: number) {
 /** Where a vehicle's wheels sit: front and back axles, half the track, and the radius. */
 export type Axles = { front: number; back: number; out: number; r: number }
 export const axlesOf = (shape: CarShape | 'taxi'): Axles =>
-  shape === 'taxi' ? { front: 1.72, back: -1.6, out: 0.95, r: 0.35 } : { front: 1.22, back: shape === 'sedan' ? -1.35 : -1.18, out: 0.86, r: shape === 'suv' ? 0.36 : 0.31 }
+  shape === 'taxi' ? { front: 1.72, back: -1.6, out: 0.95, r: 0.35 } : { front: 1.22, back: shape === 'sedan' ? -1.35 : -1.18, out: 0.885, r: shape === 'suv' ? 0.36 : 0.31 }
 function wheels(m: Mesher, { front, back, out, r }: Axles, turning: boolean) {
   for (const x of [front, back]) for (const s of [-1, 1]) { arch(m, x, out * s, r); if (!turning) wheel(m, x, out * s, r) }
 }
 
-/** Lamps, grille, bumpers and plates. `nose` and `tail` are the ends of the body, `z` how far out the lamps sit. */
-function lights(m: Mesher, nose: number, tail: number, y: number, z: number, back: number) {
+/** Lamps, grille, bumpers and plates, standing just proud of the flat ends of the body at `nose` and `tail`. `wide` is half the bumper. */
+function lights(m: Mesher, nose: number, tail: number, y: number, z: number, back: number, wide: number) {
   for (const s of [-1, 1]) {
-    m.box([nose - 0.02, y - 0.02, z * s], AXIS, [0.2, 0.15, 0.34], hex(0xdfe6ea), 'frblt', LAYER.gloss)
-    m.box([nose + 0.085, y + 0.015, z * s], AXIS, [0.01, 0.08, 0.2], hex(0x59646b), 'r', LAYER.metal)
-    m.box([tail, back, z * s * 1.03], AXIS, [0.12, 0.2, 0.2], hex(0x8e1515), 'fblrt', LAYER.gloss)
-    m.box([nose + 0.1, y - 0.27, z * s * 1.05], AXIS, [0.08, 0.08, 0.14], hex(0xc9cfd2), 'r', LAYER.gloss)
+    // Headlamp: dark housing, clear lens, orange corner.
+    m.box([nose - 0.09, y - 0.03, z * s], AXIS, [0.22, 0.17, 0.34], hex(0x3a3f43), 'frblt', LAYER.gloss)
+    m.box([nose - 0.075, y - 0.012, (z - 0.03) * s], AXIS, [0.2, 0.134, 0.24], hex(0xeef2f4), 'rt', LAYER.gloss)
+    m.box([nose - 0.085, y - 0.012, (z + 0.13) * s], AXIS, [0.22, 0.134, 0.06], hex(0xd8821e), 'frbt', LAYER.gloss)
+    m.box([tail + 0.08, back, (z + 0.06) * s], AXIS, [0.2, 0.2, 0.22], hex(0x8e1515), 'fblrt', LAYER.gloss)
+    m.box([tail + 0.078, back + 0.02, (z - 0.02) * s], AXIS, [0.2, 0.06, 0.05], hex(0xe6e2da), 'l', LAYER.gloss)
   }
-  m.box([nose + 0.06, y, 0], AXIS, [0.1, 0.11, z * 1.25], BLACK, 'rtu')
-  for (const k of [0.025, 0.065]) m.box([nose + 0.075, y + k, 0], AXIS, [0.08, 0.012, z * 1.2], RIM, 'rt', LAYER.metal)
-  // Bumpers wrap the full width, so the car doesn't hang over its wheels.
-  m.box([nose - 0.02, y - 0.36, 0], AXIS, [0.28, 0.25, z * 2.9], hex(0x1d1f21), 'rfbtlu', LAYER.stucco)
-  m.box([tail + 0.03, back - 0.42, 0], AXIS, [0.24, 0.24, z * 2.9], hex(0x1d1f21), 'lfbtru', LAYER.stucco)
-  for (const x of [nose + 0.125, tail - 0.1]) m.box([x, x > 0 ? y - 0.24 : back - 0.16, 0], AXIS, [0.03, 0.11, 0.5], hex(0xe8e6da), x > 0 ? 'r' : 'l')
+  m.box([nose - 0.03, y - 0.02, 0], AXIS, [0.1, 0.14, (z - 0.18) * 2], BLACK, 'rtu')
+  for (const k of [0.015, 0.055, 0.095]) m.box([nose - 0.02, y - 0.02 + k, 0], AXIS, [0.1, 0.012, (z - 0.18) * 1.94], RIM, 'rt', LAYER.metal)
+  // Bumpers wrap round the corners, so the car doesn't hang over its wheels.
+  m.box([nose - 0.13, y - 0.34, 0], AXIS, [0.36, 0.27, wide * 2], hex(0x1d1f21), 'rfbtlu', LAYER.stucco)
+  m.box([tail + 0.13, back - 0.38, 0], AXIS, [0.36, 0.27, wide * 2], hex(0x1d1f21), 'lfbtru', LAYER.stucco)
+  m.box([nose + 0.05, y - 0.22, 0], AXIS, [0.03, 0.11, 0.5], hex(0xe8e6da), 'r')
+  m.box([tail - 0.05, back - 0.24, 0], AXIS, [0.03, 0.11, 0.5], hex(0xe8e6da), 'l')
 }
 
 export type CarShape = 'hatch' | 'sedan' | 'suv'
@@ -134,12 +137,15 @@ export function carGeometry(shape: CarShape, moving = false) {
   body(m, stations, (i, j) => {
     const inCabin = i >= first && i < end, pillar = i === first + 2
     if (inCabin && j === 4) return { colour: pillar ? BLACK : GLASS, layer: LAYER.gloss }
-    if ((i === first || i === end - 1) && j >= 5) return { colour: GLASS, layer: LAYER.gloss }
+    if ((i === first || i === end) && j >= 5) return { colour: GLASS, layer: LAYER.gloss }
     return j === 0 ? { colour: BLACK } : { colour: WHITE, layer: LAYER.gloss }
   })
-  const back = shape === 'sedan' ? -2.17 : -1.86
+  const back = shape === 'sedan' ? -2.17 : -1.87
   wheels(m, axlesOf(shape), moving)
-  lights(m, 1.86, back, 0.6 + up, 0.52, 0.72 + up)
+  lights(m, 2.0, back - 0.08, 0.5 + up, 0.5, 0.6 + up, 0.83)
+  // Gaps round the doors.
+  const seam = (x: number, y0: number, y1: number) => { for (const s of [-1, 1]) m.box([x, y0 + up, 0.846 * s], AXIS, [0.014, y1 - y0, 0.03], BLACK, 'fb') }
+  for (const x of [0.86, -0.5, shape === 'sedan' ? -1.3 : -1.25]) seam(x, x < -1 ? 0.7 : 0.33, 0.87)
   for (const s of [-1, 1]) {
     m.box([0.72, 0.9 + up, 0.93 * s], AXIS, [0.12, 0.13, 0.2], WHITE, 'fblrt', LAYER.gloss)
     for (const x of [-0.1, -0.95]) m.box([x, 0.76 + up, 0.856 * s], AXIS, [0.2, 0.03, 0.03], BLACK, 'fbt')
@@ -162,7 +168,11 @@ export function taxiGeometry() {
     return j === 0 ? { colour: BLACK } : { colour: j === 3 && i > 1 ? hex(0xe8ae12) : WHITE, layer: LAYER.gloss }
   })
   wheels(m, axlesOf('taxi'), true)
-  lights(m, 2.56, -2.62, 0.78, 0.6, 1.0)
+  lights(m, 2.68, -2.68, 0.7, 0.58, 0.78, 0.92)
+  for (const s of [-1, 1]) for (const x of [1.42, 0.4]) m.box([x, 0.42, 0.932 * s], AXIS, [0.014, 0.74, 0.03], BLACK, 'fb')
+  // The sliding door's rail and handles, on the side that opens to the pavement.
+  m.box([-0.4, 0.95, -0.94], AXIS, [1.5, 0.03, 0.03], hex(0x9a9ea1), 'fbt')
+  for (const [x, z] of [[0.62, -1], [0.62, 1], [0.24, -1]]) m.box([x, 0.98, 0.945 * z], AXIS, [0.2, 0.035, 0.035], BLACK, 'fbt')
   for (const s of [-1, 1]) m.box([2.0, 1.2, 1.05 * s], AXIS, [0.1, 0.28, 0.2], BLACK, 'fblrt', LAYER.gloss)
   return m.build()
 }

@@ -44,10 +44,12 @@ function robotRoom(lane: Lane, t: Taxi, seconds: number) {
 function drive(lane: Lane, all: Taxi[], i: number, room: number, cruise: number, dt: number) {
   const t = all[i]
   all.forEach((o, k) => { if (k !== i) room = Math.min(room, Math.max(0, ahead(lane, t.d, o.d) - GAP)) })
-  const top = Math.min(cruise, lane.limit[Math.floor(t.d) % lane.limit.length], Math.sqrt(2 * BRAKE * room) + (room > 0.3 ? 0.4 : 0))
+  // Aim a hair short, so nothing creeps over a line.
+  room = Math.max(0, room - 0.05)
+  const top = Math.min(cruise, lane.limit[Math.floor(t.d) % lane.limit.length], Math.sqrt(2 * BRAKE * room))
   // Pull away gently at first, and never lose speed faster than tyres allow.
   t.speed = t.speed > top ? Math.max(top, t.speed - STAMP * dt) : Math.min(top, t.speed + PULL * Math.min(1, 0.35 + t.speed / 3) * dt)
-  t.d = (t.d + t.speed * dt) % lane.path.length
+  t.d = (t.d + Math.min(t.speed * dt, room)) % lane.path.length
 }
 
 export function moveTaxis(loop: Loop, taxis: Taxi[], dt: number, want: Demand, seconds = 0) {

@@ -15,7 +15,7 @@ export const hasParking = (s: Street) => !!s.name && PARKED.includes(s.name) && 
 export const lanesOf = (s: Street) => Math.max(1, Math.round((s.width - (hasParking(s) ? BAY * 2 : 0)) / 3.4))
 
 /** Works each answer out once per city: the search is slow on phones. */
-function once<T>(work: (city: City) => T) {
+export function once<T>(work: (city: City) => T) {
   const known = new WeakMap<City, T>()
   return (city: City): T => {
     const had = known.get(city) ?? work(city)

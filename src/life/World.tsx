@@ -163,7 +163,7 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
       if (i >= 0) { taxis[i].halt = 0.6; board(i) }
     }
   }, [taxis])
-  return <><Vehicles units={units} geometry={geometry} axles={AXLES} material={material} body={ref} shadow={[6.4, 3]} /><Headlights of={ref} units={units} nose={2.68} tail={-2.7} /></>
+  return <><Vehicles units={units} geometry={geometry} axles={AXLES} material={material} body={ref} shadow={[6.4, 3]} /><Headlights of={ref} units={units} nose={2.71} tail={-2.71} high={0.755} back={0.88} out={0.55} apart={0.09} /></>
 }
 
 const AXLES = axlesOf('taxi')
@@ -204,7 +204,7 @@ function Cars({ city, places, material }: { city: City; places: Places; material
   return kinds.map((k) => (
     <Fragment key={k.shape}>
       <Vehicles units={k.units} geometry={k.geometry} axles={k.axles} material={material} body={k.body} shadow={[4.9, 2.5]} />
-      <Headlights of={k.body} units={k.units} nose={1.98} tail={k.shape === 'sedan' ? -2.24 : -1.93} high={k.shape === 'suv' ? 0.86 : 0.66} back={k.shape === 'suv' ? 1.02 : 0.82} out={0.53} />
+      <Headlights of={k.body} units={k.units} nose={2.03} tail={k.shape === 'sedan' ? -2.28 : -1.98} high={k.shape === 'suv' ? 0.755 : 0.555} back={k.shape === 'suv' ? 0.9 : 0.7} out={0.47} apart={0.09} />
     </Fragment>
   ))
 }
