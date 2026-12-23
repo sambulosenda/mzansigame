@@ -1,8 +1,17 @@
 /** What the shared street's server and the players' browsers say to each other. Both sides import this file. */
+import type { Bar, Cup, Made } from '../life/coffee'
 import type { Outfit, Self } from '../life/things'
 import { CARS, TAXIS } from '../life/taxis'
 
 export const ROOM = 'street', MOST = 8
+/** Goes up whenever a page from before could no longer follow what the server says. Such a page is asked to refresh. */
+export const VERSION = 3
+/** The parts of the city a shared street reaches, in the order they are numbered in what is sent. */
+export const AREAS = ['town', 'seapoint'] as const
+/** A taxi to the other part leaves this long after the first person gets in, or this soon once everyone is in or someone says go. In milliseconds. */
+export const WAITS = 60_000, GOES = 3000
+/** Metres from the taxi within which you can get in. Walk further off than that and you are out again. */
+export const REACH = 4
 /** Frames a second from the server, and position reports a second from each player. */
 export const RATE = 10
 /** Streets open on a Saturday at ten in the morning, and the clock never skips. Two real seconds are a game minute. */
@@ -32,19 +41,27 @@ export const nameOf = ([a, b]: Nick) => `${FIRST[a]} ${LAST[b]}`
 /** Everything players can say. Only the number is sent. Add new ones at the end. */
 export const PHRASES = [
   'Howzit!', 'Aweh!', 'Follow me', 'Wait for me!', 'Let’s get a coffee', 'I’m hungry', 'Meet at Greenmarket Square', 'Look at the mountain!',
-  'Nice outfit!', 'Yoh!', 'Yes', 'No', 'Sharp sharp', 'I’m off now, bye!',
+  'Nice outfit!', 'Yoh!', 'Yes', 'No', 'Sharp sharp', 'I’m off now, bye!', 'Let’s go to Sea Point',
 ]
 /** Sent in place of a phrase. */
 export const WAVE = -1
 
-export type Person = { slot: number; nick: Nick; outfit: Outfit; self: Self; /** Their connection dropped and may come back. */ away: boolean }
-export type JoinAsk = { code: string; nick: Nick; outfit: Outfit; self: Self }
-export type Welcome = { slot: number; at: [number, number]; facing: number; people: Person[] }
+export type Person = { slot: number; nick: Nick; outfit: Outfit; self: Self; /** Their connection dropped and may come back. */ away: boolean; /** Which part of the city, as a number in `AREAS`. */ area: number; /** Sitting in the taxi to the other part. */ aboard: boolean; /** Making coffee at the cart. */ working: boolean; /** Rand made on the street's day so far, tips of a shift still going included. Only for comparing: it is never saved. */ earned: number }
+export type JoinAsk = { version: number; code: string; nick: Nick; outfit: Outfit; self: Self }
+/** Everyone on the street, and when each part's taxi leaves by the street's clock, or 0 while it is empty. */
+export type Company = { people: Person[]; leaves: number[] }
+/** Where a player now stands: when they join, come back or step out of the taxi. */
+export type Put = { area: number; at: [number, number]; facing: number }
+export type Welcome = Put & Company & { slot: number; bar: Bar | null }
+/** What a player asks at the coffee cart: to begin, to stop early and keep the tips, or to hand over a cup with the dial stopped at `at`. */
+export type AtCart = 'start' | 'stop' | { cup: Cup; at: number }
+/** The answer, to that player only. `bar` is null once the shift is over, and `pay` is then what it came to. */
+export type Served = { bar: Bar | null; made?: Made; tip?: number; pay?: number }
 export type Said = { slot: number; what: number }
 
 /** One moment on the street. */
 export type Mover = { d: number; speed: number; blocked: boolean }
-export type Walker = { slot: number; x: number; z: number; facing: number; speed: number }
+export type Walker = { slot: number; area: number; x: number; z: number; facing: number; speed: number }
 export type Frame = { ms: number; taxis: Mover[]; cars: Mover[]; walkers: Walker[] }
 
 const VEHICLE = 3, WALKER = 11, HEAD = 9, TURN = Math.PI * 2
@@ -61,7 +78,7 @@ export function pack(f: Frame, lengths: [number, number]) {
   })
   f.walkers.forEach((w, i) => {
     const at = HEAD + all.length * VEHICLE + i * WALKER
-    v.setUint8(at, w.slot)
+    v.setUint8(at, w.slot | (w.area << 4))
     v.setFloat32(at + 1, w.x)
     v.setFloat32(at + 5, w.z)
     v.setUint8(at + 9, angle(w.facing))
@@ -81,19 +98,19 @@ export function unpack(bytes: Uint8Array, lengths: [number, number]): Frame | nu
   })
   const walkers = Array.from({ length: count }, (_, i): Walker => {
     const at = HEAD + vehicles * VEHICLE + i * WALKER
-    return { slot: v.getUint8(at), x: v.getFloat32(at + 1), z: v.getFloat32(at + 5), facing: (v.getUint8(at + 9) / 256) * TURN, speed: v.getUint8(at + 10) / 32 }
+    return { slot: v.getUint8(at) & 15, area: v.getUint8(at) >> 4, x: v.getFloat32(at + 1), z: v.getFloat32(at + 5), facing: (v.getUint8(at + 9) / 256) * TURN, speed: v.getUint8(at + 10) / 32 }
   })
   return { ms: v.getFloat64(0), taxis: all.slice(0, TAXIS), cars: all.slice(TAXIS), walkers }
 }
 
 /** A player telling the server where they are. */
-export function packMe(x: number, z: number, facing: number, speed: number) {
-  const v = new DataView(new ArrayBuffer(10))
-  v.setFloat32(0, x); v.setFloat32(4, z); v.setUint8(8, angle(facing)); v.setUint8(9, Math.min(255, Math.round(speed * 32)))
+export function packMe(area: number, x: number, z: number, facing: number, speed: number) {
+  const v = new DataView(new ArrayBuffer(11))
+  v.setFloat32(0, x); v.setFloat32(4, z); v.setUint8(8, angle(facing)); v.setUint8(9, Math.min(255, Math.round(speed * 32))); v.setUint8(10, area)
   return new Uint8Array(v.buffer)
 }
 export function unpackMe(bytes: unknown) {
-  if (!(bytes instanceof Uint8Array) || bytes.length !== 10) return null
-  const v = new DataView(bytes.buffer, bytes.byteOffset, 10), x = v.getFloat32(0), z = v.getFloat32(4)
-  return Number.isFinite(x) && Number.isFinite(z) ? { x, z, facing: (v.getUint8(8) / 256) * TURN, speed: v.getUint8(9) / 32 } : null
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 11) return null
+  const v = new DataView(bytes.buffer, bytes.byteOffset, 11), x = v.getFloat32(0), z = v.getFloat32(4)
+  return Number.isFinite(x) && Number.isFinite(z) ? { area: v.getUint8(10), x, z, facing: (v.getUint8(8) / 256) * TURN, speed: v.getUint8(9) / 32 } : null
 }

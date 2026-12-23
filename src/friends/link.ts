@@ -1,17 +1,18 @@
 /** Talks to the shared street's server. Loaded only when someone plays with friends. */
 import { Client } from '@colyseus/sdk'
 import type { Room } from '@colyseus/sdk'
-import { leave as leaveLife, useLife, world } from '../life/store'
+import { leave as leaveLife, move, say as note, useLife, world } from '../life/store'
 import { FIRST_OUTFIT, FIRST_SELF } from '../life/things'
 import { STRIDE, daytime, input, player, useGame } from '../store'
 import { createMotion } from './motion'
-import { CODE, RATE, ROOM, packMe, unpack } from './protocol'
-import type { JoinAsk, Nick, Person, Said, Welcome } from './protocol'
+import { AREAS, CODE, RATE, ROOM, VERSION, packMe, unpack } from './protocol'
+import type { AtCart, Company, JoinAsk, Nick, Put, Said, Served, Welcome } from './protocol'
 import { SERVER, shared, useFriends } from './shared'
 
 const get = useFriends.getState, set = useFriends.setState
 const WORDS: Record<number, string> = {
   4103: 'This street is full. Eight people can be on it at once.', 4104: 'Every street is busy. Try again in a few minutes.', 4105: 'That link isn’t right. Ask your friend to send it again.',
+  4106: 'The game has been updated. Refresh this page, then join again.',
 }
 let room: Room | null = null, timer = 0, ids = 0
 
@@ -19,7 +20,7 @@ export async function join(code: string, nick: Nick) {
   if (get().phase === 'joining' || room) return
   if (!CODE.test(code)) return set({ error: WORDS[4105] })
   set({ phase: 'joining', code, error: '', people: [], said: {} })
-  const { saved } = useLife.getState(), ask: JoinAsk = { code, nick, outfit: saved?.life.outfit ?? FIRST_OUTFIT, self: saved?.life.self ?? FIRST_SELF }
+  const { saved } = useLife.getState(), ask: JoinAsk = { version: VERSION, code, nick, outfit: saved?.life.outfit ?? FIRST_OUTFIT, self: saved?.life.self ?? FIRST_SELF }
   try {
     room = await new Client(SERVER).joinOrCreate(ROOM, ask)
   } catch (e) {
@@ -34,18 +35,19 @@ export async function join(code: string, nick: Nick) {
   const on = <T,>(type: string, then: (message: T) => void) => mine.onMessage(type, (message: T) => { if (room === mine) then(message) })
   on('frame', (bytes: Uint8Array) => { const f = unpack(bytes, lengths); if (f) motion.add(f, performance.now()) })
   // Places are used again, so what someone said goes when they do.
-  on('people', (people: Person[]) => set({ people, said: Object.fromEntries(Object.entries(get().said).filter(([slot]) => people.some((p) => p.slot === +slot))) }))
+  on('company', ({ people, leaves }: Company) => set({ people, leaves, said: Object.fromEntries(Object.entries(get().said).filter(([slot]) => people.some((p) => p.slot === +slot))) }))
   on('said', ({ slot, what }: Said) => set({ said: { ...get().said, [slot]: { what, id: ++ids } } }))
-  on('back', (at: [number, number]) => world.put(at))
+  on('served', (s: Served) => set({ bar: s.bar, served: { ...s, id: ++ids } }))
+  on('back', (at: [number, number]) => { if (!useLife.getState().journey) world.put(at) })
+  on('put', (to: Put) => goTo(to, true))
   on('welcome', (w: Welcome) => {
-    set({ slot: w.slot, people: w.people })
+    set({ slot: w.slot, people: w.people, leaves: w.leaves, bar: w.bar })
     set({ phase: 'on' })
-    // Only the first welcome puts them on the street, even if the line dropped before it came.
-    if (entered) return
+    // Only the first welcome puts them on the street, even if the line dropped before it came. After that, only if the taxi left with them meanwhile.
+    if (entered) { if (w.area !== AREAS.indexOf(useLife.getState().area)) goTo(w); return }
     entered = true
-    world.put(w.at)
-    player.facing = input.yaw = w.facing
     shared.motion = motion
+    goTo(w)
     useGame.getState().set({ started: true })
     timer = window.setInterval(report, 1000 / RATE)
   })
@@ -55,9 +57,20 @@ export async function join(code: string, nick: Nick) {
   mine.send('ready')
 }
 
+/** Puts the player down somewhere, taking them to that part of the city first if they aren't there. */
+function goTo({ area, at, facing }: Put, rode = false) {
+  const mine = room
+  move(AREAS[area], area ? 'To Sea Point' : 'To Long Street', () => {
+    world.put(at)
+    player.facing = input.yaw = facing
+    if (rode) note(area ? 'Sea Point. Taxis back to town stop here too.' : 'You got off at Long and Castle.')
+  }, () => { if (room === mine) { void mine?.leave(); end('That part of the city didn’t load. Check your connection and join again.') } })
+}
+
 let still = 0, sent = [0, 0]
 function report() {
-  if (!room || get().phase !== 'on') return
+  // On the way somewhere else, they are nowhere to be seen yet.
+  if (!room || get().phase !== 'on' || useLife.getState().journey) return
   // Ten times a second on the move, once a second standing about.
   const speed = STRIDE.speed.value
   // Someone who shuffles aside has moved too, though they aren't walking.
@@ -65,10 +78,16 @@ function report() {
   if (speed < 0.05 && ++still > 2 && still % RATE) return
   if (speed >= 0.05) still = 0
   sent = [player.x, player.z]
-  room.sendBytes('me', packMe(player.x, player.z, player.facing, speed))
+  room.sendBytes('me', packMe(AREAS.indexOf(useLife.getState().area), player.x, player.z, player.facing, speed))
 }
 
 export function say(what: number) { if (get().phase === 'on') room?.send('say', what) }
+
+/** Gets in or out of the taxi to the other part of the city, or tells it not to wait. */
+export function taxi(what: 'in' | 'out' | 'go') { if (get().phase === 'on') room?.send('taxi', what) }
+
+/** Begins, stops or carries on a shift at the coffee cart. The answer comes back as `served` in the store. */
+export function cart(what: AtCart) { if (get().phase === 'on') room?.send('cart', what) }
 
 export function leave() {
   const mine = room
@@ -80,7 +99,7 @@ function end(error: string) {
   room = null
   clearInterval(timer)
   shared.motion = shared.now = null
-  set({ phase: 'off', people: [], said: {}, slot: -1, error })
+  set({ phase: 'off', people: [], leaves: [0, 0], near: false, bar: null, served: null, said: {}, slot: -1, error })
   leaveLife()
   daytime.reset()
 }

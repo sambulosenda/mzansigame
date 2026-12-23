@@ -6,7 +6,6 @@ import type { Material } from 'three'
 import type { Assets } from '../city/assets'
 import { seeded } from '../city/buildings'
 import { footings } from '../city/footing'
-import { onRoad } from '../city/layout'
 import { Mesher, hex } from '../city/mesher'
 import { robotClock } from '../city/robots'
 import { Stage } from '../city/Scene'
@@ -15,6 +14,8 @@ import { LAYER } from '../city/surfaces'
 import { compass } from '../life/compass'
 import type { Spot } from '../life/places'
 import { layLane } from '../life/route'
+import { Friends } from '../friends/Friends'
+import { SERVER } from '../friends/shared'
 import { arrived, save, say, tick, useLife, world } from '../life/store'
 import { Labels, Pointer, RATE, Traffic } from '../life/World'
 import { boundsOf } from '../player/bounds'
@@ -24,12 +25,10 @@ import type { Pt } from '../shared/geometry'
 import { STRIDE, daytime, input, player } from '../store'
 import { buildPromenade } from './build'
 import type { SeaPoint } from './load'
+import { rank } from './rank'
 import { buildSea, poolMaterial, robbenIsland, shoreGeometry, shoreMaterial } from './sea'
 import { SeaSound } from './Sound'
 import { strolls } from './strolls'
-
-/** Where taxis stop, beside the car park and the start of the promenade. */
-const RANK: Pt = [-3008, -588]
 
 export function Promenade({ place, assets }: { place: SeaPoint; assets: Assets }) {
   const { city, shore } = place
@@ -57,8 +56,9 @@ export function Promenade({ place, assets }: { place: SeaPoint; assets: Assets }
 
   return (
     <Stage city={city} assets={assets} walks={walks}>
-      {({ mats }) => (
+      {({ mats, street }) => (
         <>
+          {SERVER && <Friends city={city} assets={assets} street={street} rank={spot} />}
           <mesh geometry={built.base} material={mats.city} receiveShadow />
           <mesh geometry={built.water} material={built.pool} receiveShadow />
           {built.tiles.map((t, i) => (
@@ -83,12 +83,6 @@ export function Promenade({ place, assets }: { place: SeaPoint; assets: Assets }
       )}
     </Stage>
   )
-}
-
-/** On the pavement on the sea side of Beach Road, clear of the kerb. */
-function rank({ city }: SeaPoint): Spot {
-  const on = onRoad(city, RANK, (s) => s.name === 'Beach Road')!, face: Pt = [-on.dir[1], on.dir[0]], out = on.street.width / 2 + 1.5
-  return { id: 'town', label: 'Taxi: Long Street', at: [on.at[0] - face[0] * out, on.at[1] - face[1] * out], face }
 }
 
 /** The same blue plate as in town, on a pole beside the spot. */

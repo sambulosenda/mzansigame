@@ -12,26 +12,31 @@ import { personGeometry } from '../city/loft'
 import { cityMaterial } from '../city/materials'
 import { Patches, place } from '../city/moving'
 import { PAVEMENT, ROAD } from '../city/streets'
+import type { Spot } from '../life/places'
+import { useLife } from '../life/store'
 import { dressed } from '../life/things'
 import { distance, nearestOnSegment } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import { STRIDE, daytime, player } from '../store'
-import { PHRASES, WAVE, nameOf, timeOn } from './protocol'
+import { AREAS, PHRASES, REACH, WAVE, nameOf, timeOn } from './protocol'
 import type { Person } from './protocol'
-import { shared, useFriends } from './shared'
+import { shared, taxiWay, useFriends } from './shared'
 
-type Props = { city: City; assets: Assets; street: { value: Texture | null } }
+type Props = { city: City; assets: Assets; street: { value: Texture | null }; /** Where the taxi to the other part of the city stands. */ rank: Spot }
+/** This part of the city, as the server numbers it. */
+const here = () => AREAS.indexOf(useLife.getState().area)
 
 export function Friends(props: Props) {
   const people = useFriends((s) => s.people), slot = useFriends((s) => s.slot), on = useFriends((s) => s.phase === 'on' || s.phase === 'lost')
+  const area = useLife((s) => AREAS.indexOf(s.area))
   if (!on) return null
-  return <><Clock city={props.city} />{people.map((p) => (p.slot === slot ? <Me key="me" person={p} /> : <Friend key={p.slot} person={p} {...props} />))}</>
+  return <><Clock {...props} /><Rank {...props} />{people.filter((p) => p.area === area || p.slot === slot).map((p) => (p.slot === slot ? <Me key="me" person={p} /> : <Friend key={p.slot} person={p} {...props} />))}</>
 }
 
 /** Metres kept between two people, and how fast they shuffle apart. */
 const APART = 0.62, SHUFFLE = 1.4
 /** Works out the moment being shown, before anything moves. */
-function Clock({ city }: { city: City }) {
+function Clock({ city, rank }: Props) {
   useFrame((_, raw) => {
     const { motion } = shared
     shared.now = motion?.at(performance.now()) ?? null
@@ -39,15 +44,24 @@ function Clock({ city }: { city: City }) {
     shared.seconds = shared.now.ms / 1000
     Object.assign(daytime, timeOn(shared.now.ms))
     // Friends don't stand inside each other: everyone moves themselves out of the way.
-    const { slot } = useFriends.getState()
+    const { slot, near } = useFriends.getState(), area = here(), gap = distance(rank.at, [player.x, player.z])
+    taxiWay.gap = gap
+    taxiWay.bearing = Math.atan2(rank.at[0] - player.x, player.z - rank.at[1])
+    if (gap < REACH !== near) useFriends.setState({ near: gap < REACH })
     for (const w of shared.now.walkers) {
       const dx = player.x - w.x, dz = player.z - w.z, gap = Math.hypot(dx, dz)
-      if (w.slot === slot || gap >= APART) continue
+      if (w.slot === slot || w.area !== area || gap >= APART) continue
       const by = Math.min(APART - gap, SHUFFLE * Math.min(raw, 0.05)), [ux, uz] = gap > 0.01 ? [dx / gap, dz / gap] : [Math.cos(slot), Math.sin(slot)]
       ;[player.x, player.z] = boundsOf(city).step(player.x, player.z, ux * by, uz * by)
     }
   }, -3)
   return null
+}
+
+/** The taxi's name over its sign. */
+function Rank({ city, rank: { at, label } }: Props) {
+  const near = useFriends((s) => s.near)
+  return near ? null : <Html position={[at[0], city.ground.heightAt(...at) + 2.9, at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}><p className="rounded bg-ink/80 px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-white">{label}</p></Html>
 }
 
 const WAVING = 2.4
@@ -83,7 +97,7 @@ function Friend({ city, assets, street, person }: Props & { person: Person }) {
   useEffect(() => () => geometry.dispose(), [geometry])
   const wave = useWave(person.slot, stride.wave.value)
   useFrame((_, raw) => {
-    const w = shared.now?.walkers.find((o) => o.slot === person.slot), mesh = ref.current, dt = Math.min(raw, 0.05)
+    const w = shared.now?.walkers.find((o) => o.slot === person.slot && o.area === here()), mesh = ref.current, dt = Math.min(raw, 0.05)
     if (!mesh || !tag.current) return
     mesh.visible = tag.current.visible = !!w
     if (!w) return
