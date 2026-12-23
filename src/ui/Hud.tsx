@@ -9,14 +9,16 @@ import { SERVER, useFriends } from '../friends/shared'
 import { FriendsHud } from './FriendsHud'
 import { Joystick } from './Joystick'
 import { LifeHud } from './LifeHud'
+import { PhoneTest, startTest } from './PhoneTest'
 import { Photo, startPhoto } from './Photo'
 
 type Goes = { goTo: (v: Viewpoint) => void; /** Looks around Sea Point without playing. */ lookAtSea: () => void }
 export function Hud({ goTo, lookAtSea }: Goes) {
-  const { street, menu, photo, stats: showStats, set } = useGame()
+  const { street, menu, photo, testing, stats: showStats, set } = useGame()
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
   const playing = useLife((s) => !!s.life), still = useLife((s) => !!s.panel || s.riding >= 0 || !!s.life?.report)
   const friends = useFriends((s) => !!SERVER && s.phase !== 'off')
+  if (testing) return <PhoneTest />
   if (photo) return <Photo friends={friends} />
   return (
     <>
@@ -77,6 +79,11 @@ function Menu({ goTo, lookAtSea }: Goes) {
         </label>
 
         <button className={`${option} mt-4 w-full bg-slate-200`} onClick={friends ? () => void import('../friends/link').then((l) => l.leave()) : leave}>{friends ? 'Leave this street' : playing ? 'Save and go to the start screen' : 'Back to the start screen'}</button>
+
+        {!friends && <>
+          <button className={`${option} mt-4 w-full bg-slate-200`} onClick={startTest}>Test my phone</button>
+          <p className="mt-1 text-sm text-slate-600">Half a minute on Long Street shows how smoothly the game runs here.{playing && ' Your week is saved first.'}</p>
+        </>}
 
         {playing && <>
           <h3 className="mt-6 font-bold">How to play</h3>

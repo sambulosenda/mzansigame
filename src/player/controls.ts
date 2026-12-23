@@ -18,6 +18,8 @@ export function useKeyboard() {
       input.y = y / len
     }
     const down = (e: KeyboardEvent) => {
+      // The test drives by itself, and its questions need the letters.
+      if (useGame.getState().testing) return
       if (e.code.startsWith('Shift')) input.shift = true
       if (e.code === 'Escape' && !e.defaultPrevented) useGame.getState().set(useGame.getState().bare ? { bare: false } : useGame.getState().photo ? { photo: false } : { menu: !useGame.getState().menu })
       if (!KEYS[e.code] || !useGame.getState().started) return
