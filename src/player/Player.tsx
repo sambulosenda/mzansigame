@@ -11,6 +11,8 @@ import { HIGH } from '../city/venue'
 import { paused, useLife } from '../life/store'
 import { STRIDE, input, lens, player, useGame, view } from '../store'
 import { boundsOf } from './bounds'
+import { LASTS, THROWN, fall, fright, look as watchRoad, newWatch, tumble } from './road'
+import { bumped, recovered } from '../life/knocks'
 import { useFriends } from '../friends/shared'
 
 /** Metres a second: a brisk walk, a steady run, and an easy walk between tables. */
@@ -50,14 +52,15 @@ export function Player({ city }: { city: City }) {
   const pace = useRef(0)
   const labelIn = useRef(0)
   const look = useMemo(() => ({ dir: new Vector3(), dist: DISTANCE, eye: new Vector3(), feet: player.y }), [])
-  const bare = useGame((s) => s.bare), friends = useFriends((s) => s.phase !== 'off'), waving = useRef(0)
+  const bare = useGame((s) => s.bare), friends = useFriends((s) => s.phase !== 'off'), waving = useRef(0), watch = useRef(newWatch())
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05)
     // Standing still while the clock does: no strolling off with a menu open.
     const { photo } = useGame.getState(), held = photo || (!!useLife.getState().life && paused())
     if (held) pace.current = 0
-    const push = held || view.shot || view.ride ? 0 : Math.min(1, Math.hypot(input.x, input.y))
+    if ((view.shot || view.ride) && fall.now) fall.now = null
+    const push = held || fall.now || view.shot || view.ride ? 0 : Math.min(1, Math.hypot(input.x, input.y))
     // Build up to speed and slow down over a few steps, like a body with weight.
     const indoors = !!city.venue?.holds(player.x, player.z)
     const aim = (indoors ? STROLL : input.run || input.shift ? RUN : WALK) * push
@@ -82,11 +85,28 @@ export function Player({ city }: { city: City }) {
       const turn = ((heading - player.facing + Math.PI * 3) % (Math.PI * 2)) - Math.PI
       player.facing += turn * Math.min(1, dt * 12)
     }
-    // Taxis and cars are solid too, moving or not.
-    if (!held && !view.shot && !view.ride) [player.x, player.z] = boundsOf(city).dodge(player.x, player.z, traffic(player.x, player.z))
+    // Taxis and cars are solid too, moving or not, and a moving one can knock you down.
+    if (!held && !view.shot && !view.ride) {
+      const cars = traffic(player.x, player.z), was = fall.now
+      if (was) {
+        const kind = was.hard ? 'knock' : 'clip', before = tumble(was.t, was.hard).thrown, far = (tumble(was.t += dt, was.hard).thrown - before) * THROWN[kind]
+        for (let i = 0; i < 4; i++) [player.x, player.z] = boundsOf(city).step(player.x, player.z, (was.dx * far) / 4, (was.dz * far) / 4)
+        if (was.t > LASTS[kind]) { fall.now = null; recovered(was.hard) }
+      } else if (!useGame.getState().testing) {
+        const hit = watchRoad(watch.current, player.x, player.z, cars, dt)
+        if (hit) {
+          const { bump, car } = hit
+          Object.assign(fright, { id: fright.id + 1, bump, x: car.x, z: car.z })
+          if (bump !== 'miss') { pace.current = 0; fall.now = { t: 0, hard: bump === 'knock', dx: car.dx, dz: car.dz } }
+          bumped(bump)
+        }
+      }
+      [player.x, player.z] = boundsOf(city).dodge(player.x, player.z, cars)
+    }
     player.y = city.ground.heightAt(player.x, player.z)
     STRIDE.phase.value += strideTurn(speed * dt, speed)
     STRIDE.speed.value = speed
+    STRIDE.sink.value = fall.now ? tumble(fall.now.t, fall.now.hard).sink : 0
     STRIDE.swing.value += (Math.min(1, speed) - STRIDE.swing.value) * Math.min(1, dt * 12)
     // Pavements stand a little higher than the road.
     const onRoad = city.streets.some((s) => s.kind !== 'foot' && s.line.some((p, i) => i > 0 && distance([player.x, player.z], nearestOnSegment([player.x, player.z], s.line[i - 1], p)) < s.width / 2))

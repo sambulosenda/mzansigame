@@ -26,7 +26,7 @@ export const useGame = create<State>((set) => ({
 export const input = { x: 0, y: 0, run: false, /** Shift is held down. */ shift: false, yaw: 0, pitch: 0.12 }
 export const player = { x: 0, y: 0, z: 0, facing: 0, moved: false, step: 0 }
 /** Leg swing of the player's body, read by its shader. */
-export const STRIDE = { phase: { value: 0 }, swing: { value: 0 }, speed: { value: 0 }, wave: { value: new Vector2() }, fill: { value: 0 } }
+export const STRIDE = { phase: { value: 0 }, swing: { value: 0 }, speed: { value: 0 }, wave: { value: new Vector2() }, sink: { value: 0 }, fill: { value: 0 } }
 /**
  * Lets the game take over the camera. `shot` fixes it in place, `ride` follows a vehicle from further back,
  * and either one stops the player walking.

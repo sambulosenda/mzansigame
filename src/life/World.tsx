@@ -17,7 +17,7 @@ import { Mesher, hex } from '../city/mesher'
 import { Headlights } from '../city/Lighting'
 import { Patches, place } from '../city/moving'
 import { robotClock } from '../city/robots'
-import { Vehicles, newUnit } from '../city/vehicles'
+import { Vehicles, afoot, newUnit } from '../city/vehicles'
 import type { Unit } from '../city/vehicles'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { LAYER } from '../city/surfaces'
@@ -256,7 +256,7 @@ function steer(u: Unit, lane: Lane, t: Taxi, city: City, axles: Axles) {
 }
 /** The player is standing in the road just ahead of a vehicle with its nose at `nose`. */
 function inTheWay(lane: Lane, d: number, nose: number) {
-  return !view.shot && !view.ride && inRoad(lane, d, nose, player.x, player.z)
+  return (!view.shot && !view.ride && inRoad(lane, d, nose, player.x, player.z)) || afoot.some(([x, z]) => inRoad(lane, d, nose, x, z))
 }
 
 const PAINTS = ['#c9ccd0', '#7d1f1c', '#22364f', '#e9e7e1', '#4b4f54', '#8d9aa3', '#1b1c1f', '#a5342a']

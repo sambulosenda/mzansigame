@@ -11,17 +11,17 @@ export const strideTurn = (metres: number, speed: number) => (metres / strideLen
 /** Which part of the body a corner belongs to, stored in `limb.x`. The sign is the side. */
 export const PART = { body: 0, leg: 1, arm: 2, skirt: 3 }
 
-/** `stride(p, n, part, phase, swing, speed, wave)` poses a point and its direction. Phase 0 is the left heel landing, `swing` 0 is standing still. `wave` is how far the right arm is up, from 0 to 1, and how far over the hand is, from -1 to 1. */
+/** `stride(p, n, part, phase, swing, speed, wave)` poses a point and its direction. Phase 0 is the left heel landing, `swing` 0 is standing still. `wave` is how far the right arm is up, from 0 to 1, and how far over the hand is, from -1 to 1. Its third part is how low the body crouches, from 0 to 1. */
 export const GAIT = `
   vec2 spun(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
-  void stride(inout vec3 p, inout vec3 n, float part, float phase, float swing, float speed, vec2 wave) {
+  void stride(inout vec3 p, inout vec3 n, float part, float phase, float swing, float speed, vec3 wave) {
     const float HIP = 0.92, KNEE = 0.49, ANKLE = 0.1, THIGH = 0.43, SHIN = 0.39, TURN = 6.2831853;
     float run = smoothstep(2.0, 3.4, speed);
     float whole = speed < 5.0 ? 0.75 + 0.534 * speed : 3.42 + 0.35 * (speed - 5.0);
     float held = min(0.58, 0.84 / whole), reach = 0.5 * whole * held;
     float beat = cos(2.0 * phase - TURN * held);
     // Highest over the standing leg when walking, lowest when running.
-    float hip = HIP + swing * mix(-0.038 + 0.03 * beat, -0.085 - 0.035 * beat, run);
+    float hip = HIP + swing * mix(-0.038 + 0.03 * beat, -0.085 - 0.035 * beat, run) - 0.42 * wave.z;
     float side = part < 0.0 ? 0.5 : 0.0, u = fract(phase / TURN + side), swinging = cos(phase + side * TURN);
     float kind = abs(part);
     if (kind > 0.5 && kind < 1.5) {
@@ -60,6 +60,8 @@ export const GAIT = `
       float p0y = p.y;
       const float SHOULDER = 1.42, ELBOW = 1.11;
       float lift = 0.05 + swing * (mix(0.0, -0.25, run) - swinging * mix(0.4, 0.8, run)), bend = 0.12 + swing * (mix(0.12, 1.5, run) - swinging * mix(0.12, 0.2, run));
+      // Hands come forward to break a fall.
+      lift += 1.1 * wave.z; bend += 0.5 * wave.z;
       // The right hand goes up beside the head, elbow bent so the shirt doesn't tear, and goes from side to side.
       float up = part > 0.0 ? wave.x : 0.0;
       lift = mix(lift, 1.15, up); bend = mix(bend, 1.65, up);
@@ -72,7 +74,7 @@ export const GAIT = `
       turned = 1.0;
     }
     // Shoulders turn against the hips, and runners lean into it.
-    float twist = swing * turned * mix(0.1, 0.24, run) * cos(phase), lean = -swing * mix(0.035, 0.17, run);
+    float twist = swing * turned * mix(0.1, 0.24, run) * cos(phase), lean = -swing * mix(0.035, 0.17, run) - 0.75 * wave.z;
     p.xz = vec2(p.x * cos(twist) - p.z * sin(twist), p.z * cos(twist) + p.x * sin(twist));
     n.xz = vec2(n.x * cos(twist) - n.z * sin(twist), n.z * cos(twist) + n.x * sin(twist));
     p.xy = vec2(0.0, hip) + spun(p.xy - vec2(0.0, HIP), lean);
@@ -80,7 +82,7 @@ export const GAIT = `
     p.z += swing * 0.014 * sin(phase) * (1.0 - run) * smoothstep(0.9, 1.3, p.y);
   }
   /** Skin and cloth near a joint follow the body and the limb together. The limb holds the part, and how firmly the corner belongs to it. */
-  void pose(inout vec3 p, inout vec3 n, vec2 limb, float phase, float swing, float speed, vec2 wave) {
+  void pose(inout vec3 p, inout vec3 n, vec2 limb, float phase, float swing, float speed, vec3 wave) {
     vec3 p0 = p, n0 = n;
     stride(p, n, limb.x, phase, swing, speed, wave);
     if (limb.y > 0.99 || abs(limb.x) < 0.5) return;

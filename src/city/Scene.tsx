@@ -35,6 +35,11 @@ import type { Stance } from './moving'
 import type { ParkedCar } from './parked'
 import { buildFixtures, createPath } from './props'
 import { RobotLights } from './RobotLights'
+import { MOST, OFF, crossingAt, crossingsOn, kerbAhead, strollTo } from './kerbs'
+import type { Crossing, Stroll } from './kerbs'
+import { manFor, robotClock, untilWalk } from './robots'
+import { afoot, traffic } from './vehicles'
+import { fall, tumble } from '../player/road'
 import { PAVEMENT, ROAD, buildGround, buildStreets } from './streets'
 
 const HAZE = '#b4cbe0'
@@ -320,6 +325,24 @@ function People({ city, walks, material, plain }: { city: City; walks: Walk[]; m
 const WALKING = 1
 /** Metres beyond which walkers are not drawn at all. */
 const GONE = 190
+/** Worked out once for each side of each way, and shared by everyone on it. */
+const roads = new WeakMap<Path, Map<number, Crossing[]>>()
+function roadsOn(city: City, path: Path, side: number) {
+  const sides = roads.get(path) ?? new Map<number, Crossing[]>(), had = sides.get(side) ?? crossingsOn(city, path, side)
+  roads.set(path, sides.set(side, had))
+  return had
+}
+/** Stops someone at the kerb until the green man shows. With the robots dark they look, wait for a gap and go. */
+function mayGo(w: { d: number; way: number; back: number; waited: number; pace: number; roads: Crossing[]; path: Path; x: number; z: number }, dt: number) {
+  const kerb = w.roads.length ? kerbAhead(w.roads, w.path.length, w.d, w.way, w.back) : null
+  if (!kerb || kerb.room > 0.12) { w.waited = 0; return true }
+  w.waited += dt
+  const go = robotClock.on ? !untilWalk(kerb.street, robotClock.seconds, Math.min(MOST, kerb.long / Math.max(1.5, w.pace))) : w.waited > 1 + w.back && (w.waited > 12 || !traffic(w.x, w.z).some((c) => c.speed > 1.5))
+  // Past the edge, so they aren't stopped at it again.
+  if (go) { w.d += (kerb.room + OFF) * w.way; w.waited = 0 }
+  return go
+}
+
 /** People with somewhere to be. Everyone has their own pace, line and stride, and steps aside for the player. */
 function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** Metres beyond which walkers are drawn simply. */ beyond: number; city: City; material: Material; path: Path; walks: Walk[]; kind: PersonKind; seed: number }) {
   const street = city.away ? 0 : 7, count = street + walks.reduce((n, w) => n + w.each, 0)
@@ -329,9 +352,11 @@ function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** 
     // Long Street's pavements are measured from the middle of the road. The other walks are lines to follow as they are.
     const lines = [...Array.from({ length: street }, () => ({ path: long, wide: 0.5, pace: 1 })), ...walks.flatMap((w) => Array.from({ length: w.each }, () => ({ path: w.path, wide: w.wide ?? 0.5, pace: kind === 'runner' ? w.run ?? 1 : 1 })))]
     const walkers = lines.map(({ path, wide, pace }) => {
-      const from = r() * path.length
-      return { path, rest: 0, from, d: from, side: path === long ? (r() > 0.5 ? 1 : -1) * (6.6 + r() * 0.7) : (r() - 0.5) * wide, way: r() > 0.5 ? 1 : -1, pace: (1.1 + r() * 0.45) * pace, speed: 1.2, size: (man ? 0.98 : 0.92) + r() * 0.08,
-      phase: r() * 6, drift: r() * 9, dodge: 0, x: NaN, z: 0, dx: 1, dz: 0 }
+      const from = r() * path.length, side = path === long ? (r() > 0.5 ? 1 : -1) * (6.6 + r() * 0.7) : (r() - 0.5) * wide
+      return { path, rest: 0, from, d: from, side, way: r() > 0.5 ? 1 : -1, pace: (1.1 + r() * 0.45) * pace, speed: 1.2, size: (man ? 0.98 : 0.92) + r() * 0.08,
+      phase: r() * 6, drift: r() * 9, dodge: 0, x: NaN, z: 0, dx: 1, dz: 0,
+      /** The roads with robots on their way, how far from the kerb they wait, how long they have, and how much their legs are swinging. */
+      roads: roadsOn(city, path, path === long ? Math.sign(side) * 7 : 0), back: 0.4 + r() * 1.5, waited: 0, swing: 1, stroll: { t: 0, d: from, walking: true } as Stroll }
     })
     const levels = [false, true].map((far) => {
       const geometry = personGeometry(kind, true, undefined, far)
@@ -341,7 +366,7 @@ function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** 
       return { geometry, gait }
     })
     return { levels, walkers, gaze: new Vector3() }
-  }, [long, walks, street, count, kind, seed])
+  }, [city, long, walks, street, count, kind, seed])
   const m = useMemo(() => new Matrix4(), []), shirts = useMemo(() => walkers.map((_, i) => new Color(SHIRTS[(i * 3 + seed) % SHIRTS.length])), [walkers, seed])
   useEffect(() => () => levels.forEach((l) => l.geometry.dispose()), [levels])
   useFrame(({ camera }, raw) => {
@@ -349,18 +374,29 @@ function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** 
     if (!meshes[0] || !meshes[1]) return
     camera.getWorldDirection(gaze)
     const dt = Math.min(raw, 0.05)
+    if (kind === WALKERS[0]) afoot.length = 0
     walkers.forEach((w, i) => {
       const { path } = w
+      let going = true
+      // On a shared street everyone passes the same people, so where they are depends only on its clock.
+      if (shared.now) {
+        if (shared.seconds < w.stroll.t) w.stroll = { t: 0, d: w.from, walking: true }
+        const { d, walking } = strollTo(w.stroll, shared.seconds, w.roads, path.length, w.way, w.pace, w.back)
+        w.d = d
+        going = walking
+      } else going = mayGo(w, dt)
       // Nobody can see them, so don't work out every step.
-      if (w.rest-- > 0) { w.d += w.speed * w.way * dt; return }
+      if (w.rest-- > 0) { if (!shared.now && going) w.d += w.speed * w.way * dt; return }
       const at = path.sample(w.d), px = player.x - w.x, pz = player.z - w.z, near = Math.hypot(px, pz), ahead = px * w.dx + pz * w.dz
       // Someone in the way: slow down and pass on the other side of them.
       const meet = near < 3 && ahead > -0.3 && !view.ride, right = px * -w.dz + pz * w.dx
-      w.speed += ((meet && near < 1.3 ? w.pace * 0.5 : w.pace) - w.speed) * Math.min(1, dt * 3)
+      const over = w.roads.length > 0 && robotClock.on ? crossingAt(w.roads, w.d, path.length) : undefined
+      // Caught halfway by the flashing man, they get a move on.
+      const pace = !going ? 0 : over && manFor(over.street, robotClock.seconds) !== 'walk' ? Math.max(1.6, w.pace) : w.pace
+      w.speed += ((meet && near < 1.3 ? pace * 0.5 : pace) - w.speed) * Math.min(1, dt * (going ? 3 : 9))
+      w.swing += ((going ? 1 : 0) - w.swing) * Math.min(1, dt * 7)
       w.dodge += ((meet ? (right > 0 ? -0.75 : 0.75) * w.way : 0) - w.dodge) * Math.min(1, dt * 2.2)
-      // On a shared street everyone passes the same people, so where they are depends only on its clock.
-      if (shared.now) w.d = w.from + (w.pace * w.way * shared.seconds) % path.length
-      else w.d += w.speed * w.way * dt
+      if (!shared.now && going) w.d += w.speed * w.way * dt
       const line = w.side + Math.sin(w.d * 0.09 + w.drift) * 0.3 + w.dodge
       const x = at.x - at.dz * line, z = at.z + at.dx * line, step = Math.hypot(x - w.x, z - w.z)
       if (step < 1) {
@@ -372,12 +408,13 @@ function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** 
         w.phase = (w.phase + strideTurn(step / w.size, w.speed)) % (Math.PI * 2)
       } else { w.dx = at.dx * w.way; w.dz = at.dz * w.way }
       w.x = x; w.z = z
+      if (w.roads.length && crossingAt(w.roads, w.d, path.length)) afoot.push([x, z])
       // Only people who can be seen are drawn: not those far away, behind the camera or passing through a wall.
       const cx = x - camera.position.x, cz = z - camera.position.z, away = Math.hypot(cx, cz)
       if (away > GONE * 1.4) w.rest = 30
       if (away > GONE || cx * gaze.x + cz * gaze.z < -3 || city.collider.solidAt(x, 0, z)) return
       const k = away > beyond ? 1 : 0, slot = used[k]++
-      levels[k].gait.setXYZW(slot, w.phase, 1, w.speed, i)
+      levels[k].gait.setXYZW(slot, w.phase, w.swing, Math.max(0.6, w.speed), i)
       meshes[k]!.setMatrixAt(slot, place(m, x, city.ground.heightAt(x, z) + PAVEMENT, z, w.dx, w.dz, w.size))
       meshes[k]!.setColorAt(slot, shirts[i])
     })
@@ -398,10 +435,19 @@ function Body({ material }: { material: Material }) {
   const outfit = useDressed(), geometry = useMemo(() => personGeometry('player', true, outfit), [outfit])
   useEffect(() => () => geometry.dispose(), [geometry])
   const m = useMemo(() => new Matrix4(), [])
+  const { over, shift, axis } = useMemo(() => ({ over: new Matrix4(), shift: new Matrix4(), axis: new Vector3() }), [])
   useFrame(() => {
     if (!ref.current) return
-    const s = view.stand
-    ref.current.setMatrixAt(0, s ? place(m, ...s.at, ...s.face) : place(m, player.x, player.y + player.step, player.z, Math.sin(player.facing), -Math.cos(player.facing)))
+    const s = view.stand, { now } = fall, y = player.y + player.step
+    if (s) place(m, ...s.at, ...s.face)
+    else place(m, player.x, y, player.z, Math.sin(player.facing), -Math.cos(player.facing))
+    if (!s && now) {
+      // Tips over at the feet, the way they were thrown, and lies on the road rather than halfway into it.
+      const { lean } = tumble(now.t, now.hard)
+      over.makeRotationAxis(axis.set(now.dz, 0, -now.dx), lean).premultiply(shift.makeTranslation(player.x, y + 0.13 * Math.sin(lean), player.z)).multiply(shift.makeTranslation(-player.x, -y, -player.z))
+      m.premultiply(over)
+    }
+    ref.current.setMatrixAt(0, m)
     ref.current.instanceMatrix.needsUpdate = true
   })
   return <group visible={!bare}><instancedMesh ref={ref} args={[undefined, material, 1]} geometry={geometry} frustumCulled={false} /><Patches of={ref} count={1} size={[1, 0.9]} /></group>

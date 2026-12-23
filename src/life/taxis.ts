@@ -57,6 +57,13 @@ function robotRoom(lane: Lane, t: Taxi, seconds: number, dt: number) {
   return room
 }
 
+/** Stands on the brakes for someone in the road. It still takes a few metres to stop, but never runs into the car in front. */
+function stamp(lane: Lane, all: Taxi[], i: number, dt: number) {
+  const t = all[i], room = all.reduce((r, o, k) => (k === i ? r : Math.min(r, Math.max(0, ahead(lane, t.d, o.d) - GAP + 2))), Infinity)
+  t.speed = Math.max(0, t.speed - STAMP * dt)
+  t.d = (t.d + Math.min(t.speed * dt, room)) % lane.path.length
+}
+
 /** Eases a vehicle towards the speed that fits the room ahead of it. */
 function drive(lane: Lane, all: Taxi[], i: number, room: number, cruise: number, dt: number) {
   const t = all[i]
@@ -82,14 +89,14 @@ export function moveTaxis(loop: Loop, taxis: Taxi[], dt: number, want: Demand, s
     // Well past the stop. A taxi that halted just short of it is nearly a whole loop ahead, which doesn't count.
     const past = t.last < 0 ? 0 : ahead(loop, loop.stops[t.last].d, t.d)
     if (past > 20 && past < loop.path.length / 2) t.last = -1
-    if (want.blocked(i)) room = 0
-    drive(loop, taxis, i, room, mine ? HURRY : CRUISE, dt)
+    if (want.blocked(i)) stamp(loop, taxis, i, dt)
+    else drive(loop, taxis, i, room, mine ? HURRY : CRUISE, dt)
   })
 }
 
 export function moveCars(lane: Lane, cars: Taxi[], dt: number, blocked: (i: number) => boolean, seconds: number) {
   // Each driver has their own idea of a sensible speed.
-  cars.forEach((t, i) => drive(lane, cars, i, blocked(i) ? 0 : robotRoom(lane, t, seconds, dt), CRUISE + (i % 4) * 0.9, dt))
+  cars.forEach((t, i) => blocked(i) ? stamp(lane, cars, i, dt) : drive(lane, cars, i, robotRoom(lane, t, seconds, dt), CRUISE + (i % 4) * 0.9, dt))
 }
 
 /** Someone at x, z is standing in the road just ahead of a vehicle with its nose at `nose`. */

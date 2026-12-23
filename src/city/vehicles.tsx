@@ -33,10 +33,13 @@ const PIVOT = 0.1
 
 type Fleet = { units: Unit[]; axles: Axles; long: number; wide: number }
 const fleets = new Set<Fleet>()
+/** People from the crowd who are on a road with robots now. Drivers turning in give way to them. */
+export const afoot: [number, number][] = []
 /** The vehicles close to a point, for people to bump into. */
-export const traffic = (x: number, z: number) => [...fleets].flatMap(({ units, axles, long, wide }) => units.filter((u) => !u.away && Math.hypot(u.front.x - x, u.front.z - z) < 12).map(({ front, back }) => {
+export const traffic = (x: number, z: number) => [...fleets].flatMap(({ units, axles, long, wide }) => units.filter((u) => !u.away && Math.hypot(u.front.x - x, u.front.z - z) < 12).map((u) => {
+  const { front, back, speed } = u
   const span = axles.front - axles.back, dx = (front.x - back.x) / span, dz = (front.z - back.z) / span
-  return { x: back.x - dx * axles.back, z: back.z - dz * axles.back, dx, dz, long, wide }
+  return { x: back.x - dx * axles.back, z: back.z - dz * axles.back, dx, dz, long, wide, speed, of: u }
 }))
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))

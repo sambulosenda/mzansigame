@@ -10,6 +10,7 @@ import { fullness } from '../life/Restaurant'
 import { inRoom, say, useLife } from '../life/store'
 import type { Panel } from '../life/store'
 import { fleet } from '../life/taxis'
+import { fright } from '../player/road'
 import { toWorld } from '../shared/projection'
 import { STRIDE, daytime, input, player, useGame, view } from '../store'
 import { barMusic, busy, gulls, gunBetween, hadedas, market, shopMusic } from './day'
@@ -25,7 +26,7 @@ const indoors = (panel: Panel) => panel === 'dorm' || inRoom(panel)
 
 export function Sound({ city, places }: { city: City; places: Places }) {
   const voices = useRef(new Map<string, Voice>())
-  const t = useRef({ next: 0, toot: 4, stuck: 0, bird: 5, foot: 0 })
+  const t = useRef({ next: 0, toot: 4, stuck: 0, bird: 5, foot: 0, fright: 0 })
   const crowd = useMemo(() => {
     // One murmur for every handful of stalls.
     const { stalls } = city.props, all: At[] = []
@@ -133,6 +134,16 @@ export function Sound({ city, places }: { city: City; places: Places }) {
       v?.move(above(taxi.x, taxi.z, 0.8))
       if (!mine && (nearest < 0 || gap < far(fleet[nearest]))) nearest = i
     })
+    // A driver who had to stand on the brakes leans on the hooter straight after.
+    if (c.fright !== fright.id) {
+      c.fright = fright.id
+      const at = above(fright.x, fright.z, 0.8)
+      play('skid', { at, near: 8, gain: 0.6 })
+      if (fright.bump !== 'miss') play('thud', { gain: fright.bump === 'knock' ? 0.75 : 0.45, indoors: true })
+      setTimeout(() => play('hoot', { at, near: 9, gain: 0.6, rate: 1.08 }), fright.bump === 'miss' ? 250 : 900)
+      c.toot = 8
+      c.stuck = -4
+    }
     // Taxis hoot at anyone who might want a ride, and lean on it when someone stands in the road.
     const taxi = fleet[nearest]
     c.toot -= gone
