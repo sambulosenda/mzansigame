@@ -22,6 +22,8 @@ export function FriendsHud({ touch }: { touch: boolean }) {
     addEventListener('keydown', press)
     return () => removeEventListener('keydown', press)
   }, [menu])
+  // On a phone only the time and who is here stay up, and the invitation while nobody else is.
+  const small = touch && !listed
   const link = inviteLink(code), day = DAYS[(daytime.day + 6) % 7]
   // Phones open their own share sheet, with WhatsApp in it. Closing it is not a failure.
   const sendable = touch && !!navigator.share
@@ -29,21 +31,21 @@ export function FriendsHud({ touch }: { touch: boolean }) {
   const copy = () => navigator.clipboard?.writeText(link).then(() => setCopied('yes'), () => setCopied('no')) ?? setCopied('no')
   return (
     <>
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-4 pr-24">
-        <div className="w-fit max-w-full rounded-xl bg-ink/80 px-4 py-3 text-white shadow-md">
+      <div className={`pointer-events-none absolute inset-x-0 top-0 z-10 ${touch ? 'p-3 pr-28' : 'p-4 pr-24'}`}>
+        <div className={`w-fit max-w-full rounded-xl text-white ${small ? 'bg-ink/70 px-3' : 'bg-ink/80 px-4 py-3 shadow-md'}`}>
           <p className="flex flex-wrap items-baseline gap-x-4 tabular-nums">
             <span className="font-extrabold">{day?.slice(0, 3)} {clock(daytime.minutes)}</span>
-            <button className="pointer-events-auto -my-3 min-h-12 text-sm font-semibold underline underline-offset-4" aria-expanded={listed} onClick={(e) => { e.currentTarget.blur(); setListed(!listed) }}>{people.length} of 8 here</button>
+            <button className={`pointer-events-auto ${small ? 'min-h-11' : '-my-3 min-h-12'} text-sm font-semibold underline underline-offset-4`} aria-expanded={listed} onClick={(e) => { e.currentTarget.blur(); setListed(!listed) }}>{people.length} of 8 here</button>
           </p>
           {listed && <ul className="mt-1 text-sm">
             {people.map((p) => <li key={p.slot} className={p.away ? 'text-white/60' : ''}>{nameOf(p.nick)}{p.slot === slot ? ' (you)' : p.away ? ' (reconnecting)' : ''}</li>)}
           </ul>}
-          <button className="pointer-events-auto mt-2 min-h-12 w-full rounded-full bg-sun px-5 font-bold text-ink" onClick={sendable ? send : copy}>{copied === 'yes' ? 'Link copied' : sendable ? 'Invite friends' : 'Copy link for friends'}</button>
+          {(!small || people.length < 2) && <button className={`pointer-events-auto w-full rounded-full bg-sun px-5 ${small ? 'mb-2 min-h-11 text-sm' : 'mt-2 min-h-12'} font-bold text-ink`} onClick={sendable ? send : copy}>{copied === 'yes' ? 'Link copied' : sendable ? 'Invite friends' : 'Copy link for friends'}</button>}
           {copied === 'no' && <input readOnly aria-label="Link for friends" value={link} className="pointer-events-auto mt-2 h-12 w-full rounded bg-white px-2 text-sm text-ink select-text" onFocus={(e) => e.target.select()} />}
         </div>
-        {street && <p className="mt-2 w-fit rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 text-sm font-bold text-white shadow">{street}</p>}
+        {street && <p key={touch ? street : ''} style={touch ? { animationDuration: '3.5s' } : undefined} className={`${touch ? 'note' : ''} mt-2 w-fit rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 text-sm font-bold text-white shadow`}>{street}</p>}
       </div>
-      {phase === 'lost' && <p role="status" className="absolute inset-x-4 top-1/3 z-20 mx-auto w-fit rounded-lg bg-white px-4 py-2.5 font-semibold shadow-lg">Connection lost. Trying to get you back…</p>}
+      {phase === 'lost' && <p role="status" className={`absolute inset-x-4 z-20 mx-auto w-fit rounded-lg bg-white font-semibold shadow-lg ${touch ? 'top-28 px-3 py-1.5 text-sm' : 'top-1/3 px-4 py-2.5'}`}>Connection lost. Trying to get you back…</p>}
       <div className={`pointer-events-none absolute right-5 bottom-[max(2rem,env(safe-area-inset-bottom))] z-10 flex flex-col items-end gap-3 ${touch ? 'max-w-[calc(100%-12.5rem)]' : 'max-w-sm'}`}>
         {talking && (
           <div role="group" aria-label="Things to say" className="pointer-events-auto flex max-h-[46vh] flex-wrap justify-end gap-2 overflow-y-auto">
