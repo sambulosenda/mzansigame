@@ -3,10 +3,10 @@
     python3 pipeline/people.py <makehuman data folder>
 
 The folder is /usr/share/makehuman/data from the Debian and Ubuntu package `makehuman-data`. It isn't committed.
-Needs numpy, scipy, pillow and fast-simplification. Writes public/people/people.bin and the pictures beside it.
+Needs numpy, scipy, pillow and fast-simplification. Writes public/people/people.json and the pictures beside it.
 """
+import base64
 import json
-import struct
 import sys
 from pathlib import Path
 
@@ -521,7 +521,7 @@ def main():
 
 def save():
     OUT.mkdir(parents=True, exist_ok=True)
-    head, blob = {'shift': SHIFT}, bytearray()
+    head, blob = {}, bytearray()
     for name, levels in PIECES.items():
         head[name] = []
         for p in levels:
@@ -534,9 +534,8 @@ def save():
             blob += np.round(p['nor'] * 127).astype('i1').tobytes()
             blob += np.stack([p['part'], np.round(p['much'] * 127)], 1).astype('i1').tobytes()
             blob += b'\0' * (-len(blob) % 4)
-    text = json.dumps(head, separators=(',', ':')).encode()
-    text += b' ' * (-len(text) % 4)
-    (OUT / 'people.bin').write_bytes(struct.pack('<I', len(text)) + text + blob)
+    # Kept as JSON, because some hosts only hand out unknown kinds of file as downloads.
+    (OUT / 'people.json').write_text(json.dumps({'shift': SHIFT, 'pieces': head, 'data': base64.b64encode(blob).decode()}, separators=(',', ':')))
     rgba = np.concatenate([encoded(ATLAS.rgb), ATLAS.a[..., None]], 2)
     im = Image.fromarray((rgba.clip(0, 1) * 255 + 0.5).astype(np.uint8), 'RGBA')
     im.save(OUT / 'people.webp', quality=82, alpha_quality=70, method=5)

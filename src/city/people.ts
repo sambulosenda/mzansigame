@@ -12,12 +12,14 @@ type People = { pieces: Map<string, [Level, Level]>; shift: Record<string, Shift
 
 let people: People | null = null
 
-/** Takes in `people.bin`. Bodies can be built once this is done. */
-export function readPeople(buffer: ArrayBuffer) {
-  const size = new DataView(buffer).getUint32(0, true)
-  const { shift, ...pieces } = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, size))) as { shift: Record<string, Shift> } & Record<string, [number, number, number][]>
+/** `people.json`. `data` is every piece's numbers, one after the other, in base 64. */
+export type PeopleFile = { shift: Record<string, Shift>; pieces: Record<string, [number, number, number][]>; data: string }
+
+/** Takes in the file. Bodies can be built once this is done. */
+export function readPeople({ shift, pieces, data }: PeopleFile) {
+  const { buffer } = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
   const level = ([count, corners, from]: [number, number, number]): Level => {
-    let at = 4 + size + from
+    let at = from
     const take = (bytes: number) => { at += bytes; return at - bytes }
     return {
       count, position: new Int16Array(buffer, take(count * 6), count * 3), uv: new Uint16Array(buffer, take(count * 4), count * 2), index: new Uint16Array(buffer, take(corners * 2), corners),

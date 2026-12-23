@@ -2,4 +2,4 @@
 import { readFileSync } from 'node:fs'
 import { readPeople } from '../src/city/people'
 
-readPeople(new Uint8Array(readFileSync('public/people/people.bin')).buffer)
+readPeople(JSON.parse(readFileSync('public/people/people.json', 'utf8')))

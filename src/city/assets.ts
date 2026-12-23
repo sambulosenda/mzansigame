@@ -59,9 +59,9 @@ async function loadSky(from: string) {
 }
 
 async function loadBodies() {
-  const response = await fetch('./people/people.bin')
-  if (!response.ok) throw new Error(`people.bin: ${response.status}`)
-  readPeople(await response.arrayBuffer())
+  const response = await fetch('./people/people.json')
+  if (!response.ok) throw new Error(`people.json: ${response.status}`)
+  readPeople(await response.json())
 }
 
 export async function loadAssets(progress: (done: number) => void) {
