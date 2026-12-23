@@ -3,7 +3,9 @@ import { compass } from '../life/compass'
 import type { SpotId } from '../life/places'
 import { DAYS, FARE, RENT, clock, goal, rand } from '../life/rules'
 import { forecast } from '../life/weather'
-import { rank, use, useLife } from '../life/store'
+import { gathering, isFirstThursday } from '../life/nights'
+import { isDone, tasksFor } from '../life/tasks'
+import { open, rank, use, useLife } from '../life/store'
 import { STOPS } from '../life/route'
 import { input, useGame } from '../store'
 import { LifePanel } from './LifePanel'
@@ -11,10 +13,12 @@ import { LifePanel } from './LifePanel'
 export const BUTTON = 'min-h-12 rounded-full bg-sun px-6 font-bold text-ink shadow-md disabled:opacity-50'
 
 export function LifeHud({ touch }: { touch: boolean }) {
-  const life = useLife((s) => s.life)!, note = useLife((s) => s.note), dawn = useLife((s) => s.dawn), panel = useLife((s) => s.panel), canSave = useLife((s) => s.canSave)
+  const life = useLife((s) => s.life)!, note = useLife((s) => s.note), dawn = useLife((s) => s.dawn), panel = useLife((s) => s.panel), canSave = useLife((s) => s.canSave), won = useLife((s) => s.won)
   const street = useGame((s) => s.street)
   const { outage, windy } = forecast(life.week, life.day)
   const news = !outage || life.time >= outage.to ? '' : life.time >= outage.from ? `Power off until ${clock(outage.to)}` : `Load-shedding ${clock(outage.from)} to ${clock(outage.to)}`
+  const tasks = tasksFor(life.week, life.day), done = tasks.filter((t) => isDone(t, life.did)).length
+  const night = isFirstThursday(life.week, life.day) && life.time < 21 * 60 ? (gathering(life.week, life.day, life.time) > 0 ? 'First Thursdays until 21:00' : 'First Thursdays from 17:00') : ''
   const low = life.cash < RENT && !life.rentPaid
   return (
     <>
@@ -30,13 +34,16 @@ export function LifeHud({ touch }: { touch: boolean }) {
           </div>
         </div>
         {!panel && <Target text={goal(life).text} />}
-        {(news || windy) && !panel && <p className="mt-2 flex flex-wrap gap-2 text-sm font-semibold">{news && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">{news}</span>}{windy && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">South-easter blowing</span>}</p>}
+        {!panel && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
+          {!life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Today’s tasks, ${done} of ${tasks.length} done`} onClick={(e) => { e.currentTarget.blur(); if (useLife.getState().riding < 0) open('today') }}>Today {tasks.map((t) => <span key={t.text} aria-hidden="true" className={`size-3 rounded-full border-2 border-[#2e7d4f] ${isDone(t, life.did) ? 'bg-[#2e7d4f]' : ''}`} />)}</button>}
+          {night && <span className="rounded bg-[#8c1f5c] px-2.5 py-1 text-white">{night}</span>}{news && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">{news}</span>}{windy && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">South-easter blowing</span>}</div>}
         {street && !panel && <p className="mt-2 w-fit rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 text-sm font-bold text-white shadow">{street}</p>}
         {!canSave && <p className="mt-2 w-fit rounded bg-ink/80 px-2.5 py-1 text-sm text-white">This browser won’t save your progress.</p>}
       </div>
       {!panel && !life.report && <Action touch={touch} />}
       <LifePanel />
       {note && <p key={note.id} role="status" className="note pointer-events-none absolute inset-x-4 top-52 z-20 mx-auto w-fit max-w-sm rounded-lg bg-white px-4 py-2.5 text-center font-semibold shadow-lg">{note.text}</p>}
+      {won && <p key={won.id} role="status" className="note pointer-events-none absolute inset-x-4 top-[17.5rem] z-20 mx-auto w-fit max-w-sm rounded-lg bg-[#2e7d4f] px-4 py-2.5 text-center font-bold text-white shadow-lg">{won.text}</p>}
       {dawn && <div key={dawn.id} className="dawn pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-black text-3xl font-bold text-white">{dawn.text}</div>}
     </>
   )
@@ -73,7 +80,7 @@ function Target({ text }: { text: string }) {
   )
 }
 
-const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', dorm: 'Go into the dorm', cafe: 'Buy food', clothes: 'Look at clothes', furniture: 'Look at furniture', fruit: 'Buy a snack', stall: 'Work a shift', crew: 'Work as the gaatjie', cart: 'Work as the barista' }
+const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', dorm: 'Go into the dorm', cafe: 'Buy food', clothes: 'Look at clothes', furniture: 'Look at furniture', fruit: 'Buy a snack', stall: 'Work a shift', crew: 'Work as the gaatjie', cart: 'Work as the barista', braai: 'Buy something to eat', band: 'Tip the band R10' }
 
 /** The one button for whatever is in reach. E or Enter presses it too. */
 function Action({ touch }: { touch: boolean }) {
@@ -87,10 +94,11 @@ function Action({ touch }: { touch: boolean }) {
   } else if (taxiHere) { text = `Get in for ${rand(FARE)}`; act = () => rank.board(waiting) }
   else if (waiting >= 0) hint = 'Waiting for a taxi. Stay by the sign.'
   else if (near) {
-    text = VERBS[near] ?? (near.startsWith('table') ? 'Sit down' : 'Wait for a taxi')
+    text = VERBS[near] ?? (near.startsWith('table') ? 'Sit down' : near.startsWith('gallery') ? 'Look at the pictures' : 'Wait for a taxi')
     if (near === 'home' && life?.lodging === 'dorm') text = `Get your room back for ${rand(RENT)}`
     if (near.startsWith('stop')) hint = Number(near.slice(4)) < 4 ? 'Goes up Long Street, then back down Loop' : 'Goes down Loop Street, then back up Long'
     if (near === 'crew') hint = 'Call people in, collect fares, give change'
+    if (near.startsWith('gallery')) hint = life?.did.includes(near) ? 'You’ve been here tonight, but look as long as you like' : 'Two pictures, and the stories behind them'
     if (near === 'cart') hint = 'Take orders, make coffee, earn tips'
     if (near === 'furniture') hint = 'See each piece in your own room before you buy it'
     act = () => use(near)

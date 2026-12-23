@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef } from 'react'
 import { SKY, WIND } from '../city/daylight'
 import type { City } from '../city/data'
 import type { Places } from '../life/places'
+import { BAND, mallAt } from '../life/mall'
+import { gathering } from '../life/nights'
 import { fullness } from '../life/Restaurant'
 import { inRoom, say, useLife } from '../life/store'
 import type { Panel } from '../life/store'
@@ -31,6 +33,10 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     return all.slice(0, 5)
   }, [city])
   const doors = useMemo(() => places.music.map((m) => ({ ...m, spot: { x: m.at[0], y: city.ground.heightAt(...m.at) + 2, z: m.at[1] } })), [city, places])
+  const night = useMemo(() => {
+    const here = (s: number, t: number): At => { const [x, z] = mallAt(s, t); return { x, y: city.ground.heightAt(x, z) + 1.3, z } }
+    return { band: here(BAND.s, BAND.t), talk: [here(15, 1), here(38, -1), here(58, 0)] }
+  }, [city])
   const generator = useMemo(() => { const [x, z] = city.venue?.outside ?? [0, 0]; return { x, y: city.ground.heightAt(x, z) + 0.6, z } }, [city])
   const above = (x: number, z: number, up: number): At => ({ x, y: city.ground.heightAt(x, z) + up, z })
 
@@ -105,6 +111,11 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     keep('generator', 'engine', !powered && full && city.venue && far(generator) < 60 ? 0.5 : 0, { at: generator, near: 4, fade: 1.8, rate: 1.35 })
     crowd.forEach((at, i) => keep(`crowd${i}`, 'chatter', far(at) < 150 ? 0.95 * market(h) : 0, { at, near: 6, fade: 1.6, rate: 0.94 + i * 0.03 }))
     doors.forEach((m, i) => keep(`door${i}`, m.tune, far(m.spot) < 90 ? m.when === 'shop' ? (powered ? 0.4 * shopMusic(h) : 0) : m.when === 'bar' ? (powered ? 0.75 * barMusic(h) : 0) : dining || !full ? 0 : 0.5 : 0, { at: m.spot, near: 3.5, fade: 2, muffle: m.when === 'shop' ? 2600 : 1300 }))
+
+    // First Thursdays: the band, and a street full of talk.
+    const { life } = useLife.getState(), busyNight = life ? gathering(life.week, life.day, life.time) : 0
+    keep('band', 'marimba', busyNight > 0 && far(night.band) < 90 ? 0.8 * Math.min(1, busyNight * 2) : 0, { at: night.band, near: 4, fade: 1.6 })
+    night.talk.forEach((at, i) => keep(`night${i}`, 'chatter', busyNight > 0 && far(at) < 110 ? 0.85 * busyNight : 0, { at, near: 6, fade: 1.6, rate: 0.96 + i * 0.04 }))
 
     // Inside the restaurant its music and talk are all around you.
     keep('song', 'goema', dining && !home && full ? 0.2 : 0, { indoors: true })

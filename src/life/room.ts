@@ -1,6 +1,7 @@
 /** The player's rented room: a real window with the real mountain behind it, set above the rooftops. */
 import type { BufferGeometry } from 'three'
 import type { City } from '../city/data'
+import { isPicture } from './art'
 import { Mesher, hex, shade } from '../city/mesher'
 import type { Rgb, V3 } from '../city/mesher'
 import { LAYER } from '../city/surfaces'
@@ -15,7 +16,7 @@ const WIDE = 4.4, DEEP = 4.2, HIGH = 2.95
 
 /** Where the player stands, which way they face, and the camera for it. */
 type Stand = { at: V3; face: Pt; eye: V3; look: V3 }
-export type RoomView = { geometry: BufferGeometry; eye: V3; look: V3; lamp: V3; /** Where to look to see each thing. */ spots: Record<RoomSlot, V3>; /** For dressing on a wide screen, and on a phone, which needs the camera further back. */ stand: Stand; tall: Stand }
+export type RoomView = { geometry: BufferGeometry; frame: V3[]; eye: V3; look: V3; lamp: V3; /** Where to look to see each thing. */ spots: Record<RoomSlot, V3>; /** For dressing on a wide screen, and on a phone, which needs the camera further back. */ stand: Stand; tall: Stand }
 
 export function buildRoom(city: City, near: Pt, decor: Decor): RoomView {
   const m = new Mesher(), out: Pt = [Math.sin(BEARING), -Math.cos(BEARING)], axis: Pt = [-out[1], out[0]]
@@ -99,6 +100,9 @@ export function buildRoom(city: City, near: Pt, decor: Decor): RoomView {
     box(-side + 0.035, 1.39, 0.7, [0.03, 0.52, 0.77], hex(colourOf(decor, 'print')))
     box(-side + 0.05, 1.39, 0.7, [0.03, 0.2, 0.77], hex(0x5c6b52))
     box(-side + 0.055, 1.59, 0.7, [0.03, 0.12, 0.5], hex(0x6d6a60))
+  } else if (isPicture(decor.print)) {
+    box(-side + 0.02, 1.2, 0.7, [0.04, 0.86, 1.1], DARK, LAYER.planks)
+    box(-side + 0.035, 1.23, 0.7, [0.04, 0.8, 1.04], hex(colourOf(decor, 'print')), LAYER.stucco)
   } else if (decor.print) {
     box(-side + 0.02, 1.22, 0.7, [0.04, 1.0, 0.8], WOOD, LAYER.planks)
     box(-side + 0.035, 1.27, 0.7, [0.04, 0.9, 0.7], hex(colourOf(decor, 'print')), LAYER.stucco)
@@ -169,8 +173,10 @@ export function buildRoom(city: City, near: Pt, decor: Decor): RoomView {
     const x = es - s, z = et - t, far = Math.hypot(x, z)
     return { at: at(s, 0.02, t), face: [(axis[0] * x + out[0] * z) / far, (axis[1] * x + out[1] * z) / far], eye: at(es, 1.35, et), look: at(s, look, t) }
   }
+  /** Corners of a gallery picture, from the bottom left as you face it. */
+  const frame = [[-0.46, 1.285], [0.46, 1.285], [0.46, 1.975], [-0.46, 1.975]].map(([t, y]) => at(-side + 0.06, y, 0.7 + t))
   return {
-    geometry: m.build(), eye: at(0.75, 1.3, back + 0.25), look: middle, lamp: at(0.2, HIGH - 0.45, -0.2),
+    geometry: m.build(), frame, eye: at(0.75, 1.3, back + 0.25), look: middle, lamp: at(0.2, HIGH - 0.45, -0.2),
     spots: { bed: at(-1.4, 0.7, 0.7), walls: at(-1.3, 1.5, front), rug: at(0.05, 0.1, 0.6), print: at(-side, 1.5, 0.7), plant: at(0.7, 1.15, front), lamp: at(-0.9, 1.15, 1.35), chair: at(0.42, 0.6, 1.0), cooker: at(side - 0.3, 0.85, 0.4), lights: at(0.05, 2.35, front), music: at(1.1, 0.9, 1.55) },
     stand: stand([-0.2, 0.35], [0.85, back + 0.2], 0.95),
     tall: stand([-0.55, 0.6], [side - 0.25, back + 0.2], 0.9),

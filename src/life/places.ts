@@ -6,9 +6,11 @@ import { OUT, cartAt } from '../city/cart'
 import { createPath } from '../city/props'
 import { CHAIR, TABLES } from '../city/venue'
 import type { Venue } from '../city/venue'
+import { GALLERIES } from './nights'
+import { ACROSS, BAND, BOARD, BRAAI, HANGS, mallAt, wallAt } from './mall'
 import { STOPS, buildLoop } from './route'
 
-export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cart' | 'cafe' | 'fruit' | 'eat' | 'clothes' | 'furniture' | `table${number}` | `stop${number}`
+export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cart' | 'cafe' | 'fruit' | 'eat' | 'clothes' | 'furniture' | 'braai' | 'band' | `gallery${number}` | `table${number}` | `stop${number}`
 export type Spot = {
   id: SpotId
   label: string
@@ -49,6 +51,13 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     const { d, wait } = loop.stops[BASE], a = loop.path.sample(d), p = loop.path.sample(d + 8.5), out = (wait[0] - a.x) * a.dz - (wait[1] - a.z) * a.dx
     return { at: city.collider.resolve(p.x + p.dz * out, p.z - p.dx * out, 0.4), face: [p.dz, -p.dx] as Pt }
   })()
+  /** First Thursdays, in the Church Street mall. */
+  const walls = HANGS.map(({ s, side }) => wallAt(city.collider.solidAt, s, side))
+  const night: Spot[] = [
+    ...HANGS.map(({ s, side }, i): Spot => ({ id: `gallery${i}`, label: GALLERIES[i].name, at: mallAt(s, (walls[i] - BOARD - 2) * side), face: [ACROSS[0] * side, ACROSS[1] * side] })),
+    { id: 'braai', label: 'Boerie rolls', at: mallAt(BRAAI.s + 0.2, BRAAI.t + 1.6), face: [-ACROSS[0], -ACROSS[1]] },
+    { id: 'band', label: 'Marimba band', at: mallAt(BAND.s, BAND.t - 2), face: ACROSS },
+  ]
   const spots: Spot[] = [
     ...(venue ? [
       { id: 'eat', label: 'Mama Zola’s', at: venue.outside, face: venue.into, reach: 0 } as Spot,
@@ -63,6 +72,7 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     { id: 'crew', label: 'Uncle Faiez’s taxi', ...crew },
     { id: 'cart', label: 'Lindiwe’s coffee cart', at: cartAt(0.3, 1.5), face: [-OUT[0], -OUT[1]] },
     { id: 'fruit', label: 'Fruit and snacks', at: fruit.at(0, 2.1), face: [-fruit.out[0], -fruit.out[1]] },
+    ...night,
     ...loop.stops.map((s, i): Spot => { const p = loop.path.sample(s.d); return { id: `stop${i}`, label: `Taxi: ${s.name}`, at: s.wait, face: [-p.dz, p.dx] } }),
   ]
   /** Doorways with music coming out: the café's radio, a shop, and bars that open for the evening. */
@@ -71,7 +81,11 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     { at: door(806).at, tune: 'goema', when: 'shop' }, { at: door(470).at, tune: 'marimba', when: 'shop' },
     { at: door(610).at, tune: 'piano', when: 'bar' }, { at: door(905).at, tune: 'marimba', when: 'bar' }, { at: door(1020).at, tune: 'piano', when: 'bar' },
   ]
-  return { loop, spots, music, work, fruit, spot: (id: SpotId) => spots.find((s) => s.id === id)! }
+  /** Places worth a walk, for the daily tasks. */
+  const sights: { mark: string; at: Pt; within: number }[] = [
+    { mark: 'see:square', at: work.at(0, 6), within: 22 }, { mark: 'see:top', at: loop.stops[3].wait, within: 28 }, { mark: 'see:mall', at: mallAt(54, 0), within: 8 },
+  ]
+  return { loop, walls, sights, spots, music, work, fruit, spot: (id: SpotId) => spots.find((s) => s.id === id)! }
 }
 export type Places = ReturnType<typeof findPlaces>
 

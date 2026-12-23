@@ -7,6 +7,9 @@ import { walkLine } from './props'
 
 export type LampPost = { foot: V3; /** Unit step from the post towards the road. */ over: Pt; head: V3 }
 
+/** Lamps put up for an evening, such as the strings over First Thursdays. `power` is a share of a street lamp's. */
+export const festive: { at: V3; power: number }[] = []
+
 /** Down both sides of Long Street in turn. */
 export function lampPosts(city: City): LampPost[] {
   const out: LampPost[] = []

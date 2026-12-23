@@ -1,12 +1,14 @@
 /** Clothes and furniture you can buy. Only names, prices and choices in here, so a server can check a purchase with the same list. */
 
+import { GALLERIES, PRINT } from './nights'
+
 export type ClothesSlot = 'top' | 'legs' | 'shoes' | 'hat'
 export type RoomSlot = 'bed' | 'walls' | 'rug' | 'print' | 'plant' | 'lamp' | 'chair' | 'cooker' | 'lights' | 'music'
 
 /** How a piece of clothing is cut and coloured. Colours are 0xrrggbb; `print` holds the extra ones. */
 export type Cut = { style: 'tee' | 'shirt' | 'jersey' | 'hoodie' | 'jacket' | 'long' | 'shorts' | 'skirt' | 'shoe' | 'none' | 'beanie' | 'bucket' | 'cap' | 'doek'; colour: number; print?: number[] }
 export type Garment = { id: string; kind: 'clothes'; slot: ClothesSlot; name: string; price: number; cut: Cut }
-export type Piece = { id: string; kind: 'room'; slot: RoomSlot; name: string; price: number; /** Mood each morning you wake up to it. */ cosy: number; colour: number; /** What else it does. */ extra?: string }
+export type Piece = { id: string; kind: 'room'; slot: RoomSlot; name: string; price: number; /** Mood each morning you wake up to it. */ cosy: number; colour: number; /** What else it does. */ extra?: string; /** Only sold by a gallery on a First Thursday. */ gallery?: number }
 export type Thing = Garment | Piece
 
 const wear = (id: string, slot: ClothesSlot, name: string, price: number, style: Cut['style'], colour: number, print?: number[]): Garment => ({ id, kind: 'clothes', slot, name, price, cut: { style, colour, print } })
@@ -51,6 +53,7 @@ export const THINGS: Thing[] = [
   piece('chair', 'chair', 'Second-hand armchair', 420, 3, 0xb0673a),
   piece('music', 'music', 'Record player', 480, 3, 0x7a4a2c),
   piece('cooker', 'cooker', 'Two-plate cooker', 350, 1, 0xe6e4de, 'Cook cheap meals at home'),
+  ...GALLERIES.flatMap((g, gallery) => g.pictures.map((p): Piece => ({ ...piece(p.id, 'print', `“${p.name}”, a print`, PRINT, 3, 0xefe9dc), gallery }))),
 ]
 
 const BY_ID = new Map(THINGS.map((t) => [t.id, t]))

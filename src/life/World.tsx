@@ -29,12 +29,15 @@ import { Round } from './Round'
 import { findPlaces, nearestSpot, stopAt } from './places'
 import type { Places, Spot } from './places'
 import { Restaurant, dining } from './Restaurant'
+import { isPicture } from './art'
 import { buildRoom } from './room'
 import { FIRST_DECOR, furnished } from './things'
+import { nightOpen } from './nights'
+import { FirstThursday, Hung } from './FirstThursday'
 import { ahead } from './route'
 import type { Lane } from './route'
 import { RENT, goal, shiftOver } from './rules'
-import { board, hire, inRoom, rank, reachStop, save, say, tick, useLife, world } from './store'
+import { board, did, hire, inRoom, rank, reachStop, save, say, tick, useLife, world } from './store'
 import { Sound } from '../sound/Sound'
 import { TAXIS, fleet, hull, inRoad, moveCars, moveTaxis, startCars, startTaxis } from './taxis'
 import type { Taxi } from './taxis'
@@ -43,6 +46,7 @@ const walk = () => ({ phase: { value: 0 }, swing: { value: 0 }, speed: { value: 
 const STILL = walk(), SHOPPER = walk()
 const usable = (s: Spot) => {
   const { life } = useLife.getState()
+  if (s.id === 'braai' || s.id === 'band' || s.id.startsWith('gallery')) return !!life && nightOpen(life.week, life.day, life.time)
   return s.id.startsWith('table') ? !dining.busy[Number(s.id.slice(5))] : s.id !== 'dorm' || life?.lodging === 'dorm'
 }
 
@@ -82,6 +86,7 @@ export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; 
       <Restaurant city={city} assets={assets} street={street} solid={solid} still={mats.still} />
       <Round city={city} places={places} crowdMaterial={crowd} still={mats.still} />
       <Coffee city={city} solid={solid} crowd={crowd} still={mats.still} />
+      <FirstThursday city={city} places={places} solid={solid} crowd={crowd} phone={assets.phone} />
       <Shopper city={city} places={places} material={mats.shopper} />
       <Camera city={city} places={places} material={solid} />
     </>
@@ -111,6 +116,7 @@ function Clock({ places }: { places: Places }) {
       if (s.hired) say('Uncle Faiez drove on without you.')
       useLife.setState({ waiting: -1, hired: false, taxiHere: false })
     }
+    if (s.riding < 0) for (const v of places.sights) if (distance(here, v.at) < v.within) did(v.mark)
     const target = targetOf(places)
     // During a round the taxi keeps its own distance to the next stop here.
     if (target && !s.life.trip) { compass.gap = distance(here, target.at); compass.bearing = Math.atan2(target.at[0] - here[0], here[1] - target.at[1]) }
@@ -123,7 +129,8 @@ function targetOf(places: Places) {
   if (!life) return null
   const { spot } = goal(life)
   if (spot === 'home') return places.spot(life.lodging === 'dorm' && life.cash < RENT ? 'dorm' : 'home')
-  const here: Pt = [player.x, player.z], options = (spot === 'cafe' ? ['cafe', 'fruit'] as const : spot === 'shops' ? ['clothes', 'furniture'] as const : ['stall', 'crew', 'cart'] as const).map(places.spot)
+  const here: Pt = [player.x, player.z], left = places.spots.filter((s) => s.id.startsWith('gallery') && !life.did.includes(s.id))
+  const options = spot === 'gallery' && left.length ? left : (spot === 'cafe' ? ['cafe', 'fruit'] as const : spot === 'shops' ? ['clothes', 'furniture'] as const : ['stall', 'crew', 'cart'] as const).map(places.spot)
   return options.reduce((best, s) => (distance(here, s.at) < distance(here, best.at) ? s : best))
 }
 
@@ -464,5 +471,6 @@ function Camera({ city, places, material }: { city: City; places: Places; materi
       gl.shadowMap.needsUpdate = true
     }
   }, [atHome, dressing, atWork, atShop, phone, places, city, gl])
-  return room && <mesh geometry={room.geometry} material={material} castShadow receiveShadow />
+  const hung = furnished(decor, trying).print
+  return room && <><mesh geometry={room.geometry} material={material} castShadow receiveShadow />{isPicture(hung) && <Hung id={hung} at={room.frame} />}</>
 }

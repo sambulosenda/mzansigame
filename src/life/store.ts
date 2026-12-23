@@ -13,6 +13,9 @@ import { stopAt } from './places'
 import type { SpotId } from './places'
 import * as rules from './rules'
 import { forecast, news } from './weather'
+import { NIGHT, TIP, isFirstThursday, nightOpen } from './nights'
+import { ALL, BONUS, isDone, tasksFor } from './tasks'
+import { gunBetween } from '../sound/day'
 import type { Life, Meal } from './rules'
 
 const KEY = 'long-street-life'
@@ -27,7 +30,7 @@ function readSave(): Save | null {
   } catch { return null }
 }
 
-export type Panel = 'room' | 'dorm' | 'cafe' | 'fruit' | 'stall' | 'table' | 'taxi' | 'coffee' | 'clothes' | 'wardrobe' | 'furniture' | 'decor' | 'cooker' | null
+export type Panel = 'room' | 'dorm' | 'cafe' | 'fruit' | 'stall' | 'table' | 'taxi' | 'coffee' | 'clothes' | 'wardrobe' | 'furniture' | 'decor' | 'cooker' | 'gallery' | 'braai' | 'today' | null
 
 /** Screens that show the player's own room. The furniture shop does too, so you see a thing in its place before you buy it. */
 const ROOM: Panel[] = ['room', 'wardrobe', 'decor', 'cooker', 'furniture']
@@ -74,10 +77,15 @@ type State = {
   /** The restaurant table the player is sitting at, or -1, and what is on its way to them. */
   seat: number
   order: { meal: Meal; stage: 'cooking' | 'eating' } | null
+  /** The gallery being visited, and which of its two pictures is in front of you. */
+  gallery: number
+  picture: 0 | 1
+  /** A daily task that was just finished. */
+  won: { text: string; id: number } | null
 }
 
 export const useLife = create<State>(() => ({
-  ready: false, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', seat: -1, order: null, trying: null, focus: null,
+  ready: false, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, won: null,
 }))
 const get = useLife.getState, set = useLife.setState
 
@@ -164,7 +172,7 @@ export function tick(minutes: number, running: boolean) {
   const { life, riding } = get()
   if (!life || paused()) return
   const next = rules.pass(life, minutes, running && riding < 0 ? minutes * 0.07 : 0)
-  set({ life: next })
+  set({ life: gunBetween(life.day, life.time, next.time) ? rules.mark(next, 'gun') : next })
   if ((next.time >= rules.MIDNIGHT || next.energy <= 0) && riding < 0) bed(true)
 }
 
@@ -179,7 +187,7 @@ export function bed(rough = false) {
   setTimeout(() => { if (get().dawn?.id === id) set({ dawn: null }) }, 2600)
   apply(next)
   world.go(next.lodging === 'room' ? 'home' : 'dorm')
-  say(`${nights[rough ? 'rough' : life.lodging]}${forecast(next.week, next.day).windy ? ' The south-easter is blowing today.' : ''}`)
+  say(`${nights[rough ? 'rough' : life.lodging]}${forecast(next.week, next.day).windy ? ' The south-easter is blowing today.' : ''}${isFirstThursday(next.week, next.day) ? ` It’s First Thursdays: the galleries on Church Street open at ${rules.clock(NIGHT.opens)}.` : ''}`)
   save()
 }
 
@@ -204,6 +212,18 @@ export function use(id: SpotId) {
     if (!rules.storeOpen(life.time)) return say('Closed. It opens from 09:00 to 18:00.')
     if (id === 'furniture' && life.lodging === 'dorm') return say('You need a room of your own before you buy furniture.')
     return set({ panel: id, trying: null, focus: null })
+  }
+  if (id.startsWith('gallery')) {
+    const gallery = Number(id.slice(7))
+    apply(rules.visit(life, gallery))
+    return set({ panel: 'gallery', gallery, picture: 0 })
+  }
+  if (id === 'braai') return set({ panel: 'braai' })
+  if (id === 'band') {
+    if (life.did.includes('band')) return say('“Shot, my friend! Stay for another one.”')
+    if (life.cash < TIP.price) return say(`You’d like to give them ${rules.rand(TIP.price)}, but you don’t have it.`)
+    apply(rules.tipBand(life))
+    return say(`You put ${rules.rand(TIP.price)} in the hat and stayed for a song.`)
   }
   if (id.startsWith('table')) return set({ panel: 'table', seat: Number(id.slice(5)), order: null })
   if (id === 'stall') {
@@ -241,8 +261,8 @@ export function shop(meal: Meal) {
   const before = get().life
   if (!before || !rules.canMake(before, meal)) return
   buy(meal)
-  const { life } = get()
-  if (life && !rules.shopOpen(life.time)) { closePanel(); say('They’re closing up for the night.') }
+  const { life, panel } = get()
+  if (life && !(panel === 'braai' ? nightOpen(life.week, life.day, life.time) : rules.shopOpen(life.time))) { closePanel(); say('They’re closing up for the night.') }
 }
 
 /** At a table: ask for a dish, have it put down, and finish it. The bill is paid at the end. */
@@ -380,7 +400,7 @@ export const closePanel = () => {
   set({ panel: panel === 'wardrobe' || panel === 'decor' || panel === 'cooker' ? 'room' : null, seat: -1, order: null, trying: null })
   save()
 }
-export const open = (panel: 'wardrobe' | 'decor' | 'cooker') => set({ panel, trying: null, focus: null })
+export const open = (panel: 'wardrobe' | 'decor' | 'cooker' | 'today') => set({ panel, trying: null, focus: null })
 
 /** Looks at something before buying it. Things you own go straight on. */
 export function look(id: string) {
@@ -395,7 +415,7 @@ export function buyThing(id: string) {
   if (!life || !next || next === life) return
   set({ trying: null })
   apply(next)
-  say(thing(id)!.kind === 'clothes' ? 'It suits you. You’re wearing it now.' : 'Sold. It’s waiting in your room.')
+  say(thing(id)!.kind === 'clothes' ? 'It suits you. You’re wearing it now.' : id.startsWith('art') ? 'Sold! It’s hanging over your bed.' : 'Sold. It’s waiting in your room.')
 }
 export const putAway = (id: string) => { const { life } = get(); if (life) apply(rules.putAway(life, id)) }
 export const setSelf = (self: Partial<Self>) => { const { life } = get(); if (life) apply({ ...life, self: { ...life.self, ...self } }) }
@@ -420,6 +440,27 @@ useLife.subscribe((s, was) => {
   if (!outage || !what) return
   // After this change has settled, so it isn't lost under the message of whatever moved the clock.
   setTimeout(() => say(what === 'soon' ? `Load-shedding from ${rules.clock(outage.from)} to ${rules.clock(outage.to)}.` : what === 'off' ? `The power is off until ${rules.clock(outage.to)}. The robots are out too, so take care crossing.` : 'The power is back on.'))
+})
+
+/** Notes something done today, such as reaching a place. */
+export const did = (mark: string) => { const { life } = get(); if (life && !life.did.includes(mark)) apply(rules.mark(life, mark)) }
+
+// Cheers when a daily task is finished, and says when First Thursdays starts and ends.
+useLife.subscribe((s, was) => {
+  const { life } = s, old = was.life
+  if (!life || !old || life === old || life.week !== old.week || life.day !== old.day) return
+  if (life.did !== old.did) {
+    const done = tasksFor(life.week, life.day).filter((t) => isDone(t, life.did) && !isDone(t, old.did)), all = life.did.includes(ALL) && !old.did.includes(ALL)
+    if (done.length) {
+      const id = ++ids
+      set({ won: { id, text: all ? `All three done today! The street chips in ${rules.rand(BONUS)}.` : `Done: ${done[0].text}` } })
+      setTimeout(() => { if (get().won?.id === id) set({ won: null }) }, 5000)
+    }
+  }
+  if (!isFirstThursday(life.week, life.day)) return
+  const passed = (at: number) => old.time < at && life.time >= at
+  if (passed(NIGHT.opens)) setTimeout(() => say('First Thursdays has started. Follow the music to Church Street!'))
+  else if (passed(NIGHT.closes)) setTimeout(() => say('The galleries are closing up. See you next month!'))
 })
 
 addEventListener('pagehide', save)

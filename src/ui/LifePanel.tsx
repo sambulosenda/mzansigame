@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { paintPicture } from '../life/art'
+import { GALLERIES, PRINT, VISIT } from '../life/nights'
+import { BONUS, LIFT, isDone, progress, tasksFor } from '../life/tasks'
 import { BASES, BASE_PAY, CUSTOMERS, DRINKS, FINE, PERFECT, TOPS, barOver, barPay, recipe } from '../life/coffee'
 import type { Base, Top } from '../life/coffee'
 import { compass } from '../life/compass'
@@ -45,6 +48,9 @@ export function LifePanel() {
   const life = useLife((s) => s.life)!, panel = useLife((s) => s.panel)
   if (life.report) return <Report />
   if (panel === 'cafe' || panel === 'fruit') return <Food kind={panel} />
+  if (panel === 'braai') return <Sheet title="Boerie rolls" close={closePanel} closeLabel="Leave"><Menu meals={MENUS.braai} choose={shop} /></Sheet>
+  if (panel === 'gallery') return <Gallery />
+  if (panel === 'today') return <Today />
   if (panel === 'table') return <Table />
   if (panel === 'room' || panel === 'dorm') return <Bed dorm={panel === 'dorm'} />
   if (panel === 'clothes') return <Things title="Langstraat Vintage" kind="clothes" shop />
@@ -56,6 +62,51 @@ export function LifePanel() {
   if (panel === 'stall' && life.shift) return <Stall />
   if (panel === 'coffee' && life.bar) return <Cart />
   return null
+}
+
+/** The day's three small tasks. The clock stands still while you read them. */
+function Today() {
+  const life = useLife((s) => s.life)!, tasks = tasksFor(life.week, life.day), left = tasks.filter((t) => !isDone(t, life.did)).length
+  return (
+    <Sheet title={`Today, ${DAYS[life.day - 1]}`} close={closePanel}>
+      <ul className="mt-2">
+        {tasks.map((t) => {
+          const done = isDone(t, life.did)
+          return (
+            <li key={t.text} className="flex min-h-14 items-center gap-3 border-b border-slate-200 py-2 last:border-0">
+              <svg viewBox="0 0 24 24" className="size-7 shrink-0" role="img" aria-label={done ? 'Done' : 'Not done yet'}><circle cx="12" cy="12" r="10" fill={done ? '#2e7d4f' : 'none'} stroke="#2e7d4f" strokeWidth="2" />{done && <path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />}</svg>
+              <span><span className={`block font-bold ${done ? 'text-slate-500 line-through' : ''}`}>{t.text}</span><span className="text-sm text-slate-600">{t.need > 1 && !done ? `${progress(t, life.did)} of ${t.need}. ` : ''}{t.hint}</span></span>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="mt-3 text-sm text-slate-700">{left ? `Each one lifts your mood by ${LIFT}. Finish all three and the street chips in ${rand(BONUS)}. New ones tomorrow.` : 'All done. You’ll have three new ones tomorrow.'}</p>
+      {life.stamps > 0 && <p className="mt-1 text-sm font-bold">Full days so far: {life.stamps}</p>}
+    </Sheet>
+  )
+}
+
+function Painting({ id, className }: { id: string; className: string }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => { const c = ref.current?.getContext('2d'); if (c) paintPicture(c, id, 0, 0, 160, 120) }, [id])
+  return <canvas ref={ref} width={160} height={120} aria-hidden="true" className={className} />
+}
+
+/** Looking at a gallery's two pictures on a First Thursday. The picture itself hangs in the street behind this. */
+function Gallery() {
+  const life = useLife((s) => s.life)!, n = useLife((s) => s.gallery), k = useLife((s) => s.picture), { name, pictures } = GALLERIES[n], p = pictures[k], mine = has(life, p.id)
+  return (
+    <Sheet title={name} close={closePanel} closeLabel="Leave" low>
+      <p className="mt-3 text-lg leading-tight font-bold">{p.name}</p>
+      <p className="text-slate-600">{p.artist}</p>
+      <p className="mt-2 leading-snug">{p.about}</p>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <button className="min-h-12 rounded-full bg-slate-200 px-4 font-bold" onClick={() => useLife.setState({ picture: k ? 0 : 1 })}>See the other one</button>
+        <button className={BUTTON} disabled={mine || life.cash < PRINT} onClick={() => buyThing(p.id)}>{mine ? 'It’s yours' : `Buy a print, ${rand(PRINT)}`}</button>
+      </div>
+      <p className="mt-3 text-sm text-slate-600">{mine ? 'It’s hanging over your bed.' : life.cash < PRINT ? `You have ${rand(life.cash)}. Looking is free.` : `A print goes over your bed. Visiting each gallery lifts your mood by ${VISIT.mood}.`}</p>
+    </Sheet>
+  )
 }
 
 function Food({ kind }: { kind: 'cafe' | 'fruit' }) {
@@ -118,7 +169,7 @@ const swatch = (colour: number) => `#${colour.toString(16).padStart(6, '0')}`
 /** The clothes and furniture shops, and changing what you already own. Tapping something shows it straight away. */
 function Things({ title, kind, shop = false }: { title: string; kind: Thing['kind']; shop?: boolean }) {
   const life = useLife((s) => s.life)!, trying = useLife((s) => s.trying)
-  const list = THINGS.filter((t) => t.kind === kind && (shop ? t.price > 0 : has(life, t.id))), wanted = trying ? thing(trying) : undefined
+  const list = THINGS.filter((t) => t.kind === kind && (shop ? t.price > 0 && (t as Piece).gallery === undefined : has(life, t.id))), wanted = trying ? thing(trying) : undefined
   const inUse = (t: Thing) => (t.kind === 'clothes' ? life.outfit[t.slot] : life.decor[t.slot]) === t.id
   const slots = [...new Set(list.map((t) => t.slot))], left = wanted ? life.cash - wanted.price : 0
   const does = (t: Thing) => (t.kind === 'clothes' ? `Mood +${lift(t)} when you buy it` : [(t as Piece).cosy ? `Mood +${(t as Piece).cosy} every morning` : '', (t as Piece).extra ?? ''].filter(Boolean).join('. '))
@@ -141,7 +192,7 @@ function Things({ title, kind, shop = false }: { title: string; kind: Thing['kin
                 <li key={t.id}>
                   <button aria-pressed={shop ? trying === t.id : on} className={`${ROW} -mx-2 w-[calc(100%+1rem)]! px-2 ${trying === t.id ? 'rounded-lg bg-sun/30' : ''}`} onClick={() => (away ? putAway(t.id) : look(t.id))}>
                     <span className="flex items-center gap-3">
-                      <span aria-hidden="true" className="size-8 shrink-0 rounded-full border border-slate-300" style={{ background: t.id === 'none' ? 'transparent' : swatch(t.kind === 'clothes' ? t.cut.colour : t.colour) }} />
+                      {(t as Piece).gallery !== undefined ? <Painting id={t.id} className="w-11 shrink-0 rounded-sm" /> : <span aria-hidden="true" className="size-8 shrink-0 rounded-full border border-slate-300" style={{ background: t.id === 'none' ? 'transparent' : swatch(t.kind === 'clothes' ? t.cut.colour : t.colour) }} />}
                       <span><span className="block leading-tight font-bold">{t.name}</span>{shop && !mine && <span className="text-sm leading-tight text-slate-600">{does(t)}</span>}</span>
                     </span>
                     <span className="shrink-0 font-bold">{shop && !mine ? rand(t.price) : on ? (t.kind === 'clothes' ? 'Wearing' : away ? 'Put away' : 'In use') : t.kind === 'clothes' ? 'Wear' : 'Put out'}</span>
@@ -351,7 +402,7 @@ function Dial({ target, seconds }: { target: number; seconds: number }) {
 
 function Report() {
   const { report, lodging, time } = useLife((s) => s.life)!, r = report!, canSave = useLife((s) => s.canSave)
-  const lines: [string, number][] = [['Earned', r.earned], ['Food', -r.food], ['Taxis', -r.taxi], ['Dorm', -r.bed], ['Rent', -r.rent], ['Clothes and furniture', -(r.things ?? 0)]]
+  const lines: [string, number][] = [['Earned', r.earned], ['Food', -r.food], ['Taxis', -r.taxi], ['Dorm', -r.bed], ['Rent', -r.rent], ['Daily tasks', r.bonus ?? 0], ['Shopping and tips', -(r.things ?? 0)]]
   return (
     <Sheet title={r.kept ? `You made it through week ${r.week}` : `Week ${r.week}: you lost the room`}>
       <p className="mt-1 text-slate-700">{r.kept ? 'The rent is paid and the room is yours for another week.' : `You couldn’t pay the ${rand(RENT)} rent. You have a dorm bed for ${rand(DORM)} a night until you can pay a week up front.`}</p>

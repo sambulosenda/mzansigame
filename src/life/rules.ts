@@ -8,6 +8,8 @@ import * as gaatjie from './gaatjie'
 import type { Change, Trip } from './gaatjie'
 import { GOODS, answer, meet } from './haggle'
 import type { Answer, Customer } from './haggle'
+import { TIP, VISIT, isFirstThursday, nightOpen } from './nights'
+import { ALL, BONUS, LIFT, ate, isDone, tasksFor } from './tasks'
 import { FIRST_DECOR, FIRST_OUTFIT, FIRST_SELF, canPutAway, cosiness, lift, thing, tidy } from './things'
 import type { Decor, Outfit, Self } from './things'
 import { powerOn } from './weather'
@@ -22,10 +24,10 @@ export const CART = { opens: 6.5 * 60, lastStart: 14 * 60, minutesEach: 29 }
 export const FIT = { food: 12, energy: 30 }
 const BEDTIME = 18 * 60
 
-export type Kind = 'wage' | 'food' | 'taxi' | 'rent' | 'bed' | 'things'
+export type Kind = 'wage' | 'food' | 'taxi' | 'rent' | 'bed' | 'things' | 'bonus'
 export type Entry = { day: number; kind: Kind; amount: number }
 export type Shift = { served: number; customer: Customer; sales: number[]; lost: number }
-export type Week = { week: number; earned: number; food: number; taxi: number; rent: number; bed: number; /** Clothes and furniture. Missing from older saves. */ things?: number; kept: boolean; cash: number }
+export type Week = { week: number; earned: number; food: number; taxi: number; rent: number; bed: number; /** Clothes and furniture. Missing from older saves. */ things?: number; /** For finishing all three daily tasks. Missing from older saves. */ bonus?: number; kept: boolean; cash: number }
 
 export type Life = {
   v: 1
@@ -53,6 +55,10 @@ export type Life = {
   self: Self
   /** What stands in the room. It waits in storage while the room is lost. */
   decor: Decor
+  /** What the player has done today, for the daily tasks and First Thursdays. */
+  did: string[]
+  /** Days on which all three tasks were finished. */
+  stamps: number
   /** Every change to `cash` this week. */
   ledger: Entry[]
   /** Set when a week ends, until the player has read it. */
@@ -61,7 +67,7 @@ export type Life = {
 
 export const newLife = (seed: number): Life => ({
   v: 1, seed: seed >>> 0, week: 1, day: 1, time: WAKE + 30, cash: START_CASH, food: 55, energy: 90, mood: 60,
-  lodging: 'room', rentPaid: false, phoned: false, shiftsToday: 0, shift: null, trip: null, bar: null, owned: [], outfit: FIRST_OUTFIT, self: FIRST_SELF, decor: FIRST_DECOR, ledger: [], report: null,
+  lodging: 'room', rentPaid: false, phoned: false, shiftsToday: 0, shift: null, trip: null, bar: null, owned: [], outfit: FIRST_OUTFIT, self: FIRST_SELF, decor: FIRST_DECOR, did: [], stamps: 0, ledger: [], report: null,
 })
 
 const clamp = (v: number) => Math.min(100, Math.max(0, v))
@@ -70,6 +76,16 @@ const clamp = (v: number) => Math.min(100, Math.max(0, v))
 export function pay(s: Life, kind: Kind, amount: number): Life {
   if (s.cash + amount < 0) throw new Error(`Can't pay ${-amount} from ${s.cash}`)
   return { ...s, cash: s.cash + amount, ledger: [...s.ledger, { day: s.day, kind, amount }] }
+}
+
+/** Notes that something was done today, and rewards any daily task it finishes. Doing it again changes nothing. */
+export function mark(s: Life, ...marks: string[]): Life {
+  const fresh = marks.filter((m) => !s.did.includes(m))
+  if (!fresh.length) return s
+  const did = [...s.did, ...fresh], tasks = tasksFor(s.week, s.day), won = tasks.filter((t) => isDone(t, did) && !isDone(t, s.did)).length
+  const next = { ...s, did, mood: clamp(s.mood + won * LIFT) }
+  if (did.includes(ALL) || !tasks.every((t) => isDone(t, did))) return next
+  return { ...pay(next, 'bonus', BONUS), did: [...did, ALL], stamps: s.stamps + 1 }
 }
 
 /** Lets time go by and the needs run down. `effort` is extra energy spent. Stops at midnight. */
@@ -81,7 +97,7 @@ export function pass(s: Life, minutes: number, effort = 0): Life {
 }
 
 export type Meal = { name: string; price: number; food: number; energy: number; mood: number; /** Time it takes, ten unless it says so. */ minutes?: number; /** Can't be made without electricity. */ hot?: boolean; /** What it looks like on the plate. */ dish?: 'bobotie' | 'samp' | 'hake' | 'malva' | 'tea' }
-export const MENUS: Record<'cafe' | 'fruit' | 'table' | 'cooker', Meal[]> = {
+export const MENUS: Record<'cafe' | 'fruit' | 'table' | 'cooker' | 'braai', Meal[]> = {
   cafe: [
     { name: 'Half a steak gatsby', price: 60, food: 60, energy: 4, mood: 8, hot: true },
     { name: 'Vetkoek and mince', price: 32, food: 34, energy: 2, mood: 4, hot: true },
@@ -91,6 +107,12 @@ export const MENUS: Record<'cafe' | 'fruit' | 'table' | 'cooker', Meal[]> = {
   fruit: [
     { name: 'Bag of naartjies', price: 15, food: 13, energy: 3, mood: 3 },
     { name: 'Roast mealie', price: 20, food: 22, energy: 0, mood: 2 },
+    { name: 'Cold ginger beer', price: 18, food: 4, energy: 7, mood: 5 },
+  ],
+  // Only on First Thursdays.
+  braai: [
+    { name: 'Boerewors roll', price: 45, food: 42, energy: 2, mood: 10 },
+    { name: 'Two koesisters', price: 16, food: 16, energy: 4, mood: 7 },
     { name: 'Cold ginger beer', price: 18, food: 4, energy: 7, mood: 5 },
   ],
   // Cheap, but it takes your time and needs the power on.
@@ -111,7 +133,7 @@ export const MENUS: Record<'cafe' | 'fruit' | 'table' | 'cooker', Meal[]> = {
 
 export function eat(s: Life, meal: Meal): Life {
   const t = pass(pay(s, 'food', -meal.price), meal.minutes ?? 10)
-  return { ...t, food: clamp(t.food + meal.food), energy: clamp(t.energy + meal.energy), mood: clamp(t.mood + meal.mood) }
+  return mark({ ...t, food: clamp(t.food + meal.food), energy: clamp(t.energy + meal.energy), mood: clamp(t.mood + meal.mood) }, ate(meal.name))
 }
 
 /** Too hungry to work and too poor to eat would be a dead end, so whoever you work for shares their lunch. */
@@ -168,7 +190,7 @@ export function serve(s: Life, a: Answer): { life: Life; result: ReturnType<type
 
 export function endShift(s: Life): Life {
   if (!s.shift || !shiftOver(s.shift)) return s
-  return { ...pay(s, 'wage', shiftPay(s.shift)), shift: null, shiftsToday: s.shiftsToday + 1 }
+  return mark({ ...pay(s, 'wage', shiftPay(s.shift)), shift: null, shiftsToday: s.shiftsToday + 1 }, 'stall', ...(s.shift.sales.length >= 4 ? ['stall:good'] : []))
 }
 
 export function startTrip(s: Life): Life {
@@ -203,7 +225,7 @@ export function reachStop(s: Life) {
 
 export function endTrip(s: Life): Life {
   if (!s.trip || !gaatjie.tripOver(s.trip) || s.trip.hands.length) return s
-  return { ...pay(s, 'wage', gaatjie.tripPay(s.trip)), trip: null, shiftsToday: s.shiftsToday + 1 }
+  return mark({ ...pay(s, 'wage', gaatjie.tripPay(s.trip)), trip: null, shiftsToday: s.shiftsToday + 1 }, 'taxi')
 }
 
 export function startBar(s: Life): Life {
@@ -229,10 +251,10 @@ export function handCup(s: Life, cup: Cup, at: number): { life: Life; made: Made
 
 export function endBar(s: Life): Life {
   if (!s.bar || !coffee.barOver(s.bar)) return s
-  return { ...pay(s, 'wage', coffee.barPay(s.bar)), bar: null, shiftsToday: s.shiftsToday + 1 }
+  return mark({ ...pay(s, 'wage', coffee.barPay(s.bar)), bar: null, shiftsToday: s.shiftsToday + 1 }, 'cart', ...(s.bar.lost ? [] : ['cart:good']))
 }
 
-export const boardTaxi = (s: Life): Life => pay(s, 'taxi', -FARE)
+export const boardTaxi = (s: Life): Life => mark(pay(s, 'taxi', -FARE), 'ride')
 
 /** Pays the week's rent, or a week up front to get a lost room back. */
 export const payRent = (s: Life): Life => (s.rentPaid || s.cash < RENT ? s : { ...pay(s, 'rent', -RENT), rentPaid: true, lodging: 'room' })
@@ -240,7 +262,21 @@ export const payRent = (s: Life): Life => (s.rentPaid || s.cash < RENT ? s : { .
 export const phoneHome = (s: Life): Life => {
   if (s.phoned) return s
   const t = pass(s, 20)
-  return { ...t, phoned: true, mood: clamp(t.mood + 14) }
+  return mark({ ...t, phoned: true, mood: clamp(t.mood + 14) }, 'phone')
+}
+
+/** Looks round a gallery on a First Thursday. Each one lifts your mood once a night. */
+export function visit(s: Life, gallery: number): Life {
+  const m = `gallery${gallery}`
+  if (!nightOpen(s.week, s.day, s.time) || s.did.includes(m)) return s
+  const t = pass(s, VISIT.minutes, 1)
+  return mark({ ...t, mood: clamp(t.mood + VISIT.mood) }, m)
+}
+/** Puts a note in the band's hat and stays for a song, once a night. */
+export function tipBand(s: Life): Life {
+  if (!nightOpen(s.week, s.day, s.time) || s.did.includes('band') || s.cash < TIP.price) return s
+  const t = pass(pay(s, 'things', -TIP.price), TIP.minutes)
+  return mark({ ...t, mood: clamp(t.mood + TIP.mood) }, 'band')
 }
 
 export const nap = (s: Life): Life => {
@@ -278,7 +314,7 @@ function closeWeek(s: Life): Life {
   const sum = (kind: Kind) => Math.abs(paid.ledger.filter((e) => e.kind === kind).reduce((a, e) => a + e.amount, 0))
   return {
     ...paid, lodging: kept ? 'room' : 'dorm', week: s.week + 1, day: 1, rentPaid: false, ledger: [],
-    report: { week: s.week, earned: sum('wage'), food: sum('food'), taxi: sum('taxi'), rent: sum('rent'), bed: sum('bed'), things: sum('things'), kept, cash: paid.cash },
+    report: { week: s.week, earned: sum('wage'), food: sum('food'), taxi: sum('taxi'), rent: sum('rent'), bed: sum('bed'), things: sum('things'), bonus: sum('bonus'), kept, cash: paid.cash },
   }
 }
 
@@ -288,7 +324,7 @@ export function sleep(s: Life, rough = false): Life {
   const good = rough ? 65 : dorm ? 82 : 100
   const morning: Life = {
     ...bed, food: clamp(s.food - 14), energy: s.food < 10 ? good - 25 : good, mood: clamp(s.mood + (rough ? -12 : dorm ? 0 : 8 + cosiness(s.decor))),
-    time: rough ? WAKE + 120 : WAKE, phoned: false, shiftsToday: 0, shift: null, trip: null, bar: null,
+    time: rough ? WAKE + 120 : WAKE, phoned: false, shiftsToday: 0, did: [], shift: null, trip: null, bar: null,
   }
   return s.day === 7 ? closeWeek(morning) : { ...morning, day: s.day + 1 }
 }
@@ -303,10 +339,14 @@ export const STORES = { opens: 9 * 60, closes: 18 * 60 }
 export const storeOpen = (time: number) => time >= STORES.opens && time < STORES.closes
 export const shopOpen = (time: number) => time >= SHOPS.opens && time <= SHOPS.closes
 
-export type Goal = { text: string; spot: 'work' | 'cafe' | 'home' | 'shops' }
+export type Goal = { text: string; spot: 'work' | 'cafe' | 'home' | 'shops' | 'gallery' }
 /** The next useful thing to do, for the pointer on screen. */
 export function goal(s: Life): Goal {
   if (s.food < 30 && s.cash >= 20 && s.time < 21 * 60) return { text: 'Get something to eat', spot: 'cafe' }
+  if (s.energy >= 15 && isFirstThursday(s.week, s.day) && s.time >= 16.5 * 60 && s.time < 20.75 * 60) {
+    const seen = s.did.filter((m) => m.startsWith('gallery')).length
+    if (seen < 4) return { text: seen ? 'Visit another gallery' : 'It’s First Thursdays: visit a gallery', spot: 'gallery' }
+  }
   if (s.energy < FIT.energy || s.time >= BEDTIME) return { text: 'Go home and sleep', spot: 'home' }
   if (s.lodging === 'dorm' && s.cash >= RENT) return { text: 'Pay a week’s rent to get your room back', spot: 'home' }
   if (!s.rentPaid && s.cash >= RENT + 100) return { text: 'Go home and pay the rent', spot: 'home' }
@@ -339,6 +379,8 @@ export function readLife(text: string | null): Life | null {
     if (s.trip && (s.shift || !gaatjie.goodTrip(s.trip))) return null
     if (s.bar && (s.shift || s.trip || !coffee.goodBar(s.bar))) return null
     if (s.report && !numbers(s.report, ['week', 'earned', 'food', 'taxi', 'rent', 'bed', 'cash'])) return null
+    if (s.did !== undefined && !(Array.isArray(s.did) && s.did.every((d) => typeof d === 'string'))) return null
+    if (s.stamps !== undefined && !(Number.isInteger(s.stamps) && s.stamps >= 0)) return null
     return { ...blank, ...s, ...tidy(s.owned, s.outfit, s.self, s.decor) }
   } catch { return null }
 }

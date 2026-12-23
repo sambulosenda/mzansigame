@@ -100,24 +100,26 @@ function Queue({ city, material }: { city: City; material: Material }) {
   return KINDS.map((kind, k) => <instancedMesh key={kind} ref={(mesh) => { refs.current[k] = mesh }} args={[kit.shapes[k].geometry, material, EACH]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />)
 }
 
+/** Steam or smoke on a card that always faces the camera. `much` is how thick it is. */
+export const steamMaterial = () => new ShaderMaterial({
+  transparent: true, depthWrite: false, uniforms: { time: { value: 0 }, much: { value: 0 }, tint: SKY.tint },
+  vertexShader: 'varying vec2 at; void main() { at = uv; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy; gl_Position = projectionMatrix * c; }',
+  fragmentShader: `uniform float time, much; uniform vec3 tint; varying vec2 at;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+    float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+    void main() {
+      float n = noise(at * vec2(4.0, 3.0) - vec2(0.0, time * 1.7)) * 0.6 + noise(at * vec2(9.0, 6.0) - vec2(time * 0.3, time * 2.6)) * 0.4;
+      float wide = 0.08 + at.y * 0.32, a = (1.0 - smoothstep(0.2, 1.0, abs(at.x - 0.5) / wide)) * smoothstep(0.0, 0.1, at.y) * (1.0 - smoothstep(0.5, 1.0, at.y)) * smoothstep(0.2, 0.6, n);
+      gl_FragColor = vec4(vec3(0.95) * max(tint, vec3(0.25)), a * much);
+    }`,
+})
+
 /** The cup being made, the one just handed over, and the steam. */
 function Counter({ city, material }: { city: City; material: Material }) {
   const cup = useRef<Group>(null), drink = useRef<MeshStandardMaterial>(null), steam = useRef<Mesh>(null)
   const kit = useMemo(() => ({
     cup: cupGeometry(), top: new CircleGeometry(0.04, 18).rotateX(-Math.PI / 2), age: 9, served: 0,
-    puff: new PlaneGeometry(0.6, 0.9),
-    steam: new ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { time: { value: 0 }, much: { value: 0 }, tint: SKY.tint },
-      vertexShader: 'varying vec2 at; void main() { at = uv; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy; gl_Position = projectionMatrix * c; }',
-      fragmentShader: `uniform float time, much; uniform vec3 tint; varying vec2 at;
-        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
-        float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-        void main() {
-          float n = noise(at * vec2(4.0, 3.0) - vec2(0.0, time * 1.7)) * 0.6 + noise(at * vec2(9.0, 6.0) - vec2(time * 0.3, time * 2.6)) * 0.4;
-          float wide = 0.08 + at.y * 0.32, a = (1.0 - smoothstep(0.2, 1.0, abs(at.x - 0.5) / wide)) * smoothstep(0.0, 0.1, at.y) * (1.0 - smoothstep(0.5, 1.0, at.y)) * smoothstep(0.2, 0.6, n);
-          gl_FragColor = vec4(vec3(0.95) * max(tint, vec3(0.25)), a * much);
-        }`,
-    }),
+    puff: new PlaneGeometry(0.6, 0.9), steam: steamMaterial(),
   }), [])
   useEffect(() => () => { kit.cup.dispose(); kit.top.dispose(); kit.puff.dispose(); kit.steam.dispose() }, [kit])
   useFrame((_, raw) => {

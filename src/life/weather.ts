@@ -2,6 +2,8 @@
  * What is different about each day: load-shedding and the south-easter.
  * It depends only on the week and the day, so everyone in the city gets the same weather at the same time.
  */
+import { THURSDAY, isFirstThursday } from './nights'
+
 export type Outage = { from: number; to: number }
 export type Forecast = { windy: boolean; outage: Outage | null }
 
@@ -35,6 +37,8 @@ function plan(week: number): Forecast[] {
     for (const d of pick(2 + Math.floor(r() * 2))) days[d].windy = true
     for (const d of pick(2 + Math.floor(r() * 2))) days[d].outage = SLOTS[Math.floor(r() * SLOTS.length)]
   }
+  // On a First Thursday the power stays on for the evening: any cut comes over lunch instead.
+  if (isFirstThursday(week, THURSDAY) && days[THURSDAY - 1].outage) days[THURSDAY - 1].outage = SLOTS[LUNCH]
   known.set(week, days)
   return days
 }
