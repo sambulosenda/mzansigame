@@ -1,0 +1,37 @@
+import { useRef, useState } from 'react'
+import { input } from '../store'
+
+const REACH = 52
+
+export function Joystick() {
+  const [knob, setKnob] = useState<[number, number]>([0, 0])
+  const id = useRef(-1)
+  const base = useRef<HTMLDivElement>(null)
+
+  const move = (e: React.PointerEvent) => {
+    if (e.pointerId !== id.current || !base.current) return
+    const box = base.current.getBoundingClientRect()
+    let x = e.clientX - box.left - box.width / 2, y = e.clientY - box.top - box.height / 2
+    const len = Math.hypot(x, y)
+    if (len > REACH) { x *= REACH / len; y *= REACH / len }
+    input.x = x / REACH
+    input.y = -y / REACH
+    setKnob([x, y])
+  }
+  const stop = (e: React.PointerEvent) => {
+    if (e.pointerId !== id.current) return
+    id.current = -1
+    input.x = input.y = 0
+    setKnob([0, 0])
+  }
+  return (
+    <div
+      ref={base} aria-label="Walk"
+      className="absolute bottom-[max(2rem,env(safe-area-inset-bottom))] left-6 size-36 touch-none rounded-full border-2 border-white/60 bg-ink/25"
+      onPointerDown={(e) => { if (id.current !== -1) return; id.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); move(e) }}
+      onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}
+    >
+      <div className="absolute top-1/2 left-1/2 -mt-8 -ml-8 size-16 rounded-full bg-white/90 shadow-lg" style={{ transform: `translate(${knob[0]}px, ${knob[1]}px)` }} />
+    </div>
+  )
+}

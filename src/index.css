@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Avenir Next", "Segoe UI", Roboto, "Noto Sans", system-ui, sans-serif;
+  --color-ink: #13212b;
+  --color-sun: #f6b51e;
+  --color-sea: #1f6fb2;
+}
+
+html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #9cc6e4; overscroll-behavior: none; }
+body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--color-sun); outline-offset: 2px; }

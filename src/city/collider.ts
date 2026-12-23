@@ -1,0 +1,51 @@
+import { inside, nearestOnSegment } from '../shared/geometry'
+import type { Pt, Ring } from '../shared/geometry'
+
+type Solid = { ring: Ring; top: number }
+const CELL = 12
+
+/** Keeps a round player out of building footprints. */
+export function createCollider(solids: Solid[]) {
+  const cells = new Map<string, Solid[]>()
+  for (const s of solids) {
+    const xs = s.ring.map((p) => p[0]), zs = s.ring.map((p) => p[1])
+    for (let x = Math.floor((Math.min(...xs) - 1) / CELL); x <= Math.floor((Math.max(...xs) + 1) / CELL); x++)
+      for (let z = Math.floor((Math.min(...zs) - 1) / CELL); z <= Math.floor((Math.max(...zs) + 1) / CELL); z++) {
+        const key = `${x},${z}`
+        const list = cells.get(key)
+        if (list) list.push(s)
+        else cells.set(key, [s])
+      }
+  }
+  const near = (x: number, z: number) => cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? []
+
+  /** True when the point is inside a building and below its roof. */
+  const solidAt = (x: number, y: number, z: number) => near(x, z).some((s) => y < s.top && inside([x, z], s.ring))
+
+  /** Moves a circle out of any wall it overlaps, so the player slides along walls. */
+  const resolve = (x: number, z: number, radius: number): Pt => {
+    let p: Pt = [x, z]
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false
+      for (const s of near(p[0], p[1])) {
+        let best = Infinity, at: Pt = p
+        for (let i = 0; i < s.ring.length; i++) {
+          const q = nearestOnSegment(p, s.ring[i], s.ring[(i + 1) % s.ring.length])
+          const d = Math.hypot(p[0] - q[0], p[1] - q[1])
+          if (d < best) { best = d; at = q }
+        }
+        const within = inside(p, s.ring)
+        if (!within && best >= radius) continue
+        const sign = within ? -1 : 1
+        const len = best || 1
+        p = [at[0] + (sign * (p[0] - at[0]) * (radius + 0.001)) / len, at[1] + (sign * (p[1] - at[1]) * (radius + 0.001)) / len]
+        moved = true
+      }
+      if (!moved) break
+    }
+    return p
+  }
+  return { solidAt, resolve }
+}
+
+export type Collider = ReturnType<typeof createCollider>
