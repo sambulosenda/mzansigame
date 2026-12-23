@@ -1,0 +1,35 @@
+/** People sitting down: the walking body, folded once into a chair with the forearms on the table. */
+import { personGeometry } from './loft'
+import type { PersonKind } from './loft'
+import { PART } from './gait'
+
+/** Metres the hips drop from standing to sitting. */
+export const DROP = 0.4
+const HIP = 0.92 - DROP, THIGH = 0.43, KNEE = 0.49, SHOULDER = 1.42, ELBOW = 1.11
+const turn = (x: number, y: number, a: number): [number, number] => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]
+const ease = (v: number) => { const k = Math.min(1, Math.max(0, v)); return k * k * (3 - 2 * k) }
+
+export function seatedGeometry(kind: PersonKind) {
+  const g = personGeometry(kind, false), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv
+  const LEG = 1.48, LIFT = 0.62, BEND = 0.98
+  for (let i = 0; i < p.count; i++) {
+    const part = Math.abs(uv.getX(i))
+    let x = p.getX(i), y = p.getY(i), nx = n.getX(i), ny = n.getY(i)
+    if (part === PART.leg) {
+      const [ux, uy] = turn(x, y - 0.92, LEG), [kx, ky] = turn(0, -THIGH, LEG), below = ease((KNEE + 0.07 - y) / 0.14)
+      ;[nx, ny] = turn(nx, ny, LEG * (1 - below))
+      x = ux * (1 - below) + (kx + x) * below
+      y = (HIP + uy) * (1 - below) + (HIP + ky + y - KNEE) * below
+    } else if (part === PART.arm) {
+      const [ux, uy] = turn(x, y - SHOULDER, LIFT), [ex, ey] = turn(0, ELBOW - SHOULDER, LIFT), [lx, ly] = turn(x, y - ELBOW, LIFT + BEND), below = ease((ELBOW + 0.06 - y) / 0.12)
+      ;[nx, ny] = turn(nx, ny, LIFT + BEND * below)
+      x = ux * (1 - below) + (ex + lx) * below
+      y = SHOULDER - DROP + uy * (1 - below) + (ey + ly) * below
+    } else y -= DROP
+    p.setXY(i, x, y)
+    n.setXY(i, nx, ny)
+    uv.setX(i, PART.body)
+  }
+  g.computeBoundingSphere()
+  return g
+}

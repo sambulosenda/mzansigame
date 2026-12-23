@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { GOODS, middle } from '../life/haggle'
 import { DAYS, DORM, MENUS, RENT, STALL, canSleep, clock, rand, shiftOver, shiftPay } from '../life/rules'
-import { bed, buy, closePanel, doneReading, finishShift, nap, phone, rent, serve, useLife } from '../life/store'
+import type { Meal } from '../life/rules'
+import { bed, buy, closePanel, doneReading, finishShift, nap, order, phone, rent, serve, useLife } from '../life/store'
 import { BUTTON } from './LifeHud'
 
 /** A sheet along the bottom on phones and down the right on wide screens, so the 3D scene stays in view. */
@@ -35,19 +36,34 @@ export function LifePanel() {
   const life = useLife((s) => s.life)!, panel = useLife((s) => s.panel)
   if (life.report) return <Report />
   if (panel === 'cafe' || panel === 'fruit') return <Food kind={panel} />
+  if (panel === 'table') return <Table />
   if (panel === 'room' || panel === 'dorm') return <Bed dorm={panel === 'dorm'} />
   if (panel === 'stall' && life.shift) return <Stall />
   return null
 }
 
 function Food({ kind }: { kind: 'cafe' | 'fruit' }) {
+  return <Sheet title={kind === 'cafe' ? 'Corner café' : 'Fruit and snacks'} close={closePanel} closeLabel="Leave"><Menu meals={MENUS[kind]} choose={buy} /></Sheet>
+}
+
+function Table() {
+  const coming = useLife((s) => s.order)
+  return (
+    <Sheet title="Mama Zola’s" close={closePanel} closeLabel="Stand up">
+      {coming ? (
+        <p role="status" className="mt-3 pb-2 text-lg leading-snug">{coming.stage === 'cooking' ? <>“Coming right up, my darling.” Your <b>{coming.meal.name.toLowerCase()}</b> is on its way.</> : <>You take your time over the <b>{coming.meal.name.toLowerCase()}</b>.</>}</p>
+      ) : <Menu meals={MENUS.table} choose={order} />}
+    </Sheet>
+  )
+}
+
+function Menu({ meals, choose }: { meals: Meal[]; choose: (meal: Meal) => void }) {
   const life = useLife((s) => s.life)!
   return (
-    <Sheet title={kind === 'cafe' ? 'Corner café' : 'Fruit and snacks'} close={closePanel} closeLabel="Leave">
       <ul className="mt-2">
-        {MENUS[kind].map((meal) => (
+        {meals.map((meal) => (
           <li key={meal.name}>
-            <button className={ROW} disabled={life.cash < meal.price} onClick={() => buy(meal)}>
+            <button className={ROW} disabled={life.cash < meal.price} onClick={() => choose(meal)}>
               <span>
                 <span className="block font-bold">{meal.name}</span>
                 <span className="text-sm text-slate-600">{[['Food', meal.food], ['Energy', meal.energy], ['Mood', meal.mood]].filter(([, v]) => v).map(([n, v]) => `${n} +${v}`).join(', ')}</span>
@@ -57,7 +73,6 @@ function Food({ kind }: { kind: 'cafe' | 'fruit' }) {
           </li>
         ))}
       </ul>
-    </Sheet>
   )
 }
 

@@ -61,7 +61,7 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
       <LifeWorld city={city} assets={assets} street={street} solid={mats.city} />
       <Parked city={city} material={mats.city} />
       <People city={city} material={mats.crowd} />
-      <Body city={city} material={mats.player} />
+      <Body material={mats.player} />
       <RobotLights city={city} lamps={SKY.lamps} />
       <Tablecloth city={city} />
       <Mirror street={street} size={assets.phone ? 128 : 256} />
@@ -269,7 +269,7 @@ function Crowd({ city, material, path, kind, seed }: { city: City; material: Mat
 }
 
 /** The player's own body. */
-function Body({ city, material }: { city: City; material: Material }) {
+function Body({ material }: { material: Material }) {
   const ref = useRef<InstancedMesh>(null)
   const bare = useGame((s) => s.bare || s.hidden)
   const geometry = useMemo(() => personGeometry('player'), [])
@@ -277,7 +277,7 @@ function Body({ city, material }: { city: City; material: Material }) {
   useEffect(() => { ref.current?.setColorAt(0, new Color('#d8a02c')) }, [])
   useFrame(() => {
     if (!ref.current) return
-    ref.current.setMatrixAt(0, place(m, player.x, city.ground.heightAt(player.x, player.z) + player.step, player.z, Math.sin(player.facing), -Math.cos(player.facing)))
+    ref.current.setMatrixAt(0, place(m, player.x, player.y + player.step, player.z, Math.sin(player.facing), -Math.cos(player.facing)))
     ref.current.instanceMatrix.needsUpdate = true
   })
   return <group visible={!bare}><instancedMesh ref={ref} args={[geometry, material, 1]} frustumCulled={false} /><Patches of={ref} count={1} size={[1, 0.9]} /></group>

@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import type { City } from '../city/data'
 import type { Places } from '../life/places'
+import { fullness } from '../life/Restaurant'
 import { say, useLife } from '../life/store'
 import { fleet } from '../life/taxis'
 import { toWorld } from '../shared/projection'
@@ -39,6 +40,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     const got = s.life.cash - was.life.cash
     if (got) play(got > 0 ? 'coins' : 'pay', { gain: 0.5, indoors: true })
     if (s.panel !== was.panel && [s.panel, was.panel].some((p) => p === 'room' || p === 'dorm')) play('door', { gain: 0.6, indoors: true })
+    if (s.order?.stage === 'eating' && was.order?.stage === 'cooking') play('plate', { gain: 0.5, indoors: true })
     if ((s.riding >= 0) !== (was.riding >= 0)) play('slide', { gain: 0.7, indoors: true })
     if (s.taxiHere && !was.taxiHere) play('slide', { gain: 0.6, at: above(player.x, player.z, 1) })
     if (s.life.week === was.life.week && s.life.day === was.life.day && gunBetween(s.life.day, was.life.time, s.life.time)) {
@@ -63,10 +65,11 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     const gone = 0.1 - c.next
     c.next = 0.1
     const started = useGame.getState().started, { riding, waiting, panel } = useLife.getState(), h = daytime.minutes / 60
+    const dining = !!city.venue?.holds(player.x, player.z), full = fullness(daytime.minutes)
     const inRoom = panel === 'room' || panel === 'dorm'
     const yaw = view.shot ? Math.atan2(view.shot.look[0] - view.shot.eye[0], view.shot.eye[2] - view.shot.look[2]) : input.yaw
     listen(d, { x: player.x, y: player.y + EARS, z: player.z }, yaw)
-    muffle(d, !started ? 0 : inRoom ? 0.45 : riding >= 0 ? 0.6 : 1)
+    muffle(d, !started ? 0 : inRoom ? 0.45 : dining ? 0.55 : riding >= 0 ? 0.6 : 1)
     if (!started) return
 
     /** Keeps a repeating sound going at this loudness. Starts it when first heard. */
@@ -81,7 +84,11 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     keep('hum', 'hum', 0.27 * busy(h))
     keep('wind', 'wind', 0.2)
     crowd.forEach((at, i) => keep(`crowd${i}`, 'chatter', far(at) < 150 ? 0.95 * market(h) : 0, { at, near: 6, fade: 1.6, rate: 0.94 + i * 0.03 }))
-    doors.forEach((m, i) => keep(`door${i}`, m.tune, far(m.spot) < 90 ? (m.when === 'shop' ? 0.4 * shopMusic(h) : 0.75 * barMusic(h)) : 0, { at: m.spot, near: 3.5, fade: 2, muffle: m.when === 'shop' ? 2600 : 1300 }))
+    doors.forEach((m, i) => keep(`door${i}`, m.tune, far(m.spot) < 90 ? m.when === 'shop' ? 0.4 * shopMusic(h) : m.when === 'bar' ? 0.75 * barMusic(h) : dining || !full ? 0 : 0.5 : 0, { at: m.spot, near: 3.5, fade: 2, muffle: m.when === 'shop' ? 2600 : 1300 }))
+
+    // Inside the restaurant its music and talk are all around you.
+    keep('song', 'goema', dining && !inRoom && full ? 0.2 : 0, { indoors: true })
+    keep('talk', 'chatter', dining && !inRoom ? 0.5 * full : 0, { indoors: true, rate: 0.97 })
 
     let nearest = -1
     fleet.forEach((taxi, i) => {

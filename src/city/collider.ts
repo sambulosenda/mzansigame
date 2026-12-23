@@ -1,7 +1,7 @@
 import { inside, nearestOnSegment } from '../shared/geometry'
 import type { Pt, Ring } from '../shared/geometry'
 
-type Solid = { ring: Ring; top: number }
+type Solid = { ring: Ring; top: number; /** Only solid while this says so, such as a door that shuts. */ when?: () => boolean }
 const CELL = 12
 
 /** Keeps a round player out of building footprints. */
@@ -20,7 +20,7 @@ export function createCollider(solids: Solid[]) {
   const near = (x: number, z: number) => cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? []
 
   /** True when the point is inside a building and below its roof. */
-  const solidAt = (x: number, y: number, z: number) => near(x, z).some((s) => y < s.top && inside([x, z], s.ring))
+  const solidAt = (x: number, y: number, z: number) => near(x, z).some((s) => y < s.top && (!s.when || s.when()) && inside([x, z], s.ring))
 
   /** Moves a circle out of any wall it overlaps, so the player slides along walls. */
   const resolve = (x: number, z: number, radius: number): Pt => {
@@ -28,6 +28,7 @@ export function createCollider(solids: Solid[]) {
     for (let pass = 0; pass < 3; pass++) {
       let moved = false
       for (const s of near(p[0], p[1])) {
+        if (s.when && !s.when()) continue
         let best = Infinity, at: Pt = p
         for (let i = 0; i < s.ring.length; i++) {
           const q = nearestOnSegment(p, s.ring[i], s.ring[(i + 1) % s.ring.length])

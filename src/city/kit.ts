@@ -160,11 +160,11 @@ export function windowBay(f: Face, s0: number, s1: number, y0: number, y1: numbe
 export type ShopStyle = 'victorian' | 'modern' | 'arcade' | 'lobby'
 
 /** Street-level bay: glass over a low plinth, a set-back door in every third bay, pilasters and a name board. */
-export function shopBay(f: Face, s0: number, s1: number, y0: number, y1: number, style: ShopStyle, skin: Skin, i: number, seed: number, shutter: boolean) {
+export function shopBay(f: Face, s0: number, s1: number, y0: number, y1: number, style: ShopStyle, skin: Skin, i: number, seed: number, shutter: boolean, /** No glass: there is a real room behind it. */ open = false) {
   const w = s1 - s0, { trim, frame } = skin, board = Math.min(0.62, (y1 - y0) * 0.17)
   const post = style === 'lobby' ? 0.18 : 0.24, head = y1 - board - 0.12
   const door = i % 3 === 1 || w < 2.2
-  const deep = door ? 0.75 : style === 'modern' ? 0.18 : 0.28
+  const deep = door && !open ? 0.75 : style === 'modern' ? 0.18 : 0.28
   const h: Hole = { l: s0 + post, r: s1 - post, b: y0 + (door ? 0.03 : style === 'lobby' ? 0.12 : 0.5), t: head, deep }
   const wall: Skin = style === 'lobby' ? { ...skin, layer: LAYER.granite, colour: hex(0x6d6a66) } : skin
   pierced(f, s0, s1, y0, y1, h, wall)
@@ -177,11 +177,11 @@ export function shopBay(f: Face, s0: number, s1: number, y0: number, y1: number,
       f.m.quad(f.at(h.l, y + 0.08, o + 0.03), f.at(h.r, y + 0.08, o + 0.03), f.at(h.r, y + 0.11, o), f.at(h.l, y + 0.11, o), hex(0x6e7170), LAYER.metal)
     }
   } else {
-    pane(f, h, -deep + 0.02, cell, true)
+    if (!open) pane(f, h, -deep + 0.02, cell, true)
     const cols = door ? 2 : w > 3 ? 3 : 2
-    bars(f, h, o, cols, 1, 0.05, frame, style === 'victorian' ? LAYER.gloss : LAYER.metal)
+    if (!open || !door) bars(f, h, o, cols, 1, 0.05, frame, style === 'victorian' ? LAYER.gloss : LAYER.metal)
     f.block(h.l, h.r, h.t - 0.62, h.t - 0.56, o - 0.03, o + 0.02, frame, 'ftu', LAYER.gloss)
-    if (door) f.block(h.l + 0.05, h.r - 0.05, h.b, h.b + 0.3, o - 0.03, o + 0.01, frame, 'ft', LAYER.gloss)
+    if (door && !open) f.block(h.l + 0.05, h.r - 0.05, h.b, h.b + 0.3, o - 0.03, o + 0.01, frame, 'ft', LAYER.gloss)
   }
   if (style === 'lobby') return
   if (!door) f.block(h.l, h.r, y0, h.b, -0.05, 0.03, shade(frame, 0.8), 'ft', LAYER.gloss)

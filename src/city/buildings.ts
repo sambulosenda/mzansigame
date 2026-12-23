@@ -13,6 +13,7 @@ import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
 import { cornerTower, crownOn, dormerRoof, portraitOf } from './portraits'
 import { LAYER } from './surfaces'
+import { DOOR_BAY, isVenue } from './venue'
 
 const PALETTE: Record<Kind, number[]> = {
   shop: [0xe9dfc8, 0xd9c7a2, 0xc9d3cf, 0xe3cdb8, 0xb9c4b0, 0xd8b48c],
@@ -136,6 +137,7 @@ function addBuilding(ctx: Ctx, b: Building) {
   const [storey, streetStorey, bay] = DRESS[kind]
   const top = b.base + (portrait?.height ?? b.height)
   const offices = kind === 'tower' || kind === 'office'
+  const open = detail && isVenue(b)
   const longest = Math.max(...b.ring.map((_, i) => (Number(b.w[i]) >= WALL.street ? edgeOf(b.ring, i).len : 0)))
 
   const corners = b.ring.length
@@ -200,7 +202,8 @@ function addBuilding(ctx: Ctx, b: Building) {
       if (homes) {
         const door = kind === 'bokaap' && k === Math.floor(bays / 2)
         windowBay(f, s0, s1, level, first, door ? 'doors' : look.upper, skin, seed + k * 13)
-      } else shopBay(f, s0, s1, level, first, look.shop, look.shopFrame ? { ...skin, frame: look.shopFrame } : skin, k + (seed % 3), seed + k * 13, look.shop !== 'lobby' && (seed + k * 5) % 9 === 0)
+      } else if (open) shopBay(f, s0, s1, level, first, look.shop, skin, faces === WALL.longStreet && k === DOOR_BAY ? 1 : 0, 0, false, true)
+      else shopBay(f, s0, s1, level, first, look.shop, look.shopFrame ? { ...skin, frame: look.shopFrame } : skin, k + (seed % 3), seed + k * 13, look.shop !== 'lobby' && (seed + k * 5) % 9 === 0)
       for (let s = 0; s < storeys; s++) {
         if (top - first < 1.6) { f.panel(s0, s1, first, top, 0, colour, skin.layer); break }
         const style = kind === 'victorian' && s < balconied ? 'doors' : look.upper

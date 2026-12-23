@@ -14,6 +14,7 @@ const HELPERS = /* glsl */ `
   uniform sampler2DArray surfaceDetail;
   uniform samplerCube street;
   uniform float lamps;
+  uniform vec4 roomAt, roomSize;
   uniform vec4 lit[${LIT}];
   varying vec2 vMetres;
   flat varying float vLayer;
@@ -181,7 +182,7 @@ const WALKER = {
 export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null }, options: MeshStandardMaterialParameters = {}, walk?: Walk) {
   const material = new MeshStandardMaterial({ vertexColors: true, ...options })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, lit: SKY.lit, ...(walk && walk !== 'each' && { walkPhase: walk.phase, walkSwing: walk.swing, walkSpeed: walk.speed }) })
+    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, lit: SKY.lit, roomAt: SKY.roomAt, roomSize: SKY.roomSize, ...(walk && walk !== 'each' && { walkPhase: walk.phase, walkSwing: walk.swing, walkSpeed: walk.speed }) })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float layer;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (walk ? `\n${walk === 'each' ? 'attribute vec3 gait;' : 'uniform float walkPhase, walkSwing, walkSpeed;'}\n${GAIT}` : ''))
       // Colours are stored as square roots to keep dark tones smooth in 8 bits.
@@ -232,6 +233,15 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
             sum += vec3(1.0, 0.62, 0.3) * drop * saturate(dot(facingOut, to) / sqrt(d2) * 0.8 + 0.2) * (0.25 + 0.75 * saturate(to.y / sqrt(d2)));
           }
           reflectedLight.indirectDiffuse += diffuseColor.rgb * sum * 26.0 * lamps;
+        }
+        // Indoors, warm lamps burn day and night: pools of light under a row of shades, softer on walls and ceiling.
+        vec2 fromCorner = vPlace.xz - roomAt.xy, within = vec2(dot(fromCorner, roomAt.zw), dot(fromCorner, vec2(roomAt.w, -roomAt.z)));
+        if (roomSize.w > 0.0 && all(greaterThan(within, vec2(0.25))) && all(lessThan(within, roomSize.xy - 0.25)) && abs(vPlace.y - roomSize.z - 1.9) < 2.0) {
+          vec3 up = inverseTransformDirection(normal, viewMatrix);
+          vec2 cell = cos((within - vec2(2.0, 1.75)) * vec2(2.0944, 2.2));
+          float pool = 0.75 + 0.25 * cell.x * cell.y;
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.76, 0.5) * roomSize.w * (0.62 + 0.5 * max(up.y, 0.0) * pool + 0.12 * up.y);
+          if (id == ${LAYER.glow}) glow = diffuseColor.rgb * 2.2;
         }
         if (mirror > 0.0) {
           vec3 eye = normalize(vViewPosition);

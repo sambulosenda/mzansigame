@@ -24,6 +24,7 @@ import { daytime, input, player, useGame, view } from '../store'
 import { compass } from './compass'
 import { findPlaces, nearestSpot } from './places'
 import type { Places, Spot } from './places'
+import { Restaurant, dining } from './Restaurant'
 import { buildRoom } from './room'
 import { ahead } from './route'
 import type { Lane } from './route'
@@ -37,7 +38,7 @@ const walk = () => ({ phase: { value: 0 }, swing: { value: 0 }, speed: { value: 
 const STILL = walk(), SHOPPER = walk()
 const usable = (s: Spot) => {
   const { life } = useLife.getState()
-  return s.id !== 'dorm' || life?.lodging === 'dorm'
+  return s.id.startsWith('table') ? !dining.busy[Number(s.id.slice(5))] : s.id !== 'dorm' || life?.lodging === 'dorm'
 }
 
 export function LifeWorld({ city, assets, street, solid }: { city: City; assets: Assets; street: { value: Texture | null }; solid: Material }) {
@@ -48,7 +49,7 @@ export function LifeWorld({ city, assets, street, solid }: { city: City; assets:
 
   useEffect(() => {
     world.put = ([x, z], face) => {
-      const [px, pz] = city.collider.resolve(x, z, 0.4)
+      const [px, pz] = city.walls.resolve(x, z, 0.4)
       Object.assign(player, { x: px, z: pz, y: city.ground.heightAt(px, pz) })
       if (face) { player.facing = Math.atan2(face[0], -face[1]); input.yaw = player.facing }
     }
@@ -71,6 +72,7 @@ export function LifeWorld({ city, assets, street, solid }: { city: City; assets:
       {playing && <Clock places={places} />}
       {playing && <Labels city={city} places={places} />}
       {playing && <Pointer city={city} places={places} />}
+      <Restaurant city={city} assets={assets} street={street} solid={solid} still={mats.still} />
       <Shopper city={city} places={places} material={mats.shopper} />
       <Camera city={city} places={places} material={solid} />
     </>
@@ -312,12 +314,12 @@ function Labels({ city, places }: { city: City; places: Places }) {
   useFrame((_, dt) => {
     if ((wait.current -= dt) > 0) return
     wait.current = 0.4
-    const next = places.spots.filter((s) => usable(s) && distance(s.at, [player.x, player.z]) < 38)
+    const next = places.spots.filter((s) => usable(s) && (city.venue?.holds(player.x, player.z) ? s.id.startsWith('table') && distance(s.at, [player.x, player.z]) < 6 : !s.id.startsWith('table') && distance(s.at, [player.x, player.z]) < 38))
     if (next.length !== shown.length || next.some((s, i) => s !== shown[i])) setShown(next)
   })
   if (busy) return null
   return shown.map((s) => (
-    <Html key={s.id} position={[s.at[0], city.ground.heightAt(...s.at) + 2.75, s.at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
+    <Html key={s.id} position={[s.at[0], s.id.startsWith('table') ? city.venue!.floor + 1.35 : city.ground.heightAt(...s.at) + 2.75, s.at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
       <p className="rounded bg-ink/80 px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-white">{s.label}</p>
     </Html>
   ))

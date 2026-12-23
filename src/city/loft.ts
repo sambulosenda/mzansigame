@@ -183,7 +183,7 @@ export const SKIN: Rgb = [1, 0, 0], TROUSERS: Rgb = [0, 1, 0]
 export type PersonKind = 'man' | 'woman' | 'player' | 'jacket' | 'skirt'
 
 /** A walker facing +x, 1.75 m tall. `uv.x` says which limb each corner belongs to, for the shader that moves them. */
-export function personGeometry(kind: PersonKind) {
+export function personGeometry(kind: PersonKind, bag = true) {
   const m = new Mesher(), woman = kind === 'woman' || kind === 'skirt', long = kind === 'jacket' || kind === 'skirt'
   const shoes = hex(0x26221f), hair = hex(0x14100e), hip = woman ? 0.155 : 0.145, chest = woman ? 0.17 : kind === 'jacket' ? 0.21 : 0.195
   for (const s of [-1, 1]) {
@@ -229,6 +229,6 @@ export function personGeometry(kind: PersonKind) {
   }
   if (kind === 'skirt') tube(m, [[-0.035, 1.6, 0, 0.075, 0.084], [-0.012, 1.71, 0, 0.108, 0.093], [-0.02, 1.78, 0, 0.1, 0.086], [-0.05, 1.83, 0, 0.06, 0.055], [-0.055, 1.845, 0, 0.01, 0.01]], hex(0xb5472e), LAYER.plain, 12, still)
   tube(m, [[0, 0.925, 0, 0.119, hip + 0.017], [0, 0.965, 0, 0.12, hip + 0.017]], hex(0x2a1d14), LAYER.gloss, 12, still)
-  if (kind === 'player' || kind === 'woman') tube(m, [[-0.17, 1.0, 0, 0.07, 0.12], [-0.19, 1.08, 0, 0.1, 0.15], [-0.18, 1.3, 0, 0.09, 0.145], [-0.15, 1.42, 0, 0.05, 0.1], [-0.15, 1.44, 0, 0.01, 0.02]], kind === 'player' ? hex(0x7d2f28) : hex(0x3b3f46), LAYER.plain, 10, still)
+  if (bag && (kind === 'player' || kind === 'woman')) tube(m, [[-0.17, 1.0, 0, 0.07, 0.12], [-0.19, 1.08, 0, 0.1, 0.15], [-0.18, 1.3, 0, 0.09, 0.145], [-0.15, 1.42, 0, 0.05, 0.1], [-0.15, 1.44, 0, 0.01, 0.02]], kind === 'player' ? hex(0x7d2f28) : hex(0x3b3f46), LAYER.plain, 10, still)
   return m.build()
 }

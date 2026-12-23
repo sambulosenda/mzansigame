@@ -3,9 +3,11 @@ import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import type { City } from '../city/data'
 import { createPath } from '../city/props'
+import { CHAIR, TABLES } from '../city/venue'
+import type { Venue } from '../city/venue'
 import { buildLoop } from './route'
 
-export type SpotId = 'home' | 'dorm' | 'stall' | 'cafe' | 'fruit' | `stop${number}`
+export type SpotId = 'home' | 'dorm' | 'stall' | 'cafe' | 'fruit' | 'eat' | `table${number}` | `stop${number}`
 export type Spot = {
   id: SpotId
   label: string
@@ -13,6 +15,8 @@ export type Spot = {
   at: Pt
   /** Direction from the street towards the door or counter. */
   face: Pt
+  /** How close you must be to use it, where the usual reach is too far. */
+  reach?: number
 }
 
 /** A market stall: `at(along, out)` measures from its middle, along the table and out towards the customer. */
@@ -25,7 +29,7 @@ export type StallFrame = ReturnType<typeof stallFrame>
 
 const WORK_STALL = 0, FRUIT_STALL = 8
 
-export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & { props: { stalls: number[]; signals: number[] } }) {
+export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & { props: { stalls: number[]; signals: number[] }; venue?: Venue | null }) {
   const path = createPath(city.route)
   /** On the left pavement (the side the taxis stop), a step from the wall. */
   const door = (d: number): Pick<Spot, 'at' | 'face'> => {
@@ -35,7 +39,12 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     return { at: city.collider.resolve(p.x + face[0] * out, p.z + face[1] * out, 0.5), face }
   }
   const loop = buildLoop(city), work = stallFrame(city.props.stalls, WORK_STALL), fruit = stallFrame(city.props.stalls, FRUIT_STALL)
+  const { venue } = city
   const spots: Spot[] = [
+    ...(venue ? [
+      { id: 'eat', label: 'Mama Zola’s', at: venue.outside, face: venue.into, reach: 0 } as Spot,
+      ...TABLES.map(({ s, t }, i): Spot => ({ id: `table${i}`, label: 'Free table', at: venue.flat(s, t + (t > 6 ? -0.95 : 0.95)), face: venue.into, reach: 1.25 })),
+    ] : []),
     { id: 'home', label: 'Your room', ...door(1066) },
     { id: 'dorm', label: 'Backpackers dorm', ...door(1012) },
     { id: 'cafe', label: 'Corner café', ...door(800) },
@@ -44,7 +53,8 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     ...loop.stops.map((s, i): Spot => { const p = loop.path.sample(s.d); return { id: `stop${i}`, label: `Taxi: ${s.name}`, at: s.wait, face: [-p.dz, p.dx] } }),
   ]
   /** Doorways with music coming out: the café's radio, a shop, and bars that open for the evening. */
-  const music: { at: Pt; tune: 'piano' | 'goema' | 'marimba'; when: 'shop' | 'bar' }[] = [
+  const music: { at: Pt; tune: 'piano' | 'goema' | 'marimba'; when: 'shop' | 'bar' | 'diner' }[] = [
+    ...(venue ? [{ at: venue.outside, tune: 'goema', when: 'diner' } as const] : []),
     { at: door(806).at, tune: 'goema', when: 'shop' }, { at: door(470).at, tune: 'marimba', when: 'shop' },
     { at: door(610).at, tune: 'piano', when: 'bar' }, { at: door(905).at, tune: 'marimba', when: 'bar' }, { at: door(1020).at, tune: 'piano', when: 'bar' },
   ]
@@ -52,9 +62,18 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
 }
 export type Places = ReturnType<typeof findPlaces>
 
+/** Which chair the player takes at a table, and where the camera stands to see them and the street behind. */
+export function seatAt(venue: Venue, table: number) {
+  const { s, t } = TABLES[table], k = s + 2.1 < venue.wide ? 1 : -1
+  return {
+    chair: venue.at(s - k * CHAIR, 0, t), way: [venue.along[0] * k, venue.along[1] * k] as Pt, plate: venue.at(s - k * 0.24, 0.746, t),
+    eye: venue.at(s + k * 1.6, 1.6, t + 1.2), look: venue.at(s - k * 0.4, 0.92, t - 0.25),
+  }
+}
+
 export const REACH = 3.2
 export function nearestSpot(places: Places, p: Pt, usable: (s: Spot) => boolean = () => true): Spot | null {
   let best: Spot | null = null, gap = REACH
-  for (const s of places.spots) { const d = distance(p, s.at); if (d < gap && usable(s)) { gap = d; best = s } }
+  for (const s of places.spots) { const d = distance(p, s.at); if (d < gap && d < (s.reach ?? REACH) && usable(s)) { gap = d; best = s } }
   return best
 }

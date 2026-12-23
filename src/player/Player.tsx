@@ -6,9 +6,10 @@ import { distance, nearestOnSegment } from '../shared/geometry'
 import { strideTurn } from '../city/gait'
 import { parkedCars } from '../city/parked'
 import { PAVEMENT, ROAD } from '../city/streets'
+import { HIGH } from '../city/venue'
 import { STRIDE, input, player, useGame, view } from '../store'
 
-const WALK = 4.2, RUN = 9, RADIUS = 0.4
+const WALK = 4.2, RUN = 9, STROLL = 2.6, RADIUS = 0.4
 const DISTANCE = 5.2, HEAD = 1.75, FOV = 62
 
 /** A fixed shot shares the screen with a panel, along the bottom on phones and on the right otherwise, so its middle moves into the free part. */
@@ -45,7 +46,8 @@ export function Player({ city }: { city: City }) {
     const dt = Math.min(rawDelta, 0.05)
     const push = view.shot || view.ride ? 0 : Math.min(1, Math.hypot(input.x, input.y))
     // Build up to speed and slow down over a few steps, like a body with weight.
-    const aim = (input.run || push > 0.95 ? RUN : WALK) * push
+    const indoors = !!city.venue?.holds(player.x, player.z)
+    const aim = (indoors ? STROLL : input.run || push > 0.95 ? RUN : WALK) * push
     pace.current += (aim - pace.current) * Math.min(1, dt * (aim > pace.current ? 5 : 11))
     if (aim === 0 && pace.current < 0.15) pace.current = 0
     const speed = pace.current
@@ -56,7 +58,10 @@ export function Player({ city }: { city: City }) {
       const { ground } = city
       let x = MathUtils.clamp(player.x + Math.sin(heading) * speed * dt, ground.x0 + 45, ground.x1 - 45)
       let z = MathUtils.clamp(player.z - Math.cos(heading) * speed * dt, ground.z0 + 45, ground.z1 - 45)
-      ;[x, z] = city.collider.resolve(...parkedCars(city).solid.resolve(x, z, RADIUS), RADIUS)
+      // In short steps, so nobody runs through a thin wall between two frames.
+      const steps = Math.ceil((speed * dt) / 0.12), [fromX, fromZ] = [player.x, player.z], [dx, dz] = [(x - fromX) / steps, (z - fromZ) / steps]
+      ;[x, z] = [fromX, fromZ]
+      for (let i = 0; i < steps; i++) [x, z] = city.walls.resolve(...parkedCars(city).solid.resolve(x + dx, z + dz, RADIUS), RADIUS)
       player.x = x
       player.z = z
       const turn = ((heading - player.facing + Math.PI * 3) % (Math.PI * 2)) - Math.PI
@@ -68,11 +73,11 @@ export function Player({ city }: { city: City }) {
     STRIDE.swing.value += (Math.min(1, speed) - STRIDE.swing.value) * Math.min(1, dt * 12)
     // Pavements stand a little higher than the road.
     const onRoad = city.streets.some((s) => s.kind !== 'foot' && s.line.some((p, i) => i > 0 && distance([player.x, player.z], nearestOnSegment([player.x, player.z], s.line[i - 1], p)) < s.width / 2))
-    player.step += ((onRoad ? ROAD : PAVEMENT) - player.step) * Math.min(1, dt * 14)
+    player.step += ((indoors ? city.venue!.floor - player.y : onRoad ? ROAD : PAVEMENT) - player.step) * Math.min(1, dt * 14)
 
     const { dir, eye } = look
     dir.set(-Math.sin(input.yaw) * Math.cos(input.pitch), Math.sin(input.pitch), Math.cos(input.yaw) * Math.cos(input.pitch))
-    const y = player.y + HEAD + (view.ride ? 1 : 0), reach = view.ride ? DISTANCE + 4 : DISTANCE
+    const y = player.y + HEAD + (view.ride ? 1 : 0) + Math.max(0, player.step - PAVEMENT), reach = view.ride ? DISTANCE + 4 : indoors ? DISTANCE - 1.8 : DISTANCE
     frame(camera as PerspectiveCamera, !!view.shot, size.width, size.height)
     if (view.shot) {
       camera.position.set(...view.shot.eye)
@@ -84,9 +89,10 @@ export function Player({ city }: { city: City }) {
       camera.position.set(player.x, y, player.z)
     } else {
       let free = 0.6
-      while (free < reach && !city.collider.solidAt(player.x + dir.x * (free + 0.4), y + dir.y * free, player.z + dir.z * (free + 0.4))) free += 0.3
+      while (free < reach && !city.walls.solidAt(player.x + dir.x * (free + 0.4), y + dir.y * free, player.z + dir.z * (free + 0.4))) free += 0.3
       look.dist = free < look.dist ? free : Math.min(free, look.dist + dt * 4)
       camera.position.set(player.x + dir.x * look.dist, y + 0.35 + dir.y * look.dist, player.z + dir.z * look.dist)
+      if (city.venue?.holds(camera.position.x, camera.position.z)) camera.position.y = Math.min(camera.position.y, city.venue.floor + HIGH - 1.45)
       camera.position.y = Math.max(camera.position.y, city.ground.heightAt(camera.position.x, camera.position.z) + 0.4)
     }
     eye.copy(camera.position).sub(dir)
@@ -95,7 +101,7 @@ export function Player({ city }: { city: City }) {
     labelIn.current -= dt
     if (labelIn.current < 0) {
       labelIn.current = 0.4
-      const street = streetName(city, player.x, player.z)
+      const street = indoors ? 'Mama Zola’s' : streetName(city, player.x, player.z)
       if (street !== useGame.getState().street) useGame.getState().set({ street })
     }
   }, -1)

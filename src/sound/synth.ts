@@ -207,6 +207,13 @@ function pay(): Wave {
   for (let i = 0; i < w.length; i++) { const t = i / RATE; w[i] = f(r() * 2 - 1, 2600 + 1400 * Math.sin(t * 30), 1).band * (pluck(t, 0.02, 0.05) + pluck(t - 0.15, 0.02, 0.05) * 0.8) }
   return level(w, 0.4)
 }
+/** A plate set down on a table, and a fork beside it. */
+function plate(): Wave {
+  const w = blank(0.7), r = dice(33)
+  for (const [at, base, loud] of [[0, 1850, 1], [0.05, 2350, 0.5], [0.21, 4100, 0.35]])
+    for (let i = Math.round(at * RATE); i < w.length; i++) { const t = i / RATE - at; w[i] += loud * ((Math.sin(TAU * base * t) + 0.6 * Math.sin(TAU * base * 2.71 * t)) * pluck(t, 0.001, 0.05) + (r() * 2 - 1) * 0.5 * pluck(t, 0.001, 0.008)) }
+  return level(w, 0.45)
+}
 function door(): Wave {
   const w = blank(0.6), r = dice(32), f = filter(), g = filter()
   for (let i = 0; i < w.length; i++) {
@@ -285,7 +292,7 @@ function marimba(): Wave {
 }
 
 export const SOUNDS = {
-  hum, wind, engine, whistle, slide, gun, hadeda, gull, chatter, coins, pay, door, piano, goema, marimba,
+  hum, wind, engine, whistle, slide, gun, hadeda, gull, chatter, coins, pay, plate, door, piano, goema, marimba,
   toot: () => hooter(392, [[0, 0.1], [0.19, 0.17]]), hoot: () => hooter(370, [[0, 0.55], [0.7, 0.9]]),
   step0: () => step(0), step1: () => step(1), step2: () => step(2), step3: () => step(3),
 }

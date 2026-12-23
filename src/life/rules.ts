@@ -61,8 +61,8 @@ export function pass(s: Life, minutes: number, effort = 0): Life {
   }
 }
 
-export type Meal = { name: string; price: number; food: number; energy: number; mood: number }
-export const MENUS: Record<'cafe' | 'fruit', Meal[]> = {
+export type Meal = { name: string; price: number; food: number; energy: number; mood: number; /** Time it takes, ten unless it says so. */ minutes?: number; /** What it looks like on the plate. */ dish?: 'bobotie' | 'samp' | 'hake' | 'malva' | 'tea' }
+export const MENUS: Record<'cafe' | 'fruit' | 'table', Meal[]> = {
   cafe: [
     { name: 'Half a steak gatsby', price: 60, food: 60, energy: 4, mood: 8 },
     { name: 'Vetkoek and mince', price: 32, food: 34, energy: 2, mood: 4 },
@@ -74,10 +74,18 @@ export const MENUS: Record<'cafe' | 'fruit', Meal[]> = {
     { name: 'Roast mealie', price: 20, food: 22, energy: 0, mood: 2 },
     { name: 'Cold ginger beer', price: 18, food: 4, energy: 7, mood: 5 },
   ],
+  // Sitting down costs more and takes longer, but nothing lifts your mood like it.
+  table: [
+    { name: 'Bobotie and yellow rice', price: 95, food: 60, energy: 4, mood: 20, minutes: 45, dish: 'bobotie' },
+    { name: 'Umngqusho and lamb stew', price: 85, food: 66, energy: 4, mood: 17, minutes: 45, dish: 'samp' },
+    { name: 'Fried hake and slap chips', price: 105, food: 64, energy: 4, mood: 21, minutes: 45, dish: 'hake' },
+    { name: 'Malva pudding and custard', price: 45, food: 20, energy: 3, mood: 15, minutes: 20, dish: 'malva' },
+    { name: 'Pot of rooibos', price: 24, food: 2, energy: 9, mood: 8, minutes: 15, dish: 'tea' },
+  ],
 }
 
 export function eat(s: Life, meal: Meal): Life {
-  const t = pass(pay(s, 'food', -meal.price), 10)
+  const t = pass(pay(s, 'food', -meal.price), meal.minutes ?? 10)
   return { ...t, food: clamp(t.food + meal.food), energy: clamp(t.energy + meal.energy), mood: clamp(t.mood + meal.mood) }
 }
 

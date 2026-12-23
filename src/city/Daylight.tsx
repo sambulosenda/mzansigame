@@ -11,6 +11,7 @@ import type { Assets } from './assets'
 import type { City } from './data'
 import { LIT, SKY, lightAt } from './daylight'
 import { lampPosts } from './lamps'
+import { isOpen } from './venue'
 import type { Unit } from './vehicles'
 
 /** The compass bearing the photographed sky was turned to. */
@@ -48,6 +49,11 @@ export function Light({ city, assets }: { city: City; assets: Assets }) {
     SKY.soft.value = now.soft / 0.95
     SKY.exposure.value = now.exposure
     SKY.lamps.value = now.lamps
+    const { venue } = city
+    if (venue) {
+      SKY.roomAt.value.set(...venue.flat(0, 0), ...venue.along)
+      SKY.roomSize.value.set(venue.wide, venue.deep, venue.floor, isOpen() ? 1.5 - 0.8 * now.lamps : 0)
+    }
     ;(scene.fog as Fog | null)?.color.copy(SKY.haze.value)
     scene.environmentIntensity = now.soft
     l.color.setRGB(...now.sun)
@@ -62,8 +68,9 @@ export function Light({ city, assets }: { city: City; assets: Assets }) {
     l.position.copy(l.target.position).addScaledVector(way, 300)
     l.target.updateMatrixWorld()
     gl.shadowMap.needsUpdate = true
-    const near = [...posts].sort((p, q) => Math.hypot(p.head[0] - player.x, p.head[2] - player.z) - Math.hypot(q.head[0] - player.x, q.head[2] - player.z))
-    SKY.lit.value.forEach((v, i) => near[i] ? v.set(near[i].head[0], near[i].head[1] - 0.15, near[i].head[2], 1) : v.set(0, -999, 0, 0))
+    const bulbs = [...posts.map((p) => ({ at: p.head, power: 1 })), ...(city.venue && isOpen() ? city.venue.lamps.map((at) => ({ at, power: 0.04 })) : [])]
+    const near = bulbs.sort((p, q) => Math.hypot(p.at[0] - player.x, p.at[2] - player.z) - Math.hypot(q.at[0] - player.x, q.at[2] - player.z))
+    SKY.lit.value.forEach((v, i) => near[i] ? v.set(near[i].at[0], near[i].at[1] - 0.15, near[i].at[2], near[i].power) : v.set(0, -999, 0, 0))
     // Indoors, the bulb on the ceiling takes the place of the furthest lamp.
     if (view.lamp) SKY.lit.value[LIT - 1].set(...view.lamp, 0.16)
   }, -0.8)

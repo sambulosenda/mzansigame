@@ -33,6 +33,8 @@ Prices, wages, the wording and the taxi route are guesses. The PRD asks for paid
 
 Everything you hear is worked out in code (`src/sound`), so there are no recordings to credit or download. The tunes are original.
 
+Mama Zola's, on the corner of Long and Church Street, is a restaurant you can walk into (11:00 to 22:00). `src/city/venue.ts` holds its walls and tables, `src/life/diner.ts` its inside, and `src/life/Restaurant.tsx` the people in it.
+
 ## How the city is made
 
 | Step | Command | What it does |

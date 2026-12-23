@@ -81,7 +81,7 @@ function Action({ touch }: { touch: boolean }) {
   } else if (taxiHere) { text = `Get in for ${rand(FARE)}`; act = () => rank.board(waiting) }
   else if (waiting >= 0) hint = 'Waiting for a taxi. Stay by the sign.'
   else if (near) {
-    text = VERBS[near] ?? 'Wait for a taxi'
+    text = VERBS[near] ?? (near.startsWith('table') ? 'Sit down' : 'Wait for a taxi')
     if (near === 'home' && life?.lodging === 'dorm') text = `Get your room back for ${rand(RENT)}`
     if (near.startsWith('stop')) hint = Number(near.slice(4)) < 4 ? 'Goes up Long Street, then back down Loop' : 'Goes down Loop Street, then back up Long'
     act = () => use(near)

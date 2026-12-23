@@ -60,6 +60,8 @@ export const SKY = {
   soft: { value: 1 },
   lamps: { value: 0 },
   /** Position and strength of the nearest lamps. */
+  /** The lit room players can enter: a corner and direction along its front, then its width, depth, floor and brightness. */
+  roomAt: { value: new Vector4(0, 0, 1, 0) }, roomSize: { value: new Vector4() },
   lit: { value: Array.from({ length: LIT }, () => new Vector4()) },
   exposure: { value: DAY.exposure },
 }
