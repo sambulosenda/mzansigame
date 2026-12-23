@@ -84,13 +84,17 @@ npx tsx server/pretend.ts <street code> 7    # seven pretend players for that st
 
 The server refuses anyone moving faster than a run, and any name, phrase or garment that isn't on the lists. It doesn't yet check walls, taxis can't be ridden together, and the cars on Adderley Street are each player's own.
 
-To host it, set `SITES` to the game's web address on the server, and build the game with the server's own address:
+### Putting it online
 
-```sh
-VITE_FRIENDS_SERVER=https://your-server.example npx vite build --outDir dist-friends
-```
+`npm run online:build` then `npm run online:start` serves the game and its shared streets from one web address, on `PORT`. The game connects back to wherever it was loaded from, so there is no address to set. Only pages from `SITES` (or `RENDER_EXTERNAL_URL`, which Render sets by itself) may open a street.
 
-The server itself speaks plain HTTP. Put it behind a proxy or a host that handles HTTPS and passes on both web requests and WebSocket upgrades.
+`render.yaml` sets this up on [Render](https://render.com/deploy?repo=https://github.com/sambulosenda/mzansigame/tree/claude/project-thread-hkreg0): free plan, Frankfurt. It follows the branch named in that file, so pushing there changes what players see and ends any game in progress. Things to know about the free plan:
+
+- It sleeps after 15 minutes with nobody on it, and the next visitor waits about a minute.
+- It has 5 GB of traffic a month. A phone downloads about 4.6 MB the first time, and playing with friends uses about 5 MB an hour each.
+- Four full streets (32 pretend players) used about 5% of one processor core and 140 MB of memory on a development machine. Render's free processor is a tenth of a core, so `STREETS` is 4.
+
+To keep the game and the server apart instead, build with `VITE_FRIENDS_SERVER=https://your-server.example` and set `SITES` on the server to the game's address.
 
 ## How the city is made
 

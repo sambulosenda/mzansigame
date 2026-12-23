@@ -23,6 +23,9 @@ export function FriendsHud({ touch }: { touch: boolean }) {
     return () => removeEventListener('keydown', press)
   }, [menu])
   const link = inviteLink(code), day = DAYS[(daytime.day + 6) % 7]
+  // Phones open their own share sheet, with WhatsApp in it. Closing it is not a failure.
+  const sendable = touch && !!navigator.share
+  const send = () => navigator.share({ text: 'Come walk down Long Street with me', url: link }).catch((e: Error) => { if (e.name !== 'AbortError') void copy() })
   const copy = () => navigator.clipboard?.writeText(link).then(() => setCopied('yes'), () => setCopied('no')) ?? setCopied('no')
   return (
     <>
@@ -35,7 +38,7 @@ export function FriendsHud({ touch }: { touch: boolean }) {
           {listed && <ul className="mt-1 text-sm">
             {people.map((p) => <li key={p.slot} className={p.away ? 'text-white/60' : ''}>{nameOf(p.nick)}{p.slot === slot ? ' (you)' : p.away ? ' (reconnecting)' : ''}</li>)}
           </ul>}
-          <button className="pointer-events-auto mt-2 min-h-12 w-full rounded-full bg-sun px-5 font-bold text-ink" onClick={copy}>{copied === 'yes' ? 'Link copied' : 'Copy link for friends'}</button>
+          <button className="pointer-events-auto mt-2 min-h-12 w-full rounded-full bg-sun px-5 font-bold text-ink" onClick={sendable ? send : copy}>{copied === 'yes' ? 'Link copied' : sendable ? 'Invite friends' : 'Copy link for friends'}</button>
           {copied === 'no' && <input readOnly aria-label="Link for friends" value={link} className="pointer-events-auto mt-2 h-12 w-full rounded bg-white px-2 text-sm text-ink select-text" onFocus={(e) => e.target.select()} />}
         </div>
         {street && <p className="mt-2 w-fit rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 text-sm font-bold text-white shadow">{street}</p>}

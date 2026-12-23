@@ -4,4 +4,6 @@ data/raw
 *.tsbuildinfo
 shots
 dist-friends
+dist-online
+dist-server
 data/raw-seapoint

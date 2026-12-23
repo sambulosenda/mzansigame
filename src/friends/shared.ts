@@ -17,8 +17,9 @@ type State = {
 }
 export const useFriends = create<State>(() => ({ phase: 'off', code: '', slot: -1, people: [], said: {}, error: '' }))
 
-/** Where the server is. Empty, as in the one-player build, leaves the whole feature out. */
-export const SERVER: string = import.meta.env.VITE_FRIENDS_SERVER ?? ''
+/** Where the server is. Empty, as in the one-player build, leaves the whole feature out. `/` means the address the game itself came from. */
+const SET: string = import.meta.env.VITE_FRIENDS_SERVER ?? ''
+export const SERVER = SET === '/' ? location.origin : SET
 /** `?street=` in the link a friend sent. */
 export const invited = () => (SERVER ? new URLSearchParams(location.search).get('street') ?? '' : '')
 export const inviteLink = (code: string) => { const u = new URL(location.href); u.search = ''; u.hash = ''; u.searchParams.set('street', code); return u.href }

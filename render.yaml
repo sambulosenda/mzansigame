@@ -1,0 +1,18 @@
+# Puts the game and its shared streets online at one web address, on Render's free plan.
+services:
+  - type: web
+    name: long-street
+    runtime: node
+    plan: free
+    # The nearest of Render's places to both Cape Town and South Africans in Europe.
+    region: frankfurt
+    branch: claude/project-thread-hkreg0
+    buildCommand: npm ci --include=dev && npm run online:build
+    startCommand: npm run online:start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Streets open at once, eight people on each. Keeps the free plan's small processor from being swamped.
+      - key: STREETS
+        value: "4"
