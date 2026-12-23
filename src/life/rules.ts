@@ -15,7 +15,7 @@ import type { Decor, Outfit, Self } from './things'
 import { powerOn } from './weather'
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-export const RENT = 1100, FARE = gaatjie.FARE, DORM = 80, START_CASH = 150
+export const RENT = 1100, FARE = gaatjie.FARE, DORM = 80, /** A visit to the clinic after a knock. */ CLINIC = 250, START_CASH = 150
 export const WAKE = 7 * 60, NOON = 12 * 60, MIDNIGHT = 24 * 60, SUNDAY = 7
 export const STALL = { opens: 8 * 60, lastStart: 14 * 60, basePay: 100, customers: 6, minutesEach: 40 }
 export const ROUND = { opens: 6 * 60, lastStart: 14 * 60, minutesEach: 32 }
@@ -24,10 +24,10 @@ export const CART = { opens: 6.5 * 60, lastStart: 14 * 60, minutesEach: 29 }
 export const FIT = { food: 12, energy: 30 }
 export const BEDTIME = 18 * 60
 
-export type Kind = 'wage' | 'food' | 'taxi' | 'rent' | 'bed' | 'things' | 'bonus'
+export type Kind = 'wage' | 'food' | 'taxi' | 'rent' | 'bed' | 'things' | 'bonus' | 'clinic'
 export type Entry = { day: number; kind: Kind; amount: number }
 export type Shift = { served: number; customer: Customer; sales: number[]; lost: number }
-export type Week = { week: number; earned: number; food: number; taxi: number; rent: number; bed: number; /** Clothes and furniture. Missing from older saves. */ things?: number; /** For finishing all three daily tasks. Missing from older saves. */ bonus?: number; kept: boolean; cash: number }
+export type Week = { week: number; earned: number; food: number; taxi: number; rent: number; bed: number; /** Clothes and furniture. Missing from older saves. */ things?: number; /** For finishing all three daily tasks. Missing from older saves. */ bonus?: number; /** After being knocked over. Missing from older saves. */ clinic?: number; kept: boolean; cash: number }
 
 export type Life = {
   v: 1
@@ -291,6 +291,16 @@ export function tipBand(s: Life): Life {
   return mark({ ...t, mood: clamp(t.mood + TIP.mood) }, 'band')
 }
 
+/** Stumbling after a car clips you. It never tires you so much that you drop off on the road. */
+export const clipped = (s: Life): Life => ({ ...s, energy: Math.min(s.energy, Math.max(5, s.energy - 8)), mood: clamp(s.mood - 7) })
+/** Minutes a clinic visit takes. They let you out before midnight. */
+const VISITING = 180, OUT_BY = 23.5 * 60
+/** Being checked over at the clinic. Nobody is turned away: those who can't pay it all pay what they have. */
+export function clinic(s: Life): Life {
+  const t = pass(s, Math.max(0, Math.min(VISITING, OUT_BY - s.time))), fee = Math.min(CLINIC, s.cash)
+  return { ...(fee ? pay(t, 'clinic', -fee) : t), energy: Math.min(s.energy, Math.max(20, t.energy - 10)), mood: clamp(t.mood - 14) }
+}
+
 export const nap = (s: Life): Life => {
   const t = pass(s, 120)
   return { ...t, energy: clamp(t.energy + napGain(s)) }
@@ -326,7 +336,7 @@ function closeWeek(s: Life): Life {
   const sum = (kind: Kind) => Math.abs(paid.ledger.filter((e) => e.kind === kind).reduce((a, e) => a + e.amount, 0))
   return {
     ...paid, lodging: kept ? 'room' : 'dorm', week: s.week + 1, day: 1, rentPaid: false, ledger: [],
-    report: { week: s.week, earned: sum('wage'), food: sum('food'), taxi: sum('taxi'), rent: sum('rent'), bed: sum('bed'), things: sum('things'), bonus: sum('bonus'), kept, cash: paid.cash },
+    report: { week: s.week, earned: sum('wage'), food: sum('food'), taxi: sum('taxi'), rent: sum('rent'), bed: sum('bed'), things: sum('things'), bonus: sum('bonus'), clinic: sum('clinic'), kept, cash: paid.cash },
   }
 }
 

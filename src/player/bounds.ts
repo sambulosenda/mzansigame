@@ -9,7 +9,7 @@ import type { Pt } from '../shared/geometry'
 /** Half the width of a person. */
 export const RADIUS = 0.4
 /** Things that move, such as taxis, as the middle, the way they point, and half their length and width. */
-export type Mover = { x: number; z: number; dx: number; dz: number; long: number; wide: number }
+export type Mover = { x: number; z: number; dx: number; dz: number; long: number; wide: number; /** Metres a second. */ speed?: number; /** Which one it is, the same from one picture to the next. */ of?: object }
 
 const TOUCH = RADIUS - 0.005
 

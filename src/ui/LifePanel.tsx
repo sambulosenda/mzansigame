@@ -403,7 +403,7 @@ function Dial({ target, seconds }: { target: number; seconds: number }) {
 
 function Report() {
   const { report, lodging, time } = useLife((s) => s.life)!, r = report!, canSave = useLife((s) => s.canSave)
-  const lines: [string, number][] = [['Earned', r.earned], ['Food', -r.food], ['Taxis', -r.taxi], ['Dorm', -r.bed], ['Rent', -r.rent], ['Daily tasks', r.bonus ?? 0], ['Shopping and tips', -(r.things ?? 0)]]
+  const lines: [string, number][] = [['Earned', r.earned], ['Food', -r.food], ['Taxis', -r.taxi], ['Dorm', -r.bed], ['Rent', -r.rent], ['Daily tasks', r.bonus ?? 0], ['Shopping and tips', -(r.things ?? 0)], ['Clinic', -(r.clinic ?? 0)]]
   return (
     <Sheet title={r.kept ? `You made it through week ${r.week}` : `Week ${r.week}: you lost the room`}>
       <p className="mt-1 text-slate-700">{r.kept ? 'The rent is paid and the room is yours for another week.' : `You couldn’t pay the ${rand(RENT)} rent. You have a dorm bed for ${rand(DORM)} a night until you can pay a week up front.`}</p>

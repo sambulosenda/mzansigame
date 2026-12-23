@@ -103,6 +103,25 @@ function whistle(): Wave {
   return level(w, 0.6)
 }
 
+/** Tyres locking on tar: a dry shriek that drops as the car slows. */
+function skid(): Wave {
+  const w = blank(0.75), r = dice(51), f = filter(), g = filter()
+  let phase = 0
+  for (let i = 0; i < w.length; i++) {
+    const t = i / RATE, x = r() * 2 - 1, on = Math.min(1, t / 0.03) * Math.max(0, 1 - t / 0.72) ** 0.6
+    phase += (1150 - 420 * t + 35 * Math.sin(TAU * 38 * t)) / RATE
+    w[i] = ((saw(phase) * 0.35 + saw(phase * 1.49) * 0.2) * 0.8 + f(x, 1500 - 500 * t, 2.2).band * 1.3 + g(x, 420, 1).low * 0.4) * on
+  }
+  return level(w, 0.7)
+}
+
+/** A dull bump against a bumper, kept soft on purpose. */
+function thud(): Wave {
+  const w = blank(0.4), r = dice(52), f = filter()
+  for (let i = 0; i < w.length; i++) { const t = i / RATE; w[i] = Math.sin(TAU * (95 - 90 * t) * t) * pluck(t, 0.004, 0.09) + f(r() * 2 - 1, 500, 0.8).low * pluck(t, 0.002, 0.04) * 0.7 }
+  return level(w, 0.8)
+}
+
 /** The sliding door: a rumble along the rail and a slam. */
 function slide(): Wave {
   const w = blank(1.1), r = dice(6), f = filter(), g = filter()
@@ -314,7 +333,7 @@ function surf(): Wave {
 export const SOUNDS = {
   surf,
   steam,
-  hum, wind, engine, whistle, slide, gun, hadeda, gull, chatter, coins, pay, plate, door, piano, goema, marimba,
+  hum, wind, engine, whistle, slide, skid, thud, gun, hadeda, gull, chatter, coins, pay, plate, door, piano, goema, marimba,
   toot: () => hooter(392, [[0, 0.1], [0.19, 0.17]]), hoot: () => hooter(370, [[0, 0.55], [0.7, 0.9]]),
   step0: () => step(0), step1: () => step(1), step2: () => step(2), step3: () => step(3),
 }

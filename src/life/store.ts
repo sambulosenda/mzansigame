@@ -280,6 +280,26 @@ export function bed(rough = false) {
   save()
 }
 
+/** A car clipped the player. */
+export function hurt() {
+  const { life } = get()
+  if (!life) return
+  // The taxi they were waiting for doesn't matter now.
+  set({ waiting: -1, hired: false, taxiHere: false })
+  apply(rules.clipped(life))
+}
+/** After a bad knock: the clinic, shown over black, and then a lift back to a taxi stop. */
+export function clinicVisit() {
+  const { life, area } = get()
+  if (!life) return
+  const next = rules.clinic(life), paid = life.cash - next.cash, id = ++ids
+  set({ dawn: { text: `The clinic, ${rules.clock(next.time)}`, id } })
+  setTimeout(() => { if (get().dawn?.id === id) set({ dawn: null }) }, 2600)
+  apply(next)
+  world.go(area === 'town' ? 'stop1' : 'town')
+  say(`${paid === rules.CLINIC ? `Nothing broken. The clinic cost ${rules.rand(paid)}` : paid ? `Nothing broken. The clinic took the ${rules.rand(paid)} you had` : 'Nothing broken, and the clinic saw you for free'}. Cross at the green man!`)
+}
+
 export const doneReading = () => { const { life } = get(); if (life) apply({ ...life, report: null }) }
 
 export function use(id: SpotId) {
