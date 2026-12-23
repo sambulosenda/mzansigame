@@ -1,6 +1,6 @@
 # Cape Town life game (working title)
 
-Milestone 1 of the PRD: a walkable Long Street in the browser, built from real map data at true scale.
+Milestones 1 and 2 of the PRD: a walkable Long Street in the browser, built from real map data at true scale, and a week of life on it: a job, food, rent and a taxi ride.
 
 ## Run it
 
@@ -13,6 +13,23 @@ npm run build    # static files in dist/, works from any folder
 
 WASD or arrows to walk, Shift to run, drag to look. On a phone, use the thumb joystick.
 `#view-1` to `#view-10` open the fixed viewpoints with no controls, for screenshots and the recognition test (`src/viewpoints.ts`).
+
+## A week on Long Street
+
+One real second is one game minute while you walk. A week runs Monday to Sunday, and R1100 rent is due on Sunday night.
+
+| Part | Where |
+| --- | --- |
+| Rules: time, needs, money, rent, sleep | `src/life/rules.ts`, pure functions so a server can run them later |
+| Bargaining at the stall | `src/life/haggle.ts` |
+| Taxi loop up Long Street and down Loop Street, with seven stops | `src/life/route.ts`, `src/life/taxis.ts` |
+| Room, stall, café and stops on the map | `src/life/places.ts` |
+| What the 3D scene adds | `src/life/World.tsx`, `src/life/room.ts` |
+| Screens | `src/ui/LifeHud.tsx`, `src/ui/LifePanel.tsx` |
+
+Progress is saved in the browser's local storage under `long-street-life`. `tests/life.test.ts` plays 200 simulated weeks per playing style to keep the week fair: bargaining well once a day or working two shifts makes rent, and losing the room is never a dead end.
+
+Prices, wages, the wording and the taxi route are guesses. The PRD asks for paid Capetonian reviewers before release.
 
 ## How the city is made
 

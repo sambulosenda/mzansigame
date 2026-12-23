@@ -11,3 +11,9 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #9cc6
 body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--color-sun); outline-offset: 2px; }
+
+.note { animation: note 5s ease-out forwards; }
+@keyframes note { 0% { opacity: 0; transform: translateY(-8px); } 6%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; visibility: hidden; } }
+.dawn { animation: dawn 2.6s ease-in forwards; }
+@keyframes dawn { 0%, 55% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { @keyframes note { 0%, 85% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } } }

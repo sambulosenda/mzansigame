@@ -1,6 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import type { RefObject } from 'react'
 import {
   BackSide, Color, CubeCamera, DirectionalLight, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedMesh, LinearMipmapLinearFilter,
   Matrix4, Mesh, PMREMGenerator, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, Vector3, WebGLCubeRenderTarget,
@@ -13,16 +12,17 @@ import { buildBuildings, seeded } from './buildings'
 import type { City } from './data'
 import { cityMaterial, laceMaterial, leafMaterial } from './materials'
 import type { Walk } from './materials'
+import { Patches, place } from './moving'
 import { buildMountain, mountainMaterial, plateauRim } from './mountain'
 import { Post } from './Post'
-import { carGeometry, personGeometry, taxiGeometry } from './loft'
+import { LifeWorld } from '../life/World'
+import { carGeometry, personGeometry } from './loft'
 import { buildFixtures, createPath, walkLine } from './props'
 import { PAVEMENT, ROAD, buildGround, buildStreets } from './streets'
 
 /** Everyone else keeps a steady walk; the player's stride follows the controls. */
 const CROWD: Walk = { phase: { value: 0 }, swing: { value: 1 } }
 
-const UP = new Vector3(0, 1, 0)
 const HAZE = '#b4cbe0'
 
 export function Scene({ city, assets }: { city: City; assets: Assets }) {
@@ -55,7 +55,7 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
       {meshes.far.map((g) => <mesh key={g.id} geometry={g} material={mats.city} />)}
       {meshes.fixtures.map((g) => <mesh key={g.solid.id} geometry={g.solid} material={mats.city} castShadow receiveShadow />)}
       {meshes.fixtures.map((g) => g.leaves && <mesh key={g.leaves.id} geometry={g.leaves} material={mats.leaves} castShadow receiveShadow />)}
-      <Traffic city={city} material={mats.city} />
+      <LifeWorld city={city} assets={assets} street={street} solid={mats.city} />
       <Parked city={city} material={mats.city} />
       <People city={city} material={mats.crowd} />
       <Body city={city} material={mats.player} />
@@ -198,23 +198,6 @@ function Instances({ geometry, material, count, setup, shadow = true }: {
   return <instancedMesh ref={ref} args={[geometry, material, count]} castShadow={shadow} />
 }
 
-/** Soft dark patch under things that move, since the sun's own shadows are only redrawn now and then. */
-const patch = new ShaderMaterial({
-  transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12,
-  vertexShader: 'varying vec2 at; void main() { at = uv - 0.5; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'varying vec2 at; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, smoothstep(0.5, 0.12, length(at)) * 0.62); }',
-})
-function Patches({ of, count, size }: { of: RefObject<InstancedMesh | null>; count: number; size: [number, number] }) {
-  const ref = useRef<InstancedMesh>(null)
-  const geometry = useMemo(() => new PlaneGeometry(...size).rotateX(-Math.PI / 2).translate(0, 0.015, 0), [size[0], size[1]])
-  // Shares the owner's positions, so the two never drift apart.
-  useEffect(() => { if (ref.current && of.current) ref.current.instanceMatrix = of.current.instanceMatrix }, [of])
-  return <instancedMesh ref={ref} args={[geometry, patch, count]} frustumCulled={false} />
-}
-
-const place = (m: Matrix4, x: number, y: number, z: number, dx: number, dz: number, scale = 1) =>
-  m.compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(UP, Math.atan2(-dz, dx)), new Vector3(scale, scale, scale))
-
 const SHAPES = ['hatch', 'sedan', 'suv'] as const
 const PAINTS = ['#f2f2ef', '#c9ccd0', '#8b9096', '#2b2f36', '#9e2b2b', '#2c4f7c', '#e8e4da', '#5a6a5c']
 
@@ -261,33 +244,6 @@ function ParkedArea({ city, spots, geometry, material }: { city: City; spots: Sp
   return <Instances geometry={geometry} material={material} count={spots.length} setup={setup} />
 }
 
-/** Minibus taxis run up Long Street with the one-way traffic, and brake for the player. */
-function Traffic({ city, material }: { city: City; material: Material }) {
-  const count = 6
-  const ref = useRef<InstancedMesh>(null)
-  const { geometry, path, cars } = useMemo(() => {
-    const path = createPath(city.route)
-    return { geometry: taxiGeometry(), path, cars: Array.from({ length: count }, (_, i) => ({ d: (path.length * (i + 0.35)) / count, speed: 7, lane: i % 2 ? 1.6 : -1.6 })) }
-  }, [city])
-  const m = useMemo(() => new Matrix4(), [])
-  useFrame((_, raw) => {
-    const mesh = ref.current
-    if (!mesh) return
-    const dt = Math.min(raw, 0.05)
-    cars.forEach((car, i) => {
-      const at = path.sample(car.d)
-      const x = at.x - at.dz * car.lane, z = at.z + at.dx * car.lane
-      const ahead = (player.x - x) * at.dx + (player.z - z) * at.dz, beside = Math.abs((player.x - x) * at.dz - (player.z - z) * at.dx)
-      const wait = ahead > -3 && ahead < 9 && beside < 1.8
-      car.speed += ((wait ? 0 : 7 + (i % 3)) - car.speed) * Math.min(1, dt * (wait ? 6 : 1.2))
-      car.d = (car.d + car.speed * dt) % path.length
-      mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + ROAD, z, at.dx, at.dz))
-    })
-    mesh.instanceMatrix.needsUpdate = true
-  })
-  return <><instancedMesh ref={ref} args={[geometry, material, count]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Patches of={ref} count={count} size={[6.4, 3]} /></>
-}
-
 const SHIRTS = ['#d9483b', '#f0b429', '#2f8f83', '#4a6fb5', '#f3efe6', '#7a4fa3', '#e07a9b', '#3b3f46']
 
 function People({ city, material }: { city: City; material: Material }) {
@@ -329,7 +285,7 @@ function Crowd({ city, material, path, kind, seed }: { city: City; material: Mat
 /** The player's own body. */
 function Body({ city, material }: { city: City; material: Material }) {
   const ref = useRef<InstancedMesh>(null)
-  const bare = useGame((s) => s.bare)
+  const bare = useGame((s) => s.bare || s.hidden)
   const geometry = useMemo(() => personGeometry('player'), [])
   const m = useMemo(() => new Matrix4(), [])
   useEffect(() => { ref.current?.setColorAt(0, new Color('#d8a02c')) }, [])

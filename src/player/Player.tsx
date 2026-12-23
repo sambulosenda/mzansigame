@@ -1,13 +1,23 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
-import { MathUtils, Vector3 } from 'three'
+import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import type { City } from '../city/data'
 import { distance, nearestOnSegment } from '../shared/geometry'
 import { PAVEMENT, ROAD } from '../city/streets'
-import { STRIDE, input, player, useGame } from '../store'
+import { STRIDE, input, player, useGame, view } from '../store'
 
 const WALK = 4.2, RUN = 9, RADIUS = 0.4
-const DISTANCE = 5.2, HEAD = 1.75
+const DISTANCE = 5.2, HEAD = 1.75, FOV = 62
+
+/** A fixed shot shares the screen with a panel, along the bottom on phones and on the right otherwise, so its middle moves into the free part. */
+function frame(camera: PerspectiveCamera, shot: boolean, width: number, height: number) {
+  const tall = height > width, fov = shot && tall ? 80 : FOV, up = shot && tall ? Math.round(height * 0.18) : 0, left = shot && !tall ? Math.round(width * 0.14) : 0
+  if (camera.fov === fov && (camera.view?.enabled ? camera.view.offsetY : 0) === up && (camera.view?.enabled ? camera.view.offsetX : 0) === left && (!shot || camera.view?.fullWidth === width)) return
+  camera.fov = fov
+  if (shot) camera.setViewOffset(width, height, left, up, width, height)
+  else camera.clearViewOffset()
+  camera.updateProjectionMatrix()
+}
 
 /** Nearest named street, for the label at the top of the screen. */
 function streetName(city: City, x: number, z: number) {
@@ -23,7 +33,7 @@ function streetName(city: City, x: number, z: number) {
 }
 
 export function Player({ city }: { city: City }) {
-  const { camera } = useThree()
+  const { camera, size } = useThree()
   const phase = useRef(0)
   const labelIn = useRef(0)
   const look = useMemo(() => ({ dir: new Vector3(), dist: DISTANCE, eye: new Vector3(), feet: player.y }), [])
@@ -31,7 +41,7 @@ export function Player({ city }: { city: City }) {
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05)
-    const push = Math.min(1, Math.hypot(input.x, input.y))
+    const push = view.shot || view.ride ? 0 : Math.min(1, Math.hypot(input.x, input.y))
     const speed = (input.run || push > 0.95 ? RUN : WALK) * push
     if (push > 0.05) {
       player.moved = true
@@ -56,13 +66,19 @@ export function Player({ city }: { city: City }) {
 
     const { dir, eye } = look
     dir.set(-Math.sin(input.yaw) * Math.cos(input.pitch), Math.sin(input.pitch), Math.cos(input.yaw) * Math.cos(input.pitch))
-    const y = player.y + HEAD
+    const y = player.y + HEAD + (view.ride ? 1 : 0), reach = view.ride ? DISTANCE + 4 : DISTANCE
+    frame(camera as PerspectiveCamera, !!view.shot, size.width, size.height)
+    if (view.shot) {
+      camera.position.set(...view.shot.eye)
+      camera.lookAt(...view.shot.look)
+      return
+    }
     if (bare) {
       // Viewpoint shots are taken from eye level, like a person holding a camera.
       camera.position.set(player.x, y, player.z)
     } else {
       let free = 0.6
-      while (free < DISTANCE && !city.collider.solidAt(player.x + dir.x * (free + 0.4), y + dir.y * free, player.z + dir.z * (free + 0.4))) free += 0.3
+      while (free < reach && !city.collider.solidAt(player.x + dir.x * (free + 0.4), y + dir.y * free, player.z + dir.z * (free + 0.4))) free += 0.3
       look.dist = free < look.dist ? free : Math.min(free, look.dist + dt * 4)
       camera.position.set(player.x + dir.x * look.dist, y + 0.35 + dir.y * look.dist, player.z + dir.z * look.dist)
       camera.position.y = Math.max(camera.position.y, city.ground.heightAt(camera.position.x, camera.position.z) + 0.4)

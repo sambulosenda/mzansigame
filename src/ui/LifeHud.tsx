@@ -1,0 +1,118 @@
+import { useEffect, useRef } from 'react'
+import { compass } from '../life/compass'
+import type { SpotId } from '../life/places'
+import { DAYS, FARE, RENT, clock, goal, rand } from '../life/rules'
+import { rank, use, useLife } from '../life/store'
+import { STOPS } from '../life/route'
+import { input, useGame } from '../store'
+import { LifePanel } from './LifePanel'
+
+export const BUTTON = 'min-h-12 rounded-full bg-sun px-6 font-bold text-ink shadow-md disabled:opacity-50'
+
+export function LifeHud({ touch }: { touch: boolean }) {
+  const life = useLife((s) => s.life)!, note = useLife((s) => s.note), dawn = useLife((s) => s.dawn), panel = useLife((s) => s.panel), canSave = useLife((s) => s.canSave)
+  const street = useGame((s) => s.street)
+  const low = life.cash < RENT && !life.rentPaid
+  return (
+    <>
+      <Dusk time={life.time} indoors={panel === 'room'} />
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-4 pr-24">
+        <div className="flex w-fit max-w-full flex-col gap-2 rounded-xl bg-ink/80 px-4 py-3 text-white shadow-md">
+          <p className="flex flex-wrap items-baseline gap-x-4 tabular-nums">
+            <span className="text-2xl leading-none font-extrabold">{rand(life.cash)}</span>
+            <span className="font-semibold">{DAYS[life.day - 1].slice(0, 3)} {clock(life.time)}</span>
+            <span className="text-sm text-white/80">{life.rentPaid ? 'Rent paid' : low ? `Rent ${rand(RENT)} due Sunday` : 'Rent is ready to pay'}</span>
+          </p>
+          <div className="grid grid-cols-3 gap-3">
+            <Need name="Food" value={life.food} /><Need name="Energy" value={life.energy} /><Need name="Mood" value={life.mood} />
+          </div>
+        </div>
+        {!panel && <Target text={goal(life).text} />}
+        {street && !panel && <p className="mt-2 w-fit rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 text-sm font-bold text-white shadow">{street}</p>}
+        {!canSave && <p className="mt-2 w-fit rounded bg-ink/80 px-2.5 py-1 text-sm text-white">This browser won’t save your progress.</p>}
+      </div>
+      {!panel && !life.report && <Action touch={touch} />}
+      <LifePanel />
+      {note && <p key={note.id} role="status" className="note pointer-events-none absolute inset-x-4 top-52 z-20 mx-auto w-fit max-w-sm rounded-lg bg-white px-4 py-2.5 text-center font-semibold shadow-lg">{note.text}</p>}
+      {dawn && <div key={dawn.id} className="dawn pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-black text-3xl font-bold text-white">{dawn.text}</div>}
+    </>
+  )
+}
+
+function Need({ name, value }: { name: string; value: number }) {
+  const low = value < 25
+  return (
+    <div role="meter" aria-label={name} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100} className="w-20 sm:w-24">
+      <p className="flex justify-between text-xs font-semibold"><span>{name}</span>{low && <span>Low</span>}</p>
+      <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/25"><div className={`h-full rounded-full ${low ? 'bg-[#ff6b4a]' : 'bg-white'}`} style={{ width: `${value}%` }} /></div>
+    </div>
+  )
+}
+
+/** What to do next, how far, and which way. */
+function Target({ text }: { text: string }) {
+  const arrow = useRef<SVGSVGElement>(null), gap = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    let frame = 0
+    const turn = () => {
+      if (arrow.current) arrow.current.style.transform = `rotate(${compass.bearing - input.yaw}rad)`
+      if (gap.current) gap.current.textContent = `${Math.round(compass.gap)} m`
+      frame = requestAnimationFrame(turn)
+    }
+    turn()
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return (
+    <p className="mt-2 flex w-fit items-center gap-2 rounded-xl bg-sun px-3 py-1.5 font-semibold text-ink shadow-md">
+      <svg ref={arrow} viewBox="0 0 24 24" className="size-5 shrink-0" aria-hidden="true"><path d="M12 2l7 19-7-4.5L5 21z" fill="currentColor" /></svg>
+      <span>{text}</span><span ref={gap} className="font-normal whitespace-nowrap tabular-nums" />
+    </p>
+  )
+}
+
+const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', dorm: 'Go into the dorm', cafe: 'Buy food', fruit: 'Buy a snack', stall: 'Work a shift' }
+
+/** The one button for whatever is in reach. E or Enter presses it too. */
+function Action({ touch }: { touch: boolean }) {
+  const { near, waiting, taxiHere, riding, off, nextStop, life } = useLife()
+  let text = '', hint = '', act: (() => void) | null = null
+  if (riding >= 0) {
+    if (off === -1) { text = 'Short left, driver!'; hint = nextStop >= 0 ? `Next stop: ${STOPS[nextStop].name}` : ''; act = () => useLife.setState({ off: -2 }) }
+    else hint = `Stopping at ${STOPS[off >= 0 ? off : Math.max(0, nextStop)].name}`
+  } else if (taxiHere) { text = `Get in for ${rand(FARE)}`; act = () => rank.board(waiting) }
+  else if (waiting >= 0) hint = 'Waiting for a taxi. Stay by the sign.'
+  else if (near) {
+    text = VERBS[near] ?? 'Wait for a taxi'
+    if (near === 'home' && life?.lodging === 'dorm') text = `Get your room back for ${rand(RENT)}`
+    if (near.startsWith('stop')) hint = Number(near.slice(4)) < 4 ? 'Goes up Long Street, then back down Loop' : 'Goes down Loop Street, then back up Long'
+    act = () => use(near)
+  }
+  const now = useRef(act)
+  now.current = act
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      if ((e.code !== 'KeyE' && e.code !== 'Enter') || e.repeat || !now.current || useGame.getState().menu || e.target instanceof HTMLButtonElement) return
+      e.preventDefault()
+      now.current()
+    }
+    addEventListener('keydown', press)
+    return () => removeEventListener('keydown', press)
+  }, [])
+  if (!text && !hint) return null
+  return (
+    <div className={`pointer-events-none absolute bottom-[max(2rem,env(safe-area-inset-bottom))] z-10 flex flex-col gap-2 ${touch && riding < 0 ? 'right-5 max-w-[calc(100%-12.5rem)] items-end text-right' : 'inset-x-4 items-center text-center'}`}>
+      {hint && <p className="rounded-lg bg-ink/80 px-3 py-1.5 text-sm font-semibold text-white">{hint}</p>}
+      {act && <button className={`${BUTTON} pointer-events-auto text-lg`} onClick={(e) => { e.currentTarget.blur(); act!() }}>{text}{!touch && <kbd className="ml-3 rounded border border-ink/40 px-1.5 font-sans text-sm">E</kbd>}</button>}
+    </div>
+  )
+}
+
+/** Colours the picture warmer towards sunset and blue at night. The scene's own sun stays where it is. */
+function Dusk({ time, indoors }: { time: number; indoors: boolean }) {
+  const h = time / 60
+  const steps: [number, [number, number, number]][] = [[7, [255, 226, 200]], [9, [255, 255, 255]], [16.5, [255, 255, 255]], [18.5, [255, 190, 135]], [19.7, [150, 120, 160]], [21, [58, 70, 122]], [24, [46, 56, 104]]]
+  const i = Math.max(1, steps.findIndex(([at]) => at >= h)), [a, from] = steps[i - 1], [b, to] = steps[i], t = Math.min(1, Math.max(0, (h - a) / (b - a)))
+  const c = from.map((v, k) => Math.round(v + (to[k] - v) * t))
+  if (c.every((v) => v > 253)) return null
+  return <div className="pointer-events-none absolute inset-0 mix-blend-multiply" style={{ background: `rgb(${c.join(' ')})`, opacity: indoors ? 0.6 : 1 }} />
+}
