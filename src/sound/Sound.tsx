@@ -41,6 +41,13 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     if (got) play(got > 0 ? 'coins' : 'pay', { gain: 0.5, indoors: true })
     if (s.panel !== was.panel && [s.panel, was.panel].some((p) => p === 'room' || p === 'dorm')) play('door', { gain: 0.6, indoors: true })
     if (s.order?.stage === 'eating' && was.order?.stage === 'cooking') play('plate', { gain: 0.5, indoors: true })
+    const went = s.life.trip, before = was.life.trip
+    if (s.shout && s.shout !== was.shout) play('whistle', { gain: 0.45, at: above(player.x, player.z, 1.6), rate: 0.95 + Math.random() * 0.1 })
+    if (went && before && went.moving !== before.moving) {
+      play('slide', { gain: 0.6, indoors: true })
+      if (went.moving) setTimeout(() => play('toot', { gain: 0.35, indoors: true }), 700)
+    }
+    if (went && before && went.hands.length < before.hands.length) play('coins', { gain: 0.4, indoors: true })
     if ((s.riding >= 0) !== (was.riding >= 0)) play('slide', { gain: 0.7, indoors: true })
     if (s.taxiHere && !was.taxiHere) play('slide', { gain: 0.6, at: above(player.x, player.z, 1) })
     if (s.life.week === was.life.week && s.life.day === was.life.day && gunBetween(s.life.day, was.life.time, s.life.time)) {
@@ -69,7 +76,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     const inRoom = panel === 'room' || panel === 'dorm'
     const yaw = view.shot ? Math.atan2(view.shot.look[0] - view.shot.eye[0], view.shot.eye[2] - view.shot.look[2]) : input.yaw
     listen(d, { x: player.x, y: player.y + EARS, z: player.z }, yaw)
-    muffle(d, !started ? 0 : inRoom ? 0.45 : dining ? 0.55 : riding >= 0 ? 0.6 : 1)
+    muffle(d, !started ? 0 : inRoom ? 0.45 : dining ? 0.55 : riding >= 0 && !view.shot ? 0.6 : 1)
     if (!started) { all.forEach((v) => v.stop()); all.clear(); return }
 
     /** Keeps a repeating sound going at this loudness. Starts it when first heard. */

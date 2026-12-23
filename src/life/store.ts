@@ -3,7 +3,9 @@ import { create } from 'zustand'
 import { isOpen } from '../city/venue'
 import type { Pt } from '../shared/geometry'
 import { daytime, player, useGame, view } from '../store'
+import { changeFor, tripPay } from './gaatjie'
 import type { Answer } from './haggle'
+import { stopAt } from './places'
 import type { SpotId } from './places'
 import * as rules from './rules'
 import type { Life, Meal } from './rules'
@@ -18,7 +20,7 @@ function readSave(): Save | null {
   } catch { return null }
 }
 
-export type Panel = 'room' | 'dorm' | 'cafe' | 'fruit' | 'stall' | 'table' | null
+export type Panel = 'room' | 'dorm' | 'cafe' | 'fruit' | 'stall' | 'table' | 'taxi' | null
 
 type State = {
   /** The 3D world is up and can move the player. */
@@ -42,6 +44,11 @@ type State = {
   off: number
   nextStop: number
   note: { text: string; id: number } | null
+  /** Uncle Faiez has you down for the next round, and his taxi is on its way. */
+  hired: boolean
+  /** What you last shouted as the gaatjie, and whether people are still getting in. */
+  shout: { text: string; id: number } | null
+  boarding: boolean
   /** Shown over black while a night passes. */
   dawn: { text: string; id: number } | null
   /** What the last customer said back. */
@@ -52,7 +59,7 @@ type State = {
 }
 
 export const useLife = create<State>(() => ({
-  ready: false, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, note: null, dawn: null, reply: '', seat: -1, order: null,
+  ready: false, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, note: null, dawn: null, reply: '', seat: -1, order: null,
 }))
 const get = useLife.getState, set = useLife.setState
 
@@ -82,7 +89,21 @@ const apply = (life: Life) => { set({ life }); save() }
 export const world: { put: (at: Pt, face?: Pt) => void; go: (id: SpotId) => void } = { put: () => {}, go: () => {} }
 
 /** Gets the player into the taxi standing at a stop. Set by the 3D world, which knows where the taxis are. */
-export const rank: { board: (stop: number) => void } = { board: () => {} }
+export const rank: { board: (stop: number) => void; hire: (stop: number) => void; /** Puts a taxi back at a stop, to carry on a saved round. */ resume: (stop: number) => number; /** Lets the player out at the end of a round. */ drop: (stop: number) => void } = {
+  board: () => {}, hire: () => {}, resume: () => 0, drop: () => {},
+}
+
+/** The people at the stops during a round, moved by the 3D world. */
+export const crowd: {
+  /** Puts groups at a stop. */
+  stand: (stop: number, groups: number[]) => void
+  /** These groups walk over and climb in. */
+  come: (groups: number[]) => void
+  /** This many get out and walk off. */
+  out: (people: number) => void
+  /** This group gives up and walks off. */
+  leave: (people: number) => void
+} = { stand: () => {}, come: () => {}, out: () => {}, leave: () => {} }
 
 export function begin(fresh: boolean) {
   set({ elsewhere: false })
@@ -92,8 +113,13 @@ export function begin(fresh: boolean) {
     world.go('home')
     say(`You’ve got a room, a bag and ${rules.rand(rules.START_CASH)}. Rent is ${rules.rand(rules.RENT)} on Sunday night.`)
   } else {
-    set({ life: saved.life, panel: saved.life.shift ? 'stall' : null })
-    if (saved.life.shift) world.go('stall')
+    const { shift, trip } = saved.life
+    set({ life: saved.life, panel: shift ? 'stall' : trip ? 'taxi' : null })
+    if (trip) {
+      beforeRide = null
+      set({ riding: rank.resume(stopAt(trip.stop)), off: -1 })
+      crowd.stand(stopAt(trip.stop + (trip.moving ? 1 : 0)), trip.kerb)
+    } else if (shift) world.go('stall')
     else world.put(saved.at)
   }
   save()
@@ -109,7 +135,7 @@ function close() {
   view.shot = null
   view.ride = false
   daytime.reset()
-  set({ life: null, panel: null, seat: -1, order: null, waiting: -1, riding: -1, off: -1, taxiHere: false, near: null })
+  set({ life: null, panel: null, seat: -1, order: null, waiting: -1, hired: false, riding: -1, off: -1, taxiHere: false, near: null, shout: null, boarding: false, reply: '' })
   useGame.getState().set({ started: false, menu: false, hidden: false })
 }
 
@@ -131,7 +157,7 @@ export function bed(rough = false) {
   const { life } = get()
   if (!life) return
   const next = rules.sleep(life, rough), id = ++ids
-  set({ panel: null, seat: -1, order: null, waiting: -1, taxiHere: false, dawn: { text: `${rules.DAYS[next.day - 1]}, ${rules.clock(next.time)}`, id } })
+  set({ panel: null, seat: -1, order: null, waiting: -1, hired: false, taxiHere: false, dawn: { text: `${rules.DAYS[next.day - 1]}, ${rules.clock(next.time)}`, id } })
   setTimeout(() => { if (get().dawn?.id === id) set({ dawn: null }) }, 2600)
   apply(next)
   world.go(next.lodging === 'room' ? 'home' : 'dorm')
@@ -163,6 +189,12 @@ export function use(id: SpotId) {
     if (rules.broke(life)) say('Auntie Joy sees you’re hungry and shares her lunch.')
     set({ panel: 'stall', reply: '' })
     return apply(rules.startShift(life))
+  }
+  if (id === 'crew') {
+    const why = rules.shiftBlock(life, 'taxi')
+    if (why) return say(why)
+    set({ hired: true, waiting: stopAt(0) })
+    return say(rules.broke(life) ? 'Uncle Faiez sees you’re hungry and shares his roti. His taxi is on its way.' : 'You’re on. Uncle Faiez’s taxi is on its way.')
   }
   if (life.cash < rules.FARE) return say(`The fare is ${rules.rand(rules.FARE)}, and you have ${rules.rand(life.cash)}.`)
   set({ waiting: Number(id.slice(4)) })
@@ -215,6 +247,73 @@ export function finishShift() {
   apply(rules.endShift(life))
   set({ panel: null, reply: '' })
   say(`Shift done. You earned ${rules.rand(earned)}.`)
+}
+
+/** The taxi has pulled up and you take the door. */
+export function hire(taxi: number) {
+  const { life } = get()
+  if (!life) return
+  const next = rules.startTrip(life)
+  if (!next.trip) return
+  beforeRide = null
+  set({ riding: taxi, off: -1, waiting: -1, hired: false, taxiHere: false, panel: 'taxi', reply: '' })
+  crowd.stand(stopAt(0), next.trip.kerb)
+  apply(next)
+}
+
+const people = (n: number) => (n === 1 ? 'One person' : `${['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen'][n] ?? n} people`)
+const SHOUTS = ['Kaap! Kaap! Kaap!', 'Kaap toe! Kaap toe!', 'Come, come, still space!', 'Last ones, let’s go!']
+export function callOut() {
+  const { life, boarding } = get(), out = life && !boarding && rules.callOut(life)
+  if (!life?.trip || !out) return
+  const came = out.came.reduce((a, b) => a + b, 0)
+  const bits = [came ? `${people(came)} came over.` : 'Nobody came.', ...(out.left ? [`${people(out.left)} got tired of waiting and climbed out.`] : [])]
+  set({ shout: { text: SHOUTS[Math.min(life.trip.calls, SHOUTS.length - 1)], id: ++ids }, reply: bits.join(' '), boarding: came > 0 })
+  if (out.left) crowd.out(out.left)
+  crowd.come(out.came)
+  apply(out.life)
+}
+export const boarded = () => { if (get().boarding) set({ boarding: false }) }
+
+export function pullOff() {
+  const { life, boarding } = get()
+  if (!life?.trip || boarding || life.trip.hands.length) return
+  const next = rules.pullOff(life)
+  set({ reply: '', shout: null })
+  crowd.stand(stopAt(next.trip!.stop + 1), next.trip!.kerb)
+  apply(next)
+}
+
+export function handBack(amount: number) {
+  const { life } = get(), hand = life?.trip?.hands[0], out = life && rules.handBack(life, amount)
+  if (!life || !hand || !out) return
+  const owed = changeFor(hand)
+  set({
+    reply: out.result === 'short' ? `“Hey, my change is short!” It should be ${rules.rand(owed)}.`
+      : out.result === 'over' ? `You gave ${rules.rand(amount - owed)} too much. It comes out of your share.` : '“Shot, thanks.” That’s right.',
+  })
+  apply(out.life)
+}
+
+/** The 3D world calls this when the taxi stops at the next stop. */
+export function reachStop() {
+  const { life } = get(), out = life && rules.reachStop(life)
+  if (!out) return
+  set({ reply: [out.off ? `${people(out.off)} got off.` : '', out.gone ? `${people(out.gone)} gave up waiting while you did the fares.` : ''].filter(Boolean).join(' ') })
+  apply(out.life)
+  crowd.out(out.off)
+  if (out.gone) crowd.leave(out.gone)
+}
+
+export function finishTrip() {
+  const { life } = get()
+  if (!life?.trip) return
+  const earned = tripPay(life.trip), at = stopAt(life.trip.stop), next = rules.endTrip(life)
+  if (next.trip) return
+  rank.drop(at)
+  set({ panel: null, riding: -1, off: -1, reply: '', shout: null, boarding: false })
+  apply(next)
+  say(`Round done. You earned ${rules.rand(earned)}.`)
 }
 
 export const rent = () => { const { life } = get(); if (life) { apply(rules.payRent(life)); say('Rent paid for this week.') } }

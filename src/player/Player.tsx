@@ -83,7 +83,8 @@ export function Player({ city }: { city: City }) {
     const { dir, eye } = look
     dir.set(-Math.sin(input.yaw) * Math.cos(input.pitch), Math.sin(input.pitch), Math.cos(input.yaw) * Math.cos(input.pitch))
     const y = player.y + HEAD + (view.ride ? 1 : 0) + Math.max(0, player.step - PAVEMENT), reach = view.ride ? DISTANCE + 4 : indoors ? DISTANCE - 1.8 : DISTANCE
-    frame(camera as PerspectiveCamera, !!view.shot, size.width, size.height)
+    // While fares are being counted the panel hides part of the road, so frame it the same way.
+    frame(camera as PerspectiveCamera, !!view.shot || (view.ride && useLife.getState().panel === 'taxi'), size.width, size.height)
     if (view.shot) {
       camera.position.set(...view.shot.eye)
       camera.lookAt(...view.shot.look)

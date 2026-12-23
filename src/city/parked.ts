@@ -1,6 +1,7 @@
 /** Cars parked along the kerb: where they stand, and their shapes for the player to bump into. */
 import type { Pt } from '../shared/geometry'
 import { seeded } from './buildings'
+import { STOPS } from '../life/route'
 import { createCollider } from './collider'
 import type { City } from './data'
 import { walkLine } from './props'
@@ -23,6 +24,8 @@ function find(city: City) {
         const off = s.width / 2 - 1.05, px = x - dz * off * side, pz = z + dx * off * side
         // Keep corners clear.
         if (city.streets.some((o) => o.name !== s.name && o.kind !== 'service' && o.line.some((q) => Math.hypot(q[0] - px, q[1] - pz) < 13))) continue
+        // Taxi stops too, or nobody could get to the door.
+        if (STOPS.some(({ near }) => Math.hypot(near[0] - px, near[1] - pz) < 11)) continue
         cars.push({ x: px, z: pz, dx, dz, colour: PAINTS[Math.floor(r() * PAINTS.length)] })
       }
     }, 5)

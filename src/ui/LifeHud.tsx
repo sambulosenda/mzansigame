@@ -69,21 +69,24 @@ function Target({ text }: { text: string }) {
   )
 }
 
-const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', dorm: 'Go into the dorm', cafe: 'Buy food', fruit: 'Buy a snack', stall: 'Work a shift' }
+const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', dorm: 'Go into the dorm', cafe: 'Buy food', fruit: 'Buy a snack', stall: 'Work a shift', crew: 'Work as the gaatjie' }
 
 /** The one button for whatever is in reach. E or Enter presses it too. */
 function Action({ touch }: { touch: boolean }) {
-  const { near, waiting, taxiHere, riding, off, nextStop, life } = useLife()
+  const { near, waiting, hired, taxiHere, riding, off, nextStop, life } = useLife()
   let text = '', hint = '', act: (() => void) | null = null
   if (riding >= 0) {
     if (off === -1) { text = 'Short left, driver!'; hint = nextStop >= 0 ? `Next stop: ${STOPS[nextStop].name}` : ''; act = () => useLife.setState({ off: -2 }) }
     else hint = `Stopping at ${STOPS[off >= 0 ? off : Math.max(0, nextStop)].name}`
+  } else if (hired) {
+    if (taxiHere) { text = 'Start the round'; act = () => rank.hire(waiting) } else hint = 'Your taxi is on its way. Wait here.'
   } else if (taxiHere) { text = `Get in for ${rand(FARE)}`; act = () => rank.board(waiting) }
   else if (waiting >= 0) hint = 'Waiting for a taxi. Stay by the sign.'
   else if (near) {
     text = VERBS[near] ?? (near.startsWith('table') ? 'Sit down' : 'Wait for a taxi')
     if (near === 'home' && life?.lodging === 'dorm') text = `Get your room back for ${rand(RENT)}`
     if (near.startsWith('stop')) hint = Number(near.slice(4)) < 4 ? 'Goes up Long Street, then back down Loop' : 'Goes down Loop Street, then back up Long'
+    if (near === 'crew') hint = 'Call people in, collect fares, give change'
     act = () => use(near)
   }
   const now = useRef(act)

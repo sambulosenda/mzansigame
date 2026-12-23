@@ -58,7 +58,7 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
       {meshes.far.map((g) => <mesh key={g.id} geometry={g} material={mats.city} />)}
       {meshes.fixtures.map((g) => <mesh key={g.solid.id} geometry={g.solid} material={mats.city} castShadow receiveShadow />)}
       {meshes.fixtures.map((g) => g.leaves && <mesh key={g.leaves.id} geometry={g.leaves} material={mats.leaves} castShadow receiveShadow />)}
-      <LifeWorld city={city} assets={assets} street={street} solid={mats.city} />
+      <LifeWorld city={city} assets={assets} street={street} solid={mats.city} crowd={mats.crowd} />
       <Parked city={city} material={mats.city} />
       <People city={city} material={mats.crowd} />
       <Body material={mats.player} />

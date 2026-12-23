@@ -1,4 +1,5 @@
 /** Drives the taxis and cars round their loop. Kept outside React because it changes every frame. */
+import type { InstancedMesh } from 'three'
 import { robotFor } from '../city/robots'
 import type { Lane, Loop } from './route'
 import { ahead } from './route'
@@ -10,6 +11,8 @@ const PULL = 2.3, BRAKE = 3.2, STAMP = 7.5
 
 export type Taxi = { d: number; speed: number; /** Seconds left at a stop. */ halt: number; /** Stop just served, so it isn't served twice. */ last: number }
 
+/** The drawn taxis, for anything that rides inside one. */
+export const hull: { mesh: InstancedMesh | null } = { mesh: null }
 /** Where each taxi is drawn, for anything that needs to hear or see them. */
 export const fleet: { x: number; z: number; speed: number; halt: number; blocked: boolean }[] = []
 

@@ -5,9 +5,9 @@ import type { City } from '../city/data'
 import { createPath } from '../city/props'
 import { CHAIR, TABLES } from '../city/venue'
 import type { Venue } from '../city/venue'
-import { buildLoop } from './route'
+import { STOPS, buildLoop } from './route'
 
-export type SpotId = 'home' | 'dorm' | 'stall' | 'cafe' | 'fruit' | 'eat' | `table${number}` | `stop${number}`
+export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cafe' | 'fruit' | 'eat' | `table${number}` | `stop${number}`
 export type Spot = {
   id: SpotId
   label: string
@@ -28,6 +28,9 @@ function stallFrame(stalls: number[], i: number) {
 export type StallFrame = ReturnType<typeof stallFrame>
 
 const WORK_STALL = 0, FRUIT_STALL = 8
+/** The stop where a round as the gaatjie begins and ends: Long and Longmarket. */
+export const BASE = 1
+export const stopAt = (stop: number) => (BASE + stop) % STOPS.length
 
 export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & { props: { stalls: number[]; signals: number[] }; venue?: Venue | null }) {
   const path = createPath(city.route)
@@ -40,6 +43,11 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
   }
   const loop = buildLoop(city), work = stallFrame(city.props.stalls, WORK_STALL), fruit = stallFrame(city.props.stalls, FRUIT_STALL)
   const { venue } = city
+  /** The driver looking for a gaatjie waits a little way up from his stop, on the same line as the people queueing. */
+  const crew = (() => {
+    const { d, wait } = loop.stops[BASE], a = loop.path.sample(d), p = loop.path.sample(d + 8.5), out = (wait[0] - a.x) * a.dz - (wait[1] - a.z) * a.dx
+    return { at: city.collider.resolve(p.x + p.dz * out, p.z - p.dx * out, 0.4), face: [p.dz, -p.dx] as Pt }
+  })()
   const spots: Spot[] = [
     ...(venue ? [
       { id: 'eat', label: 'Mama Zola’s', at: venue.outside, face: venue.into, reach: 0 } as Spot,
@@ -49,6 +57,7 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     { id: 'dorm', label: 'Backpackers dorm', ...door(1012) },
     { id: 'cafe', label: 'Corner café', ...door(800) },
     { id: 'stall', label: 'Auntie Joy’s stall', at: work.at(0, 2.1), face: [-work.out[0], -work.out[1]] },
+    { id: 'crew', label: 'Uncle Faiez’s taxi', ...crew },
     { id: 'fruit', label: 'Fruit and snacks', at: fruit.at(0, 2.1), face: [-fruit.out[0], -fruit.out[1]] },
     ...loop.stops.map((s, i): Spot => { const p = loop.path.sample(s.d); return { id: `stop${i}`, label: `Taxi: ${s.name}`, at: s.wait, face: [-p.dz, p.dx] } }),
   ]

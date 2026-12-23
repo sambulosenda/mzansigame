@@ -1,9 +1,13 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { compass } from '../life/compass'
+import { FARE, MONEY, PATIENCE, ROUND, SEATS, canCall, changeFor, seated, shareOf, tripOver, tripPay, waiting } from '../life/gaatjie'
 import { GOODS, middle } from '../life/haggle'
 import { DAYS, DORM, MENUS, RENT, STALL, canSleep, clock, rand, shiftOver, shiftPay } from '../life/rules'
 import type { Meal } from '../life/rules'
-import { bed, closePanel, doneReading, finishShift, nap, order, phone, rent, serve, shop, useLife } from '../life/store'
+import { stopAt } from '../life/places'
+import { STOPS } from '../life/route'
+import { bed, callOut, closePanel, doneReading, finishShift, finishTrip, handBack, nap, order, phone, pullOff, rent, serve, shop, useLife } from '../life/store'
 import { useGame } from '../store'
 import { BUTTON } from './LifeHud'
 
@@ -39,6 +43,7 @@ export function LifePanel() {
   if (panel === 'cafe' || panel === 'fruit') return <Food kind={panel} />
   if (panel === 'table') return <Table />
   if (panel === 'room' || panel === 'dorm') return <Bed dorm={panel === 'dorm'} />
+  if (panel === 'taxi' && life.trip) return <Round />
   if (panel === 'stall' && life.shift) return <Stall />
   return null
 }
@@ -122,6 +127,85 @@ function Stall() {
         {c.ask > c.offer && <button className={`${choice} bg-slate-200`} onClick={() => serve('hold')}>Stay at {rand(c.ask)}</button>}
       </div>
     </Sheet>
+  )
+}
+
+const NOTES: Record<number, string> = { 100: 'bg-[#2f6db0] text-white', 50: 'bg-[#a8323a] text-white', 20: 'bg-[#8a5a34] text-white', 10: 'bg-[#2e7d4f] text-white' }
+const NUMBERS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six']
+
+/** Work as the gaatjie: fares and change on the move, calling people in at the stops. */
+function Round() {
+  const trip = useLife((s) => s.life!.trip!), reply = useLife((s) => s.reply), boarding = useLife((s) => s.boarding)
+  const next = STOPS[stopAt(trip.stop + 1)].name, here = STOPS[stopAt(trip.stop)].name, left = waiting(trip)
+  if (tripOver(trip) && !trip.hands.length) {
+    return (
+      <Sheet title="Round done">
+        <dl className="mt-3 grid grid-cols-[1fr_auto] gap-y-1.5 text-lg">
+          <dt>{trip.carried} passengers at {rand(FARE)}</dt><dd className="text-right tabular-nums">{rand(trip.takings)}</dd>
+          <dt>Your share</dt><dd className="text-right tabular-nums">{rand(shareOf(trip))}</dd>
+          {trip.lost > 0 && <><dt>Extra change you gave</dt><dd className="text-right tabular-nums">−{rand(trip.lost)}</dd></>}
+          <dt className="font-extrabold">You earned</dt><dd className="text-right font-extrabold tabular-nums">{rand(tripPay(trip))}</dd>
+        </dl>
+        <button className={`${BUTTON} mt-4 w-full`} onClick={finishTrip}>Take your pay</button>
+      </Sheet>
+    )
+  }
+  const title = trip.moving ? 'On the road' : `Stop ${trip.stop + 1} of ${ROUND}: ${here}`
+  return (
+    <Sheet title={trip.hands.length ? 'Collect the fares' : title}>
+      <p className="mt-1 flex justify-between gap-3 text-sm font-semibold text-slate-600 tabular-nums">
+        <span>{seated(trip)} of {SEATS} seats taken</span>
+        {trip.moving ? <span>{next}, <Gap /></span> : <span>{rand(trip.takings)} collected</span>}
+      </p>
+      {trip.hands.length > 0 ? <Fares key={`${trip.stop}-${trip.hands.length}`} /> : trip.moving ? (
+        <p role="status" className="mt-3 text-lg leading-snug">{reply || 'All the fares are in.'} Get ready to call at {next}.</p>
+      ) : (
+        <>
+          <p role="status" className="mt-2 min-h-6 leading-snug text-slate-700">{reply || 'Shout for passengers, then tell Uncle Faiez to go.'}</p>
+          <p className="mt-1 leading-snug">
+            {seated(trip) >= SEATS ? 'The taxi is full.' : left ? <><b>{left}</b> {left === 1 ? 'person is' : 'people are'} still at the stop.</> : 'Nobody is left at the stop.'}
+            {left > 0 && trip.calls >= PATIENCE && seated(trip) > 0 && ' The people inside want to go. Call again and someone may climb out.'}
+          </p>
+          <div className="mt-4 flex gap-2">
+            <button className="min-h-14 flex-1 rounded-xl bg-sun px-2 py-2 leading-tight font-bold disabled:opacity-45" disabled={boarding || !canCall(trip)} onClick={callOut}>“Kaap! Kaap! Kaap!”</button>
+            <button className="min-h-14 flex-1 rounded-xl bg-slate-200 px-2 py-2 leading-tight font-bold disabled:opacity-45" disabled={boarding} onClick={pullOff}>“Sharp, let’s go!”</button>
+          </div>
+        </>
+      )}
+    </Sheet>
+  )
+}
+
+/** Metres to the next stop, kept up to date without redrawing the panel. */
+function Gap() {
+  const ref = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const show = () => { if (ref.current) ref.current.textContent = `${Math.round(compass.gap / 10) * 10} m` }
+    // Not straight away: the taxi has only just been told where to go.
+    const t = setInterval(show, 250)
+    return () => clearInterval(t)
+  }, [])
+  return <span ref={ref} />
+}
+
+function Fares() {
+  const trip = useLife((s) => s.life!.trip!), reply = useLife((s) => s.reply), hand = trip.hands[0]
+  const [given, setGiven] = useState<number[]>([]), sum = given.reduce((a, b) => a + b, 0)
+  return (
+    <>
+      <p role="status" className="mt-2 min-h-6 text-sm leading-snug text-slate-600">{!trip.moving && !hand.short ? 'Uncle Faiez is waiting. Finish the fares before anyone gets in.' : reply || `The fare is ${rand(FARE)} each. Tap the change, then hand it over.`}</p>
+      <p className="mt-2 text-lg leading-snug">“{NUMBERS[hand.people]}, from <b>{rand(hand.given)}</b>.”</p>
+      <div className="mt-3 grid grid-cols-7 gap-1">
+        {MONEY.map((v) => (
+          <button key={v} aria-label={`Add ${rand(v)}`} disabled={sum + v > 200} onClick={() => setGiven([...given, v])}
+            className={`h-12 text-sm font-extrabold shadow-sm disabled:opacity-40 ${v >= 10 ? `rounded-md ${NOTES[v]}` : 'mx-auto w-12 max-w-full rounded-full border-2 border-[#a98d45] bg-[#e4d9b4] text-ink'}`}>{rand(v)}</button>
+        ))}
+      </div>
+      <div className="mt-3 flex gap-2">
+        <button className="min-h-12 rounded-xl bg-slate-200 px-4 font-bold disabled:opacity-45" disabled={!given.length} onClick={() => setGiven(given.slice(0, -1))}>Take back</button>
+        <button className="min-h-12 flex-1 rounded-xl bg-sun px-2 font-bold tabular-nums disabled:opacity-45" disabled={!sum && changeFor(hand) > 0} onClick={() => { handBack(sum); setGiven([]) }}>Hand over {rand(sum)}</button>
+      </div>
+    </>
   )
 }
 
