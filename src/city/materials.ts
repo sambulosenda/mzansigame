@@ -1,4 +1,4 @@
-import { CanvasTexture, DoubleSide, MeshStandardMaterial, RepeatWrapping } from 'three'
+import { CanvasTexture, DoubleSide, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace } from 'three'
 import type { MeshStandardMaterialParameters, Texture } from 'three'
 import { LAYER, LAYER_GAIN, LAYER_SCALE } from './surfaces'
 import type { Surfaces } from './surfaces'
@@ -53,18 +53,36 @@ const HELPERS = /* glsl */ `
     else c = paint * (t == far.z ? 1.0 : 0.7);
     float light = shop ? 0.5 : 0.16;
     if (shop) {
-      // Shelves of goods along the walls, and rows of ceiling lamps.
-      if (t != far.y && hit.y > 0.06 && hit.y < 0.66) {
-        vec2 g = vec2((t == far.z ? hit.x * 14.0 : hit.z * 18.0), hit.y * 9.0);
-        vec2 id = floor(g), q = fract(g);
-        float h = hash(id + cell * 7.0);
-        vec3 goods = 0.5 + 0.5 * cos(6.283 * (h + vec3(0.0, 0.33, 0.6)));
-        goods = mix(vec3(0.7, 0.64, 0.54), goods, 0.28) * (0.35 + 0.5 * hash(id * 1.7 + 3.0));
-        c = q.y < 0.12 ? vec3(0.3, 0.22, 0.15) : q.y < 0.35 + h * 0.6 && q.x > 0.08 ? goods : c * 0.35;
+      float trade = hash(cell * 1.3 + 41.0);
+      bool wall = t != far.y;
+      vec2 w = vec2(t == far.z ? hit.x * size.x : hit.z * size.z, hit.y * size.y);
+      if (trade < 0.4) {
+        // Shelves of goods.
+        if (wall && w.y > 0.2 && w.y < 2.5) {
+          vec2 g = vec2(w.x * 4.5, w.y * 2.6), id = floor(g), q = fract(g);
+          float h = hash(id + cell * 7.0);
+          vec3 goods = mix(vec3(0.7, 0.64, 0.54), 0.5 + 0.5 * cos(6.283 * (h + vec3(0.0, 0.33, 0.6))), 0.3) * (0.35 + 0.5 * hash(id * 1.7 + 3.0));
+          c = q.y < 0.1 ? vec3(0.3, 0.22, 0.15) : q.y < 0.35 + h * 0.6 && q.x > 0.08 ? goods : c * 0.35;
+        }
+      } else if (trade < 0.62) {
+        // Clothes on rails.
+        if (wall && w.y > 0.5 && w.y < 1.75) {
+          float id = floor(w.x * 9.0), h = hash(vec2(id, cell.x));
+          c = w.y > 1.66 ? vec3(0.5) : w.y > 0.55 + h * 0.4 ? mix(vec3(0.55, 0.5, 0.46), 0.5 + 0.5 * cos(6.283 * (h * 1.7 + vec3(0.0, 0.2, 0.45))), 0.16) * (0.2 + 0.8 * hash(vec2(id, 9.0))) * (0.5 + 0.5 * fract(w.x * 9.0)) : c * 0.5;
+        }
+      } else if (trade < 0.84) {
+        // Café: warm walls, dark panelling, framed pictures and a counter.
+        c *= vec3(0.95, 0.72, 0.5);
+        if (wall && w.y < 1.1) c = vec3(0.14, 0.08, 0.045) * (0.8 + 0.3 * step(0.06, fract(w.x * 2.2)));
+        vec2 q = abs(fract(vec2(w.x * 0.8, (w.y - 1.35) / 1.1)) - 0.5);
+        if (wall && w.y > 1.35 && w.y < 2.45 && q.x < 0.3 && q.y < 0.36) c = q.x > 0.26 || q.y > 0.31 ? vec3(0.05) : vec3(0.5, 0.42, 0.33) * (0.4 + 0.7 * hash(floor(w * 5.0) + cell));
+      } else if (wall) {
+        // Gallery or office: pale and nearly empty.
+        c = vec3(0.68, 0.67, 0.64) * (w.y < 0.12 ? 0.4 : 1.0);
       }
       if (t == far.y && d.y > 0.0) {
         vec2 lamp = abs(fract(hit.xz * vec2(2.0, 3.0)) - 0.5);
-        c += smoothstep(0.16, 0.1, max(lamp.x, lamp.y)) * vec3(6.0, 5.0, 3.6);
+        c += smoothstep(0.12, 0.07, max(lamp.x, lamp.y)) * vec3(5.0, 4.2, 3.1);
       }
       light *= 0.55 + 0.7 * r2;
     } else if (r2 > 0.86) { light = 0.45; c *= vec3(1.25, 1.0, 0.7); }
@@ -72,7 +90,7 @@ const HELPERS = /* glsl */ `
     if (!shop) {
       // Curtains and half-drawn blinds hang just inside the glass.
       float open = 0.1 + 0.26 * r;
-      float fold = 0.75 + 0.25 * sin(p.x * 160.0);
+      float fold = 0.88 + 0.12 * sin(p.x * 110.0);
       if (r2 < 0.45 && min(p.x, 1.0 - p.x) < 0.3 + open * 0.4) c = vec3(0.5, 0.47, 0.41) * fold * 0.5;
       else if (r2 > 0.6 && p.y > 0.42 + r * 0.4) c = vec3(0.52, 0.5, 0.45) * 0.5 * (0.85 + 0.15 * step(0.5, fract(p.y * 40.0)));
     }
@@ -131,20 +149,41 @@ const SURFACE = /* glsl */ `
   }
 `
 
+/** Shared clock and stride of a group of walkers. */
+export type Walk = { phase: { value: number }; swing: { value: number } }
+
+/** Moves legs and arms, and gives each walker their own skin and trousers. */
+const WALKER = {
+  colour: `
+    if (color.r > 0.99 && color.b < 0.01) {
+      vec3 tones[4] = vec3[4](vec3(0.085, 0.036, 0.018), vec3(0.17, 0.078, 0.04), vec3(0.3, 0.16, 0.09), vec3(0.5, 0.3, 0.2));
+      vColor.rgb = tones[(gl_InstanceID * 7 + gl_InstanceID / 3) % 4];
+    } else if (color.g > 0.99 && color.b < 0.01) {
+      vec3 cloth[4] = vec3[4](vec3(0.025, 0.035, 0.07), vec3(0.018), vec3(0.16, 0.13, 0.09), vec3(0.05, 0.075, 0.13));
+      vColor.rgb = cloth[(gl_InstanceID * 5 + 1) % 4];
+    }`,
+  turn: `
+    float turn = sin(walkPhase + float(gl_InstanceID) * 2.4) * uv.x * walkSwing;
+    mat2 swing = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));`,
+}
+
 /** The one material for buildings, streets and furniture: each corner says which surface it is made of. */
-export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null }, options: MeshStandardMaterialParameters = {}) {
+export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null }, options: MeshStandardMaterialParameters = {}, walk?: Walk) {
   const material = new MeshStandardMaterial({ vertexColors: true, ...options })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street })
+    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, ...(walk && { walkPhase: walk.phase, walkSwing: walk.swing }) })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float layer;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;')
+      .replace('#include <common>', '#include <common>\nattribute float layer;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (walk ? '\nuniform float walkPhase, walkSwing;' : ''))
       // Colours are stored as square roots to keep dark tones smooth in 8 bits.
       .replace('#include <color_vertex>', `
         vColor = vec4(color.rgb * color.rgb, 1.0);
         #ifdef USE_INSTANCING_COLOR
           if (color.b > 0.99) vColor.rgb *= instanceColor.rgb;
         #endif
+        ${walk ? WALKER.colour : ''}
         vMetres = uv; vLayer = layer;`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${walk ? `${WALKER.turn} objectNormal.xy = swing * objectNormal.xy;` : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${walk ? 'transformed.y -= uv.y; transformed.xy = swing * transformed.xy; transformed.y += uv.y;' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 placed = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
@@ -159,9 +198,11 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
       .replace('#include <normal_fragment_maps>', `
         if (id < ${N}) normal = normalize(frameOf(normal, frameUv) * surfaceNormal);
         if (id == ${LAYER.glass} || id == ${LAYER.shopGlass}) {
-          mat3 f = frameOf(normal, frameUv);
+          // Windows stand upright, so their frame follows from the wall's direction.
+          vec3 above = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+          mat3 f = mat3(normalize(cross(above, normal)), above, normal);
           vec3 look = -normalize(vViewPosition);
-          glow = room(vMetres, vec3(dot(look, normalize(f[0])), dot(look, normalize(f[1])), -dot(look, normal)), id == ${LAYER.shopGlass});
+          glow = room(vMetres, vec3(dot(look, f[0]), dot(look, f[1]), -dot(look, normal)), id == ${LAYER.shopGlass});
           diffuseColor.rgb = vec3(0.012, 0.016, 0.016);
           roughnessFactor = 0.07;
           mirror = 1.0;
@@ -181,7 +222,7 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
         }
         totalEmissiveRadiance += glow;`)
   }
-  material.customProgramCacheKey = () => 'city'
+  material.customProgramCacheKey = () => (walk ? 'walker' : 'city')
   return material
 }
 
@@ -213,6 +254,53 @@ export function laceMaterial() {
   const material = new MeshStandardMaterial({ alphaMap: map, alphaTest: 0.4, alphaToCoverage: true, side: DoubleSide, vertexColors: true, roughness: 0.5, metalness: 0.1 })
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(color.rgb * color.rgb, 1.0);')
+  }
+  return material
+}
+
+/** Leaf sprays (left half) and a palm frond (right half), cut out of flat cards. */
+export function leafMaterial() {
+  const size = 512
+  const canvas = document.createElement('canvas')
+  canvas.width = size * 2
+  canvas.height = size
+  const c = canvas.getContext('2d')!
+  let s = 7
+  const r = () => ((s = (s * 16807) % 2147483647) & 0xffff) / 0xffff
+  const leaf = (x: number, y: number, a: number, long: number, wide: number, tone: number) => {
+    c.save()
+    c.translate(x, y)
+    c.rotate(a)
+    c.fillStyle = `rgb(${tone * 0.9},${tone},${tone * 0.72})`
+    c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(long / 2, -wide, long, 0); c.quadraticCurveTo(long / 2, wide, 0, 0); c.fill()
+    c.restore()
+  }
+  c.strokeStyle = '#6d6250'
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * 6.28 + r(), far = 130 + r() * 90
+    c.lineWidth = 5
+    c.beginPath(); c.moveTo(256, 256); c.lineTo(256 + Math.cos(a) * far, 256 + Math.sin(a) * far); c.stroke()
+    for (let k = 0; k < 17; k++) {
+      const d = 40 + (k / 17) * far, side = k % 2 ? 1 : -1
+      leaf(256 + Math.cos(a) * d, 256 + Math.sin(a) * d, a + side * (0.5 + r() * 0.7), 42 + r() * 26, 13 + r() * 7, 120 + r() * 130)
+    }
+  }
+  for (let k = 0; k < 60; k++) {
+    const x = size + 14 + k * 8, half = Math.sin(Math.min(1, (k + 6) / 40) * 1.57) * (1 - k / 75) * 235
+    for (const side of [-1, 1]) leaf(x, 256, side * (0.95 - k * 0.006), half * 1.15, 6, 130 + r() * 110)
+  }
+  c.strokeStyle = '#8d8a55'
+  c.lineWidth = 8
+  c.beginPath(); c.moveTo(size, 256); c.lineTo(size * 2 - 20, 256); c.stroke()
+  const map = new CanvasTexture(canvas)
+  map.colorSpace = SRGBColorSpace
+  map.anisotropy = 4
+  const material = new MeshStandardMaterial({ map, alphaTest: 0.35, alphaToCoverage: true, side: DoubleSide, vertexColors: true, roughness: 0.75 })
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(color.rgb * color.rgb, 1.0);')
+    // Both sides of a card share the crown's own rounded shading, plus light glowing through.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.16, 0.2, 0.05);')
   }
   return material
 }

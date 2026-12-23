@@ -1,20 +1,26 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
+import type { RefObject } from 'react'
 import {
-  BackSide, Color, CubeCamera, DirectionalLight, DynamicDrawUsage, HalfFloatType, IcosahedronGeometry, InstancedMesh, LinearMipmapLinearFilter,
-  Matrix4, Mesh, MeshLambertMaterial, PMREMGenerator, Quaternion, ShaderMaterial, SphereGeometry, Vector3, WebGLCubeRenderTarget,
+  BackSide, Color, CubeCamera, DirectionalLight, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedMesh, LinearMipmapLinearFilter,
+  Matrix4, Mesh, PMREMGenerator, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, Vector3, WebGLCubeRenderTarget,
 } from 'three'
 import type { BufferGeometry, Material, Texture } from 'three'
-import { player } from '../store'
+import { STRIDE, player, useGame } from '../store'
 import type { Pt } from '../shared/geometry'
 import type { Assets } from './assets'
 import { buildBuildings, seeded } from './buildings'
 import type { City } from './data'
-import { cityMaterial, laceMaterial } from './materials'
+import { cityMaterial, laceMaterial, leafMaterial } from './materials'
+import type { Walk } from './materials'
 import { buildMountain, mountainMaterial, plateauRim } from './mountain'
 import { Post } from './Post'
-import { buildFixtures, carGeometry, createPath, personGeometry, taxiGeometry, walkLine } from './props'
+import { carGeometry, personGeometry, taxiGeometry } from './loft'
+import { buildFixtures, createPath, walkLine } from './props'
 import { PAVEMENT, ROAD, buildGround, buildStreets } from './streets'
+
+/** Everyone else keeps a steady walk; the player's stride follows the controls. */
+const CROWD: Walk = { phase: { value: 0 }, swing: { value: 1 } }
 
 const UP = new Vector3(0, 1, 0)
 const HAZE = '#b4cbe0'
@@ -27,13 +33,13 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
   const street = useMemo<{ value: Texture | null }>(() => ({ value: null }), [])
   const mats = useMemo(() => {
     const layered = (n: number) => cityMaterial(assets.surfaces, street, { polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 2 })
-    return { city: cityMaterial(assets.surfaces, street), kerb: layered(1), road: layered(2), paint: layered(3), lace: laceMaterial(), rock: mountainMaterial(assets.aerial, assets.surfaces) }
+    return { city: cityMaterial(assets.surfaces, street), kerb: layered(1), road: layered(2), paint: layered(3), lace: laceMaterial(), leaves: leafMaterial(), crowd: cityMaterial(assets.surfaces, street, {}, CROWD), player: cityMaterial(assets.surfaces, street, {}, STRIDE), rock: mountainMaterial(assets.aerial, assets.surfaces) }
   }, [assets, street])
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats])
 
   return (
     <>
-      <fog attach="fog" args={[HAZE, 250, 17000]} />
+      <fog attach="fog" args={[HAZE, 300, 26000]} />
       <Light assets={assets} />
       <Dome assets={assets} />
       <mesh geometry={meshes.mountain} material={mats.rock} />
@@ -47,10 +53,12 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
       {meshes.streets.paint.map((g) => <mesh key={g.id} geometry={g} material={mats.paint} receiveShadow />)}
       {meshes.near.map((t) => <Tile key={t.away.id} tile={t} solid={mats.city} lace={mats.lace} reach={assets.phone ? 60 : 110} />)}
       {meshes.far.map((g) => <mesh key={g.id} geometry={g} material={mats.city} />)}
-      {meshes.fixtures.map((g) => <mesh key={g.id} geometry={g} material={mats.city} castShadow receiveShadow />)}
+      {meshes.fixtures.map((g) => <mesh key={g.solid.id} geometry={g.solid} material={mats.city} castShadow receiveShadow />)}
+      {meshes.fixtures.map((g) => g.leaves && <mesh key={g.leaves.id} geometry={g.leaves} material={mats.leaves} castShadow receiveShadow />)}
       <Traffic city={city} material={mats.city} />
       <Parked city={city} material={mats.city} />
-      <People city={city} material={mats.city} />
+      <People city={city} material={mats.crowd} />
+      <Body city={city} material={mats.player} />
       <Tablecloth city={city} />
       <Mirror street={street} size={assets.phone ? 128 : 256} />
       <Post phone={assets.phone} />
@@ -146,7 +154,8 @@ function Dome({ assets }: { assets: Assets }) {
           float u = atan(n.z, n.x) / 6.2831853 + 0.5 - turn;
           vec3 c = textureGrad(picture, vec2(u, asin(clamp(n.y, 0.0, 1.0)) / 1.5707963), vec2(0.0), vec2(0.0)).rgb;
           // The picture was toned for a screen; open the bright end up again.
-          c = c * 0.95 / (1.08 - 0.75 * c);
+          c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.82);
+          c = c * 1.25 / (1.1 - 0.72 * c);
           c = mix(haze, c, smoothstep(-0.01, 0.12, n.y));
           c += vec3(1.0, 0.86, 0.62) * pow(max(dot(n, sun), 0.0), 1200.0) * 18.0;
           gl_FragColor = vec4(c, 1.0);
@@ -189,15 +198,30 @@ function Instances({ geometry, material, count, setup, shadow = true }: {
   return <instancedMesh ref={ref} args={[geometry, material, count]} castShadow={shadow} />
 }
 
+/** Soft dark patch under things that move, since the sun's own shadows are only redrawn now and then. */
+const patch = new ShaderMaterial({
+  transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12,
+  vertexShader: 'varying vec2 at; void main() { at = uv - 0.5; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'varying vec2 at; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, smoothstep(0.5, 0.12, length(at)) * 0.62); }',
+})
+function Patches({ of, count, size }: { of: RefObject<InstancedMesh | null>; count: number; size: [number, number] }) {
+  const ref = useRef<InstancedMesh>(null)
+  const geometry = useMemo(() => new PlaneGeometry(...size).rotateX(-Math.PI / 2).translate(0, 0.015, 0), [size[0], size[1]])
+  // Shares the owner's positions, so the two never drift apart.
+  useEffect(() => { if (ref.current && of.current) ref.current.instanceMatrix = of.current.instanceMatrix }, [of])
+  return <instancedMesh ref={ref} args={[geometry, patch, count]} frustumCulled={false} />
+}
+
 const place = (m: Matrix4, x: number, y: number, z: number, dx: number, dz: number, scale = 1) =>
   m.compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(UP, Math.atan2(-dz, dx)), new Vector3(scale, scale, scale))
 
+const SHAPES = ['hatch', 'sedan', 'suv'] as const
 const PAINTS = ['#f2f2ef', '#c9ccd0', '#8b9096', '#2b2f36', '#9e2b2b', '#2c4f7c', '#e8e4da', '#5a6a5c']
 
 type Spot = { x: number; z: number; dx: number; dz: number; colour: string }
 
 function Parked({ city, material }: { city: City; material: Material }) {
-  const { geometry, areas } = useMemo(() => {
+  const { shapes, areas } = useMemo(() => {
     const spots: Spot[] = []
     const lined = ['Long Street', 'Loop Street', 'Bree Street', 'Church Street', 'Wale Street', 'Chiappini Street', 'Rose Street', 'Burg Street']
     for (const s of city.streets) {
@@ -218,9 +242,12 @@ function Parked({ city, material }: { city: City; material: Material }) {
       const key = `${Math.floor(s.x / 400)},${Math.floor(s.z / 400)}`
       areas.set(key, [...(areas.get(key) ?? []), s])
     }
-    return { geometry: carGeometry(), areas: [...areas.values()] }
+    return { shapes: SHAPES.map(carGeometry), areas: [...areas.values()] }
   }, [city])
-  return areas.map((spots, i) => <ParkedArea key={i} city={city} spots={spots} geometry={geometry} material={material} />)
+  return areas.flatMap((spots, i) => shapes.map((geometry, k) => {
+    const some = spots.filter((_, n) => n % shapes.length === k)
+    return some.length > 0 && <ParkedArea key={`${i}-${k}`} city={city} spots={some} geometry={geometry} material={material} />
+  }))
 }
 
 function ParkedArea({ city, spots, geometry, material }: { city: City; spots: Spot[]; geometry: BufferGeometry; material: Material }) {
@@ -258,27 +285,33 @@ function Traffic({ city, material }: { city: City; material: Material }) {
     })
     mesh.instanceMatrix.needsUpdate = true
   })
-  return <instancedMesh ref={ref} args={[geometry, material, count]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
+  return <><instancedMesh ref={ref} args={[geometry, material, count]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Patches of={ref} count={count} size={[6.4, 3]} /></>
 }
 
 const SHIRTS = ['#d9483b', '#f0b429', '#2f8f83', '#4a6fb5', '#f3efe6', '#7a4fa3', '#e07a9b', '#3b3f46']
 
 function People({ city, material }: { city: City; material: Material }) {
-  const count = 44
+  const path = useMemo(() => createPath(city.route), [city])
+  useFrame((_, dt) => { CROWD.phase.value = (CROWD.phase.value + Math.min(dt, 0.05) * 6.2) % (Math.PI * 200) })
+  return (['man', 'woman'] as const).map((kind, i) => <Crowd key={kind} city={city} material={material} path={path} kind={kind} seed={i + 3} />)
+}
+
+function Crowd({ city, material, path, kind, seed }: { city: City; material: Material; path: ReturnType<typeof createPath>; kind: 'man' | 'woman'; seed: number }) {
+  const count = 26
   const ref = useRef<InstancedMesh>(null)
-  const { geometry, path, walkers } = useMemo(() => {
-    const path = createPath(city.route), r = seeded(3, 7)
+  const { geometry, walkers } = useMemo(() => {
+    const r = seeded(seed, 7)
     const walkers = Array.from({ length: count }, () => ({
-      d: r() * path.length, side: (r() > 0.5 ? 1 : -1) * (6.6 + r() * 1), speed: (r() > 0.5 ? 1 : -1) * (1.1 + r() * 0.6), size: 0.92 + r() * 0.14, step: r() * 6,
+      d: r() * path.length, side: (r() > 0.5 ? 1 : -1) * (6.5 + r() * 0.9), speed: (r() > 0.5 ? 1 : -1) * (1.15 + r() * 0.35), size: (kind === 'man' ? 0.98 : 0.92) + r() * 0.08,
     }))
-    return { geometry: personGeometry(), path, walkers }
-  }, [city])
+    return { geometry: personGeometry(kind), walkers }
+  }, [path, kind, seed])
   const m = useMemo(() => new Matrix4(), [])
   useEffect(() => {
-    walkers.forEach((_, i) => ref.current?.setColorAt(i, new Color(SHIRTS[i % SHIRTS.length])))
+    walkers.forEach((_, i) => ref.current?.setColorAt(i, new Color(SHIRTS[(i * 3 + seed) % SHIRTS.length])))
     if (ref.current?.instanceColor) ref.current.instanceColor.needsUpdate = true
-  }, [walkers])
-  useFrame(({ clock }, raw) => {
+  }, [walkers, seed])
+  useFrame((_, raw) => {
     const mesh = ref.current
     if (!mesh) return
     walkers.forEach((w, i) => {
@@ -286,12 +319,26 @@ function People({ city, material }: { city: City; material: Material }) {
       const at = path.sample(w.d), way = Math.sign(w.speed)
       const x = at.x - at.dz * w.side, z = at.z + at.dx * w.side
       const hidden = city.collider.solidAt(x, 0, z)
-      const bob = Math.abs(Math.sin(clock.elapsedTime * 5 + w.step)) * 0.05
-      mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + PAVEMENT + bob, z, at.dx * way, at.dz * way, hidden ? 0.0001 : w.size))
+      mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + PAVEMENT, z, at.dx * way, at.dz * way, hidden ? 0.0001 : w.size))
     })
     mesh.instanceMatrix.needsUpdate = true
   })
-  return <instancedMesh ref={ref} args={[geometry, material, count]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
+  return <><instancedMesh ref={ref} args={[geometry, material, count]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Patches of={ref} count={count} size={[1, 0.9]} /></>
+}
+
+/** The player's own body. */
+function Body({ city, material }: { city: City; material: Material }) {
+  const ref = useRef<InstancedMesh>(null)
+  const bare = useGame((s) => s.bare)
+  const geometry = useMemo(() => personGeometry('player'), [])
+  const m = useMemo(() => new Matrix4(), [])
+  useEffect(() => { ref.current?.setColorAt(0, new Color('#d8a02c')) }, [])
+  useFrame(() => {
+    if (!ref.current) return
+    ref.current.setMatrixAt(0, place(m, player.x, city.ground.heightAt(player.x, player.z) + player.step, player.z, Math.sin(player.facing), -Math.cos(player.facing)))
+    ref.current.instanceMatrix.needsUpdate = true
+  })
+  return <group visible={!bare}><instancedMesh ref={ref} args={[geometry, material, 1]} frustumCulled={false} /><Patches of={ref} count={1} size={[1, 0.9]} /></group>
 }
 
 /** The cloud that lies on Table Mountain when the south-easter blows, spilling over the front edge. */
@@ -300,21 +347,38 @@ function Tablecloth({ city }: { city: City }) {
   const { geometry, material, puffs } = useMemo(() => {
     const r = seeded(11, 5)
     const puffs = plateauRim(city.mountain).flatMap((p) => Array.from({ length: 5 }, (_, i) => ({
-      x: p.x + (r() - 0.5) * 120, y: p.y + 15 + r() * 22 - (i > 3 ? 45 + r() * 45 : 0), z: p.z + (i > 3 ? -25 - r() * 30 : r() * 420),
-      w: 60 + r() * 70, h: 26 + r() * 34, phase: r() * 6.3,
+      x: p.x + (r() - 0.5) * 150, y: p.y + (i > 3 ? -20 - r() * 35 : 12 + r() * 28), z: p.z + (i > 3 ? -30 - r() * 25 : r() * 380),
+      w: 190 + r() * 170, h: 45 + r() * 45, seed: r() * 50,
     })))
-    return { geometry: new IcosahedronGeometry(1, 1), material: new MeshLambertMaterial({ color: '#ffffff', emissive: '#8fa3b5', emissiveIntensity: 0.55 }), puffs }
-  }, [city])
-  const tools = useMemo(() => ({ m: new Matrix4(), p: new Vector3(), q: new Quaternion(), s: new Vector3() }), [])
-  useFrame(({ clock }) => {
-    const mesh = ref.current
-    if (!mesh) return
-    const { m, p, q, s } = tools, t = clock.elapsedTime * 0.12
-    puffs.forEach((c, i) => {
-      const k = Math.sin(t + c.phase)
-      mesh.setMatrixAt(i, m.compose(p.set(c.x + k * 18, c.y + k * 4, c.z), q, s.set(c.w * (1 + k * 0.12), c.h * (1 + k * 0.18), c.w * 0.8)))
+    const geometry = new PlaneGeometry(1, 1)
+    geometry.setAttribute('seed', new InstancedBufferAttribute(new Float32Array(puffs.map((p) => p.seed)), 1))
+    const material = new ShaderMaterial({
+      transparent: true, depthWrite: false, fog: false, uniforms: { time: { value: 0 }, haze: { value: new Color(HAZE) } },
+      vertexShader: `attribute float seed; varying vec2 at; varying float s;
+        void main() {
+          at = uv; s = seed;
+          vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          c.xy += position.xy * vec2(length(instanceMatrix[0]), length(instanceMatrix[1]));
+          gl_Position = projectionMatrix * c;
+        }`,
+      fragmentShader: `uniform float time; uniform vec3 haze; varying vec2 at; varying float s;
+        float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+        float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+        void main() {
+          vec2 p = at - 0.5, q = at * vec2(5.0, 2.4) + s + vec2(time * 0.05, time * 0.02);
+          float n = noise(q) * 0.5 + noise(q * 2.3) * 0.3 + noise(q * 5.1) * 0.2;
+          float a = smoothstep(0.5, 0.1, length(p) + (n - 0.5) * 0.45) * 0.75;
+          vec3 c = mix(vec3(0.5, 0.57, 0.68), vec3(1.0, 0.98, 0.94), smoothstep(-0.35, 0.3, p.y + (n - 0.5) * 0.6));
+          gl_FragColor = vec4(mix(c, haze, 0.22), a);
+        }`,
     })
-    mesh.instanceMatrix.needsUpdate = true
-  })
+    return { geometry, material, puffs }
+  }, [city])
+  useEffect(() => {
+    const m = new Matrix4()
+    puffs.forEach((c, i) => ref.current?.setMatrixAt(i, m.compose(new Vector3(c.x, c.y, c.z), new Quaternion(), new Vector3(c.w, c.h, 1))))
+    if (ref.current) ref.current.instanceMatrix.needsUpdate = true
+  }, [puffs])
+  useFrame(({ clock }) => { material.uniforms.time.value = clock.elapsedTime })
   return <instancedMesh ref={ref} args={[geometry, material, puffs.length]} frustumCulled={false} />
 }

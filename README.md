@@ -23,12 +23,15 @@ WASD or arrows to walk, Shift to run, drag to look. On a phone, use the thumb jo
 
 The area is set in `pipeline/area.ts`. Behind a proxy, run fetch with `NODE_USE_ENV_PROXY=1`.
 
-`pipeline/buildings.ts` is the only file that knows where building shapes and heights come from. To use the City of Cape Town's own footprints, return the same `SourceBuilding` list from their data.
+`pipeline/buildings.ts` is the only file that knows where building shapes and heights come from. Shapes are OpenStreetMap's. Heights are the City of Cape Town's 2023 laser survey; commercial use of that data is **not confirmed**, so set `USE_CITY_HEIGHTS` to `false` and rebuild to run on open sources only.
+
+`pipeline/looks.ts` packs the scanned surfaces, sky and satellite picture into `public/looks`.
 
 ## How accurate it is
 
 - Streets and building outlines are OpenStreetMap's, placed to within a few centimetres of their mapped position.
-- **Most building heights are estimates.** Of the 1,849 buildings in the walkable area, about 250 have mapped heights or floor counts. The rest come from 4 m satellite data, corrected against those 250, and a single building can be off by a third or more.
+- **Most building heights are measured, but shared out.** Of the 1,849 buildings in the walkable area, 1,726 use the City's laser survey. The City often gives a whole terrace one height, so neighbours are told apart with satellite data. The other 123 are estimates or mapped values.
+- **Fronts are invented.** Position, footprint and height are real; windows, colours, shops and balconies follow rules for each street, not the actual buildings.
 - The ground is a 30 m satellite model with buildings filtered out, so street slopes are approximate.
 - Shopfronts, colours and landmark details are designed by rule, not copied from the real buildings.
 
@@ -38,7 +41,9 @@ Files in `public/city` are data, not code, and carry their sources' terms.
 
 | File | Source | Licence |
 | --- | --- | --- |
-| `buildings.json`, `streets.json`, `props.json` | OpenStreetMap contributors via Overture Maps; some outlines from Google and Microsoft; heights from Google Open Buildings 2.5D Temporal | ODbL 1.0 |
+| `buildings.json`, `streets.json`, `props.json` | OpenStreetMap contributors via Overture Maps; some outlines from Google and Microsoft; heights from the City of Cape Town and Google Open Buildings 2.5D Temporal | ODbL 1.0; City data under the City's open data terms |
 | `ground.json`, `mountain.json` | Copernicus GLO-30, © DLR e.V. and Airbus Defence and Space GmbH, provided under COPERNICUS by the EU and ESA | Copernicus DEM licence |
+| `public/looks/aerial.jpg` | Contains modified Copernicus Sentinel data 2026 | Free with attribution |
+| Everything else in `public/looks` | [Poly Haven](https://polyhaven.com) | CC0 |
 
 The credits screen is in the game's menu and must stay reachable.

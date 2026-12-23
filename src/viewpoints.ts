@@ -14,4 +14,4 @@ export const VIEWPOINTS: Viewpoint[] = [
   { name: 'Wale Street, to Table Mountain', on: 'Wale Street', lon: 18.41989, lat: -33.92477, yaw: 194, pitch: -0.08 },
 ]
 /** Where a new player lands. */
-export const START = VIEWPOINTS[0]
+export const START = VIEWPOINTS[2]

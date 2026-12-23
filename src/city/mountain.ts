@@ -43,7 +43,7 @@ export function mountainMaterial(aerial: Texture, surfaces: Surfaces) {
       .replace('#include <map_fragment>', `
         vec3 up = normalize(vUp);
         vec3 land = texture2D(map, vMapUv).rgb;
-        land = pow(land, vec3(0.86)) * 1.5;
+        land = pow(land, vec3(0.95)) * 1.15;
         float flank = abs(up.x) > abs(up.z) ? vPlace.z : vPlace.x;
         vec2 face = vec2(flank, vPlace.y);
         float rough = layered(vPlace.xz * 0.011) - 0.5;
@@ -51,7 +51,7 @@ export function mountainMaterial(aerial: Texture, surfaces: Surfaces) {
         vec3 scan = texture(surfaceColour, vec3(face / vec2(150.0, 90.0), ${LAYER.rock})).rgb * 2.0;
         // Sandstone lies in near-level beds, cut by steep gullies.
         float bed = layered(vec2(flank * 0.004, vPlace.y * 0.09)), gully = layered(vec2(flank * 0.035, vPlace.y * 0.006));
-        vec3 stone = mix(vec3(0.17, 0.155, 0.14), vec3(0.42, 0.37, 0.31), smoothstep(0.25, 0.75, bed)) * mix(0.5, 1.15, smoothstep(0.25, 0.65, gully));
+        vec3 stone = mix(vec3(0.1, 0.09, 0.08), vec3(0.25, 0.215, 0.175), smoothstep(0.25, 0.75, bed)) * mix(0.5, 1.15, smoothstep(0.25, 0.65, gully));
         stone *= mix(vec3(1.0), scan, 0.6);
         float bushes = layered(vPlace.xz * 0.06);
         land *= 0.7 + 0.6 * bushes;

@@ -31,6 +31,15 @@ const LIMIT = Number(new URLSearchParams(location.search).get('frames'))
 function openHash(city: City) {
   const n = Number(/^#view-(\d+)$/.exec(location.hash)?.[1])
   const view = VIEWPOINTS[n - 1]
+  // #at:-120,340,215,0 stands anywhere: metres east and south of the middle, compass bearing, tilt.
+  const at = /^#at:([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)$/.exec(location.hash)?.slice(1).map(Number)
+  if (at) {
+    Object.assign(player, { x: at[0], z: at[1], y: city.ground.heightAt(at[0], at[1]), facing: (at[2] * Math.PI) / 180 })
+    input.yaw = player.facing
+    input.pitch = at[3]
+    useGame.getState().set({ started: true, bare: true })
+    return true
+  }
   if (!view) return false
   goTo(city, view)
   useGame.getState().set({ started: true, bare: true })

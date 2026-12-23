@@ -12,7 +12,7 @@ export const LOOKS = {
   stucco: { asset: 'white_stucco', metres: 2, tint: true },
   plaster: { asset: 'painted_plaster_wall', metres: 2.6, tint: true },
   brick: { asset: 'red_brick', metres: 1.4 },
-  sandstone: { asset: 'large_sandstone_blocks_01', metres: 3 },
+  sandstone: { asset: 'large_sandstone_blocks_01', metres: 3, tint: true },
   concrete: { asset: 'brushed_concrete', metres: 2.5, tint: true },
   iron: { asset: 'corrugated_iron', metres: 1.12, tint: true },
   bitumen: { asset: 'bitumen', metres: 6, tint: true },

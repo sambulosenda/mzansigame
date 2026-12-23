@@ -17,5 +17,7 @@ export const useGame = create<State>((set) => ({
 
 /** Controls and player position change every frame, so they live outside React. */
 export const input = { x: 0, y: 0, run: false, yaw: 0, pitch: 0.12 }
-export const player = { x: 0, y: 0, z: 0, facing: 0, moved: false }
+export const player = { x: 0, y: 0, z: 0, facing: 0, moved: false, step: 0 }
+/** Leg swing of the player's body, read by its shader. */
+export const STRIDE = { phase: { value: 0 }, swing: { value: 0 } }
 export const stats = { fps: 0, calls: 0, triangles: 0 }

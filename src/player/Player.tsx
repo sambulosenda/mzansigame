@@ -1,9 +1,10 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
-import { Group, MathUtils, Mesh, MeshLambertMaterial, Vector3 } from 'three'
+import { useMemo, useRef } from 'react'
+import { MathUtils, Vector3 } from 'three'
 import type { City } from '../city/data'
 import { distance, nearestOnSegment } from '../shared/geometry'
-import { input, player, useGame } from '../store'
+import { PAVEMENT, ROAD } from '../city/streets'
+import { STRIDE, input, player, useGame } from '../store'
 
 const WALK = 4.2, RUN = 9, RADIUS = 0.4
 const DISTANCE = 5.2, HEAD = 1.75
@@ -23,17 +24,10 @@ function streetName(city: City, x: number, z: number) {
 
 export function Player({ city }: { city: City }) {
   const { camera } = useThree()
-  const body = useRef<Group>(null)
-  const limbs = useRef<(Mesh | null)[]>([])
   const phase = useRef(0)
   const labelIn = useRef(0)
   const look = useMemo(() => ({ dir: new Vector3(), dist: DISTANCE, eye: new Vector3(), feet: player.y }), [])
   const bare = useGame((s) => s.bare)
-  const mats = useMemo(() => {
-    const m = (color: string) => new MeshLambertMaterial({ color })
-    return { skin: m('#8a5a3c'), shirt: m('#f4b41f'), jeans: m('#33415c'), shoes: m('#f2efe8'), hair: m('#1f1512'), bag: m('#b5392f') }
-  }, [])
-  useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats])
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05)
@@ -53,13 +47,12 @@ export function Player({ city }: { city: City }) {
       player.facing += turn * Math.min(1, dt * 12)
     }
     player.y = city.ground.heightAt(player.x, player.z)
-    phase.current = push > 0.05 ? phase.current + dt * (4 + speed * 1.1) : 0
-    const swing = Math.sin(phase.current) * Math.min(0.9, 0.25 + speed * 0.08) * (push > 0.05 ? 1 : 0)
-    limbs.current.forEach((l, i) => { if (l) l.rotation.x = i % 2 ? swing : -swing })
-    if (body.current) {
-      body.current.position.set(player.x, player.y + Math.abs(swing) * 0.06, player.z)
-      body.current.rotation.y = -player.facing
-    }
+    phase.current = push > 0.05 ? phase.current + dt * (3.4 + speed * 0.95) : phase.current
+    STRIDE.phase.value = phase.current
+    STRIDE.swing.value += ((push > 0.05 ? Math.min(1.5, 0.6 + speed * 0.1) : 0) - STRIDE.swing.value) * Math.min(1, dt * 10)
+    // Pavements stand a little higher than the road.
+    const onRoad = city.streets.some((s) => s.kind !== 'foot' && s.line.some((p, i) => i > 0 && distance([player.x, player.z], nearestOnSegment([player.x, player.z], s.line[i - 1], p)) < s.width / 2))
+    player.step += ((onRoad ? ROAD : PAVEMENT) - player.step) * Math.min(1, dt * 14)
 
     const { dir, eye } = look
     dir.set(-Math.sin(input.yaw) * Math.cos(input.pitch), Math.sin(input.pitch), Math.cos(input.yaw) * Math.cos(input.pitch))
@@ -85,30 +78,5 @@ export function Player({ city }: { city: City }) {
     }
   }, -1)
 
-  const limb = (i: number) => (el: Mesh | null) => { limbs.current[i] = el }
-  return (
-    <group ref={body} visible={!bare}>
-      <mesh position={[0, 1.12, 0]} material={mats.shirt} castShadow><boxGeometry args={[0.46, 0.6, 0.26]} /></mesh>
-      <mesh position={[0, 1.15, 0.2]} material={mats.bag} castShadow><boxGeometry args={[0.34, 0.44, 0.18]} /></mesh>
-      <mesh position={[0, 1.6, 0]} material={mats.skin} castShadow><boxGeometry args={[0.24, 0.27, 0.24]} /></mesh>
-      <mesh position={[0, 1.75, 0.015]} material={mats.hair}><boxGeometry args={[0.28, 0.12, 0.28]} /></mesh>
-      {[-0.12, 0.12].map((x, i) => (
-        <group key={x} position={[x, 0.84, 0]}>
-          <mesh ref={limb(i)} material={mats.jeans}>
-            <boxGeometry args={[0.18, 0.02, 0.2]} />
-            <mesh position={[0, -0.38, 0]} material={mats.jeans} castShadow><boxGeometry args={[0.18, 0.76, 0.2]} /></mesh>
-            <mesh position={[0, -0.8, -0.04]} material={mats.shoes}><boxGeometry args={[0.19, 0.1, 0.3]} /></mesh>
-          </mesh>
-        </group>
-      ))}
-      {[-0.3, 0.3].map((x, i) => (
-        <group key={x} position={[x, 1.38, 0]}>
-          <mesh ref={limb(3 - i)} material={mats.shirt}>
-            <boxGeometry args={[0.13, 0.12, 0.16]} />
-            <mesh position={[0, -0.3, 0]} material={mats.skin} castShadow><boxGeometry args={[0.12, 0.54, 0.13]} /></mesh>
-          </mesh>
-        </group>
-      ))}
-    </group>
-  )
+  return null
 }

@@ -13,7 +13,7 @@ import { Mesher, hex } from './mesher'
 import type { Rgb, V3 } from './mesher'
 import { LAYER } from './surfaces'
 
-const WHITE = hex(0xf7f3ea), GREEN = hex(0x1f5a41), GOLD = hex(0xd9a93b)
+const WHITE = hex(0xf7f3ea), STONE = hex(0xb8a586), GREEN = hex(0x1f5a41), GOLD = hex(0xd9a93b)
 
 type Look = { colour: Rgb; wall?: number; window: WindowStyle; bay?: number; storeys: number; height?: number; roof?: Rgb; roofing?: number; rise?: number; extra?: (m: Mesher, at: Frame, top: number, base: number) => void }
 /** Positions along the building's long side (s) and across it (t), from -1 to 1. */
@@ -47,10 +47,10 @@ const LOOKS: Record<(typeof HEROES)[number], Look> = {
       m.column(f.p(0, 0, top + 6.2), 0.12, 0.05, 1.4, GOLD, 4)
     },
   },
-  methodist: { colour: [1, 1, 1], wall: LAYER.sandstone, window: 'arched', bay: 4.6, storeys: 1, height: 13, roof: [0.4, 0.42, 0.46], roofing: LAYER.slates, rise: 7, extra: (m, f, _top, base) => spire(m, f.p(0.82, 0.78, base), f.axis, 5, 23, 17, [1, 1, 1], LAYER.sandstone) },
+  methodist: { colour: STONE, wall: LAYER.sandstone, window: 'arched', bay: 4.6, storeys: 1, height: 13, roof: [0.4, 0.42, 0.46], roofing: LAYER.slates, rise: 7, extra: (m, f, _top, base) => spire(m, f.p(0.82, 0.78, base), f.axis, 5, 23, 17, STONE, LAYER.sandstone) },
   sendinggestig: { colour: hex(0xf6e3b0), window: 'arched', bay: 4.6, storeys: 1, height: 9, roof: [0.4, 0.42, 0.46], roofing: LAYER.slates, rise: 4 },
   lutheran: { colour: WHITE, window: 'arched', bay: 4.6, storeys: 1, height: 11, roof: [0.4, 0.42, 0.46], roofing: LAYER.slates, rise: 4, extra: (m, f, _top, base) => spire(m, f.p(0.8, 0, base), f.axis, 5.5, 18, 6, WHITE, LAYER.stucco) },
-  stGeorges: { colour: [1, 1, 1], wall: LAYER.sandstone, window: 'arched', bay: 4.6, storeys: 1, height: 16, roof: [1, 1, 1], roofing: LAYER.clayTiles, rise: 7 },
+  stGeorges: { colour: STONE, wall: LAYER.sandstone, window: 'arched', bay: 4.6, storeys: 1, height: 16, roof: [1, 1, 1], roofing: LAYER.clayTiles, rise: 7 },
   mutual: {
     colour: hex(0xcbb896), wall: LAYER.stucco, window: 'sash', bay: 3.2, storeys: 18, height: 72,
     extra(m, f, top) {
@@ -77,7 +77,7 @@ export function addHero(m: Mesher, b: Building, heightAt: (x: number, z: number)
     for (let k = 0; k < bays; k++)
       for (let s = 0; s < look.storeys; s++) windowBay(f, k * wide, (k + 1) * wide, level + s * high, level + (s + 1) * high, look.window, skin, k * 13 + s * 7)
     cornice(f, top - 0.4, skin.trim, 1.2, true)
-    if (e.len > 5) quoins(f, level, top - 0.5, look.wall === LAYER.sandstone ? hex(0xcdbd9c) : WHITE)
+    if (e.len > 5) quoins(f, level, top - 0.5, look.wall === LAYER.sandstone ? hex(0xc9bb9f) : WHITE)
   })
   roof(m, b.ring, top, hex(0xa9a49a))
   if (look.roof) hipRoof(m, b.ring, top, look.roof, look.rise, look.roofing)

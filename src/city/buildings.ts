@@ -81,6 +81,12 @@ export function hipRoof(m: Mesher, ring: Pt[], y: number, colour: Rgb, rise?: nu
   m.face(D, A, S, colour, layer, [[0, 0], [W * 2, 0], [W, W * 1.2]])
 }
 
+/** Paint left out in the sun: a little greyer than it was in the tin. */
+const faded = (c: Rgb, by: number): Rgb => {
+  const grey = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1
+  return c.map((v) => (v * 0.84 + grey * 0.16) * by) as Rgb
+}
+
 type Ctx = {
   m: Mesher; lace: Mesher
   /** Real windows, balconies and mouldings: left off tiles too far away to see them. */
@@ -98,7 +104,7 @@ type Look = {
 /** Decides once per building how it is dressed, so all its fronts match. */
 function lookOf(kind: Kind, b: Building, r: () => number): Look {
   const layer = pick(WALLS[kind], r())
-  const colour = layer === LAYER.brick ? ([1, 1, 1] as Rgb) : shade(hex(pick(PALETTE[kind], r())), 0.86 + r() * 0.12)
+  const colour = layer === LAYER.brick ? ([1, 1, 1] as Rgb) : faded(hex(pick(PALETTE[kind], r())), 0.86 + r() * 0.12)
   const dark = r() > 0.55
   const uppers: Record<Kind, WindowStyle[]> = {
     shop: ['sash', 'casement'], victorian: ['sash', 'sash', 'arched'], deco: ['steel', 'casement', 'steel'], office: ['strip', 'strip', 'steel'],
@@ -144,6 +150,11 @@ function addBuilding(ctx: Ctx, b: Building) {
         const every = offices ? 1 : 2.2
         for (let k = 0; k < bays; k++) {
           const window = offices || (k * 7 + i) % Math.round(every) === 0
+          if (window && detail && b.height > 4) {
+            const high = (top - level) / rows
+            for (let s = 0; s < rows; s++) windowBay(f, k * wide, (k + 1) * wide, level + s * high, level + (s + 1) * high, offices ? 'strip' : 'casement', skin, k * 13 + s * 29 + i, !offices)
+            continue
+          }
           f.panel(k * wide, (k + 1) * wide, level, top, 0, window ? shade(colour, 0.95) : colour, window ? ROW[kind] : skin.layer, window ? [k, 0, k + 1, rows] : undefined)
         }
         return
