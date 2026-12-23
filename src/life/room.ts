@@ -10,7 +10,7 @@ import type { Pt } from '../shared/geometry'
 const BEARING = (205 * Math.PI) / 180
 const WIDE = 4.4, DEEP = 4.2, HIGH = 2.95
 
-export function buildRoom(city: City, near: Pt): { geometry: BufferGeometry; eye: V3; look: V3 } {
+export function buildRoom(city: City, near: Pt): { geometry: BufferGeometry; eye: V3; look: V3; lamp: V3 } {
   const m = new Mesher(), out: Pt = [Math.sin(BEARING), -Math.cos(BEARING)], axis: Pt = [-out[1], out[0]]
   // High enough that no roof between here and the mountain blocks the view.
   const tall = Math.max(...city.near.filter((b) => Math.hypot(b.ring[0][0] - near[0], b.ring[0][1] - near[1]) < 60).map((b) => b.base + b.height))
@@ -60,5 +60,5 @@ export function buildRoom(city: City, near: Pt): { geometry: BufferGeometry; eye
   box(-side + 0.035, 1.39, 0.7, [0.03, 0.52, 0.77], hex(0x8fb4c8))
   box(-side + 0.05, 1.39, 0.7, [0.03, 0.2, 0.77], hex(0x5c6b52))
   box(-side + 0.055, 1.59, 0.7, [0.03, 0.12, 0.5], hex(0x6d6a60))
-  return { geometry: m.build(), eye: at(0.75, 1.3, back + 0.25), look: at(-0.05, 1.5, front) }
+  return { geometry: m.build(), eye: at(0.75, 1.3, back + 0.25), look: at(-0.05, 1.5, front), lamp: at(0.2, HIGH - 0.45, -0.2) }
 }

@@ -1,11 +1,11 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import {
-  BackSide, Color, CubeCamera, DirectionalLight, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedMesh, LinearMipmapLinearFilter,
-  Matrix4, Mesh, PMREMGenerator, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, Vector3, WebGLCubeRenderTarget,
+  BackSide, Color, CubeCamera, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedMesh, LinearMipmapLinearFilter,
+  Matrix4, Mesh, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, Vector3, WebGLCubeRenderTarget,
 } from 'three'
 import type { BufferGeometry, Material, Texture } from 'three'
-import { STRIDE, player, useGame } from '../store'
+import { STRIDE, daytime, player, useGame } from '../store'
 import type { Pt } from '../shared/geometry'
 import type { Assets } from './assets'
 import { buildBuildings, seeded } from './buildings'
@@ -15,6 +15,8 @@ import type { Walk } from './materials'
 import { Patches, place } from './moving'
 import { buildMountain, mountainMaterial, plateauRim } from './mountain'
 import { Post } from './Post'
+import { Light } from './Daylight'
+import { SKY } from './daylight'
 import { LifeWorld } from '../life/World'
 import { carGeometry, personGeometry } from './loft'
 import { buildFixtures, createPath, walkLine } from './props'
@@ -40,7 +42,7 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
   return (
     <>
       <fog attach="fog" args={[HAZE, 300, 26000]} />
-      <Light assets={assets} />
+      <Light city={city} assets={assets} />
       <Dome assets={assets} />
       <mesh geometry={meshes.mountain} material={mats.rock} />
       <mesh rotation-x={-Math.PI / 2} position={[0, -1, -2000]}>
@@ -105,50 +107,15 @@ function Tile({ tile, solid, lace, reach }: { tile: NearTile; solid: Material; l
   )
 }
 
-/** Photographed sky light plus one sun. The city stands still, so shadows are redrawn only as the player moves. */
-function Light({ assets }: { assets: Assets }) {
-  const { gl, scene } = useThree()
-  const light = useRef<DirectionalLight>(null)
-  const last = useRef<Pt>([Infinity, 0])
-  const reach = assets.phone ? 70 : 110
-  useEffect(() => {
-    const maker = new PMREMGenerator(gl)
-    const soft = maker.fromEquirectangular(assets.sky.light)
-    scene.environment = soft.texture
-    scene.environmentIntensity = 0.95
-    maker.dispose()
-    gl.shadowMap.autoUpdate = false
-    last.current = [Infinity, 0]
-    return () => { scene.environment = null; soft.dispose() }
-  }, [gl, scene, assets])
-  useFrame(() => {
-    const l = light.current
-    if (!l || Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 12) return
-    last.current = [player.x, player.z]
-    // Look a little ahead of the player, where most of the picture is.
-    l.target.position.set(player.x + Math.sin(player.facing) * reach * 0.45, player.y, player.z - Math.cos(player.facing) * reach * 0.45)
-    l.position.copy(l.target.position).addScaledVector(assets.sky.sun, 300)
-    l.target.updateMatrixWorld()
-    gl.shadowMap.needsUpdate = true
-  })
-  const map = assets.phone ? 2048 : 4096
-  return (
-    <directionalLight
-      ref={light} color="#ffeacb" intensity={4.6} castShadow shadow-mapSize={[map, map]} shadow-bias={-0.0003} shadow-normalBias={0.05} shadow-radius={2}
-      shadow-camera-left={-reach} shadow-camera-right={reach} shadow-camera-top={reach} shadow-camera-bottom={-reach}
-      shadow-camera-near={20} shadow-camera-far={600}
-    />
-  )
-}
-
 function Dome({ assets }: { assets: Assets }) {
   const { geometry, material } = useMemo(() => ({
     geometry: new SphereGeometry(18000, 48, 24),
     material: new ShaderMaterial({
       side: BackSide, depthWrite: false, fog: false,
-      uniforms: { picture: { value: assets.dome }, turn: { value: assets.sky.turn }, haze: { value: new Color(HAZE) }, sun: { value: assets.sky.sun } },
+      uniforms: { picture: { value: assets.dome }, turn: SKY.turn, haze: SKY.haze, sun: SKY.sun, tint: SKY.tint, dusk: SKY.dusk, lamps: SKY.lamps, high: { value: assets.sky.sun.y } },
       vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform sampler2D picture; uniform vec3 haze, sun; uniform float turn; varying vec3 d;
+      fragmentShader: `uniform sampler2D picture; uniform vec3 haze, sun, tint, dusk; uniform float turn, lamps, high; varying vec3 d;
+        float hash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
         void main() {
           vec3 n = normalize(d);
           float u = atan(n.z, n.x) / 6.2831853 + 0.5 - turn;
@@ -156,8 +123,19 @@ function Dome({ assets }: { assets: Assets }) {
           // The picture was toned for a screen; open the bright end up again.
           c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.82);
           c = c * 1.25 / (1.1 - 0.72 * c);
+          // The sun in the picture stays high, so fade its glare as the real one sinks.
+          vec2 level = normalize(sun.xz + 1e-4);
+          vec3 printed = normalize(vec3(level.x * sqrt(1.0 - high * high), high, level.y * sqrt(1.0 - high * high)));
+          float glare = smoothstep(0.86, 0.99, dot(n, printed)) * smoothstep(0.0, 0.25, high - sun.y);
+          c = mix(c, vec3(0.32, 0.46, 0.7), glare) * tint;
           c = mix(haze, c, smoothstep(-0.01, 0.12, n.y));
-          c += vec3(1.0, 0.86, 0.62) * pow(max(dot(n, sun), 0.0), 1200.0) * 18.0;
+          float toward = max(dot(normalize(n.xz + 1e-4), level), 0.0);
+          c += dusk * (0.18 + 0.82 * pow(toward, 3.0)) * exp(-max(n.y, 0.0) * 5.0);
+          c += mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 0.45, 0.15), smoothstep(0.35, 0.05, sun.y)) * pow(max(dot(n, sun), 0.0), 1200.0) * 18.0 * smoothstep(-0.05, 0.0, sun.y);
+          // Stars, thinned out near the horizon by the city's own light.
+          vec3 cell = floor(n * 170.0);
+          float star = step(0.9965, hash(cell)) * smoothstep(0.45, 0.1, length(fract(n * 170.0) - 0.5));
+          c += star * hash(cell + 7.0) * 0.5 * smoothstep(0.75, 1.0, lamps) * smoothstep(0.08, 0.5, n.y) * smoothstep(0.1, 0.02, tint.g);
           gl_FragColor = vec4(c, 1.0);
         }`,
     }),
@@ -169,12 +147,13 @@ function Dome({ assets }: { assets: Assets }) {
 function Mirror({ street, size }: { street: { value: Texture | null }; size: number }) {
   const { gl, scene } = useThree()
   const last = useRef<Pt>([Infinity, 0])
-  const shots = useRef(0)
+  const shots = useRef(0), when = useRef(0)
   const eyes = useMemo(() => [0, 1].map(() => new CubeCamera(0.5, 20000, new WebGLCubeRenderTarget(size, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter }))), [size])
   useEffect(() => () => eyes.forEach((e) => e.renderTarget.dispose()), [eyes])
   useFrame(() => {
     // Two pictures take turns, because a surface can't reflect the picture it is being drawn into.
-    if (shots.current > 1 && Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 18) return
+    if (shots.current > 1 && Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 18 && Math.abs(daytime.minutes - when.current) < 25) return
+    when.current = daytime.minutes
     last.current = [player.x, player.z]
     const eye = eyes[shots.current++ % 2]
     eye.position.set(player.x, player.y + 2.6, player.z)
@@ -309,7 +288,7 @@ function Tablecloth({ city }: { city: City }) {
     const geometry = new PlaneGeometry(1, 1)
     geometry.setAttribute('seed', new InstancedBufferAttribute(new Float32Array(puffs.map((p) => p.seed)), 1))
     const material = new ShaderMaterial({
-      transparent: true, depthWrite: false, fog: false, uniforms: { time: { value: 0 }, haze: { value: new Color(HAZE) } },
+      transparent: true, depthWrite: false, fog: false, uniforms: { time: { value: 0 }, haze: SKY.haze, tint: SKY.tint },
       vertexShader: `attribute float seed; varying vec2 at; varying float s;
         void main() {
           at = uv; s = seed;
@@ -317,7 +296,7 @@ function Tablecloth({ city }: { city: City }) {
           c.xy += position.xy * vec2(length(instanceMatrix[0]), length(instanceMatrix[1]));
           gl_Position = projectionMatrix * c;
         }`,
-      fragmentShader: `uniform float time; uniform vec3 haze; varying vec2 at; varying float s;
+      fragmentShader: `uniform float time; uniform vec3 haze, tint; varying vec2 at; varying float s;
         float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
         void main() {
@@ -325,7 +304,7 @@ function Tablecloth({ city }: { city: City }) {
           float n = noise(q) * 0.5 + noise(q * 2.3) * 0.3 + noise(q * 5.1) * 0.2;
           float a = smoothstep(0.5, 0.1, length(p) + (n - 0.5) * 0.45) * 0.75;
           vec3 c = mix(vec3(0.5, 0.57, 0.68), vec3(1.0, 0.98, 0.94), smoothstep(-0.35, 0.3, p.y + (n - 0.5) * 0.6));
-          gl_FragColor = vec4(mix(c, haze, 0.22), a);
+          gl_FragColor = vec4(mix(c * max(tint, vec3(0.03, 0.035, 0.05)), haze, 0.22), a);
         }`,
     })
     return { geometry, material, puffs }

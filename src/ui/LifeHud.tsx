@@ -15,7 +15,6 @@ export function LifeHud({ touch }: { touch: boolean }) {
   const low = life.cash < RENT && !life.rentPaid
   return (
     <>
-      <Dusk time={life.time} indoors={panel === 'room'} />
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-4 pr-24">
         <div className="flex w-fit max-w-full flex-col gap-2 rounded-xl bg-ink/80 px-4 py-3 text-white shadow-md">
           <p className="flex flex-wrap items-baseline gap-x-4 tabular-nums">
@@ -105,14 +104,4 @@ function Action({ touch }: { touch: boolean }) {
       {act && <button className={`${BUTTON} pointer-events-auto text-lg`} onClick={(e) => { e.currentTarget.blur(); act!() }}>{text}{!touch && <kbd className="ml-3 rounded border border-ink/40 px-1.5 font-sans text-sm">E</kbd>}</button>}
     </div>
   )
-}
-
-/** Colours the picture warmer towards sunset and blue at night. The scene's own sun stays where it is. */
-function Dusk({ time, indoors }: { time: number; indoors: boolean }) {
-  const h = time / 60
-  const steps: [number, [number, number, number]][] = [[7, [255, 226, 200]], [9, [255, 255, 255]], [16.5, [255, 255, 255]], [18.5, [255, 190, 135]], [19.7, [150, 120, 160]], [21, [58, 70, 122]], [24, [46, 56, 104]]]
-  const i = Math.max(1, steps.findIndex(([at]) => at >= h)), [a, from] = steps[i - 1], [b, to] = steps[i], t = Math.min(1, Math.max(0, (h - a) / (b - a)))
-  const c = from.map((v, k) => Math.round(v + (to[k] - v) * t))
-  if (c.every((v) => v > 253)) return null
-  return <div className="pointer-events-none absolute inset-0 mix-blend-multiply" style={{ background: `rgb(${c.join(' ')})`, opacity: indoors ? 0.6 : 1 }} />
 }

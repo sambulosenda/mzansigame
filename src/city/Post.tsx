@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react'
 import {
   DepthTexture, FloatType, HalfFloatType, LinearFilter, Matrix4, NearestFilter, NoToneMapping, PerspectiveCamera, ShaderMaterial, UnsignedByteType, Vector2, WebGLRenderTarget,
 } from 'three'
+import { SKY } from './daylight'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 
 const VERTEX = 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
@@ -90,7 +91,7 @@ export function Post({ phone }: { phone: boolean }) {
       scenePicture, creases, a, b,
       crease: quad(CREASES, { depth: { value: scenePicture.depthTexture }, back: { value: new Matrix4() }, pixel: { value: new Vector2() }, reach: { value: 0.5 } }),
       glow: quad(BRIGHT, { picture: { value: null }, pixel: { value: new Vector2() }, way: { value: new Vector2(1, 0) }, first: { value: 1 } }),
-      finish: quad(FINISH, { picture: { value: scenePicture.texture }, creases: { value: creases.texture }, bloom: { value: b.texture }, pixel: { value: new Vector2() }, exposure: { value: 1.25 } }),
+      finish: quad(FINISH, { picture: { value: scenePicture.texture }, creases: { value: creases.texture }, bloom: { value: b.texture }, pixel: { value: new Vector2() }, exposure: SKY.exposure }),
     }
   }, [])
   useEffect(() => () => {

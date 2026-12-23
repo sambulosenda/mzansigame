@@ -1,7 +1,7 @@
 /** Holds the running life, saves it in the browser, and turns taps into rules. */
 import { create } from 'zustand'
 import type { Pt } from '../shared/geometry'
-import { player, useGame, view } from '../store'
+import { daytime, player, useGame, view } from '../store'
 import type { Answer } from './haggle'
 import type { SpotId } from './places'
 import * as rules from './rules'
@@ -89,6 +89,7 @@ export function leave() {
   save()
   view.shot = null
   view.ride = false
+  daytime.reset()
   set({ life: null, panel: null, waiting: -1, riding: -1, off: -1, taxiHere: false, near: null })
   useGame.getState().set({ started: false, menu: false, hidden: false })
 }

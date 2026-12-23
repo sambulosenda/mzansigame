@@ -2,6 +2,7 @@ import { CanvasTexture, DoubleSide, MeshStandardMaterial, RepeatWrapping, SRGBCo
 import type { MeshStandardMaterialParameters, Texture } from 'three'
 import { LAYER, LAYER_GAIN, LAYER_SCALE } from './surfaces'
 import type { Surfaces } from './surfaces'
+import { LIT, SKY } from './daylight'
 
 const N = LAYER_SCALE.length
 const floats = (list: number[]) => `float[${list.length}](${list.map((v) => v.toFixed(5)).join(', ')})`
@@ -11,6 +12,8 @@ const HELPERS = /* glsl */ `
   uniform sampler2DArray surfaceColour;
   uniform sampler2DArray surfaceDetail;
   uniform samplerCube street;
+  uniform float lamps;
+  uniform vec4 lit[${LIT}];
   varying vec2 vMetres;
   flat varying float vLayer;
   varying vec3 vPlace;
@@ -85,7 +88,10 @@ const HELPERS = /* glsl */ `
         c += smoothstep(0.12, 0.07, max(lamp.x, lamp.y)) * vec3(5.0, 4.2, 3.1);
       }
       light *= 0.55 + 0.7 * r2;
-    } else if (r2 > 0.86) { light = 0.45; c *= vec3(1.25, 1.0, 0.7); }
+      light *= 1.0 + 0.5 * lamps;
+      c *= mix(vec3(1.0), vec3(1.15, 0.95, 0.7), lamps);
+    } else if (r2 > mix(0.86, 0.5, lamps)) { light = mix(0.45, 0.8, lamps); c *= vec3(1.25, 1.0, 0.7); }
+    else light *= 1.0 - 0.85 * lamps;
     c *= light * (1.0 - 0.6 * hit.z);
     if (!shop) {
       // Curtains and half-drawn blinds hang just inside the glass.
@@ -93,6 +99,9 @@ const HELPERS = /* glsl */ `
       float fold = 0.88 + 0.12 * sin(p.x * 110.0);
       if (r2 < 0.45 && min(p.x, 1.0 - p.x) < 0.3 + open * 0.4) c = vec3(0.5, 0.47, 0.41) * fold * 0.5;
       else if (r2 > 0.6 && p.y > 0.42 + r * 0.4) c = vec3(0.52, 0.5, 0.45) * 0.5 * (0.85 + 0.15 * step(0.5, fract(p.y * 40.0)));
+      else return c;
+      // Cloth in a lit room glows, and goes dark in an empty one.
+      c *= mix(vec3(1.0), r2 > 0.5 ? vec3(1.1, 0.8, 0.5) : vec3(0.05), lamps);
     }
     return c;
   }
@@ -132,6 +141,7 @@ const SURFACE = /* glsl */ `
     }
     if (id == ${LAYER.slabs} || id == ${LAYER.brickPaving}) diffuseColor.rgb *= 0.78 + 0.34 * noise(vPlace.xz * 0.5);
     if (id == ${LAYER.iron}) surfaceRough = 0.55;
+    if (id == ${LAYER.signsA} || id == ${LAYER.signsB}) glow = diffuseColor.rgb * 0.45 * lamps;
   } else if (id == ${LAYER.gloss}) { surfaceRough = 0.3; mirror = 1.0; }
   else if (id == ${LAYER.metal}) { surfaceRough = 0.42; surfaceMetal = 0.7; }
   else if (id >= ${LAYER.sashRow}) {
@@ -146,6 +156,7 @@ const SURFACE = /* glsl */ `
     diffuseColor.rgb = mix(wall, vec3(0.05, 0.06, 0.07) + r * 0.05, pane);
     surfaceRough = mix(0.85, 0.08, pane);
     mirror = pane * 0.8;
+    glow = vec3(1.0, 0.7, 0.4) * pane * step(0.62, r) * (0.25 + 0.5 * r) * lamps;
   }
 `
 
@@ -171,7 +182,7 @@ const WALKER = {
 export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null }, options: MeshStandardMaterialParameters = {}, walk?: Walk) {
   const material = new MeshStandardMaterial({ vertexColors: true, ...options })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, ...(walk && { walkPhase: walk.phase, walkSwing: walk.swing }) })
+    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, lit: SKY.lit, ...(walk && { walkPhase: walk.phase, walkSwing: walk.swing }) })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float layer;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (walk ? '\nuniform float walkPhase, walkSwing;' : ''))
       // Colours are stored as square roots to keep dark tones smooth in 8 bits.
@@ -211,6 +222,18 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
           normal = normalize(normal + (f[0] * wave.x + f[1] * wave.y) * 0.035);
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        if (lamps > 0.01) {
+          vec3 facingOut = inverseTransformDirection(normal, viewMatrix), sum = vec3(0.0);
+          for (int i = 0; i < ${LIT}; i++) {
+            vec3 to = lit[i].xyz - vPlace;
+            float d2 = dot(to, to);
+            if (d2 > 900.0) continue;
+            float drop = lit[i].w * smoothstep(900.0, 300.0, d2) / (d2 + 1.5);
+            // Lamps point down, and soft light wraps a little round shapes.
+            sum += vec3(1.0, 0.62, 0.3) * drop * saturate(dot(facingOut, to) / sqrt(d2) * 0.8 + 0.2) * (0.25 + 0.75 * saturate(to.y / sqrt(d2)));
+          }
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * sum * 26.0 * lamps;
+        }
         if (mirror > 0.0) {
           vec3 eye = normalize(vViewPosition);
           float facing = saturate(dot(eye, normal));
@@ -297,10 +320,12 @@ export function leafMaterial() {
   map.anisotropy = 4
   const material = new MeshStandardMaterial({ map, alphaTest: 0.35, alphaToCoverage: true, side: DoubleSide, vertexColors: true, roughness: 0.75 })
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.softLight = SKY.soft
     shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(color.rgb * color.rgb, 1.0);')
     // Both sides of a card share the crown's own rounded shading, plus light glowing through.
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.16, 0.2, 0.05);')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.16, 0.2, 0.05) * softLight;')
+    shader.fragmentShader = 'uniform float softLight;\n' + shader.fragmentShader
   }
   return material
 }

@@ -1,0 +1,131 @@
+/** Turns the time of day into light: sun or moon, lamps, headlights. */
+import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import type { RefObject } from 'react'
+import {
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, DirectionalLight, Fog, InstancedMesh, MeshBasicMaterial, PMREMGenerator, Points, ShaderMaterial, Vector3,
+} from 'three'
+import type { Pt } from '../shared/geometry'
+import { daytime, player, view } from '../store'
+import type { Assets } from './assets'
+import type { City } from './data'
+import { LIT, SKY, lightAt } from './daylight'
+import { lampPosts } from './lamps'
+
+/** The compass bearing the photographed sky was turned to. */
+const PHOTO = 318
+
+/** Photographed soft light plus one sun. Shadows are redrawn only when the player or the sun has moved enough to notice. */
+export function Light({ city, assets }: { city: City; assets: Assets }) {
+  const { gl, scene } = useThree()
+  const light = useRef<DirectionalLight>(null)
+  const last = useRef({ at: [Infinity, 0] as Pt, sun: new Vector3(), shot: false })
+  const reach = assets.phone ? 70 : 110
+  const posts = useMemo(() => lampPosts(city), [city])
+  const noon = Math.asin(assets.sky.sun.y), way = useMemo(() => new Vector3(), [])
+  useEffect(() => {
+    const maker = new PMREMGenerator(gl)
+    const soft = maker.fromEquirectangular(assets.sky.light)
+    scene.environment = soft.texture
+    maker.dispose()
+    gl.shadowMap.autoUpdate = false
+    last.current.at = [Infinity, 0]
+    return () => { scene.environment = null; soft.dispose() }
+  }, [gl, scene, assets])
+  useFrame(() => {
+    const l = light.current, was = last.current
+    if (!l) return
+    const now = lightAt(daytime.minutes, noon), a = (now.bearing * Math.PI) / 180
+    const aim = (bearing: number, height: number, to: Vector3) => to.set(Math.sin(bearing) * Math.cos(height), Math.sin(height), -Math.cos(bearing) * Math.cos(height))
+    // The moon stands over the city from the north-east.
+    aim(now.moon ? 0.7 : a, now.height, way)
+    aim(a, now.moon ? -0.2 : now.height, SKY.sun.value)
+    SKY.turn.value = assets.sky.turn + (now.bearing + 360 - PHOTO) / 360
+    SKY.tint.value.setRGB(...now.sky)
+    SKY.haze.value.setRGB(...now.haze)
+    SKY.dusk.value.setRGB(...now.dusk)
+    SKY.soft.value = now.soft / 0.95
+    SKY.exposure.value = now.exposure
+    SKY.lamps.value = now.lamps
+    ;(scene.fog as Fog | null)?.color.copy(SKY.haze.value)
+    scene.environmentIntensity = now.soft
+    l.color.setRGB(...now.sun)
+    l.intensity = now.power
+    const walked = Math.hypot(player.x - was.at[0], player.z - was.at[1]) > 12
+    if (!walked && was.sun.distanceTo(way) < 0.03 && was.shot === !!view.shot) return
+    was.at = [player.x, player.z]
+    was.sun.copy(way)
+    was.shot = !!view.shot
+    // Look a little ahead of the player, where most of the picture is.
+    l.target.position.set(player.x + Math.sin(player.facing) * reach * 0.45, player.y, player.z - Math.cos(player.facing) * reach * 0.45)
+    l.position.copy(l.target.position).addScaledVector(way, 300)
+    l.target.updateMatrixWorld()
+    gl.shadowMap.needsUpdate = true
+    const near = [...posts].sort((p, q) => Math.hypot(p.head[0] - player.x, p.head[2] - player.z) - Math.hypot(q.head[0] - player.x, q.head[2] - player.z))
+    SKY.lit.value.forEach((v, i) => near[i] ? v.set(near[i].head[0], near[i].head[1] - 0.15, near[i].head[2], 1) : v.set(0, -999, 0, 0))
+    // Indoors, the bulb on the ceiling takes the place of the furthest lamp.
+    if (view.lamp) SKY.lit.value[LIT - 1].set(...view.lamp, 0.16)
+  }, -0.8)
+  const map = assets.phone ? 2048 : 4096
+  return (
+    <>
+      <directionalLight
+        ref={light} castShadow shadow-mapSize={[map, map]} shadow-bias={-0.0003} shadow-normalBias={0.05} shadow-radius={2}
+        shadow-camera-left={-reach} shadow-camera-right={reach} shadow-camera-top={reach} shadow-camera-bottom={-reach}
+        shadow-camera-near={20} shadow-camera-far={600}
+      />
+      <Glow at={useMemo(() => posts.map((p) => p.head), [posts])} />
+    </>
+  )
+}
+
+const WARM = [1, 0.62, 0.28] as const
+
+const halo = (colour: readonly number[], size: number) => new ShaderMaterial({
+  transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false, uniforms: { lamps: SKY.lamps, tone: { value: new Color(...(colour as [number, number, number])) }, size: { value: size } },
+  vertexShader: `uniform float size; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = min(size * projectionMatrix[1][1] / -p.z, 220.0); }`,
+  fragmentShader: `uniform vec3 tone; uniform float lamps; void main() { float d = length(gl_PointCoord - 0.5) * 2.0, k = max(0.0, 1.0 - d); gl_FragColor = vec4(tone * (k * k * k * 0.55 + smoothstep(0.16, 0.06, d) * 5.0) * lamps, 1.0); }`,
+})
+
+/** The bright lamp heads themselves. */
+function Glow({ at }: { at: [number, number, number][] }) {
+  const ref = useRef<Points>(null)
+  const { geometry, material } = useMemo(() => {
+    const geometry = new BufferGeometry()
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(at.flatMap(([x, y, z]) => [x, y - 0.1, z])), 3))
+    return { geometry, material: halo(WARM, 900) }
+  }, [at])
+  useFrame(() => { if (ref.current) ref.current.visible = SKY.lamps.value > 0.02 })
+  return <points ref={ref} geometry={geometry} material={material} frustumCulled={false} />
+}
+
+/** Headlamps, tail lamps and the light they throw on the road. Follows the vehicles' own positions. */
+export function Headlights({ of, count, nose, tail }: { of: RefObject<InstancedMesh | null>; count: number; nose: number; tail: number }) {
+  const front = useRef<InstancedMesh>(null), back = useRef<InstancedMesh>(null), beam = useRef<InstancedMesh>(null)
+  const kit = useMemo(() => {
+    const pair = (x: number, y: number, z: number) => {
+      // Two boxes in one shape, so each vehicle stays one instance.
+      const boxes = [-z, z].map((k) => new BoxGeometry(0.04, 0.13, 0.3).translate(x, y, k).toNonIndexed()), g = new BufferGeometry()
+      g.setAttribute('position', new BufferAttribute(new Float32Array(boxes.flatMap((b) => [...b.attributes.position.array])), 3))
+      return g
+    }
+    const pool = new BufferGeometry(), s = nose + 0.3, far = 13
+    pool.setAttribute('position', new BufferAttribute(new Float32Array([s, 0.2, 0.9, s + far, 0.2, 3.4, s + far, 0.2, -3.4, s, 0.2, 0.9, s + far, 0.2, -3.4, s, 0.2, -0.9]), 3))
+    pool.setAttribute('uv', new BufferAttribute(new Float32Array([0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0]), 2))
+    const throwOn = new ShaderMaterial({
+      transparent: true, depthWrite: false, blending: AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -16, uniforms: { lamps: SKY.lamps },
+      vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform float lamps; varying vec2 at; void main() { float side = 1.0 - abs(at.y * 2.0 - 1.0); gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * smoothstep(0.0, 0.6, side) * pow(1.0 - at.x, 1.6) * smoothstep(0.0, 0.12, at.x) * 0.16 * lamps, 1.0); }',
+    })
+    return { front: pair(nose, 0.83, 0.62), back: pair(tail, 1.1, 0.63), pool, throwOn, white: new MeshBasicMaterial({ color: new Color(6, 5, 3.6) }), red: new MeshBasicMaterial({ color: new Color(2.6, 0.08, 0.04) }) }
+  }, [nose, tail])
+  useEffect(() => { for (const r of [front, back, beam]) if (r.current && of.current) r.current.instanceMatrix = of.current.instanceMatrix }, [of])
+  useFrame(() => { for (const r of [front, back, beam]) if (r.current) r.current.visible = SKY.lamps.value > 0.2 })
+  return (
+    <>
+      <instancedMesh ref={front} args={[kit.front, kit.white, count]} frustumCulled={false} />
+      <instancedMesh ref={back} args={[kit.back, kit.red, count]} frustumCulled={false} />
+      <instancedMesh ref={beam} args={[kit.pool, kit.throwOn, count]} frustumCulled={false} />
+    </>
+  )
+}

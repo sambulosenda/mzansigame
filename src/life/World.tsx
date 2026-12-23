@@ -10,12 +10,13 @@ import { personGeometry, taxiGeometry } from '../city/loft'
 import { cityMaterial } from '../city/materials'
 import type { Walk } from '../city/materials'
 import { Mesher, hex } from '../city/mesher'
+import { Headlights } from '../city/Daylight'
 import { Patches, place } from '../city/moving'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { LAYER } from '../city/surfaces'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
-import { input, player, useGame, view } from '../store'
+import { daytime, input, player, useGame, view } from '../store'
 import { compass } from './compass'
 import { findPlaces, nearestSpot } from './places'
 import type { Places, Spot } from './places'
@@ -79,6 +80,7 @@ function Clock({ places }: { places: Places }) {
     if ((sinceSave.current += dt) > 5) { sinceSave.current = 0; if (useLife.getState().riding < 0) save() }
     const s = useLife.getState(), here: Pt = [player.x, player.z]
     if (!s.life) return
+    daytime.minutes = s.life.time
     const near = s.riding < 0 ? nearestSpot(places, here, usable)?.id ?? null : null
     if (near !== s.near) useLife.setState({ near })
     if (s.waiting >= 0 && distance(here, places.loop.stops[s.waiting].wait) > 5) useLife.setState({ waiting: -1, taxiHere: false })
@@ -156,7 +158,7 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
       if (i >= 0) { taxis[i].halt = 0.6; board(i) }
     }
   }, [taxis])
-  return <><instancedMesh ref={ref} args={[geometry, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Patches of={ref} count={TAXIS} size={[6.4, 3]} /></>
+  return <><instancedMesh ref={ref} args={[geometry, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Patches of={ref} count={TAXIS} size={[6.4, 3]} /><Headlights of={ref} count={TAXIS} nose={2.68} tail={-2.7} /></>
 }
 
 /** Taxi stop poles, and pavement boards outside the places you can use. */
@@ -302,7 +304,7 @@ function Camera({ city, places, material }: { city: City; places: Places; materi
   useEffect(() => {
     if (!inRoom && !atWork) return
     useGame.getState().set({ hidden: inRoom })
-    if (inRoom) view.shot = { eye: room.eye, look: room.look }
+    if (inRoom) { view.shot = { eye: room.eye, look: room.look }; view.lamp = room.lamp }
     if (atWork) {
       const { work } = places, y = city.ground.heightAt(...work.at(0, 0)), eye = work.at(2.5, 3.5), look = work.at(-0.1, 0.55)
       world.put(work.at(0.15, -0.5), work.out)
@@ -310,7 +312,7 @@ function Camera({ city, places, material }: { city: City; places: Places; materi
     }
     gl.shadowMap.needsUpdate = true
     return () => {
-      view.shot = null
+      view.shot = view.lamp = null
       if (atWork && useLife.getState().life) world.go('stall')
       useGame.getState().set({ hidden: useLife.getState().riding >= 0 })
       gl.shadowMap.needsUpdate = true

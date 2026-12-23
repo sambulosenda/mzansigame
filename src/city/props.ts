@@ -3,6 +3,7 @@ import { distance, nearestOnSegment } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import { seeded } from './buildings'
 import type { City } from './data'
+import { lampPosts } from './lamps'
 import { LAYER } from './surfaces'
 import { tube } from './loft'
 import { Mesher, hex, shade } from './mesher'
@@ -123,20 +124,18 @@ export function buildFixtures(city: City) {
     stall(area(p[0], p[2]).m, p, [Math.cos(a), Math.sin(a)], hex([0x9c3a33, 0x2c5f8a, 0x35694c, 0xc7bfae][Math.floor(seeded(p[0], p[2])() * 4)]))
   }
   // Lamp posts down both sides of Long Street, and the palm outside the Palm Tree Mosque.
-  walkLine(city.route, 32, (p, d, i) => {
-    const side = i % 2 ? 1 : -1, x = p[0] - d[1] * 6.1 * side, z = p[1] + d[0] * 6.1 * side, y = ground.heightAt(x, z)
-    if (collider.solidAt(x, y + 1, z)) return
+  for (const { foot: [x, y, z], over: d } of lampPosts(city)) {
     const { m } = area(x, z)
-    const reach = (t: number): V3 => [x + d[1] * t * side, 0, z - d[0] * t * side]
+    const reach = (t: number): V3 => [x + d[0] * t, 0, z + d[1] * t]
     m.column([x, y, z], 0.12, 0.1, 0.9, LAMP, 8, false, LAYER.metal)
     m.column([x, y + 0.9, z], 0.07, 0.05, 5.9, LAMP, 8, false, LAYER.metal)
     for (let k = 0; k < 4; k++) {
       const [p0, p1] = [reach(k * 0.35), reach((k + 1) * 0.35)], h = (t: number) => y + 6.75 + Math.sin(t * 1.1) * 0.35
-      m.box([(p0[0] + p1[0]) / 2, h(k * 0.35 + 0.17), (p0[2] + p1[2]) / 2], [d[1], -d[0]], [0.4, 0.06, 0.06], LAMP, 'fbtu', LAYER.metal)
+      m.box([(p0[0] + p1[0]) / 2, h(k * 0.35 + 0.17), (p0[2] + p1[2]) / 2], d, [0.4, 0.06, 0.06], LAMP, 'fbtu', LAYER.metal)
     }
     const head = reach(1.55)
-    m.box([head[0], y + 7.05, head[2]], [d[1], -d[0]], [0.65, 0.11, 0.24], LAMP, 'fblrtu', LAYER.metal)
-  })
+    m.box([head[0], y + 7.05, head[2]], d, [0.65, 0.11, 0.24], LAMP, 'fblrtu', LAYER.metal)
+  }
   const mosque = city.near.find((b) => b.hero === 1)
   if (mosque) {
     const x = mosque.ring.reduce((s, p) => s + p[0], 0) / mosque.ring.length, z = mosque.ring.reduce((s, p) => s + p[1], 0) / mosque.ring.length

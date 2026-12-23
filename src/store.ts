@@ -26,5 +26,9 @@ export const STRIDE = { phase: { value: 0 }, swing: { value: 0 } }
  * Lets the game take over the camera. `shot` fixes it in place, `ride` follows a vehicle from further back,
  * and either one stops the player walking.
  */
-export const view: { shot: { eye: [number, number, number]; look: [number, number, number] } | null; ride: boolean } = { shot: null, ride: false }
+export const view: { shot: { eye: [number, number, number]; look: [number, number, number] } | null; ride: boolean; /** A light bulb where the player is, indoors. */ lamp: [number, number, number] | null } = { shot: null, ride: false, lamp: null }
+/** Three in the afternoon, the light the street was designed in. */
+const DEFAULT_TIME = 15 * 60
+/** Time of day the scene is lit for, in minutes past midnight. */
+export const daytime = { minutes: DEFAULT_TIME, reset: () => { daytime.minutes = DEFAULT_TIME } }
 export const stats = { fps: 0, calls: 0, triangles: 0 }
