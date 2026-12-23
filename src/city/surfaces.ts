@@ -2,8 +2,9 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three'
 import { LOOKS, LOOK_NAMES, TINT_LEVEL } from '../shared/looks'
 import type { Look, LookName } from '../shared/looks'
+import { paintPlates } from './plates'
 
-const PAINTED = ['signsA', 'signsB', 'stripes'] as const
+const PAINTED = ['signsA', 'signsB', 'plates', 'stripes'] as const
 type Painted = (typeof PAINTED)[number]
 /** Surfaces made in the shader, with no picture behind them. */
 const SHADED = { plain: 40, gloss: 41, metal: 42, glass: 43, shopGlass: 44, sashRow: 45, officeRow: 46, curtainRow: 47, shopRow: 48 } as const
@@ -71,7 +72,8 @@ export async function loadSurfaces(size: number, progress: (done: number) => voi
       c.fillRect(0, 0, size, size)
       c.fillStyle = '#e9dfc9'
       for (let x = 0; x < 4; x++) c.fillRect((x * size) / 4, 0, size / 8, size)
-    } else paintSigns(c, size, k * 4)
+    } else if (name === 'plates') paintPlates(c, size)
+    else paintSigns(c, size, k * 4)
     store(colour, LOOK_NAMES.length + k)
     c.fillStyle = 'rgb(128,128,150)'
     c.fillRect(0, 0, size, size)

@@ -76,11 +76,14 @@ const streets: (StreetRow & { line: Pt[]; cls: string })[] = segments.flatMap((s
   if (!width || s.subclass === 'driveway' || s.subclass === 'parking_aisle') return []
   const line = (s.geometry.coordinates as number[][]).map(toWorld)
   if (!line.some((p) => inPlay(p))) return []
+  const shut = (way: string) => (s.access_restrictions ?? []).some((a: any) => a.access_type === 'denied' && a.when?.heading === way && !a.when.mode && !a.when.using)
+  if (shut('forward') && !shut('backward')) line.reverse()
   const name = s.names?.primary as string | undefined
   return [{
     n: name, line, cls: s.class, p: packRing(line),
     w: Math.round((KNOWN_WIDTH[name ?? ''] ?? Math.min(14, s.width_rules?.[0]?.value ?? width)) * 10),
     k: s.class === 'pedestrian' ? 'foot' as const : s.class === 'service' ? 'service' as const : 'road' as const,
+    ...(shut('forward') !== shut('backward') ? { oneway: 1 as const } : {}),
   }]
 })
 
@@ -249,7 +252,7 @@ console.log('Long Street frontage', near.filter((_, i) => nearRows[i].w.includes
 
 // --- Street furniture ---------------------------------------------------
 {
-  const props: PropsFile = { trees: [], palms: [], lamps: [], signals: [], stalls: [], minarets: [], squares: [], greens: [] }
+  const props: PropsFile = { trees: [], palms: [], lamps: [], signals: [], stalls: [], minarets: [], crossings: [], benches: [], bins: [], stops: [], squares: [], greens: [] }
   const put = (list: number[], p: Pt) => { if (inPlay(p)) list.push(Math.round(p[0] * 10), Math.round(p[1] * 10)) }
   const blocked = (p: Pt) => near.some((b) => inside(p, b.ring))
   for (const t of read('land')) {
@@ -262,12 +265,18 @@ console.log('Long Street frontage', near.filter((_, i) => nearRows[i].w.includes
       }
     }
   }
+  // Kerbside trees above Orphan Lane, missing from the map but plain in photographs (docs/reference-photos.md).
+  for (const p of [[-386, 414], [-392, 420], [-399, 426]] as Pt[]) put(props.trees, p)
   for (const t of read('infrastructure')) {
     if (t.geometry.type !== 'Point') continue
     const p = toWorld(t.geometry.coordinates)
     if (t.class === 'street_lamp') put(props.lamps, p)
     if (t.class === 'traffic_signals') put(props.signals, p)
     if (t.class === 'minaret') put(props.minarets, p)
+    if (t.class === 'crossing') put(props.crossings, p)
+    if (t.class === 'bench') put(props.benches, p)
+    if (t.class === 'waste_basket') put(props.bins, p)
+    if (t.class === 'bus_stop' && inPlay(p) && !/hop/i.test(t.names?.primary ?? '')) props.stops.push({ n: t.names?.primary, x: Math.round(p[0] * 10), z: Math.round(p[1] * 10) })
   }
   for (const t of read('land_use')) {
     const rings = t.geometry.type === 'Polygon' ? [t.geometry.coordinates[0]] : t.geometry.type === 'MultiPolygon' ? t.geometry.coordinates.map((g: any) => g[0]) : []

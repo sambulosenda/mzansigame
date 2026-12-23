@@ -56,6 +56,7 @@ All are on Wikimedia Commons, in the Long Street, Cape Town category. Licences a
 
 | Building in `src/city/portraits.ts` | Photos | How sure the match is |
 |---|---|---|
+| Three fronts above Strand Street (grey block, narrow brick gable, brick slab) | Long Street 2026 | Likely: camera map tag, order and widths |
 | Old YMCA, 44 Long | Old YMCA Building; Wikimania 2018 (P1050981) | Sure: beside the museum |
 | Cameraland corner, 68 Long | DSC00281 Capetown | Sure: street sign in shot |
 | Winchester House, 72-74 Long | DSC00281 Capetown | Sure |
@@ -76,11 +77,17 @@ All are on Wikimedia Commons, in the Long Street, Cape Town category. Licences a
 
 Murals, lettering and shop names are not copied. Heights come from photographs where the measured height is wrong for the street front.
 
+## Street layout
+
+Street lines, one-way directions, lights, crossings, bus stops and benches come from the map (OpenStreetMap, through Overture). Photographs supplied what the map leaves out: yellow poles and white-rimmed heads on the lights, red one-way arrows, white name plates, T marks between parking bays, green bins, blue parking signs, and the trees above Orphan Lane (Long Street 20200401 140233).
+
+Lane counts are worked out from the road width. Crossings are painted only where there are lights. Positions of bins and parking signs are placed by rule, not surveyed.
+
 ## No usable photo yet
 
 These stretches are still dressed by the rules for the street. Real fronts cover about a fifth of the Long Street frontage.
 
-- Sea end down to Hout Street, except the museum and the old YMCA.
+- Sea end down to Hout Street, except three fronts above Strand Street, the museum and the old YMCA.
 - Both sides from Longmarket Street to Wale Street.
 - East side from Wale Street to the Palm Tree Mosque.
 - West side from the Blue Lodge to the top of the street.

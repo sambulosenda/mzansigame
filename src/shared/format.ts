@@ -31,6 +31,7 @@ export type CityFile = {
   far: BuildingRow[]
 }
 
+/** Points run the way traffic flows where `oneway` is set. */
 export type StreetRow = { n?: string; p: number[]; w: number; k: 'road' | 'foot' | 'service'; oneway?: 1 }
 export type StreetsFile = {
   streets: StreetRow[]
@@ -46,6 +47,11 @@ export type PropsFile = {
   /** Market stalls: x, z, angle in degrees. */
   stalls: number[]
   minarets: number[]
+  /** Where people cross, on the middle line of the road. */
+  crossings: number[]
+  benches: number[]
+  bins: number[]
+  stops: { n?: string; x: number; z: number }[]
   squares: number[][]
   greens: number[][]
 }

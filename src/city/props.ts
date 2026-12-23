@@ -3,6 +3,7 @@ import { distance, nearestOnSegment } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import { seeded } from './buildings'
 import type { City } from './data'
+import { addFurniture } from './furniture'
 import { LAYER } from './surfaces'
 import { tube } from './loft'
 import { Mesher, hex, shade } from './mesher'
@@ -10,7 +11,6 @@ import type { Rgb, V3 } from './mesher'
 
 const TRUNK = hex(0x8a7a66), LEAF = [0x6f8a4c, 0x7d9652, 0x5f7d48, 0x8a9a58], METAL = hex(0x3b4046)
 const LAMP = hex(0x8d9496)
-const AXIS: Pt = [1, 0]
 
 /** A leafy card centred on `at`, shaded as part of a round crown around `heart`. */
 function card(leaves: Mesher, at: V3, heart: V3, size: number, r: () => number, colour: Rgb) {
@@ -107,16 +107,7 @@ export function buildFixtures(city: City) {
     const p = at(props.trees, i)
     if (!collider.solidAt(p[0], p[1] + 1, p[2])) { const a = area(p[0], p[2]); tree(a.m, a.leaves, p, seeded(p[0], p[2])) }
   }
-  for (let i = 0; i < props.signals.length; i += 2) {
-    const p = at(props.signals, i)
-    // Signals are mapped in the middle of the road; stand them on the kerb.
-    const [x, z] = toKerb(city, [p[0], p[2]])
-    if (collider.solidAt(x, p[1] + 1, z)) continue
-    const y = ground.heightAt(x, z), { m } = area(x, z)
-    m.box([x, y, z], AXIS, [0.12, 3, 0.12], METAL, 'fblr')
-    m.box([x, y + 2.7, z], AXIS, [0.34, 0.95, 0.34], hex(0x1d1f22), 'fblrt')
-    for (const [k, c] of [0x3bd16f, 0xf2b632, 0xe5484d].entries()) m.box([x, y + 2.78 + k * 0.29, z], AXIS, [0.38, 0.2, 0.38], hex(c), 'fblr')
-  }
+  addFurniture(city, area)
   for (let i = 0; i < props.stalls.length; i += 3) {
     const a = (props.stalls[i + 2] * Math.PI) / 180
     const p = at(props.stalls, i)
@@ -146,20 +137,6 @@ export function buildFixtures(city: City) {
     palm(a.m, a.leaves, [px, ground.heightAt(px, pz), pz], 10.5)
   }
   return [...areas.values()].map(({ m, leaves }) => ({ solid: m.build(), leaves: leaves.empty ? null : leaves.build() }))
-}
-
-function toKerb(city: City, p: Pt): Pt {
-  let best = Infinity, out: Pt = p
-  for (const s of city.streets)
-    for (let i = 1; i < s.line.length; i++) {
-      const q = nearestOnSegment(p, s.line[i - 1], s.line[i]), d = distance(p, q)
-      if (d >= best) continue
-      best = d
-      const len = distance(s.line[i - 1], s.line[i]) || 1
-      const n: Pt = [-(s.line[i][1] - s.line[i - 1][1]) / len, (s.line[i][0] - s.line[i - 1][0]) / len]
-      out = [q[0] + n[0] * (s.width / 2 + 0.7), q[1] + n[1] * (s.width / 2 + 0.7)]
-    }
-  return out
 }
 
 function nearestOnRoute(route: Pt[], p: Pt) {

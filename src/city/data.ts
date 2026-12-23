@@ -18,7 +18,7 @@ export async function loadCity() {
   ])
   const near = buildings.near.map((b) => ({ ...b, ring: unpackRing(b.p), base: b.g / 10, height: b.h / 10 }))
   const far = buildings.far.map((b) => ({ ...b, ring: unpackRing(b.p), base: b.g / 10, height: b.h / 10 }))
-  const lines = streets.streets.map((s) => ({ name: s.n, kind: s.k, width: s.w / 10, line: unpackRing(s.p) as Pt[] }))
+  const lines = streets.streets.map((s) => ({ name: s.n, kind: s.k, width: s.w / 10, oneway: !!s.oneway, line: unpackRing(s.p) as Pt[] }))
   // Crossings leave stubs a few metres long with a width of their own: give them their neighbours', or the kerb bulges.
   for (const s of lines) {
     if (!s.name || s.line.length > 2 || distance(s.line[0], s.line[1]) > 12) continue

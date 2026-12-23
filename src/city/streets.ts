@@ -4,6 +4,7 @@ import { unpackRing } from '../shared/format'
 import { distance, nearestOnSegment } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import type { City, Street } from './data'
+import { BAY, BAY_LENGTH, approaches, hasParking, lanesOf, leftOf, onRoad, parkingBays } from './layout'
 import { LAYER } from './surfaces'
 import { Mesher, hex } from './mesher'
 import type { Rgb, V3 } from './mesher'
@@ -99,14 +100,54 @@ function drape(m: Mesher, city: City, ring: Pt[], lift: number, colour: Rgb, lay
     }
 }
 
-/** Lane dashes and edge lines, left out where another street crosses. */
+/** Short lane dashes, left out where another street crosses. */
 function markings(m: Mesher, city: City, s: Street) {
-  const pts = resample(s.line, 3.5)
+  const lanes = lanesOf(s), room = s.width - (hasParking(s) ? BAY * 2 : 0)
+  // Two-way streets are split down the middle, one-way streets between their lanes.
+  const lines = s.oneway ? Array.from({ length: lanes - 1 }, (_, i) => ((i + 1) / lanes - 0.5) * room) : room > 5.5 ? [0] : []
+  if (!lines.length) return
+  const pts = resample(s.line, 2.4)
   const others = city.streets.filter((o) => o.kind === 'road' && o.name !== s.name)
-  const crossing = (p: Pt) => others.some((o) => o.line.some((q, i) => i > 0 && distance(p, nearestOnSegment(p, o.line[i - 1], q)) < o.width / 2 + 2.5))
-  for (let i = 0; i + 1 < pts.length; i += 2) {
+  const crossing = (p: Pt) => others.some((o) => o.line.some((q, i) => i > 0 && distance(p, nearestOnSegment(p, o.line[i - 1], q)) < o.width / 2 + 5))
+  for (let i = 0; i + 1 < pts.length; i += 3) {
     if (crossing(pts[i]) || crossing(pts[i + 1])) continue
-    ribbon(m, city, [pts[i], pts[i + 1]], 0.06, ROAD + 0.012, LINE, LAYER.stucco)
+    for (const at of lines) ribbon(m, city, [pts[i], pts[i + 1]], 0.06, PAINTED, LINE, LAYER.stucco, at)
+  }
+}
+const PAINTED = ROAD + 0.012
+
+/** Straight painted bar from `a` to `b`. */
+const bar = (m: Mesher, city: City, a: Pt, b: Pt, wide: number) => ribbon(m, city, [a, b], wide / 2, PAINTED, LINE, LAYER.stucco)
+const go = (p: Pt, d: Pt, by: number, side: Pt = d, off = 0): Pt => [p[0] + d[0] * by + side[0] * off, p[1] + d[1] * by + side[1] * off]
+
+/** Stop lines, crossings, lane arrows and the T marks between parking bays. */
+function junctionPaint(city: City, paintAt: (p: Pt) => Mesher) {
+  for (const { x, z, dx, dz, side } of parkingBays(city)) {
+    const along: Pt = [dx, dz], kerb: Pt = [-dz * side, dx * side], end = go([x, z], along, BAY_LENGTH / 2)
+    bar(paintAt(end), city, go(end, kerb, -BAY / 2), go(end, kerb, -BAY / 2 + 0.75), 0.1)
+    bar(paintAt(end), city, go(end, kerb, -BAY / 2, along, -0.45), go(end, kerb, -BAY / 2, along, 0.45), 0.1)
+  }
+  const stops = approaches(city), { crossings } = city.props, done: Pt[] = []
+  for (let i = 0; i < crossings.length; i += 2) {
+    const on = onRoad(city, [crossings[i] / 10, crossings[i + 1] / 10])
+    // Only crossings at lights are sure to be painted; the map doesn't say for the rest.
+    if (!on || on.d > 3 || !stops.some((s) => distance(s.at, on.at) < 14) || done.some((p) => distance(p, on.at) < 6)) continue
+    done.push(on.at)
+    const across = leftOf(on.dir), half = on.street.width / 2 - 0.25, m = paintAt(on.at)
+    for (const k of [-1.4, 1.4]) bar(m, city, go(on.at, on.dir, k, across, -half), go(on.at, on.dir, k, across, half), 0.12)
+  }
+  for (const { at, to, street } of stops) {
+    // Waiting cars stand short of the crossing, if there is one.
+    const walk = done.find((p) => distance(p, at) < 9), line = walk ? go(walk, to, -2.6) : at, left = leftOf(to), m = paintAt(line), half = street.width / 2
+    bar(m, city, go(line, left, half - 0.3), go(line, left, street.oneway ? 0.3 - half : 0.15), 0.3)
+    if (!street.oneway || street.width < 6) continue
+    const lanes = lanesOf(street), room = street.width - (hasParking(street) ? BAY * 2 : 0)
+    for (let k = 0; k < lanes; k++) {
+      const tail = go(line, to, -11, left, ((k + 0.5) / lanes - 0.5) * room), neck = go(tail, to, 2.6)
+      bar(m, city, tail, neck, 0.15)
+      const v = [go(neck, left, 0.42), go(neck, to, 1.3), go(neck, left, -0.42)].map((p) => m.vertex([p[0], city.ground.heightAt(...p) + PAINTED, p[1]], [0, 1, 0], LINE, p[0], p[1], LAYER.stucco))
+      m.tri(v[0], v[2], v[1])
+    }
   }
 }
 
@@ -250,8 +291,9 @@ export function buildStreets(city: City) {
       if (!capped.has(key)) cap(top, city, e, half, ROAD, TAR, LAYER.asphalt)
       capped.add(key)
     }
-    if (s.kind === 'road' && s.width > 7) markings(paint, city, s)
+    if (s.kind === 'road') markings(paint, city, s)
   }
+  junctionPaint(city, (p) => areaAt(p).paint)
   for (const key of corners) {
     const [x, z] = key.split(',').map((v) => Number(v) * CELL), { base, top } = areaAt([x, z])
     corner(base, top, city, [x, z], field)

@@ -8,6 +8,7 @@ import { distance, inside, nearestOnSegment, signedArea } from '../src/shared/ge
 import type { Pt } from '../src/shared/geometry'
 import { toLonLat, toWorld } from '../src/shared/projection'
 import { VIEWPOINTS } from '../src/viewpoints'
+import { STREET_NAMES } from '../src/city/plates'
 import points from './fixtures/map-points.json'
 
 const read = <T,>(name: string): T => JSON.parse(readFileSync(`public/city/${name}.json`, 'utf8'))
@@ -79,6 +80,21 @@ describe('walking', () => {
         expect(near.some((b) => inside(p, b.ring))).toBe(false)
       }
   })
+  it('sends traffic up Long Street and down Loop Street', () => {
+    const towardsMountain = (name: string) => streets.streets.filter((s) => s.n === name && s.k === 'road').map((s) => {
+      const line = unpackRing(s.p)
+      expect(s.oneway).toBe(1)
+      return line[line.length - 1][1] - line[0][1]
+    })
+    for (const down of towardsMountain('Long Street')) expect(down).toBeGreaterThan(0)
+    for (const down of towardsMountain('Loop Street')) expect(down).toBeLessThan(0)
+  })
+
+  it('has a name plate for every named road that meets Long Street', () => {
+    const on = (p: Pt) => route.some((q) => distance(p, q) < 0.3)
+    for (const s of streets.streets) if (s.n && s.k === 'road' && unpackRing(s.p).some(on)) expect(STREET_NAMES).toContain(s.n)
+  })
+
   it.each(VIEWPOINTS.map((v) => [v.name, v] as const))('starts viewpoint "%s" in the open', (_n, v) => {
     const p = collider.resolve(...toWorld([v.lon, v.lat]), 0.4)
     expect(near.some((b) => inside(p, b.ring))).toBe(false)
