@@ -128,7 +128,15 @@ const BO_KAAP: Ring = ([
 
 const clockwise = (ring: Ring) => (signedArea(ring) > 0 ? ring : [...ring].reverse())
 const mid = (r: Ring): Pt => [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length]
-const all = loadBuildings().map((b) => ({ ...b, ring: clockwise(b.ring), at: mid(b.ring) }))
+/** Drawn as one block on the map, but two different fronts in photographs: cut across the middle of their long sides. */
+const PAIRS: Pt[] = [[169, 28]] // Market House and the white block beside it, on Greenmarket Square.
+const halve = (b: SourceBuilding): SourceBuilding[] => {
+  if (b.ring.length !== 4 || !PAIRS.some((p) => inside(p, b.ring))) return [b]
+  const [p, q, r, s] = distance(b.ring[0], b.ring[1]) > distance(b.ring[1], b.ring[2]) ? b.ring : [...b.ring.slice(1), b.ring[0]]
+  const half = (a: Pt, c: Pt): Pt => [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2], m = half(p, q), n = half(r, s)
+  return [{ ...b, ring: [p, m, n, s] }, { ...b, id: `${b.id}/b`, ring: [m, q, r, n] }]
+}
+const all = loadBuildings().flatMap(halve).map((b) => ({ ...b, ring: clockwise(b.ring), at: mid(b.ring) }))
 const near = untangle(all.filter((b) => b.ring.some((p) => inPlay(p)) && Math.abs(signedArea(b.ring)) > 8))
 const far = all.filter((b) => !b.ring.some((p) => inPlay(p)))
 
@@ -252,7 +260,7 @@ console.log('Long Street frontage', near.filter((_, i) => nearRows[i].w.includes
 
 // --- Street furniture ---------------------------------------------------
 {
-  const props: PropsFile = { trees: [], palms: [], lamps: [], signals: [], stalls: [], minarets: [], crossings: [], benches: [], bins: [], stops: [], squares: [], greens: [] }
+  const props: PropsFile = { trees: [], palms: [], lamps: [], signals: [], stalls: [], minarets: [], crossings: [], benches: [], bins: [], bollards: [], stops: [], squares: [], greens: [] }
   const put = (list: number[], p: Pt) => { if (inPlay(p)) list.push(Math.round(p[0] * 10), Math.round(p[1] * 10)) }
   const blocked = (p: Pt) => near.some((b) => inside(p, b.ring))
   for (const t of read('land')) {
@@ -287,19 +295,26 @@ console.log('Long Street frontage', near.filter((_, i) => nearRows[i].w.includes
       if (/pedestrian|plaza/.test(t.class)) props.squares.push(packRing(clockwise(ring)))
     }
   }
-  // Greenmarket Square: the cobbled block inside Burg, Shortmarket and Longmarket Streets. The map has the streets but not the
-  // square, so its corners are where they cross.
-  const [w, n, e, south]: Pt[] = [[82.3, -15], [120.3, -57.6], [147.5, -33.9], [108.1, 10.5]]
+  // Greenmarket Square: the cobbled block between Shortmarket and Longmarket Streets, with Burg Street's footway through the middle.
+  // The map has the lanes around it but not the square, so its corners are where they cross.
+  const [w, n, e, south]: Pt[] = [[82.3, -15], [120.3, -57.6], [174.9, -9], [137.2, 33]]
   const along = distance(w, n), wide = distance(n, e), [ux, uz] = [(n[0] - w[0]) / along, (n[1] - w[1]) / along]
+  /** `s` metres from the Longmarket side, `t` from the hotel side. */
   const on = (s: number, t: number): Pt => [w[0] + ux * s + ((e[0] - n[0]) * t) / wide, w[1] + uz * s + ((e[1] - n[1]) * t) / wide]
   props.squares.push(packRing(clockwise([w, n, e, south])))
-  for (let s = 7; s < along - 5; s += 4.4)
-    for (const t of [0.2, 0.42, 0.64, 0.86].map((k) => k * wide)) {
+  // Trees as they stand in photographs from the roof on the Shortmarket side (docs/reference-photos.md).
+  const shade: Pt[] = [[7, 9], [8, 20], [16, 12], [7, 30], [20, 39], [31, 39], [43, 39], [8, 67], [18, 67], [28, 67], [38, 67], [48, 67], [51, 9], [52, 22], [51, 52]]
+  for (const [s, t] of shade) if (!blocked(on(s, t))) put(props.trees, on(s, t))
+  for (let s = 6; s < along - 5; s += 4.4)
+    for (const t of [12, 19.5, 27, 47, 54.5, 61.5]) {
       const p = on(s, t)
-      const clear = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([dx, dz]) => !blocked([p[0] + dx, p[1] + dz]))
+      const clear = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([dx, dz]) => !blocked([p[0] + dx, p[1] + dz])) && !shade.some(([a, b]) => distance([a, b], [s, t]) < 2.4)
       const road = streets.some((r) => r.k !== 'foot' && r.line.some((q, i) => i && distance(p, nearestOnSegment(p, r.line[i - 1], q)) < r.w / 20 + 2.5))
       if (clear && !road) props.stalls.push(Math.round(p[0] * 10), Math.round(p[1] * 10), Math.round((Math.atan2(uz, ux) * 180) / Math.PI))
     }
+  // Stubby bollards keep cars off the cobbles.
+  for (let t = 3; t < wide - 2; t += 2.6) for (const s of [3.4, along - 3.4]) if (!blocked(on(s, t))) put(props.bollards, on(s, t))
+  for (let s = 6; s < along - 5; s += 2.6) for (const t of [3.6, wide - 3.6]) if (!blocked(on(s, t))) put(props.bollards, on(s, t))
   console.log('trees', props.trees.length / 2, 'signals', props.signals.length / 2, 'lamps', props.lamps.length / 2, 'stalls', props.stalls.length / 3, 'square', along.toFixed(0), wide.toFixed(0))
   write('props', props)
 }

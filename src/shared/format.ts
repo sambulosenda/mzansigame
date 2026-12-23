@@ -51,6 +51,7 @@ export type PropsFile = {
   crossings: number[]
   benches: number[]
   bins: number[]
+  bollards: number[]
   stops: { n?: string; x: number; z: number }[]
   squares: number[][]
   greens: number[][]

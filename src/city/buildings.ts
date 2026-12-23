@@ -11,7 +11,7 @@ import { Face, awning, canopy, cornice, edgeOf, fascia, parapet, quoins, shopBay
 import type { GableStyle, Iron, ShopStyle, Skin, WindowStyle } from './kit'
 import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
-import { cornerTower, dormerRoof, portraitOf } from './portraits'
+import { cornerTower, crownOn, dormerRoof, portraitOf } from './portraits'
 import { LAYER } from './surfaces'
 
 const PALETTE: Record<Kind, number[]> = {
@@ -124,6 +124,8 @@ function lookOf(kind: Kind, b: Building, r: () => number): Look {
   }
 }
 
+const offset = (p: Pt, e: { a: Pt; b: Pt }) => distance(p, nearestOnSegment(p, e.a, e.b))
+
 function addBuilding(ctx: Ctx, b: Building) {
   const { m, lace, heightAt, detail } = ctx
   const kind = KINDS[b.k]
@@ -216,6 +218,8 @@ function addBuilding(ctx: Ctx, b: Building) {
     }
     if (look.shop !== 'lobby') fascia(f, first, Math.min(0.62, streetStorey * 0.17), shade(look.shopFrame ?? skin.frame, 0.9), skin.trim)
 
+    if (portrait?.band) for (let s = 1; s < storeys; s++) f.block(0, L, first + s * high - 0.16, first + s * high + 0.16, 0, 0.06, portrait.band, 'flrtu', LAYER.stucco)
+    if (portrait?.eaves) f.block(-0.8, L + 0.8, top + 0.2, top + 0.5, -1, 1, portrait.eaves, 'fblrtu', LAYER.clayTiles)
     if (offices) {
       // Upright fins and floor bands catch the sun on otherwise flat blocks.
       if (look.grand) for (let k = 0; k <= bays; k++) f.block(Math.max(0, k * wide - 0.14), Math.min(L, k * wide + 0.14), first, top, 0, 0.32, colour, 'flr', skin.layer)
@@ -225,7 +229,6 @@ function addBuilding(ctx: Ctx, b: Building) {
       return
     }
     cornice(f, top - 0.36, skin.trim, kind === 'victorian' ? 1.1 : 0.8, kind === 'victorian' && look.grand)
-    if (portrait?.band) for (let s = 1; s < storeys; s++) f.block(0, L, first + s * high - 0.16, first + s * high + 0.16, 0, 0.06, portrait.band, 'flrtu', LAYER.stucco)
     // Raised strips between the windows.
     if (portrait?.pilasters) for (let k = 0; k <= bays; k++) f.block(Math.max(0, k * wide - 0.16), Math.min(L, k * wide + 0.16), first, top - 0.36, 0, 0.09, skin.trim, 'flr', LAYER.stucco)
     if (!portrait?.dormers || portrait.gables) {
@@ -252,6 +255,11 @@ function addBuilding(ctx: Ctx, b: Building) {
     else if (portrait.dormers) dormerRoof(m, e, top, skin, portrait.dormers, detail)
   })
 
+  if (portrait?.crown) {
+    const front = b.ring.map((_, i) => i).filter((i) => Number(b.w[i]) >= WALL.street)
+      .sort((i, j) => offset(portrait.at, edgeOf(b.ring, i)) - offset(portrait.at, edgeOf(b.ring, j)))[0]
+    if (front !== undefined) crownOn(m, edgeOf(b.ring, front), top, portrait.crown, skin)
+  }
   const crown = heightOfRoof(kind, top)
   if (kind === 'house' && b.ring.length <= 6) hipRoof(m, b.ring, top, hex(pick(ROOFS, r())))
   else {
