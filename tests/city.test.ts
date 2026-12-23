@@ -2,8 +2,9 @@ import { readFileSync, statSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { createCollider } from '../src/city/collider'
 import { createGround } from '../src/city/ground'
+import { kioskRings } from '../src/city/kiosks'
 import { unpackRing } from '../src/shared/format'
-import type { CityFile, GroundFile, MountainFile, StreetsFile } from '../src/shared/format'
+import type { CityFile, GroundFile, MountainFile, PropsFile, StreetsFile } from '../src/shared/format'
 import { distance, inside, nearestOnSegment, signedArea } from '../src/shared/geometry'
 import type { Pt } from '../src/shared/geometry'
 import { toLonLat, toWorld } from '../src/shared/projection'
@@ -105,4 +106,30 @@ describe('walking', () => {
 it('keeps the map data small enough for prepaid bundles', () => {
   const bytes = readdirSync('public/city').reduce((sum, f) => sum + statSync(`public/city/${f}`).size, 0)
   expect(bytes).toBeLessThan(1.5 * 1024 * 1024)
+})
+
+describe('Adderley Street and St George’s Mall', () => {
+  const props = read<PropsFile>('props')
+  const mall = streets.streets.filter((s) => s.n === "Saint George's Mall" && s.k === 'foot').map((s) => unpackRing(s.p))
+  const kiosks = kioskRings(props.kiosks)
+
+  it('leaves a clear way to walk the whole Mall', () => {
+    const solid = createCollider([...near, ...kiosks.map((ring) => ({ ring, top: 1e4 }))])
+    for (const line of mall) for (let i = 1; i < line.length; i++) for (let t = 0; t < 1; t += 0.02) {
+      const [a, b] = [line[i - 1], line[i]], len = distance(a, b), n: Pt = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len]
+      // Somewhere across the paving there is room for two people side by side.
+      const open = [-4.5, -3, -1.5, 0, 1.5, 3, 4.5].some((o) => [-0.7, 0, 0.7].every((w) => !solid.solidAt(a[0] + (b[0] - a[0]) * t + n[0] * (o + w), 0, a[1] + (b[1] - a[1]) * t + n[1] * (o + w))))
+      expect(open).toBe(true)
+    }
+  })
+  it('keeps kiosks, stalls and trees off the road', () => {
+    const roads = streets.streets.filter((s) => s.k === 'road').map((s) => ({ half: s.w / 20, line: unpackRing(s.p) }))
+    const off = (x: number, z: number, room: number) => roads.every(({ half, line }) => line.slice(1).every((b, i) => distance([x, z], nearestOnSegment([x, z], line[i], b)) > half + room))
+    for (const ring of kiosks) for (const p of ring) expect(off(...p, 0)).toBe(true)
+    for (const list of [props.flowers, props.lanterns, props.masts]) for (let i = 0; i < list.length; i += 3) expect(off(list[i] / 10, list[i + 1] / 10, 0.2)).toBe(true)
+  })
+  it('opens the flower sellers’ passage from Adderley Street', () => {
+    const ring = unpackRing(props.flowerMarket), middle: Pt = [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length]
+    expect(near.some((b) => inside(middle, b.ring))).toBe(false)
+  })
 })

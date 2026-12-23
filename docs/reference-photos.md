@@ -113,6 +113,47 @@ Street lines, one-way directions, lights, crossings, bus stops and benches come 
 
 Lane counts are worked out from the road width. Crossings are painted only where there are lights. Bins and parking signs are placed by rule, not surveyed. Trees and stalls on Greenmarket Square are placed by eye from the 2020 photographs.
 
+## Adderley Street and St George's Mall
+
+Looked at as references only: nothing is copied from the pictures into the game.
+
+| Photo | Author | Licence | Date |
+|---|---|---|---|
+| [Adderley Hotel.jpg](https://commons.wikimedia.org/wiki/File:Adderley_Hotel.jpg) | HelenOnline | CC BY-SA 4.0 | 2014-08-10 |
+| [Adderley Street.jpg](https://commons.wikimedia.org/wiki/File:Adderley_Street.jpg) | HelenOnline | CC BY-SA 4.0 | 2014-08-10 |
+| [Adderley Street and MyCiti station, Cape Town.jpg](https://commons.wikimedia.org/wiki/File:Adderley_Street_and_MyCiti_station,_Cape_Town.jpg) | Daniel Case | CC BY-SA 3.0 | 2018-07-21 |
+| [C H Pearne Building, 25 Adderley Street, Cape Town.jpg](https://commons.wikimedia.org/wiki/File:C_H_Pearne_Building,_25_Adderley_Street,_Cape_Town.jpg) | MCanzi | CC BY-SA 3.0 | 2011-03-31 |
+| [Flower Sellers Trafalgar Place 01 CT.jpg](https://commons.wikimedia.org/wiki/File:Flower_Sellers_Trafalgar_Place_01_CT.jpg) | KNewman1 | CC BY-SA 3.0 | 2011-10-26 |
+| [The Adderley 1.jpg](https://commons.wikimedia.org/wiki/File:The_Adderley_1.jpg) | HelenOnline | CC BY-SA 4.0 | 2014-08-10 |
+| [View down Adderley Street.jpg](https://commons.wikimedia.org/wiki/File:View_down_Adderley_Street.jpg) | Discott | CC BY-SA 4.0 | 2016-06-10 |
+| [Old Standard Bank head quarters 1.JPG](https://commons.wikimedia.org/wiki/File:Old_Standard_Bank_head_quarters_1.JPG) | Discott | CC BY-SA 3.0 | 2013-09-24 |
+| [Standard Bank Building.jpg](https://commons.wikimedia.org/wiki/File:Standard_Bank_Building.jpg) | Shyamal | CC BY-SA 3.0 | 24 July 2018 (ac |
+| [Groote Kerk Adderley Street Cape Town - Frontal view.JPG](https://commons.wikimedia.org/wiki/File:Groote_Kerk_Adderley_Street_Cape_Town_-_Frontal_view.JPG) | Debbie Louise Lloyd | CC BY-SA 3.0 | 2012-09-29 |
+| [Groote Kerk Adderley Street Cape Town - Side view from the front.JPG](https://commons.wikimedia.org/wiki/File:Groote_Kerk_Adderley_Street_Cape_Town_-_Side_view_from_the_front.JPG) | Debbie Louise Lloyd | CC BY-SA 3.0 | 2012-09-29 |
+| [Groote Kerk, Adderley Street, Cape Town.JPG](https://commons.wikimedia.org/wiki/File:Groote_Kerk,_Adderley_Street,_Cape_Town.JPG) | Ossewa | CC BY-SA 3.0 | 2012-09-22 |
+| [Cape Town (ZA), St George's Mall, Berliner Mauer -- 2024 -- 3510.jpg](https://commons.wikimedia.org/wiki/File:Cape_Town_(ZA),_St_George%27s_Mall,_Berliner_Mauer_--_2024_--_3510.jpg) | Dietmar Rabich | CC BY-SA 4.0 | Taken on 2 March |
+| [Segment of the Berlin Wall in Cape Town CBD June 2026.jpg](https://commons.wikimedia.org/wiki/File:Segment_of_the_Berlin_Wall_in_Cape_Town_CBD_June_2026.jpg) | Nick-D | CC BY-SA 4.0 | 2026-06-03 |
+| [Cape Town City DSC 3833.jpg](https://commons.wikimedia.org/wiki/File:Cape_Town_City_DSC_3833.jpg) | Ranjithsiji | CC BY-SA 4.0 | 2018-07-17 |
+| [Cape Town in July 2018 - 214.jpg](https://commons.wikimedia.org/wiki/File:Cape_Town_in_July_2018_-_214.jpg) | Jnanaranjan sahu | CC BY-SA 4.0 | 2018-07-18 |
+| [Picket over Cape Times editor 2461.JPG](https://commons.wikimedia.org/wiki/File:Picket_over_Cape_Times_editor_2461.JPG) | Discott | CC BY-SA 3.0 | 2013-12-17 |
+| [Cape Town - VOC sign in street.jpg](https://commons.wikimedia.org/wiki/File:Cape_Town_-_VOC_sign_in_street.jpg) | Romaine | CC0 | 2018-07-14 |
+| [Cape Town (ZA), Equity House -- 2024 -- 3513.jpg](https://commons.wikimedia.org/wiki/File:Cape_Town_(ZA),_Equity_House_--_2024_--_3513.jpg) | Dietmar Rabich | CC BY-SA 4.0 | Taken on 2 March |
+
+| In the game | Photos | How sure the match is |
+|---|---|---|
+| Old Standard Bank (`landmarks.ts`) | Old Standard Bank head quarters 1, Standard Bank Building | Sure |
+| Groote Kerk and its clock tower (`landmarks.ts`) | the three Groote Kerk pictures | Sure |
+| Trafalgar Place and the flower sellers | Flower Sellers Trafalgar Place 01 | Sure |
+| Seven fronts beside and including the Adderley Hotel | Adderley Street, Adderley Hotel, The Adderley 1, C H Pearne Building | Sure of the order and look. The map has them as one block, so widths and heights are read by eye |
+| Tower beside Trafalgar Place, Golden Acre | Standard Bank Building, Flower Sellers | Likely |
+| Paved strip, double lamps and trees down the middle of Adderley Street | Adderley Street, View down Adderley Street, Old Standard Bank | Sure of the look; spacing is by rule |
+| Brown granite arcade on the Mall | Cape Town City DSC 3833 | Unsure: placed from its street number |
+| 107 St George's Mall | Equity House | Unsure: placed from its street number |
+| Grey granite building by the piece of the Berlin Wall | the two Berlin Wall pictures | Likely: camera map tags |
+| Kiosks, lanterns with flower baskets, brick pattern, traders | July 2018 - 214, DSC 3833, VOC sign | Sure of the look; positions are by rule |
+
+Two things on the Mall are left out on purpose. Brett Murray's sculpture and the Arch for Arch are recent works by living designers, so they need permission. Kiosk names are invented, and the graffiti on the wall piece is not copied.
+
 ## No usable photo yet
 
 These stretches are still dressed by the rules for the street. Real fronts cover about a fifth of the Long Street frontage.

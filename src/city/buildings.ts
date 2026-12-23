@@ -129,10 +129,10 @@ const offset = (p: Pt, e: { a: Pt; b: Pt }) => distance(p, nearestOnSegment(p, e
 
 function addBuilding(ctx: Ctx, b: Building) {
   const { m, lace, heightAt, detail } = ctx
-  const kind = KINDS[b.k]
+  const portrait = portraitOf(b)
+  const kind = portrait?.kind ?? KINDS[b.k]
   const r = seeded(b.ring[0][0], b.ring[0][1])
   if (b.hero !== undefined && addHero(m, b, heightAt, detail)) return
-  const portrait = portraitOf(b)
   const look = { ...lookOf(kind, b, r), ...portrait?.look }, { skin } = look, { colour } = skin
   const [storey, streetStorey, bay] = DRESS[kind]
   const top = b.base + (portrait?.height ?? b.height)
@@ -149,7 +149,7 @@ function addBuilding(ctx: Ctx, b: Building) {
   }
   const hasVeranda = (i: number) => {
     const faces = facing(i), { len } = edgeOf(b.ring, (i + corners) % corners)
-    return kind === 'victorian' && (faces === WALL.longStreet || (!!portrait?.wraps && faces === WALL.street)) && len > (portrait?.wraps ? 1.6 : 4.5)
+    return kind === 'victorian' && (faces === WALL.longStreet || ((!!portrait?.wraps || !!portrait?.kind) && faces === WALL.street)) && len > (portrait?.wraps ? 1.6 : 4.5)
   }
   /** How far a veranda must spread at a corner to meet the one round the bend. */
   const meets = (i: number, next: number, deep: number) => {
@@ -236,7 +236,7 @@ function addBuilding(ctx: Ctx, b: Building) {
     if (portrait?.pilasters) for (let k = 0; k <= bays; k++) f.block(Math.max(0, k * wide - 0.16), Math.min(L, k * wide + 0.16), first, top - 0.36, 0, 0.09, skin.trim, 'flr', LAYER.stucco)
     if (!portrait?.dormers || portrait.gables) {
       const crest = portrait?.crest ? { ...skin, colour: portrait.crest } : skin
-      parapet(f, top, kind === 'victorian' ? 0.75 : 0.6, crest, kind === 'victorian' && (!portrait?.gables || faces === WALL.longStreet) ? look.gable : 'none', portrait?.gables, portrait?.balustrade)
+      parapet(f, top, kind === 'victorian' ? 0.75 : 0.6, crest, kind === 'victorian' && (!portrait?.gables || faces === WALL.longStreet || !!portrait.kind) ? look.gable : 'none', portrait?.gables, portrait?.balustrade)
     }
     if (kind === 'victorian' && look.grand && L > 5) quoins(f, first + 0.05, top - 0.5, skin.trim)
     if (balconied) {
@@ -258,6 +258,20 @@ function addBuilding(ctx: Ctx, b: Building) {
     else if (portrait.dormers) dormerRoof(m, e, top, skin, portrait.dormers, detail)
   })
 
+  if (portrait?.turret) {
+    const at = b.ring.findIndex((_, i) => Number(b.w[i]) >= WALL.street && Number(b.w[(i + b.ring.length - 1) % b.ring.length]) >= WALL.street)
+    if (at >= 0) {
+      const [p, q] = [edgeOf(b.ring, (at + b.ring.length - 1) % b.ring.length), edgeOf(b.ring, at)], len = Math.hypot(p.out[0] + q.out[0], p.out[1] + q.out[1])
+      const out: Pt = [(p.out[0] + q.out[0]) / len, (p.out[1] + q.out[1]) / len], half = 1.9, c: Pt = [q.a[0] + out[0] * 0.4, q.a[1] + out[1] * 0.4]
+      const dir: Pt = [-out[1], out[0]]
+      cornerTower(m, { a: [c[0] - dir[0] * half, c[1] - dir[1] * half], b: [c[0] + dir[0] * half, c[1] + dir[1] * half], len: half * 2, dir, out }, b.base + streetStorey, top, { ...portrait, corner: 'dome', dormers: portrait.turret }, skin, detail)
+    }
+  }
+  if (portrait?.pyramid) {
+    const front = b.ring.map((_, i) => i).filter((i) => Number(b.w[i]) >= WALL.street).sort((i, j) => edgeOf(b.ring, j).len - edgeOf(b.ring, i).len)[0], f = new Face(m, edgeOf(b.ring, front)), L = f.len, y = top + 1
+    const tip = f.at(L / 2, y + 4.6, -L / 2), ring = [f.at(0, y, 0), f.at(L, y, 0), f.at(L, y, -L), f.at(0, y, -L)]
+    ring.forEach((p, i) => m.face(p, ring[(i + 1) % 4], tip, portrait.pyramid!, LAYER.gloss))
+  }
   if (portrait?.crown) {
     const front = b.ring.map((_, i) => i).filter((i) => Number(b.w[i]) >= WALL.street)
       .sort((i, j) => offset(portrait.at, edgeOf(b.ring, i)) - offset(portrait.at, edgeOf(b.ring, j)))[0]

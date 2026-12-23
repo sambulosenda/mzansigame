@@ -3,6 +3,7 @@ import type { CityFile, GroundFile, MountainFile, PropsFile, StreetsFile } from 
 import { createGround } from './ground'
 import { createCollider } from './collider'
 import { createVenue } from './venue'
+import { kioskRings } from './kiosks'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 
@@ -33,7 +34,10 @@ export function readCity({ ground, mountain, buildings, streets, props }: Files)
     const joined = lines.filter((o) => o !== s && o.name === s.name && s.line.some((p) => o.line.some((q) => distance(p, q) < 0.2)))
     if (joined.length) s.width = Math.max(...joined.map((o) => o.width))
   }
-  const land = createGround(ground), collider = createCollider(near.map((b) => ({ ring: b.ring, top: b.base + b.height }))), venue = createVenue(near, land)
+  const land = createGround(ground)
+  // The flower sellers' kiosks are as solid as the buildings.
+  const solid = [...near, ...kioskRings(props.kiosks).map((ring) => ({ ring, w: '', base: land.heightAt(...ring[0]), height: 3.5 }))]
+  const collider = createCollider(solid.map((b) => ({ ring: b.ring, top: b.base + b.height }))), venue = createVenue(solid, land)
   return {
     ground: land, mountain, near, far, streets: lines, route: unpackRing(streets.route), props,
     /** Every building as a solid block, for placing things in the street. */

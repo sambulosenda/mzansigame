@@ -3,12 +3,14 @@
  * footprints until someone can photograph the originals and model them properly.
  */
 import { HEROES } from '../shared/format'
+import type { Hero } from '../shared/format'
 import { orientedBox } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import { hipRoof, roof } from './buildings'
 import type { Building } from './data'
 import { Face, cornice, edgeOf, quoins, windowBay } from './kit'
 import type { Skin, WindowStyle } from './kit'
+import { LANDMARKS } from './landmarks'
 import { Mesher, hex } from './mesher'
 import type { Rgb, V3 } from './mesher'
 import { LAYER } from './surfaces'
@@ -32,7 +34,7 @@ function spire(m: Mesher, at: V3, axis: Pt, wide: number, tower: number, point: 
   m.column([at[0], at[1] + tower + 0.6, at[2]], wide * 0.6, 0, point, [0.35, 0.37, 0.4], 8, false, LAYER.slates)
 }
 
-const LOOKS: Record<(typeof HEROES)[number], Look> = {
+const LOOKS: Record<Exclude<Hero, keyof typeof LANDMARKS>, Look> = {
   baths: {
     colour: hex(0xf3e6c8), window: 'arched', storeys: 2, roof: [1, 1, 1], roofing: LAYER.clayTiles,
     extra: (m, f, top) => { for (const s of [-0.85, 0.85]) minaret(m, f.p(s, 0.8, top - 1), 4, hex(0xf3e6c8), hex(0x3d8a80)) },
@@ -62,8 +64,13 @@ const LOOKS: Record<(typeof HEROES)[number], Look> = {
 }
 
 export function addHero(m: Mesher, b: Building, heightAt: (x: number, z: number) => number, detail: boolean) {
-  const look = LOOKS[HEROES[b.hero!]]
-  if (!look) return false
+  const name = HEROES[b.hero!]
+  if (!name) return false
+  if (name === 'standardBank' || name === 'grooteKerk') {
+    LANDMARKS[name](m, b, heightAt, detail)
+    return true
+  }
+  const look = LOOKS[name]
   const top = b.base + (look.height ?? b.height)
   const { centre, axis, half } = orientedBox(b.ring)
   const skin: Skin = { colour: look.colour, layer: look.wall ?? LAYER.stucco, trim: WHITE, frame: hex(0x24443a) }

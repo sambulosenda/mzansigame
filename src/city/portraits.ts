@@ -2,6 +2,7 @@
  * Well-known Long Street fronts, dressed from what photographs show instead of from the rules for the street.
  * Footprints and heights still come from the map. Shop signs stay invented: real names need a signed deal.
  */
+import type { Kind } from '../shared/format'
 import { inside } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import type { Building } from './data'
@@ -42,6 +43,12 @@ export type Portrait = {
   crown?: 'clock' | 'dome'
   /** What stands on the cut-off corner. */
   corner?: 'spire' | 'dome' | 'mansard' | 'lantern'
+  /** Built by the rules for this kind of building, where the street alone would pick another. */
+  kind?: Kind
+  /** A round-headed tower on the corner where the two street fronts meet, though the footprint has no cut there. The colour is its dome's. */
+  turret?: Rgb
+  /** Glass pyramid standing on the roof. */
+  pyramid?: Rgb
 }
 
 /** Fresh paint looks like plastic in this light: pull it towards grey. */
@@ -53,7 +60,7 @@ const skin = (colour: number, frame: number, trim: Rgb = WHITE, layer: number = 
 const BLACK = hex(0x24211e), YELLOW = weathered(hex(0xffc200)), ORANGE = weathered(hex(0xd4502a))
 const PLAIN: Partial<Look> = { upper: 'sash', gable: 'none', grand: false, balconies: 1, iron: WHITE, awning: 0, canopy: false }
 
-/** Long Street from the sea end up towards the mountain, then Greenmarket Square. docs/reference-photos.md says which photographs each one follows. */
+/** Long Street from the sea end up towards the mountain, then Greenmarket Square, Adderley Street and St George's Mall. docs/reference-photos.md says which photographs each one follows. */
 const PORTRAITS: Portrait[] = [
   { // Grey block with the dark canopy, above Strand Street.
     at: [197, -238],
@@ -181,7 +188,64 @@ const PORTRAITS: Portrait[] = [
   },
   {
     at: [115, 78], height: 21, storeys: 5, eaves: hex(0x7a4a38), pilasters: true,
-    look: { ...PLAIN, skin: skin(0xe9e4d8, 0x2a2622, hex(0x6a5348)), shop: 'modern', balconies: 0, grand: true },
+    look: { ...PLAIN, shopFrame: hex(0x3a2420), skin: skin(0xe9e4d8, 0x2a2622, hex(0x6a5348)), shop: 'modern', balconies: 0, grand: true },
+  },
+  // Adderley Street's row of narrow old fronts, from the sea end up.
+  { // The Adderley, 1897: ochre and white plasterwork, with a dome on the corner.
+    at: [239.5, 147.2], height: 21.5, storeys: 5, kind: 'victorian', pilasters: true, band: WHITE, turret: hex(0x8d9396), gables: 1,
+    look: { ...PLAIN, skin: skin(0xe2a94c, 0x6a3a28), grand: true, gable: 'curved', shop: 'modern', canopy: true, balconies: 0 },
+  },
+  { // Slim green-glass front in a white frame.
+    at: [232.6, 154.9], storeys: 4, kind: 'office',
+    look: { skin: skin(0xf1f1ee, 0x1f3a3c), upper: 'strip', shop: 'modern', canopy: true, grand: false },
+  },
+  { // 25 Adderley Street, 1903: glazed sandstone tiles and a tall curved gable.
+    at: [227.6, 160.5], height: 14.6, storeys: 3, kind: 'victorian', gables: 1, pilasters: true,
+    look: { ...PLAIN, sign: 3, skin: skin(0xd9a860, 0x2f2a26, hex(0xc4934e), LAYER.sandstone), upper: 'arched', gable: 'curved', grand: true, iron: hex(0x5a4438), balconies: 2, porch: { rail: 'bars', open: true, columns: true, board: hex(0xc09255) } },
+  },
+  { // Dark glass bands with a pyramid roof.
+    at: [222.4, 166.3], storeys: 4, kind: 'office', pyramid: hex(0x35505f),
+    look: { skin: skin(0x4a5258, 0x202428), upper: 'strip', shop: 'modern', canopy: true, grand: false },
+  },
+  { // White gabled front with red umbrellas on its balcony.
+    at: [217.3, 172], height: 14.8, storeys: 3, kind: 'victorian', gables: 1, pilasters: true,
+    look: { ...PLAIN, sign: 1, skin: skin(0xf4f3ee, 0x3a3a3a), upper: 'arched', gable: 'curved', grand: true, balconies: 1, porch: { rail: 'bars', open: true, columns: true, board: WHITE } },
+  },
+  { // Grey 1930s hotel block with a deep pink board across its front.
+    at: [209.9, 180.2], storeys: 7, kind: 'deco',
+    look: { ...PLAIN, sign: 7, skin: skin(0xaeaca6, 0x3a3f42, hex(0xb9b7b1), LAYER.concrete), upper: 'casement', shop: 'modern', shopFrame: hex(0x8c1f4a), canopy: true, balconies: 0 },
+  },
+  { // Brick and render, with a tiled balcony wall.
+    at: [203.1, 187.9], storeys: 6, kind: 'deco',
+    look: { ...PLAIN, skin: { ...skin(0xffffff, 0x6a3a28, WHITE, LAYER.brick), colour: [1, 1, 1] }, upper: 'casement', shop: 'modern', canopy: true, balconies: 0 },
+  },
+  { // The hotel tower behind them.
+    at: [262, 190],
+    look: { skin: skin(0xcac4b6, 0x4a5258, WHITE, LAYER.concrete), upper: 'strip', shop: 'lobby', grand: true, canopy: true },
+  },
+  { // Pale stone-clad slab beside Trafalgar Place, its windows in tall slots.
+    at: [360, 40],
+    look: { skin: skin(0xdcd7cb, 0x3a3f42), upper: 'strip', shop: 'lobby', grand: true, canopy: true },
+  },
+  { // Golden Acre: ribbed brown concrete.
+    at: [440, -10],
+    look: { skin: skin(0xa08c74, 0x3a2f28, WHITE, LAYER.concrete), upper: 'strip', shop: 'modern', grand: true, canopy: true },
+  },
+  { // Cape Town Station: long and low, in pale concrete.
+    at: [607, -142],
+    look: { skin: skin(0xd5cfc2, 0x3a3f42, WHITE, LAYER.concrete), upper: 'strip', shop: 'modern', canopy: true, grand: true },
+  },
+  { // Shopping arcade in polished brown granite, between the Mall and Burg Street. Placed by its street number.
+    at: [215, -10], storeys: 6,
+    look: { skin: skin(0xa06a58, 0xe9e6dd, WHITE, LAYER.concrete), upper: 'strip', shop: 'modern', grand: true, canopy: true },
+  },
+  { // 107 St George's Mall: pale granite with a carved door. Placed by its street number.
+    at: [165, 100], storeys: 7, kind: 'deco', pilasters: true,
+    look: { ...PLAIN, skin: skin(0xd6c7a6, 0x2f2a26, hex(0xcbbd9d), LAYER.sandstone), upper: 'steel', shop: 'modern', grand: true, balconies: 0 },
+  },
+  { // Grey granite with round-arched windows and an iron balcony, by the piece of the Berlin Wall.
+    at: [97, 180], storeys: 3, kind: 'victorian',
+    look: { ...PLAIN, sign: 6, skin: skin(0xa7a49b, 0x3a241c, hex(0xb8b5ac), LAYER.sandstone), upper: 'arched', grand: true, iron: BLACK, balconies: 1, porch: { rail: 'bars', open: true } },
   },
 ]
 
