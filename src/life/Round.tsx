@@ -7,8 +7,7 @@ import type { InstancedMesh, Material } from 'three'
 import { seeded } from '../city/buildings'
 import type { City } from '../city/data'
 import { strideTurn } from '../city/gait'
-import { DOORWAY, TAXI_FLOOR, TAXI_SEATS, personGeometry } from '../city/loft'
-import type { PersonKind } from '../city/loft'
+import { DOORWAY, TAXI_FLOOR, TAXI_SEATS, WALKERS, personGeometry } from '../city/loft'
 import { Patches, place } from '../city/moving'
 import { DROP, seatedGeometry } from '../city/seated'
 import { PAVEMENT, ROAD } from '../city/streets'
@@ -21,7 +20,7 @@ import { boarded, crowd, useLife } from './store'
 import { hull } from './taxis'
 
 const SHIRTS = ['#d9483b', '#f0b429', '#2f8f83', '#4a6fb5', '#f3efe6', '#7a4fa3', '#e07a9b', '#3b3f46']
-const KINDS: PersonKind[] = ['man', 'woman', 'jacket', 'skirt'], EACH = 14, GONE = 0.0001
+const KINDS = WALKERS, EACH = 7, GONE = 0.0001
 /** The middle of the doorway, measured along the taxi from the stop. */
 const DOOR = (DOORWAY.front + DOORWAY.back) / 2
 
@@ -144,6 +143,7 @@ function Riders({ city, places, material }: { city: City; places: Places; materi
     const dt = Math.min(raw, 0.05), { riders, shapes, m } = kit
     const { life, boarding } = useLife.getState(), playing = !!life
     let coming = false, busy = false
+    const last = KINDS.map(() => 0)
     riders.forEach((w, i) => {
       if (!playing) w.state = 'none'
       const kind = i % KINDS.length, slot = Math.floor(i / KINDS.length), mesh = meshes.current[kind]
@@ -173,10 +173,12 @@ function Riders({ city, places, material }: { city: City; places: Places; materi
       const out = w.out(w.x, w.z), floor = out < 1.15 ? TAXI_FLOOR : out < 2.3 ? ROAD : PAVEMENT
       w.up += (floor - w.up) * Math.min(1, dt * 9)
       const inside = w.state === 'away' && w.hold > 0 && out < 1
+      const hidden = w.state === 'none' || inside
+      if (!hidden) last[kind] = slot + 1
       shapes[kind].gait.setXYZW(slot, w.phase, w.swing, Math.max(0.8, w.speed), slot)
-      mesh.setMatrixAt(slot, place(m, w.x, city.ground.heightAt(w.x, w.z) + w.up, w.z, w.dx, w.dz, w.state === 'none' || inside ? GONE : w.size * (out < 1.15 ? 0.94 : 1)))
+      mesh.setMatrixAt(slot, place(m, w.x, city.ground.heightAt(w.x, w.z) + w.up, w.z, w.dx, w.dz, hidden ? GONE : w.size * (out < 1.15 ? 0.94 : 1)))
     })
-    meshes.current.forEach((mesh, k) => { if (mesh) { mesh.visible = busy; mesh.instanceMatrix.needsUpdate = true; shapes[k].gait.needsUpdate = true } })
+    meshes.current.forEach((mesh, k) => { if (mesh) { mesh.visible = busy; mesh.count = last[k]; mesh.instanceMatrix.needsUpdate = true; shapes[k].gait.needsUpdate = true } })
     if (boarding && (!coming || (kit.patience -= dt) < 0)) boarded()
   })
   return KINDS.map((kind, k) => <People key={kind} geometry={kit.shapes[k].geometry} material={material} hold={(mesh) => { meshes.current[k] = mesh }} />)

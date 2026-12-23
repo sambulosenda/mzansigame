@@ -87,6 +87,7 @@ function Menu({ goTo }: { goTo: (v: Viewpoint) => void }) {
           <p>Mountain and ground: produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
           <p>Colours of the mountain: contains modified Copernicus Sentinel data 2026.</p>
           <p>Surface scans and sky from <a className="underline" href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
+          <p>People made with <a className="underline" href="https://static.makehumancommunity.org">MakeHuman</a> (CC0).</p>
           <p>Shop names are invented. Landmarks are simplified and not endorsed by their owners.</p>
         </div>
       </section>

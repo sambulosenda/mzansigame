@@ -8,7 +8,7 @@ export const strideLength = (speed: number) => (speed < 5 ? 0.75 + 0.534 * speed
 /** How far through its stride a body moves, in radians, after covering `metres`. */
 export const strideTurn = (metres: number, speed: number) => (metres / strideLength(speed)) * Math.PI * 2
 
-/** Which part of the body a corner belongs to, stored in `uv.x`. The sign is the side. */
+/** Which part of the body a corner belongs to, stored in `limb.x`. The sign is the side. */
 export const PART = { body: 0, leg: 1, arm: 2, skirt: 3 }
 
 /** `stride(p, n, part, phase, swing, speed, wave)` poses a point and its direction. Phase 0 is the left heel landing, `swing` 0 is standing still. `wave` is how far the right arm is up, from 0 to 1, and how far over the hand is, from -1 to 1. */
@@ -51,11 +51,11 @@ export const GAIT = `
     if (kind > 2.5) {
       // A skirt spreads with the legs under it.
       float low = (1.0 - smoothstep(0.5, 0.95, p.y));
-      p.x += low * swing * (0.04 * cos(phase) * sign(p.z) + clamp(p.x * 12.0, -1.0, 1.0) * (0.09 + 0.03 * abs(cos(phase))));
+      p.x += low * swing * (0.04 * cos(phase) * sign(p.z) + clamp(p.x * 12.0, -1.0, 1.0) * (0.13 + 0.03 * abs(cos(phase)) + 0.04 * run));
       p.y += hip - HIP;
       return;
     }
-    float turned = p.y > 1.5 ? 0.25 : smoothstep(0.95, 1.4, p.y);
+    float turned = smoothstep(0.95, 1.4, p.y) * mix(1.0, 0.25, smoothstep(1.48, 1.58, p.y));
     if (kind > 1.5) {
       float p0y = p.y;
       const float SHOULDER = 1.42, ELBOW = 1.11;
@@ -78,5 +78,14 @@ export const GAIT = `
     p.xy = vec2(0.0, hip) + spun(p.xy - vec2(0.0, HIP), lean);
     n.xy = spun(n.xy, lean);
     p.z += swing * 0.014 * sin(phase) * (1.0 - run) * smoothstep(0.9, 1.3, p.y);
+  }
+  /** Skin and cloth near a joint follow the body and the limb together. The limb holds the part, and how firmly the corner belongs to it. */
+  void pose(inout vec3 p, inout vec3 n, vec2 limb, float phase, float swing, float speed, vec2 wave) {
+    vec3 p0 = p, n0 = n;
+    stride(p, n, limb.x, phase, swing, speed, wave);
+    if (limb.y > 0.99 || abs(limb.x) < 0.5) return;
+    stride(p0, n0, 0.0, phase, swing, speed, wave);
+    p = mix(p0, p, limb.y);
+    n = normalize(mix(n0, n, limb.y));
   }
 `

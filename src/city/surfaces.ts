@@ -1,13 +1,14 @@
 /** Stacks the photo-scanned surfaces, plus a few painted ones, into two texture arrays. */
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three'
 import { LOOKS, LOOK_NAMES, TINT_LEVEL } from '../shared/looks'
+import type { Texture } from 'three'
 import type { Look, LookName } from '../shared/looks'
 import { paintPlates } from './plates'
 
 const PAINTED = ['signsA', 'signsB', 'plates', 'stripes'] as const
 type Painted = (typeof PAINTED)[number]
-/** Surfaces made in the shader, with no picture behind them. `glow` is flat by day and shines after dark. */
-const SHADED = { plain: 40, gloss: 41, metal: 42, glass: 43, shopGlass: 44, sashRow: 45, officeRow: 46, curtainRow: 47, shopRow: 48, glow: 49 } as const
+/** Surfaces made in the shader, with no scan behind them. `person` reads the sheet of faces and clothes. `glow` is flat by day and shines after dark. */
+const SHADED = { person: 39, plain: 40, gloss: 41, metal: 42, glass: 43, shopGlass: 44, sashRow: 45, officeRow: 46, curtainRow: 47, shopRow: 48, glow: 49 } as const
 
 export const LAYER = {
   ...Object.fromEntries([...LOOK_NAMES, ...PAINTED].map((name, i) => [name, i])) as Record<LookName | Painted, number>,
@@ -43,9 +44,10 @@ function paintSigns(c: CanvasRenderingContext2D, size: number, from: number) {
   }
 }
 
-export type Surfaces = { colour: DataArrayTexture; detail: DataArrayTexture }
+/** `people` is the sheet of faces, hair and clothes: only light and dark, coloured by whoever wears it. */
+export type Surfaces = { colour: DataArrayTexture; detail: DataArrayTexture; people: Texture }
 
-export async function loadSurfaces(size: number, file: (name: string) => string, progress: (done: number) => void): Promise<Surfaces> {
+export async function loadSurfaces(size: number, file: (name: string) => string, progress: (done: number) => void): Promise<Omit<Surfaces, 'people'>> {
   const layer = size * size * 4
   const colour = new Uint8Array(layer * COUNT), detail = new Uint8Array(layer * COUNT)
   const canvas = document.createElement('canvas')

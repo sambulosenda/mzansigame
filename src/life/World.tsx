@@ -370,6 +370,7 @@ function Shopper({ city, places, material }: { city: City; places: Places; mater
         const [x, z] = work.at(-0.35 - t.current.s, 1.75), side = work.axis, dir: Pt = step ? side : [-work.out[0], -work.out[1]]
         mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + ROAD, z, dir[0], dir[1], here ? 0.96 : 0.0001))
       }
+      mesh.count = show ? who + 1 : 0
       mesh.instanceMatrix.needsUpdate = true
     })
   })

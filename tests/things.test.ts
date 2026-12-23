@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { personGeometry } from '../src/city/loft'
 import { seatedGeometry } from '../src/city/seated'
+import './people'
 import * as r from '../src/life/rules'
 import { FIRST_DECOR, FIRST_OUTFIT, FIRST_SELF, THINGS, cosiness, dressed, thing } from '../src/life/things'
 

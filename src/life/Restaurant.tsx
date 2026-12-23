@@ -35,7 +35,7 @@ export const fullness = (minutes: number) => {
 /** Always left free: one by the window, one at the back. */
 const KEPT = [2, 9]
 
-const KINDS: PersonKind[] = ['man', 'woman', 'jacket'], SHIRTS = ['#d9483b', '#f0b429', '#4a6fb5', '#f3efe6', '#7a4fa3', '#2f8f83', '#3b3f46', '#e07a9b']
+const KINDS: PersonKind[] = ['man', 'bob', 'elder', 'woman', 'jacket', 'long', 'runner'], SHIRTS = ['#d9483b', '#f0b429', '#4a6fb5', '#f3efe6', '#7a4fa3', '#2f8f83', '#3b3f46', '#e07a9b']
 const SEATS = TABLES.flatMap((_, table) => [-1, 1].map((side) => ({ table, side }))), GONE = 0.0001
 export function Restaurant({ city, assets, street, solid, still }: { city: City; assets: Assets; street: { value: Texture | null }; solid: Material; still: Material }) {
   return city.venue && <Room venue={city.venue} assets={assets} street={street} solid={solid} still={still} />

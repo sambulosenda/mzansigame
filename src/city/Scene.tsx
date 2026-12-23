@@ -22,7 +22,7 @@ import { useDressed } from '../life/dress'
 import { LifeWorld } from '../life/World'
 import { shared } from '../friends/shared'
 import { strideTurn } from './gait'
-import { carGeometry, personGeometry } from './loft'
+import { carGeometry, WALKERS, personGeometry } from './loft'
 import type { PersonKind } from './loft'
 import { parkedCars } from './parked'
 import type { ParkedCar } from './parked'
@@ -65,7 +65,7 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
       {meshes.fixtures.map((g) => g.leaves && <mesh key={g.leaves.id} geometry={g.leaves} material={mats.leaves} castShadow receiveShadow />)}
       <LifeWorld city={city} assets={assets} street={street} solid={mats.city} crowd={mats.crowd} />
       <Parked city={city} material={mats.city} />
-      <People city={city} material={mats.crowd} />
+      <People city={city} material={mats.crowd} plain={assets.phone ? 16 : 28} />
       <Body material={mats.player} />
       <RobotLights city={city} lamps={SKY.lamps} />
       <Tablecloth city={city} />
@@ -250,26 +250,30 @@ function finish(mesh: InstancedMesh, count: number) {
 
 const SHIRTS = ['#d9483b', '#f0b429', '#2f8f83', '#4a6fb5', '#f3efe6', '#7a4fa3', '#e07a9b', '#3b3f46']
 
-const KINDS: PersonKind[] = ['man', 'woman', 'jacket', 'skirt']
-function People({ city, material }: { city: City; material: Material }) {
-  const path = useMemo(() => createPath(city.route), [city])
-  return KINDS.map((kind, i) => <Crowd key={kind} city={city} material={material} path={path} kind={kind} seed={i + 3} />)
+function People({ city, material, plain }: { city: City; material: Material; plain: number }) {
+  const path = useMemo(() => createPath(city.route), [city]), camera = useThree((s) => s.camera)
+  // Only the player's own view sees walkers. In a reflection they would stand frozen until the next picture.
+  useEffect(() => { camera.layers.enable(WALKING) }, [camera])
+  return WALKERS.map((kind, i) => <Crowd key={kind} beyond={plain} city={city} material={material} path={path} kind={kind} seed={i + 3} />)
 }
 
-/** Metres beyond which walkers are drawn simply, and not at all. */
-const PLAIN = 28, GONE = 190
+/** The layer walkers are drawn on. */
+const WALKING = 1
+/** Metres beyond which walkers are not drawn at all. */
+const GONE = 190
 /** People with somewhere to be. Everyone has their own pace, line and stride, and steps aside for the player. */
-function Crowd({ city, material, path, kind, seed }: { city: City; material: Material; path: ReturnType<typeof createPath>; kind: PersonKind; seed: number }) {
-  const count = 14
+function Crowd({ city, material, path, kind, seed, beyond }: { /** Metres beyond which walkers are drawn simply. */ beyond: number; city: City; material: Material; path: ReturnType<typeof createPath>; kind: PersonKind; seed: number }) {
+  const count = 7
   const whole = useRef<InstancedMesh>(null), plain = useRef<InstancedMesh>(null)
   const { levels, walkers, gaze } = useMemo(() => {
-    const r = seeded(seed, 7), man = kind === 'man' || kind === 'jacket'
+    const r = seeded(seed, 7), man = kind === 'man' || kind === 'jacket' || kind === 'elder' || kind === 'runner'
     const walkers = Array.from({ length: count }, () => {
       const from = r() * path.length
       return { from, d: from, side: (r() > 0.5 ? 1 : -1) * (6.6 + r() * 0.7), way: r() > 0.5 ? 1 : -1, pace: 1.1 + r() * 0.45, speed: 1.2, size: (man ? 0.98 : 0.92) + r() * 0.08,
       phase: r() * 6, drift: r() * 9, dodge: 0, x: NaN, z: 0, dx: 1, dz: 0 }
     })
-    const full = personGeometry(kind), levels = [full, coarse(full, 0.07)].map((geometry) => {
+    const levels = [false, true].map((far) => {
+      const geometry = personGeometry(kind, true, undefined, far)
       const gait = new InstancedBufferAttribute(new Float32Array(count * 4), 4)
       gait.setUsage(DynamicDrawUsage)
       geometry.setAttribute('gait', gait)
@@ -307,7 +311,7 @@ function Crowd({ city, material, path, kind, seed }: { city: City; material: Mat
       // Only people who can be seen are drawn: not those far away, behind the camera or passing through a wall.
       const cx = x - camera.position.x, cz = z - camera.position.z, away = Math.hypot(cx, cz)
       if (away > GONE || cx * gaze.x + cz * gaze.z < -3 || city.collider.solidAt(x, 0, z)) return
-      const k = away > PLAIN ? 1 : 0, slot = used[k]++
+      const k = away > beyond ? 1 : 0, slot = used[k]++
       levels[k].gait.setXYZW(slot, w.phase, 1, w.speed, i)
       meshes[k]!.setMatrixAt(slot, place(m, x, city.ground.heightAt(x, z) + PAVEMENT, z, w.dx, w.dz, w.size))
       meshes[k]!.setColorAt(slot, shirts[i])
@@ -319,7 +323,7 @@ function Crowd({ city, material, path, kind, seed }: { city: City; material: Mat
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     })
   })
-  return [whole, plain].map((ref, k) => <Fragment key={k}><instancedMesh ref={ref} args={[levels[k].geometry, material, count]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Patches of={ref} count={count} size={[1, 0.9]} /></Fragment>)
+  return [whole, plain].map((ref, k) => <Fragment key={k}><instancedMesh ref={ref} layers={WALKING} args={[levels[k].geometry, material, count]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Patches of={ref} count={count} size={[1, 0.9]} /></Fragment>)
 }
 
 /** The player's own body. */

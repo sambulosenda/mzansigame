@@ -170,26 +170,31 @@ const SURFACE = /* glsl */ `
 /** Stride of one person, or `'each'` when every copy carries its own in a `gait` attribute: phase, swing, speed, and a number that picks their skin and trousers. */
 export type Walk = { phase: { value: number }; swing: { value: number }; speed: { value: number }; /** Arm raised to wave, and where the hand is. */ wave?: { value: Vector2 } } | 'each'
 
-/** Moves legs and arms, and gives each walker their own skin and trousers. */
+/** Gives each walker their own trousers. */
 const WALKER = {
   colour: `
-    if (color.r > 0.99 && color.b < 0.01) {
-      vec3 tones[4] = vec3[4](vec3(0.085, 0.036, 0.018), vec3(0.17, 0.078, 0.04), vec3(0.3, 0.16, 0.09), vec3(0.5, 0.3, 0.2));
-      vColor.rgb = tones[(WHO * 7 + WHO / 3) % 4];
-    } else if (color.g > 0.99 && color.b < 0.01) {
-      vec3 cloth[4] = vec3[4](vec3(0.025, 0.035, 0.07), vec3(0.018), vec3(0.16, 0.13, 0.09), vec3(0.05, 0.075, 0.13));
-      vColor.rgb = cloth[(WHO * 5 + 1) % 4];
+    if (color.g > 0.99 && color.r < 0.01 && color.b < 0.01) {
+      vec3 cloth[5] = vec3[5](vec3(0.028, 0.042, 0.09), vec3(0.018), vec3(0.2, 0.16, 0.105), vec3(0.06, 0.09, 0.16), vec3(0.075, 0.07, 0.062));
+      vColor.rgb = cloth[(WHO * 3 + 1) % 5];
+    }`,
+  /** Faces, hair and cloth. The picture holds light and dark around a middle grey, and hair is cut out of it. */
+  picture: `
+    if (id == ${LAYER.person}) {
+      vec4 seen = texture2D(people, vMetres);
+      if (seen.a < 0.4) discard;
+      diffuseColor.rgb *= seen.rgb * 2.0;
+      surfaceRough = 0.72;
     }`,
 }
 
 /** The one material for buildings, streets and furniture: each corner says which surface it is made of. */
 const DOWN = new Vector2()
 export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null }, options: MeshStandardMaterialParameters = {}, walk?: Walk) {
-  const material = new MeshStandardMaterial({ vertexColors: true, ...options })
+  const material = new MeshStandardMaterial({ vertexColors: true, ...(walk && { side: DoubleSide }), ...options })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, mains: SKY.mains, windTime: WIND.time, wind: WIND.strength, lit: SKY.lit, roomAt: SKY.roomAt, roomSize: SKY.roomSize, ...(walk && walk !== 'each' && { walkPhase: walk.phase, walkSwing: walk.swing, walkSpeed: walk.speed, walkWave: walk.wave ?? { value: DOWN } }) })
+    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, mains: SKY.mains, windTime: WIND.time, wind: WIND.strength, lit: SKY.lit, roomAt: SKY.roomAt, roomSize: SKY.roomSize, ...(walk && walk !== 'each' && { walkPhase: walk.phase, walkSwing: walk.swing, walkSpeed: walk.speed, walkWave: walk.wave ?? { value: DOWN } }), ...(walk && { people: { value: surfaces.people } }) })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float layer;\nuniform float windTime, wind;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (walk ? `\n#define WHO ${walk === 'each' ? 'int(gait.w + 0.5)' : 'gl_InstanceID'}\n${walk === 'each' ? 'attribute vec4 gait;' : 'uniform float walkPhase, walkSwing, walkSpeed; uniform vec2 walkWave;'}\n${GAIT}` : ''))
+      .replace('#include <common>', '#include <common>\nattribute float layer;\nuniform float windTime, wind;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (walk ? `\n#define WHO ${walk === 'each' ? 'int(gait.w + 0.5)' : 'gl_InstanceID'}\nattribute vec2 limb;\n${walk === 'each' ? 'attribute vec4 gait;' : 'uniform float walkPhase, walkSwing, walkSpeed; uniform vec2 walkWave;'}\n${GAIT}` : ''))
       // Colours are stored as square roots to keep dark tones smooth in 8 bits.
       .replace('#include <color_vertex>', `
         vColor = vec4(color.rgb * color.rgb, 1.0);
@@ -198,7 +203,7 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
         #endif
         ${walk ? WALKER.colour : ''}
         vMetres = uv; vLayer = layer;`)
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${walk ? `vec3 posed = position; stride(posed, objectNormal, uv.x, ${walk === 'each' ? 'gait.x, gait.y, gait.z, vec2(0.0)' : 'walkPhase, walkSwing, walkSpeed, walkWave'});` : ''}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${walk ? `vec3 posed = position; pose(posed, objectNormal, limb, ${walk === 'each' ? 'gait.x, gait.y, gait.z, vec2(0.0)' : 'walkPhase, walkSwing, walkSpeed, walkWave'});` : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${walk ? 'transformed = posed;' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 placed = vec4(transformed, 1.0);
@@ -213,11 +218,11 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
           gl_Position = projectionMatrix * mvPosition;
         }`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `${HELPERS}\nvoid main() {`)
-      .replace('#include <color_fragment>', SURFACE)
+      .replace('void main() {', `${HELPERS}\n${walk ? 'uniform sampler2D people;' : ''}\nvoid main() {`)
+      .replace('#include <color_fragment>', SURFACE + (walk ? WALKER.picture : ''))
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = surfaceRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = surfaceMetal;')
-      .replace('#include <normal_fragment_maps>', `
+      .replace('#include <normal_fragment_maps>', `${walk ? '// Hair and hems are thin, so both sides are lit like the outside. Turning them round makes bright dots along edges.\nnormal *= faceDirection;' : ''}
         if (id < ${N}) normal = normalize(frameOf(normal, frameUv) * surfaceNormal);
         if (id == ${LAYER.glass} || id == ${LAYER.shopGlass}) {
           // Windows stand upright, so their frame follows from the wall's direction.

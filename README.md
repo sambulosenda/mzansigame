@@ -77,6 +77,8 @@ The area is set in `pipeline/area.ts`. Behind a proxy, run fetch with `NODE_USE_
 
 `pipeline/looks.ts` packs the scanned surfaces, sky and satellite picture into `public/looks`. `npm run city:phone` makes the smaller copies phones download, in `public/looks/phone`.
 
+`pipeline/people.py` makes the people in `public/people`: bodies, faces, hair and clothes from [MakeHuman](https://static.makehumancommunity.org), posed for the walk in `src/city/gait.ts` and packed into one small file and one picture. It needs MakeHuman's data folder, for example from Ubuntu's `makehuman-data` package (not committed), and Python with numpy, scipy, pillow and fast-simplification: `python3 pipeline/people.py path/to/makehuman/data`.
+
 ## How accurate it is
 
 - Streets and building outlines are OpenStreetMap's, placed to within a few centimetres of their mapped position.
@@ -95,5 +97,6 @@ Files in `public/city` are data, not code, and carry their sources' terms.
 | `ground.json`, `mountain.json` | Copernicus GLO-30, © DLR e.V. and Airbus Defence and Space GmbH, provided under COPERNICUS by the EU and ESA | Copernicus DEM licence |
 | `public/looks/aerial.jpg` | Contains modified Copernicus Sentinel data 2026 | Free with attribution |
 | Everything else in `public/looks` | [Poly Haven](https://polyhaven.com) | CC0 |
+| `public/people` | [MakeHuman](https://static.makehumancommunity.org) base mesh, faces, clothes and hair | CC0, by MakeHuman's current licence. The Debian package of version 1.1.1 describes it differently, so this is on the list for the legal check |
 
 The credits screen is in the game's menu and must stay reachable.

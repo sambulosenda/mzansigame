@@ -7,6 +7,7 @@ import { AXIS, OUT, READY, SPOUT, TOP, cartAt, cartFloor, cartGeometry, cupGeome
 import type { City } from '../city/data'
 import { SKY } from '../city/daylight'
 import { strideTurn } from '../city/gait'
+import { PAVEMENT } from '../city/streets'
 import { personGeometry } from '../city/loft'
 import type { PersonKind } from '../city/loft'
 import { Patches, place } from '../city/moving'
@@ -14,7 +15,7 @@ import { player, useGame, view } from '../store'
 import { CUSTOMERS, barOver } from './coffee'
 import { useLife, world } from './store'
 
-const KINDS: PersonKind[] = ['woman', 'man', 'skirt', 'jacket'], EACH = CUSTOMERS / KINDS.length, GONE = 0.0001
+const KINDS: PersonKind[] = ['bob', 'man', 'skirt', 'runner', 'long', 'jacket', 'woman', 'elder'], EACH = CUSTOMERS / KINDS.length, GONE = 0.0001
 const SHIRTS = ['#e07a9b', '#4a6fb5', '#f0b429', '#3b3f46', '#2f8f83', '#f3efe6', '#7a4fa3', '#d9483b']
 /** The one being served stands here, and the rest wait in a line towards Long Street. */
 const HEAD_S = 0.3, LINE_T = 1.15, GAP = 0.95, SEEN = 4
@@ -91,7 +92,7 @@ function Queue({ city, material }: { city: City; material: Material }) {
       p.dx += (ax - p.dx) * k; p.dz += (az - p.dz) * k
       if (go) { const step = Math.min(gap, p.speed * dt); p.s += (gs / gap) * step; p.t += (gt / gap) * step; p.phase = (p.phase + strideTurn(step, Math.max(0.5, p.speed))) % (Math.PI * 2) }
       const [x, z] = cartAt(p.s, p.t), mesh = refs.current[i % KINDS.length], slot = Math.floor(i / KINDS.length)
-      mesh?.setMatrixAt(slot, place(m, x, cartFloor(city.ground), z, AXIS[0] * p.dx + OUT[0] * p.dz, AXIS[1] * p.dx + OUT[1] * p.dz, p.here ? 0.93 + (i % 3) * 0.03 : GONE))
+      mesh?.setMatrixAt(slot, place(m, x, city.ground.heightAt(x, z) + PAVEMENT + 0.02, z, AXIS[0] * p.dx + OUT[0] * p.dz, AXIS[1] * p.dx + OUT[1] * p.dz, p.here ? 0.93 + (i % 3) * 0.03 : GONE))
       shapes[i % KINDS.length].gait.setXYZW(slot, p.phase, p.swing, Math.max(0.8, p.speed), slot)
     })
     refs.current.forEach((mesh, k) => { if (mesh) { mesh.instanceMatrix.needsUpdate = true; shapes[k].gait.needsUpdate = true } })

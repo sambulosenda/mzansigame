@@ -3,6 +3,7 @@ import {
   ClampToEdgeWrapping, DataTexture, DataUtils, EquirectangularReflectionMapping, HalfFloatType, LinearFilter, LinearSRGBColorSpace,
   RGBAFormat, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3,
 } from 'three'
+import { readPeople } from './people'
 import { loadSurfaces } from './surfaces'
 
 /** Compass bearing of the sun: north-west, so the mountain's city face and one side of Long Street are lit. */
@@ -57,21 +58,31 @@ async function loadSky(from: string) {
   return { light, sun, turn: shift / width }
 }
 
+async function loadBodies() {
+  const response = await fetch('./people/people.bin')
+  if (!response.ok) throw new Error(`people.bin: ${response.status}`)
+  readPeople(await response.arrayBuffer())
+}
+
 export async function loadAssets(progress: (done: number) => void) {
   const phone = matchMedia('(pointer: coarse)').matches
   // Phones get their own, smaller pictures: a quarter of the download, and no larger than they can show.
   const from = phone ? './looks/phone' : './looks', type = phone ? 'webp' : 'jpg'
   const pictures = new TextureLoader()
-  const [surfaces, sky, dome, aerial] = await Promise.all([
+  const [scans, sky, dome, aerial, people] = await Promise.all([
     loadSurfaces(phone ? 512 : 1024, (name) => `${from}/${name}.${type}`, progress), loadSky(from), pictures.loadAsync(`${from}/sky.${type}`), pictures.loadAsync(`${from}/aerial.${type}`),
+    pictures.loadAsync(`./people/people${phone ? '-phone' : ''}.webp`), loadBodies(),
   ])
+  people.colorSpace = SRGBColorSpace
+  people.flipY = false
+  people.anisotropy = phone ? 2 : 8
   dome.colorSpace = aerial.colorSpace = SRGBColorSpace
   dome.wrapS = RepeatWrapping
   dome.wrapT = ClampToEdgeWrapping
   dome.generateMipmaps = false
   dome.minFilter = LinearFilter
   aerial.anisotropy = 8
-  return { surfaces, sky, dome, aerial, phone }
+  return { surfaces: { ...scans, people }, sky, dome, aerial, phone }
 }
 
 export type Assets = Awaited<ReturnType<typeof loadAssets>>
