@@ -77,7 +77,7 @@ The area is set in `pipeline/area.ts`. Behind a proxy, run fetch with `NODE_USE_
 
 `pipeline/looks.ts` packs the scanned surfaces, sky and satellite picture into `public/looks`. `npm run city:phone` makes the smaller copies phones download, in `public/looks/phone`.
 
-`pipeline/people.py` makes the people in `public/people`: bodies, faces, hair and clothes from [MakeHuman](https://static.makehumancommunity.org), posed for the walk in `src/city/gait.ts` and packed into one small file and one picture. It needs MakeHuman's data folder, for example from Ubuntu's `makehuman-data` package (not committed), and Python with numpy, scipy, pillow and fast-simplification: `python3 pipeline/people.py path/to/makehuman/data`.
+`pipeline/people.py` makes the people in `public/people`: bodies, faces, hair and clothes from [MakeHuman](https://static.makehumancommunity.org), posed for the walk in `src/city/gait.ts` and packed into one small file and one picture. It needs MakeHuman's data folder, for example from Ubuntu's `makehuman-data` package (not committed), and Python with numpy, scipy, pillow and fast-simplification: `python3 pipeline/people.py path/to/makehuman/data`. Hats, braids, locs and natural hair are shaped in that file too. The weave and print of cloth, and curls, are drawn by the shader in `src/city/cloth.ts`, so they cost no download.
 
 ## How accurate it is
 

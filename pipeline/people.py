@@ -628,14 +628,16 @@ def dressings(sex, points, eye):
             hang = along_[-1] + drop * [0, -length, 0] + out_ * (0.012 * np.sin(np.pi * drop * 0.5)) + np.array([-0.03, 0, 0]) * drop
             paths.append(np.concatenate([along_, hang]))
         q, t, uv = tubes(paths, radius, sides=4)
-        cap_, _, _ = dome(at, lambda a: hairline(a) + 0.002, lambda a, k: 0 * a + 0.003, rows=10, cols=30)
+        cap_, a_, e_ = dome(at, lambda a: hairline(a) + 0.002, lambda a, k: 0 * a + 0.003, rows=10, cols=30)
+        # The scalp is plaited too, running back from the face, so no bare patch shows between the strands.
+        plaits = np.stack([np.abs((a_ + np.pi) % (2 * np.pi) - np.pi) / np.pi * 7.9, e_ * 0.11], -1).reshape(-1, 2)
         q2, t2 = grid(cap_)
         if name == 'braids':
             # What still shows under a hat.
             low = [path[path[:, 1] < eye + 0.028] for path in paths[::2]]
             u, f, uv_ = tubes([path + [0, 0, 0] for path in low if len(path) > 3 and path[0, 0] < 0.05], radius, sides=4)
             out['under'] = [(u, f, np.zeros(len(u)), uv_)], 1.0
-        out[name] = [(q2, t2, np.zeros(len(q2)), np.full((len(q2), 2), 0.25)), (q, t, np.zeros(len(q)), uv)], 1.0
+        out[name] = [(q2, t2, np.zeros(len(q2)), plaits), (q, t, np.zeros(len(q)), uv)], 1.0
     return out
 
 
