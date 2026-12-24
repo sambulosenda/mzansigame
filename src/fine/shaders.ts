@@ -141,7 +141,8 @@ const SURFACE = /* glsl */ `
     vec2 p = vPlace.xz;
     float ground = 1.0 - smoothstep(0.3, 1.2, vOver), low = noise(p * 0.31 + 3.0) * 0.6 + noise(p * 0.93) * 0.28 + noise(p * 3.7) * 0.12;
     if (id < 17) diffuseColor.rgb *= mix(vec3(1.0), diffuseColor.rgb * 0.35 + 0.42, wet * ground);
-    if (id < 17 && vOver < 0.34) {
+    // Lawns drink it, so they only get darker.
+    if (id < 17 && id != ${LAYER.grass} && vOver < 0.34) {
       float tilt = inverseTransformDirection(normalize(vNormal), viewMatrix).y;
       puddle = tilt > 0.9 ? wet * smoothstep(0.52, 0.6, low + 0.12 * (wet - 1.0)) : 0.0;
       surfaceRough = mix(mix(surfaceRough, 0.3, wet * 0.85), 0.03, puddle);
