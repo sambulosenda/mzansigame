@@ -5,7 +5,7 @@ import { crossingAt, crossingsOn, kerbAhead, strollTo } from '../src/city/kerbs'
 import { CYCLE, manFor, robotFor, untilWalk } from '../src/city/robots'
 import { createPath } from '../src/city/props'
 import { clinic, clipped, newLife, sleep, CLINIC } from '../src/life/rules'
-import { LASTS, look, newWatch, tumble } from '../src/player/road'
+import { look, newWatch } from '../src/player/road'
 
 const read = (name: string) => JSON.parse(readFileSync(`public/city/${name}.json`, 'utf8'))
 const city = readCity({ buildings: read('buildings'), ground: read('ground'), mountain: read('mountain'), props: read('props'), streets: read('streets') } as never)
@@ -81,15 +81,6 @@ it('tells a near miss, a stumble and a knock apart', () => {
   expect(drive(9, 2, 2)).toEqual([])
   expect(drive(1.2, 0.5)).toEqual([])
 })
-it('ends every fall upright', () => {
-  for (const hard of [false, true]) {
-    const end = tumble(LASTS[hard ? 'knock' : 'clip'], hard)
-    expect(end.lean).toBeCloseTo(0); expect(end.sink).toBeCloseTo(0); expect(end.thrown).toBe(1)
-    for (let t = 0; t < 4; t += 0.05) { const { sink, lean } = tumble(t, hard); expect(sink).toBeGreaterThan(-0.01); expect(sink).toBeLessThan(1.01); expect(lean).toBeGreaterThan(-0.01) }
-  }
-  expect(tumble(1.2, true).lean).toBeGreaterThan(1.4)
-})
-
 it('charges for the clinic, but never more than you have, and never keeps you past midnight', () => {
   const s = { ...newLife(1), cash: 600, time: 10 * 60 }, out = clinic(s)
   expect(out.cash).toBe(600 - CLINIC); expect(out.time).toBe(13 * 60); expect(out.mood).toBeLessThan(s.mood)

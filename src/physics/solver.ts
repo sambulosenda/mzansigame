@@ -9,7 +9,7 @@ import type { Solid } from '../city/collider'
 export type V3 = [number, number, number]
 export type Quat = [number, number, number, number]
 /** What other things feel when they touch it. Sizes are halves. A `round` one stands upright, `r1` wide at the top, and a `limb` reaches from `a` to `b`. */
-export type Shape = { kind: 'box'; h: V3 } | { kind: 'round'; h: number; r0: number; r1: number } | { kind: 'ball'; r: number } | { kind: 'limb'; a: V3; b: V3; r: number }
+export type Shape = { kind: 'box'; h: V3 } | { kind: 'round'; h: number; r0: number; r1: number; /** How far its middle is above where it balances. */ up?: number } | { kind: 'ball'; r: number } | { kind: 'limb'; a: V3; b: V3; r: number }
 
 export const STEP = 1 / 60
 const SUB = 8, H = STEP / SUB, G = 9.81
@@ -44,6 +44,9 @@ export class Body {
   /** What it may touch this step. */
   solids: Solid[] = []; others: Body[] = []; movers: Mover[] = []
   slope: V3 = [0, 1, 0]
+  sea: readonly [number, number, number] | null = null
+  /** The wind where it is, along x and z. */
+  air: readonly [number, number] = [0, 0]
   constructor(readonly mass: number, readonly shape: Shape, /** Corners that touch things: x, y, z and a radius each. */ readonly points: readonly (readonly [number, number, number, number])[], inertia: V3, readonly grip = 0.6, readonly bounce = 0.15, /** Square metres that catch the wind. */ readonly sail = 0.05, /** Litres of water it pushes aside when it is under. */ readonly bulk = 0) {
     this.w = 1 / mass
     this.iw = [1 / inertia[0], 1 / inertia[1], 1 / inertia[2]]
@@ -86,7 +89,7 @@ export type World = {
   bodies: Body[]; joints: Joint[]
   /** Height of the floor. */ floor: (x: number, z: number) => number
   /** Walls and furniture near a point. */ near: (x: number, z: number) => Solid[]
-  /** Newtons a square metre, along x and z. */ wind: (x: number, y: number, z: number) => readonly [number, number]
+  /** Metres a second, along x and z. */ wind: (x: number, y: number, z: number) => readonly [number, number]
   /** Height of the water and how it flows, or null on dry land. */ water?: (x: number, z: number) => readonly [number, number, number] | null
   movers: Mover[]
 }
@@ -148,6 +151,7 @@ export function depthIn(s: Shape, x: number, y: number, z: number, r: number) {
     return s.r + r - d
   }
   if (s.kind === 'box') return inBox(s.h, x, y, z, r)
+  y -= s.up ?? 0
   const k = Math.max(0, Math.min(1, (y + s.h) / (2 * s.h))), wide = s.r0 + (s.r1 - s.r0) * k, d = Math.hypot(x, z) || 1e-6, side = wide + r - d, end = s.h + r - Math.abs(y)
   if (side <= 0 || end <= 0) return 0
   if (end < side) { N[0] = 0; N[1] = Math.sign(y) || 1; N[2] = 0; return end }
@@ -332,6 +336,8 @@ function look(world: World) {
     const near = b.reach + 0.25
     b.others = bodies.filter((o) => o !== b && o.tag !== b.tag && (o.x - b.x) ** 2 + (o.y - b.y) ** 2 + (o.z - b.z) ** 2 < (near + o.reach) ** 2)
     if (b.held) continue
+    b.air = world.wind(b.x, b.y, b.z)
+    b.sea = b.bulk && world.water ? world.water(b.x, b.z) : null
     b.solids = world.near(b.x, b.z).filter((s) => (!s.when || s.when()) && b.y - b.reach < (s.lid ?? s.top) && s.ring.some((p, i) => { const q = nearestOnSegment([b.x, b.z], p, s.ring[(i + 1) % s.ring.length]); return Math.hypot(q[0] - b.x, q[1] - b.z) < near }) || inside([b.x, b.z], s.ring) && b.y < (s.lid ?? s.top) + b.reach && (!s.when || s.when()))
     b.points.forEach(([x, y, z], i) => { rotate(b.q, x, y, z, P); b.floor[i] = world.floor(b.x + P[0], b.z + P[2]) })
     const e = 0.4, gx = (world.floor(b.x + e, b.z) - world.floor(b.x - e, b.z)) / (2 * e), gz = (world.floor(b.x, b.z + e) - world.floor(b.x, b.z - e)) / (2 * e)
@@ -352,9 +358,11 @@ export function advance(world: World) {
       b.ax = b.x; b.ay = b.y; b.az = b.z
       b.p[0] = b.q[0]; b.p[1] = b.q[1]; b.p[2] = b.q[2]; b.p[3] = b.q[3]
       b.vy -= G * H
-      const [wx, wz] = world.wind(b.x, b.y, b.z)
-      b.vx += wx * b.sail * b.w * H; b.vz += wz * b.sail * b.w * H
-      const sea = b.bulk && world.water ? world.water(b.x, b.z) : null
+      const [wx, wz] = b.air
+      // The air pushes with the square of how fast it goes past, and can only ever bring things up to its own speed.
+      const ax = wx - b.vx, az = wz - b.vz, blow = Math.min(1, 0.62 * b.sail * Math.sqrt(ax * ax + az * az + b.vy * b.vy) * b.w * H)
+      b.vx += ax * blow; b.vz += az * blow; b.vy -= b.vy * blow
+      const { sea } = b
       if (sea) {
         const under = Math.min(1, Math.max(0, (sea[0] - b.y + b.reach * 0.6) / (b.reach * 1.2)))
         if (under > 0) {

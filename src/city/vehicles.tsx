@@ -35,8 +35,11 @@ type Fleet = { units: Unit[]; axles: Axles; long: number; wide: number }
 const fleets = new Set<Fleet>()
 /** People from the crowd who are on a road with robots now. Drivers turning in give way to them. */
 export const afoot: [number, number][] = []
+/** Someone walking about near the player. `push` is what a shove does to them, in metres a second along x and z. */
+export type Passer = { x: number; z: number; dx: number; dz: number; speed: number; push: { x: number; z: number; /** Seconds since the last shove. */ since: number } }
+export const passers = new Set<Passer>()
 /** The vehicles close to a point, for people to bump into. */
-export const traffic = (x: number, z: number) => [...fleets].flatMap(({ units, axles, long, wide }) => units.filter((u) => !u.away && Math.hypot(u.front.x - x, u.front.z - z) < 12).map((u) => {
+export const traffic = (x: number, z: number, reach = 12) => [...fleets].flatMap(({ units, axles, long, wide }) => units.filter((u) => !u.away && Math.hypot(u.front.x - x, u.front.z - z) < reach).map((u) => {
   const { front, back, speed } = u
   const span = axles.front - axles.back, dx = (front.x - back.x) / span, dz = (front.z - back.z) / span
   return { x: back.x - dx * axles.back, z: back.z - dz * axles.back, dx, dz, long, wide, speed, of: u }

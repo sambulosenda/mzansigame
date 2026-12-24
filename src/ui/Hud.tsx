@@ -11,6 +11,7 @@ import { BEDTIME, FARE, RENT, STALL, clock, rand } from '../life/rules'
 import { aboard, leave, tripOf, useLife } from '../life/store'
 import { SERVER, useFriends } from '../friends/shared'
 import { FriendsHud } from './FriendsHud'
+import { Hands } from './Hands'
 import { Joystick } from './Joystick'
 import { LifeHud } from './LifeHud'
 import { PhoneTest, startTest } from './PhoneTest'
@@ -46,6 +47,7 @@ export function Hud({ goTo, lookAtSea }: Goes) {
       </div>
       {showStats && <Speed />}
       {touch && !still && <Joystick />}
+      {!still && !menu && <Hands touch={touch} friends={friends} />}
       {menu && <Menu goTo={goTo} lookAtSea={lookAtSea} />}
     </>
   )

@@ -112,6 +112,8 @@ export type Doing = {
   /** Metres the ground under the left and the right foot is higher than under the middle. */
   left?: number; under?: number
 }
+/** Where the feet were in the last body posed, seen from its middle: forwards and to the right, left foot first. */
+export const soles = [0, 0, 0, 0]
 export const WALKS = 6
 
 const at = new Float32Array(BONES * 3), R = new Float32Array(9)
@@ -193,6 +195,7 @@ export function pose(out: Float32Array, { rest, time, was, fade = 1, walk, phase
     }
     now[HIPS] += lean * 0.55; now[HIPS + 2] += bank * 0.55; now[HIPS + 1] -= (lean * lean + bank * bank) * 0.25
   }
+  soles[0] = now[HIPS + 3]; soles[1] = now[HIPS + 5]; soles[2] = now[HIPS + 6]; soles[3] = now[HIPS + 8]
   if (left || under) {
     // One foot up on the kerb: the hips stay between the two, and lower to let the bottom one reach.
     now[HIPS + 1] += (left + under) * 0.5

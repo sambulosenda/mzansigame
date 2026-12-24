@@ -10,6 +10,7 @@ import { unpackRing } from '../shared/format'
 import type { ShoreFile } from '../shared/format'
 import { distance, inside, nearestOnSegment } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
+import { waterAt } from './waves'
 
 export async function loadSeaPoint() {
   const from = 'seapoint'
@@ -89,7 +90,7 @@ export function readSeaPoint(files: Files, file: ShoreFile) {
   }
 
   // Far out the wall is only drawn, not walked beside.
-  const seaward = (x: number, z: number) => sandAt(x, z) > 0.55 && bedAt(x, z) > 0.12
+  const seaward = (x: number, z: number) => sandAt(x, z) > 0.55 && bedAt(x, z) > WADE
   const heightAt = (x: number, z: number) => {
     const step = stairAt(x, z)
     if (step !== null) return step - PAVEMENT
@@ -102,13 +103,15 @@ export function readSeaPoint(files: Files, file: ShoreFile) {
   })
   const cars = Array.from({ length: file.cars.length / 3 }, (_, i) => { const a = (file.cars[i * 3 + 2] * Math.PI) / 180; return { x: file.cars[i * 3] / 10, z: file.cars[i * 3 + 1] / 10, dx: Math.cos(a), dz: Math.sin(a), colour: PAINTS[(i * 5 + (i >> 2)) % PAINTS.length] } })
   const away: Away = {
-    land, posts, cars, heart: [-2800, -1000],
+    land, posts, cars, heart: [-2800, -1000], sands: { walk: promenade, beaches }, sea: (x, z, time) => (onLand(x, z) ? null : waterAt({ wall, bedAt }, x, z, time)),
     within: (x, z) => inside([x, z], zone) && (stairAt(x, z) !== null || onLand(x, z) || seaward(x, z)),
     label: (x, z) => (!onLand(x, z) && seaward(x, z) ? 'The beach' : alongside(x, z) < 90 ? 'Sea Point Promenade' : 'Sea Point'),
   }
   const city: City = { ...land, ground: { ...land.ground, heightAt }, walls: createCollider([...land.collider.solids, ...solids]), away }
   return { city, land, shore: { file, wall, promenade, zone, landRing, beaches, stairs, pieces, bed, sand, bedAt, sandAt, onLand } }
 }
+/** How far people wade in: the sea bed is this high there, with the water at nought. */
+export const WADE = -0.8
 /** Height of each step, and of the sea bed where none is stored. */
 export const RISE = 0.172
 export const DEEP = -3.4

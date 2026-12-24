@@ -28,7 +28,8 @@ const FADE = 0.45
 /** One person's body: what it is doing, kept between pictures. */
 export class Figure {
   readonly doing: Doing
-  private readonly posed = new Float32Array(POSED)
+  /** Where every bone was when last drawn. */
+  readonly posed = new Float32Array(POSED)
   private readonly from: number
   private seen = clock
   private turn = 0

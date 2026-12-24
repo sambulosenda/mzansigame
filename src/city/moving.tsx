@@ -10,7 +10,7 @@ import type { Ground } from './ground'
 const UP = new Vector3(0, 1, 0)
 
 /** Soft dark patch under things that move, since the sun's own shadows are only redrawn now and then. */
-const patch = new ShaderMaterial({
+export const patch = new ShaderMaterial({
   uniforms: { dark: PATCH },
   transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12,
   vertexShader: 'varying vec2 at; void main() { at = uv - 0.5; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',

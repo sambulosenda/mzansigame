@@ -84,7 +84,7 @@ describe('loose things', () => {
   it('blow away in the wind when they are light', () => {
     const can = new Body(0.3, { kind: 'ball', r: 0.1 }, [[0, 0, 0, 0.1]], [0.001, 0.001, 0.001], 0.5, 0.3, 0.05), crate = box(6, 0.2, 0.15, 0.2)
     can.put(0, 0.1, 0); crate.put(0, 0.15, 3)
-    run(world([can, crate], { wind: () => [40, 0] }), 2)
+    run(world([can, crate], { wind: () => [12, 0] }), 2)
     expect(can.x).toBeGreaterThan(2)
     expect(Math.abs(crate.x)).toBeLessThan(0.05)
   })
