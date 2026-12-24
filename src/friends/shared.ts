@@ -10,6 +10,9 @@ export const shared: { motion: Motion | null; now: Frame | null; /** The street'
 /** Distance and direction of the taxi to the other part of the city. Changes every frame too. */
 export const taxiWay = { gap: 0, bearing: 0 }
 
+/** The same for the coffee cart on Long Street. */
+export const cartWay = { gap: 0, bearing: 0 }
+
 type State = {
   phase: 'off' | 'joining' | 'on' | 'lost'
   code: string
@@ -19,6 +22,8 @@ type State = {
   leaves: number[]
   /** Standing beside the taxi to the other part. */
   near: boolean
+  /** Close enough to the coffee cart to work there. */
+  byCart: boolean
   /** This player's shift at the coffee cart, and what came of the last thing they did there. The server decides both. */
   bar: Bar | null
   served: (Served & { id: number }) | null
@@ -26,7 +31,7 @@ type State = {
   said: Record<number, { what: number; id: number }>
   error: string
 }
-export const useFriends = create<State>(() => ({ phase: 'off', code: '', slot: -1, people: [], leaves: [0, 0], near: false, bar: null, served: null, said: {}, error: '' }))
+export const useFriends = create<State>(() => ({ phase: 'off', code: '', slot: -1, people: [], leaves: [0, 0], near: false, byCart: false, bar: null, served: null, said: {}, error: '' }))
 
 /** Where the server is. Empty, as in the one-player build, leaves the whole feature out. `/` means the address the game itself came from. */
 const SET: string = import.meta.env.VITE_FRIENDS_SERVER ?? ''

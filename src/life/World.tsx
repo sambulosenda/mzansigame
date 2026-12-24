@@ -81,7 +81,7 @@ export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; 
 
   return (
     <>
-      {SERVER && <Friends city={city} assets={assets} street={street} rank={places.spot('seapoint')} />}
+      {SERVER && <Friends city={city} assets={assets} street={street} rank={places.spot('seapoint')} cart={places.spot('cart')} />}
       <Sound city={city} places={places} />
       <Taxis city={city} places={places} material={solid} />
       <Cars city={city} places={places} material={solid} />

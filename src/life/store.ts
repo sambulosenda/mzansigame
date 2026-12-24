@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { isOpen } from '../city/venue'
 import type { Pt } from '../shared/geometry'
 import { daytime, player, useGame, view } from '../store'
-import { barPay } from './coffee'
+import { answer, barPay } from './coffee'
 import type { Cup } from './coffee'
 import { changeFor, tripPay } from './gaatjie'
 import type { Answer } from './haggle'
@@ -416,12 +416,11 @@ export function finishShift() {
 
 /** Starts the machine. The panel runs the dial and says where it was stopped. */
 export const brew = (made: Cup) => set({ made, brewing: true, reply: '' })
-const THANKS = { perfect: ['“Yoh, that’s a proper coffee!”', '“Perfect. You’ve got the touch.”', '“Now that’s how you start a day.”'], fine: ['“Thanks, that’s nice.”', '“Lekker, thank you.”', '“Shot, have a good one.”'], bad: ['“Hmm. It’s a bit off, but thanks.”', '“It’s hot, at least.”', '“I’ll drink it.”'] }
 export function handCup(at: number) {
   const { life, made: cup, brewing } = get(), out = life && cup && brewing && rules.handCup(life, cup, at)
   if (!life?.bar || !out) return
   const { made, tip } = out
-  set({ brewing: false, reply: made === 'wrong' ? '“Sorry, that’s not what I asked for.” Make it again.' : made === 'gone' ? 'Wrong again. They gave up and walked off.' : `${THANKS[made][life.bar.served % 3]} ${rules.rand(tip)} tip.` })
+  set({ brewing: false, reply: answer(made, tip, life.bar.served) })
   apply(out.life)
 }
 export function finishBar() {

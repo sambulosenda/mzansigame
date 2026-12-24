@@ -62,6 +62,11 @@ const TIPS = { perfect: 20, fine: 14, bad: 5 }
 /** People tip a friendly face more. Someone who had to wait for a second cup gives half. */
 export const tipFor = (made: 'perfect' | 'fine' | 'bad', again: boolean, mood: number) => Math.round(TIPS[made] * (again ? 0.5 : 1) * (0.8 + mood / 250))
 
+const THANKS = { perfect: ['“Yoh, that’s a proper coffee!”', '“Perfect. You’ve got the touch.”', '“Now that’s how you start a day.”'], fine: ['“Thanks, that’s nice.”', '“Lekker, thank you.”', '“Shot, have a good one.”'], bad: ['“Hmm. It’s a bit off, but thanks.”', '“It’s hot, at least.”', '“I’ll drink it.”'] }
+/** What the customer says to it. `served` is how many came before them. */
+export const answer = (made: Made, tip: number, served: number) =>
+  made === 'wrong' ? '“Sorry, that’s not what I asked for.” Make it again.' : made === 'gone' ? 'Wrong again. They gave up and walked off.' : `${THANKS[made][served % 3]} R${tip} tip.`
+
 export const barOver = (bar: Bar) => bar.served >= CUSTOMERS
 export const barPay = (bar: Bar) => BASE_PAY + bar.tips.reduce((a, b) => a + b, 0)
 
