@@ -140,7 +140,7 @@ function follow(t: Thing, dt: number) {
 }
 
 const known = new WeakMap<City, Loose>()
-export const looseIn = (city: City) => { const had = known.get(city) ?? createLoose(city); known.set(city, had); if (import.meta.env.DEV) Object.assign(globalThis, { __loose: had }); return had }
+export const looseIn = (city: City) => { const had = known.get(city) ?? createLoose(city); known.set(city, had); if (import.meta.env.DEV) Object.assign(globalThis, { __loose: had, __free: boundsOf(city).free }); return had }
 
 const F: V3 = [0, 0, 0]
 /** Where something in the player's hands is, in front of a body that stands at x, y, z. */

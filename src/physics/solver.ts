@@ -240,11 +240,16 @@ function meet(b: Body, i: number) {
   }
   for (const m of b.movers) {
     if (m.kind === 'person') {
-      const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz) || 1e-4, out = PERSON + r - d
+      let dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz) || 1e-4, out = PERSON + r - d
+      // Whoever ends up standing in a crate steps out of it: all of it goes one way, not each corner its own.
+      const cx = b.x - m.x, cz = b.z - m.z, c = Math.hypot(cx, cz)
+      if (c < PERSON * 0.8 && b.reach > 0.2) { dx = c > 0.01 ? cx : m.dx; dz = c > 0.01 ? cz : m.dz; d = Math.hypot(dx, dz); out = 0.05 }
       if (out <= 0 || y > m.y + TALL || y < m.y - 0.3) continue
       // A foot gets under small things and lifts them a little.
+      // It also swings faster than its owner walks, which a ball shows best.
+      const swing = b.shape.kind === 'ball' ? 1.6 : 1
       const lift = b.reach < 0.2 && y < m.y + 0.3 ? 0.35 : 0, l = 1 / Math.hypot(1, lift)
-      touch(b, x - (dx / d) * r, y, z - (dz / d) * r, (dx / d) * l, lift * l, (dz / d) * l, Math.min(out, 0.05), 0.25, b.bounce, null, m, m.vx, m.vz)
+      touch(b, x - (dx / d) * r, y, z - (dz / d) * r, (dx / d) * l, lift * l, (dz / d) * l, Math.min(out, 0.05), 0.25, b.bounce, null, m, m.vx * swing, m.vz * swing)
       continue
     }
     const dx = x - m.x, dz = z - m.z, f = dx * m.dx + dz * m.dz, s = dz * m.dx - dx * m.dz
