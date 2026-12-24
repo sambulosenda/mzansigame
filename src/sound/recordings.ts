@@ -25,9 +25,18 @@ export type Recording = { loop?: number; /** Keeps left and right apart, for sou
 
 const COMMONS = 'https://commons.wikimedia.org/wiki/File:'
 
+const BEETLE = { page: `${COMMONS}WWS_VolkswagenBeetle8211horn.ogg`, title: 'Volkswagen Beetle horn', by: 'Work With Sounds / Technical Museum of Slovenia', licence: 'CC BY 4.0' } as const
+
 export const RECORDINGS: Partial<Record<SoundName, Recording>> = {
   // Waves on a stony shore, dragging the pebbles back, much like the rocks below the promenade.
   surf: { loop: 2.5, takes: [{ file: 'surf', page: `${COMMONS}Oceanwavescrushing.ogg`, title: 'Ocean waves crushing', by: 'Luftrum', licence: 'CC BY 3.0', from: 77, to: 109 }] },
+  hum: { loop: 2, wide: true, takes: [{ file: 'traffic', page: `${COMMONS}Trafico_(largo)(1).wav`, title: 'Tráfico', by: 'MiguelGHdz', licence: 'CC0', from: 6.2, to: 31 }] },
+  // An old Beetle's hooter: single taps to call for passengers, a tap and a long press when someone is in the way.
+  toot: { takes: [[2.62, 2.98], [4.4, 4.8], [8.22, 8.62]].map(([from, to], i) => ({ ...BEETLE, file: `toot${i}`, from, to })) },
+  hoot: { takes: [[4.4, 6.35], [6.48, 7.95], [10.55, 12.05]].map(([from, to], i) => ({ ...BEETLE, file: `hoot${i}`, from, to })) },
+  // The European cousin of Cape Town's kelp gull, which nobody has shared a free recording of.
+  gull: { takes: [[4.5, 7.8], [7.95, 10.6]].map(([from, to], i) => ({ file: `gull${i}`, page: `${COMMONS}XC707075_-_European_Herring_Gull_-_Larus_argentatus.mp3`, title: 'European Herring Gull', by: 'Sonothèque ADVL', licence: 'CC0', low: 900, from, to })) },
+  steam: { loop: 1, takes: [{ file: 'espresso', page: `${COMMONS}Espresso_machine.ogg`, title: 'Espresso machine', by: 'hugh', licence: 'Public domain', from: 5.9, to: 14.2 }] },
   diners: { loop: 1.5, wide: true, takes: [{ file: 'diners', page: `${COMMONS}Restaurant_ambience.ogg`, title: 'Restaurant ambience', by: 'stephan', licence: 'Public domain', from: 31, to: 53 }] },
 }
 
