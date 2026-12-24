@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { finish } from '../city/finish'
 import { setSound, soundOn } from '../sound/mixer'
+import { CREDITS, LICENCES } from '../sound/recordings'
+import type { Licence } from '../sound/recordings'
 import { stats, useGame } from '../store'
 import { VIEWPOINTS } from '../viewpoints'
 import type { Viewpoint } from '../viewpoints'
@@ -131,9 +133,12 @@ function Menu({ goTo, lookAtSea }: Goes) {
           <p>Colours of the mountain: contains modified Copernicus Sentinel data 2026.</p>
           <p>Surface scans and sky from <a className="underline" href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
           <p>People made with <a className="underline" href="https://static.makehumancommunity.org">MakeHuman</a> (CC0).</p>
+          <p>Sounds, cut and mixed from recordings on Wikimedia Commons: {CREDITS.map((c, i) => <span key={c.page}>{i > 0 && '; '}<a className="underline" href={c.page}>{c.title}</a> by {c.by} (<LicenceLink of={c.licence} />)</span>)}.</p>
           <p>Shop names are invented. Landmarks are simplified and not endorsed by their owners.</p>
         </div>
       </section>
     </div>
   )
 }
+
+const LicenceLink = ({ of }: { of: Licence }) => LICENCES[of] ? <a className="underline" href={LICENCES[of]}>{of}</a> : of

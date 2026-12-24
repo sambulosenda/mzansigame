@@ -1,4 +1,5 @@
 /** Plays the sounds through the browser. Browsers stay silent until the first tap, so everything here waits for one. */
+import { RECORDINGS, seamless } from './recordings'
 import { RATE, SOUNDS } from './synth'
 import type { SoundName } from './synth'
 
@@ -8,7 +9,12 @@ const remembered = () => { try { return localStorage.getItem(KEY) !== 'off' } ca
 type Desk = { ctx: AudioContext; master: GainNode; /** Everything outdoors goes through here, so walls can muffle it. */ street: BiquadFilterNode; outside: GainNode }
 let desk: Desk | null = null
 let on = remembered()
-const made = new Map<SoundName, Float32Array<ArrayBuffer>>(), loaded = new Map<SoundName, AudioBuffer>()
+const made = new Map<SoundName, Float32Array<ArrayBuffer>>(), loaded = new Map<SoundName, AudioBuffer[]>()
+/** Recordings on their way, and those that never came, which fall back to the sound made in code. */
+const asked = new Set<SoundName>(), missing = new Set<SoundName>()
+const recorded = (name: SoundName) => (missing.has(name) ? undefined : RECORDINGS[name])
+/** Kept at this rate rather than the phone's own, which would take half as much memory again. */
+const KEPT = 32000
 
 export const soundOn = () => on
 export function setSound(next: boolean) {
@@ -44,22 +50,53 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) void 
 /** The running desk, or null while the browser is still silent. */
 export const running = () => (on && desk?.ctx.state === 'running' ? desk : null)
 
-/** Works out one more sound, so the work is spread out while the player reads the start screen. False when all are ready. */
-export function prepare() {
-  const next = (Object.keys(SOUNDS) as SoundName[]).find((n) => !made.has(n))
-  if (next) made.set(next, SOUNDS[next]())
-  return !!next
-}
-export const isReady = (name: SoundName) => made.has(name)
-function buffer(ctx: AudioContext, name: SoundName) {
-  let b = loaded.get(name)
-  if (!b) {
-    const w = made.get(name)!
-    b = ctx.createBuffer(1, w.length, RATE)
-    b.copyToChannel(w, 0)
-    loaded.set(name, b)
+/** Downloads every take of a recording. Nobody who has turned the sound off pays for it. */
+async function fetchRecording(name: SoundName) {
+  if (!on || asked.has(name) || !('OfflineAudioContext' in window)) return
+  asked.add(name)
+  const { takes, loop } = RECORDINGS[name]!
+  try {
+    loaded.set(name, await Promise.all(takes.map(async ({ file }) => {
+      const res = await fetch(`./sound/${file}.mp3`)
+      if (!res.ok) throw new Error(`${file}: ${res.status}`)
+      const ctx = new OfflineAudioContext(1, 1, KEPT), whole = await ctx.decodeAudioData(await res.arrayBuffer())
+      if (!loop) return whole
+      const sides = Array.from({ length: whole.numberOfChannels }, (_, c) => seamless(whole.getChannelData(c), KEPT, loop))
+      const b = ctx.createBuffer(sides.length, sides[0].length, KEPT)
+      sides.forEach((side, c) => b.copyToChannel(side, c))
+      return b
+    })))
+  } catch (e) {
+    console.warn('Recording missing, using the made sound', e)
+    missing.add(name)
   }
-  return b
+}
+
+/**
+ * Gets one more sound ready, so the work is spread out while the player reads the start screen. False when all are.
+ * Loops that were recorded wait until they are first needed, because they are the big downloads.
+ */
+export function prepare() {
+  const next = (Object.keys(SOUNDS) as SoundName[]).find((n) => { const r = recorded(n); return r ? on && !r.loop && !asked.has(n) : !made.has(n) })
+  if (!next) return false
+  if (recorded(next)) void fetchRecording(next); else made.set(next, SOUNDS[next]())
+  return true
+}
+/** Whether it can be played now. Asking for a recording that isn't here yet sends for it. */
+export function isReady(name: SoundName) {
+  if (loaded.has(name)) return true
+  if (recorded(name)) { void fetchRecording(name); return false }
+  if (missing.has(name) && !made.has(name)) made.set(name, SOUNDS[name]())
+  return made.has(name)
+}
+function buffer(ctx: AudioContext, name: SoundName) {
+  let all = loaded.get(name)
+  if (!all) {
+    const w = made.get(name)!, b = ctx.createBuffer(1, w.length, RATE)
+    b.copyToChannel(w, 0)
+    loaded.set(name, all = [b])
+  }
+  return all[Math.floor(Math.random() * all.length)]
 }
 
 export type At = { x: number; y: number; z: number }
@@ -68,7 +105,7 @@ export type Voice = { gain: (v: number, over?: number) => void; rate: (v: number
 
 export function play(name: SoundName, { gain = 1, rate = 1, at, near = 6, fade = 1.4, indoors = false, muffle = 0, loop = false }: Play = {}): Voice | null {
   const d = running()
-  if (!d || !made.has(name)) return null
+  if (!d || !isReady(name)) return null
   const { ctx } = d, source = ctx.createBufferSource(), volume = ctx.createGain()
   source.buffer = buffer(ctx, name)
   source.loop = loop

@@ -1,0 +1,46 @@
+/**
+ * Real recordings that take the place of sounds made in code. `npm run city:sound` cuts them from the originals into
+ * `public/sound`. A name with no recording here, or one that fails to download, plays the version in `synth.ts`.
+ */
+import type { SoundName } from './synth'
+
+/** Only licences that allow a public game and a public repository. No "non-commercial" ones. */
+export type Licence = 'CC0' | 'Public domain' | 'CC BY 3.0' | 'CC BY 4.0'
+export const LICENCES: Record<Licence, string> = {
+  CC0: 'https://creativecommons.org/publicdomain/zero/1.0/', 'Public domain': '',
+  'CC BY 3.0': 'https://creativecommons.org/licenses/by/3.0/', 'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/',
+}
+export type Take = {
+  /** Its name in `public/sound`, without the ending. */
+  file: string
+  /** Where the original can be found, and who made it. */
+  page: string; title: string; by: string; licence: Licence
+  /** Seconds in the original at which it starts and ends. */
+  from: number; to: number
+  /** Takes out rumble below this pitch, in Hz. */
+  low?: number
+}
+/** Several takes of one sound are picked from at random. `loop` is how many seconds the end blends into the start. */
+export type Recording = { loop?: number; /** Keeps left and right apart, for sounds that are all around rather than at a spot. */ wide?: boolean; takes: Take[] }
+
+const COMMONS = 'https://commons.wikimedia.org/wiki/File:'
+
+export const RECORDINGS: Partial<Record<SoundName, Recording>> = {
+  // Waves on a stony shore, dragging the pebbles back, much like the rocks below the promenade.
+  surf: { loop: 2.5, takes: [{ file: 'surf', page: `${COMMONS}Oceanwavescrushing.ogg`, title: 'Ocean waves crushing', by: 'Luftrum', licence: 'CC BY 3.0', from: 77, to: 109 }] },
+  diners: { loop: 1.5, wide: true, takes: [{ file: 'diners', page: `${COMMONS}Restaurant_ambience.ogg`, title: 'Restaurant ambience', by: 'stephan', licence: 'Public domain', from: 31, to: 53 }] },
+}
+
+/** One line for each original, however many takes came from it. */
+export const CREDITS = [...new Map(Object.values(RECORDINGS).flatMap((r) => r.takes).map((t) => [t.page, t])).values()]
+
+/** An mp3 has a little silence added at each end, so loops are cut this much longer on both sides and trimmed here. */
+export const SPARE = 0.12
+
+/** Trims a decoded loop and blends its end into its start, so that it repeats without a click. */
+export function seamless(w: Float32Array<ArrayBuffer>, rate: number, blend: number): Float32Array<ArrayBuffer> {
+  const cut = Math.round(SPARE * rate), whole = w.slice(cut, w.length - cut), n = Math.min(Math.round(blend * rate), whole.length >> 1)
+  const out = whole.slice(0, whole.length - n)
+  for (let i = 0; i < n; i++) { const k = i / n; out[i] = whole[i] * Math.sqrt(k) + whole[out.length + i] * Math.sqrt(1 - k) }
+  return out
+}
