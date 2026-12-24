@@ -4,6 +4,7 @@ import {
   RGBAFormat, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3,
 } from 'three'
 import { readPeople } from './people'
+import { readMotion } from './skeleton'
 import { loadSurfaces } from './surfaces'
 
 /** Compass bearing of the sun: north-west, so the mountain's city face and one side of Long Street are lit. */
@@ -59,9 +60,13 @@ async function loadSky(from: string) {
 }
 
 async function loadBodies() {
-  const response = await fetch('./people/people.json')
-  if (!response.ok) throw new Error(`people.json: ${response.status}`)
-  readPeople(await response.json())
+  const [people, motion] = await Promise.all(['people', 'motion'].map(async (name) => {
+    const response = await fetch(`./people/${name}.json`)
+    if (!response.ok) throw new Error(`${name}.json: ${response.status}`)
+    return response.json()
+  }))
+  readPeople(people)
+  readMotion(motion)
 }
 
 export async function loadAssets(progress: (done: number) => void) {

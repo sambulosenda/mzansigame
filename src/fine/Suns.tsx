@@ -1,11 +1,10 @@
 /** Two more shadows for the sun: a sharp one round the player, and one drawn every frame for people and cars. */
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { DynamicDrawUsage, InstancedMesh, Mesh, MeshBasicMaterial, MeshDepthMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector2, Vector3, WebGLRenderTarget } from 'three'
+import { DynamicDrawUsage, InstancedMesh, Mesh, MeshBasicMaterial, MeshDepthMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderTarget } from 'three'
 import type { DirectionalLight, Material, MeshStandardMaterial } from 'three'
-import { GAIT } from '../city/gait'
+import { FOLLOW, poses } from '../city/poses'
 import { PATCH } from '../city/finish'
-import type { Walk } from '../city/materials'
 import { player } from '../store'
 
 /** Half the width each shadow covers, in metres, and its sharpness in dots. */
@@ -18,14 +17,14 @@ const made = new WeakMap<Material, MeshDepthMaterial>()
 function posed(material: Material) {
   const had = made.get(material)
   if (had) return had
-  const walk = material.userData.walk as Walk, each = walk === 'each', depth = new MeshDepthMaterial()
+  const depth = new MeshDepthMaterial()
   depth.onBeforeCompile = (shader) => {
-    if (!each) Object.assign(shader.uniforms, { walkPhase: walk.phase, walkSwing: walk.swing, walkSpeed: walk.speed, walkWave: walk.wave ?? { value: new Vector2() }, walkSink: walk.sink ?? { value: 0 } })
+    shader.uniforms.poses = { value: poses }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec2 limb;\n${each ? 'attribute vec4 gait;' : 'uniform float walkPhase, walkSwing, walkSpeed, walkSink; uniform vec2 walkWave;'}\n${GAIT}`)
-      .replace('#include <begin_vertex>', `vec3 transformed = position, facing = normal; pose(transformed, facing, limb, ${each ? 'gait.x, gait.y, gait.z, vec3(0.0)' : 'walkPhase, walkSwing, walkSpeed, vec3(walkWave, walkSink)'});`)
+      .replace('#include <common>', `#include <common>\n${FOLLOW}`)
+      .replace('#include <begin_vertex>', 'vec3 transformed = position, facing = normal; follow(transformed, facing, limb);')
   }
-  depth.customProgramCacheKey = () => (each ? 'walkers-shadow' : 'walker-shadow')
+  depth.customProgramCacheKey = () => 'walkers-shadow'
   made.set(material, depth)
   return depth
 }

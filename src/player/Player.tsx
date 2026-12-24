@@ -52,7 +52,7 @@ export function Player({ city }: { city: City }) {
   const pace = useRef(0)
   const labelIn = useRef(0)
   const look = useMemo(() => ({ dir: new Vector3(), dist: DISTANCE, eye: new Vector3(), feet: player.y }), [])
-  const bare = useGame((s) => s.bare), friends = useFriends((s) => s.phase !== 'off'), waving = useRef(0), watch = useRef(newWatch())
+  const bare = useGame((s) => s.bare), friends = useFriends((s) => s.phase !== 'off'), watch = useRef(newWatch())
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05)
@@ -129,14 +129,12 @@ export function Player({ city }: { city: City }) {
       while (free < lens.away && !city.walls.solidAt(player.x + dir.x * (free + 0.3), base + dir.y * free, player.z + dir.z * (free + 0.3))) free += 0.1
       camera.position.set(player.x + dir.x * free, Math.max(base + dir.y * free, city.ground.heightAt(player.x + dir.x * free, player.z + dir.z * free) + 0.35), player.z + dir.z * free)
       camera.lookAt(player.x, base, player.z)
-      waving.current += rawDelta
       STRIDE.fill.value = FILL / SKY.exposure.value
-      const up = STRIDE.wave.value
-      if (!friends) up.set(up.x + ((lens.wave ? 1 : 0) - up.x) * Math.min(1, dt * 7), Math.sin(waving.current * 7) * 0.6)
+      if (!friends) STRIDE.wave.value = lens.wave
       return
     }
     STRIDE.fill.value = 0
-    if (!friends && STRIDE.wave.value.x > 0) STRIDE.wave.value.x = Math.max(0, STRIDE.wave.value.x - dt * 4)
+    if (!friends) STRIDE.wave.value = false
     if (bare) {
       // Viewpoint shots are taken from eye level, like a person holding a camera.
       camera.position.set(player.x, y, player.z)

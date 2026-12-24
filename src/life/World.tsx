@@ -5,17 +5,18 @@ import { Html } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { AdditiveBlending, Color, DoubleSide, DynamicDrawUsage, Matrix4, Vector3 } from 'three'
-import type { BufferGeometry, Group, InstancedMesh, Material, Mesh, Texture } from 'three'
+import type { BufferGeometry, Group, InstancedMesh, Material, Mesh } from 'three'
 import type { RefObject } from 'react'
 import type { Assets } from '../city/assets'
 import type { City } from '../city/data'
 import { strideTurn } from '../city/gait'
 import { axlesOf, carGeometry, DOORWAY, personGeometry, taxiDoorGeometry, taxiGeometry } from '../city/loft'
 import type { Axles } from '../city/loft'
-import { cityMaterial } from '../city/materials'
+
 import { Mesher, hex } from '../city/mesher'
 import { Headlights } from '../city/Lighting'
 import { Patches, place } from '../city/moving'
+import { Figure, manned } from '../city/poses'
 import { robotClock } from '../city/robots'
 import { Vehicles, afoot, newUnit } from '../city/vehicles'
 import type { Unit } from '../city/vehicles'
@@ -46,8 +47,6 @@ import { Sound } from '../sound/Sound'
 import { CARS, TAXIS, fleet, hull, inRoad, moveCars, moveTaxis, start, startTaxis } from './taxis'
 import type { Taxi } from './taxis'
 
-const walk = () => ({ phase: { value: 0 }, swing: { value: 0 }, speed: { value: 1.4 } })
-const STILL = walk(), SHOPPER = walk()
 const usable = (s: Spot) => {
   const { life } = useLife.getState()
   if (s.id === 'braai' || s.id === 'band' || s.id.startsWith('gallery')) return !!life && nightOpen(life.week, life.day, life.time)
@@ -55,11 +54,9 @@ const usable = (s: Spot) => {
   return s.id.startsWith('table') ? !dining.busy[Number(s.id.slice(5))] : s.id !== 'dorm' || life?.lodging === 'dorm'
 }
 
-export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; assets: Assets; street: { value: Texture | null }; solid: Material; crowd: Material }) {
+export function LifeWorld({ city, assets, solid, crowd }: { city: City; assets: Assets; solid: Material; crowd: Material }) {
   // Worked out while the street loads, not when someone presses start.
   const places = useMemo(() => findPlaces(city), [city]), guide = useMemo(() => createGuide(city), [city])
-  const mats = useMemo(() => ({ still: cityMaterial(assets.surfaces, street, {}, STILL), shopper: cityMaterial(assets.surfaces, street, {}, SHOPPER) }), [assets, street])
-  useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats])
   const playing = useLife((s) => !!s.life)
 
   useEffect(() => {
@@ -81,20 +78,20 @@ export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; 
 
   return (
     <>
-      {SERVER && <Friends city={city} assets={assets} street={street} rank={places.spot('seapoint')} cart={places.spot('cart')} />}
+      {SERVER && <Friends city={city} material={crowd} rank={places.spot('seapoint')} cart={places.spot('cart')} />}
       <Sound city={city} places={places} />
       <Taxis city={city} places={places} material={solid} />
       <Cars city={city} places={places} material={solid} />
       <Signs city={city} places={places} material={solid} />
-      <Sellers city={city} places={places} material={mats.still} />
+      <Sellers city={city} places={places} material={crowd} />
       {playing && <Clock guide={guide} places={places} />}
       {playing && <Labels city={city} places={places} />}
       {playing && <Pointer city={city} find={() => targetOf(places)} />}
-      <Restaurant city={city} assets={assets} street={street} solid={solid} still={mats.still} />
-      <Round city={city} places={places} crowdMaterial={crowd} still={mats.still} />
-      <Coffee city={city} solid={solid} crowd={crowd} still={mats.still} />
+      <Restaurant city={city} solid={solid} crowd={crowd} />
+      <Round city={city} places={places} crowd={crowd} />
+      <Coffee city={city} solid={solid} crowd={crowd} />
       <FirstThursday city={city} places={places} solid={solid} crowd={crowd} phone={assets.phone} />
-      <Shopper city={city} places={places} material={mats.shopper} />
+      <Shopper city={city} places={places} material={crowd} />
       <Camera city={city} places={places} material={solid} />
     </>
   )
@@ -374,7 +371,8 @@ function Signs({ city, places, material }: { city: City; places: Places; materia
 function Sellers({ city, places, material }: { city: City; places: Places; material: Material }) {
   const working = useLife((s) => s.panel === 'stall')
   const ref = useRef<InstancedMesh>(null)
-  const geometry = useMemo(() => personGeometry('woman'), [])
+  const { geometry, gait } = useMemo(() => manned(personGeometry('woman'), 3), []), figures = useMemo(() => [new Figure(1, 'talk2'), new Figure(5, 'wait0'), new Figure(9, 'serve')], [])
+  useFrame(() => figures.forEach((f, i) => { if (!i) f.rest(working ? 'wait0' : 'talk2'); f.draw(gait, i) }), -0.5)
   useEffect(() => {
     const mesh = ref.current
     if (!mesh) return
@@ -400,7 +398,8 @@ function Sellers({ city, places, material }: { city: City; places: Places; mater
 function Driver({ city, places, material }: { city: City; places: Places; material: Material }) {
   const driving = useLife((s) => !!s.life?.trip)
   const ref = useRef<InstancedMesh>(null)
-  const geometry = useMemo(() => personGeometry('jacket'), [])
+  const { geometry, gait } = useMemo(() => manned(personGeometry('jacket'), 1), []), figure = useMemo(() => new Figure(6, 'wait2'), [])
+  useFrame(() => { if (!driving) figure.draw(gait, 0) }, -0.5)
   useEffect(() => {
     if (!ref.current) return
     const { at, face } = places.spot('crew'), [x, z] = city.walls.resolve(at[0] + face[0] * 1.5 + face[1], at[1] + face[1] * 1.5 - face[0], 0.35)
@@ -414,10 +413,12 @@ function Driver({ city, places, material }: { city: City; places: Places; materi
 
 const SHIRTS = ['#d9483b', '#f0b429', '#4a6fb5', '#f3efe6', '#e07a9b', '#3b3f46']
 
+/** Metres a second, up to the stall and away. */
+const PACE = 1.4
 /** Whoever is at the stall: walks up, argues, walks off. */
 function Shopper({ city, places, material }: { city: City; places: Places; material: Material }) {
   const men = useRef<InstancedMesh>(null), women = useRef<InstancedMesh>(null)
-  const shapes = useMemo(() => [personGeometry('man'), personGeometry('woman')], [])
+  const shapes = useMemo(() => [manned(personGeometry('man'), 6), manned(personGeometry('woman'), 6)], []), figure = useMemo(() => new Figure(8, 'talk0'), [])
   const t = useRef({ who: -1, s: 0 }), m = useMemo(() => new Matrix4(), [])
   useFrame((_, raw) => {
     const { life, panel } = useLife.getState(), shift = panel === 'stall' ? life?.shift : null, dt = Math.min(raw, 0.05)
@@ -426,25 +427,26 @@ function Shopper({ city, places, material }: { city: City; places: Places; mater
     if (show && t.current.who !== shift.served) t.current = { who: shift.served, s: 2.6 }
     if (!show) t.current.who = -1
     const step = t.current.s > 0
-    t.current.s = Math.max(0, t.current.s - dt * SHOPPER.speed.value)
-    SHOPPER.swing.value += ((step ? 1 : 0) - SHOPPER.swing.value) * Math.min(1, dt * 10)
-    if (step) SHOPPER.phase.value += strideTurn(SHOPPER.speed.value * dt, SHOPPER.speed.value)
+    t.current.s = Math.max(0, t.current.s - dt * PACE)
+    const { phase, swing } = figure.doing
+    figure.stride(phase + (step ? strideTurn(PACE * dt, PACE) : 0), swing + ((step ? 1 : 0) - swing) * Math.min(1, dt * 8), PACE)
     const who = t.current.who
     ;[men.current, women.current].forEach((mesh, kind) => {
       const { work } = places
       for (let i = 0; i < 6; i++) {
         const here = show && who === i && (who + (life?.day ?? 0)) % 2 === kind
         const [x, z] = work.at(-0.35 - t.current.s, 1.75), side = work.axis, dir: Pt = step ? side : [-work.out[0], -work.out[1]]
+        if (here) figure.draw(shapes[kind].gait, i)
         mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + ROAD, z, dir[0], dir[1], here ? 0.96 : 0.0001))
       }
       mesh.count = show ? who + 1 : 0
       mesh.instanceMatrix.needsUpdate = true
     })
-  })
+  }, -0.5)
   useEffect(() => {
     [men, women].forEach((r, k) => { for (let i = 0; i < 6; i++) r.current?.setColorAt(i, new Color(SHIRTS[(i * 2 + k) % 6])) })
   }, [])
-  return <>{shapes.map((g, k) => <instancedMesh key={k} ref={k ? women : men} args={[g, material, 6]} frustumCulled={false} />)}</>
+  return <>{shapes.map((g, k) => <instancedMesh key={k} ref={k ? women : men} args={[g.geometry, material, 6]} frustumCulled={false} />)}</>
 }
 
 /** Name tags over nearby places. */

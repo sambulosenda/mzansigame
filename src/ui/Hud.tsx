@@ -134,6 +134,7 @@ function Menu({ goTo, lookAtSea }: Goes) {
           <p>Surface scans and sky from <a className="underline" href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
           <p>People made with <a className="underline" href="https://static.makehumancommunity.org">MakeHuman</a> (CC0).</p>
           <p>Sounds, cut and mixed from recordings on Wikimedia Commons: {CREDITS.map((c, i) => <span key={c.page}>{i > 0 && '; '}<a className="underline" href={c.page}>{c.title}</a> by {c.by} (<LicenceLink of={c.licence} />)</span>)}.</p>
+          <p>People made with <a className="underline" href="https://static.makehumancommunity.org">MakeHuman</a> (CC0). Their movement comes from <a className="underline" href="http://mocap.cs.cmu.edu">mocap.cs.cmu.edu</a>. That database was created with funding from NSF EIA-0196217.</p>
           <p>Shop names are invented. Landmarks are simplified and not endorsed by their owners.</p>
         </div>
       </section>

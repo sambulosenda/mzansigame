@@ -127,6 +127,12 @@ The area is set in `pipeline/area.ts`. Behind a proxy, run fetch with `NODE_USE_
 
 `pipeline/people.py` makes the people in `public/people`: bodies, faces, hair and clothes from [MakeHuman](https://static.makehumancommunity.org), posed for the walk in `src/city/gait.ts` and packed into one small file and one picture. It needs MakeHuman's data folder, for example from Ubuntu's `makehuman-data` package (not committed), and Python with numpy, scipy, pillow and fast-simplification: `python3 pipeline/people.py path/to/makehuman/data`. Hats, braids, locs and natural hair are shaped in that file too. The weave and print of cloth, and curls, are drawn by the shader in `src/city/cloth.ts`, so they cost no download.
 
+### How people move
+
+Walking, running, waiting, talking, sitting, eating and working are recordings of real people from Carnegie Mellon University's motion capture library, in [Bruce Hahne's BVH version](https://github.com/meshula/cmu-mocap). `python3 pipeline/motion.py path/to/cmu-mocap/data` cuts the clips listed in that file, fits them to our bodies and writes `public/people/motion.json` (about 0.2 MB to download). The recordings themselves are not committed.
+
+`src/city/skeleton.ts` blends the clips for one person and keeps their feet from sliding, and `src/city/poses.ts` hands everyone's pose to the graphics card. To add a person, dress their shape with `manned`, give them a `Figure`, say what they are doing with `rest`, `stride` or `hands`, and call `draw` each frame. All people share the crowd material, so there is nothing else to set up. `src/city/gait.ts` only holds how long a stride is.
+
 ## How accurate it is
 
 - Streets and building outlines are OpenStreetMap's, placed to within a few centimetres of their mapped position.
@@ -145,6 +151,7 @@ Files in `public/city` are data, not code, and carry their sources' terms.
 | `ground.json`, `mountain.json` | Copernicus GLO-30, © DLR e.V. and Airbus Defence and Space GmbH, provided under COPERNICUS by the EU and ESA | Copernicus DEM licence |
 | `public/looks/aerial.jpg` | Contains modified Copernicus Sentinel data 2026 | Free with attribution |
 | Everything else in `public/looks` | [Poly Haven](https://polyhaven.com) | CC0 |
-| `public/people` | [MakeHuman](https://static.makehumancommunity.org) base mesh, faces, clothes and hair | CC0, by MakeHuman's current licence. The Debian package of version 1.1.1 describes it differently, so this is on the list for the legal check |
+| `public/people`, except `motion.json` | [MakeHuman](https://static.makehumancommunity.org) base mesh, faces, clothes and hair | CC0, by MakeHuman's current licence. The Debian package of version 1.1.1 describes it differently, so this is on the list for the legal check |
+| `public/people/motion.json` | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), created with funding from NSF EIA-0196217, converted by Bruce Hahne | Free for all uses, including in products that are sold. The recordings may not be resold by themselves |
 
 The credits screen is in the game's menu and must stay reachable.
