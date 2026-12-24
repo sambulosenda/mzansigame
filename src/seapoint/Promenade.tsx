@@ -56,9 +56,9 @@ export function Promenade({ place, assets }: { place: SeaPoint; assets: Assets }
 
   return (
     <Stage city={city} assets={assets} walks={walks}>
-      {({ mats, street }) => (
+      {(mats) => (
         <>
-          {SERVER && <Friends city={city} assets={assets} street={street} rank={spot} />}
+          {SERVER && <Friends city={city} material={mats.crowd} rank={spot} />}
           <mesh geometry={built.base} material={mats.city} receiveShadow />
           <mesh geometry={built.water} material={built.pool} receiveShadow />
           {built.tiles.map((t, i) => (
