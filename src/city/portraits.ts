@@ -108,6 +108,10 @@ const PORTRAITS: Portrait[] = [
     at: [-107, 101], height: 11, storeys: 2, gables: 1, dormers: SLATE,
     look: { ...PLAIN, sign: 6, skin: skin(0xe6d9b4, 0xf3efe6), gable: 'curved', iron: hex(0xe9e2cc), porch: { open: true, rail: 'bars', board: hex(0xe6dcc0) } },
   },
+  { // 138 Long Street, next to the mosque: stone colour, with a solid balcony on round columns.
+    at: [-122, 98], height: 10.2, storeys: 1,
+    look: { ...PLAIN, sign: 0, skin: skin(0xc9bda9, 0x9a4f24, hex(0xd9d0c0)), upper: 'casement', shopFrame: BLACK, iron: hex(0xd3c9b8), porch: { open: true, rail: 'solid', columns: true, board: hex(0xcfc4b2) } },
+  },
   { // Tyne Buildings, 140 Long Street.
     at: [-145, 142], height: 9.6, storeys: 1, wraps: true, gables: 1,
     look: { ...PLAIN, sign: 5, skin: skin(0x5a635f, 0x4a2a20), grand: true, gable: 'board', iron: hex(0x66706b), porch: { open: true, rail: 'solid', columns: true } },
@@ -127,6 +131,10 @@ const PORTRAITS: Portrait[] = [
   { // 197 Long Street, 1895.
     at: [-193, 236], height: 8.6, storeys: 1, balustrade: true,
     look: { ...PLAIN, sign: 2, skin: skin(0x7a2a26, 0xf3efe6), gable: 'pediment', porch: { columns: true, board: hex(0x8a2f2a) }, ironRoof: hex(0x9aa09e) },
+  },
+  { // Clarke's Bookshop, 199 Long Street: small blue and maroon tiles under a concrete canopy. Its upper floor is invented.
+    at: [-205, 251], storeys: 1,
+    look: { ...PLAIN, sign: 1, skin: skin(0xd9dcd8, 0x55595a), upper: 'casement', shop: 'modern', shopFrame: hex(0x4a4d4c), tiled: true, balconies: 0, canopy: true },
   },
   { // Corner of Pepper Street, 178 Long Street.
     at: [-222, 227], height: 9, storeys: 1, wraps: true, crest: weathered(hex(0x8a2f2a)),

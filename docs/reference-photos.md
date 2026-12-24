@@ -53,6 +53,8 @@ All are on Wikimedia Commons. The first table is the Long Street, Cape Town cate
 | [Windsor House Long St CT jeh.jpg](https://commons.wikimedia.org/wiki/File:Windsor_House_Long_St_CT_jeh.jpg) | Jim.henderson | CC BY-SA 4.0 | 2018-07-15 |
 | [Old YWCA Building, 78 Long Street, Cape Town.JPG](https://commons.wikimedia.org/wiki/File:Old_YWCA_Building,_78_Long_Street,_Cape_Town.JPG) | Ossewa | CC BY-SA 3.0 | 2012-09-22 |
 | [Old YWCA Building, 78 Long Street, Cape Town detail1.JPG](https://commons.wikimedia.org/wiki/File:Old_YWCA_Building,_78_Long_Street,_Cape_Town_detail1.JPG) | Ossewa | CC BY-SA 3.0 | 2012-09-22 |
+| [Noor El Hamedia Mosque corner of Long and Dorp Street.jpg](https://commons.wikimedia.org/wiki/File:Noor_El_Hamedia_Mosque_corner_of_Long_and_Dorp_Street.jpg) | Marushka2025 | CC BY-SA 4.0 | 2026-03-28 |
+| [Exterior of Clarke's Bookshop June 2026.jpg](https://commons.wikimedia.org/wiki/File:Exterior_of_Clarke%27s_Bookshop_June_2026.jpg) | Nick-D | CC BY-SA 4.0 | 2026-06-08 |
 
 ## Greenmarket Square photos
 
@@ -106,6 +108,9 @@ Found by searching Commons on 23 December 2026. Licences are as Commons listed t
 | Blue Lodge, 206-208 Long | Cape Town, Blue Lodge | Sure |
 | Carnival Court, 259 Long | Cranfords, Carnival Court (1988); Long Street (Cape Town) 2026 | Sure |
 | Three bars by Orphan Lane | Long Street 20200401 131931 and 140233 | Likely: order seen from the map tag |
+| Noor el Hamedia Mosque, Long and Dorp (`mosques.ts`) | Noor El Hamedia Mosque | Sure of the Long Street front: the map marks its minaret there. The Dorp Street side is not in the photo, so it is plain |
+| 138 Long | Noor El Hamedia Mosque | Sure of the place. Only its left end is in the photo |
+| Clarke's, 199 Long | Exterior of Clarke's Bookshop June 2026 | Sure of the shopfront and the red front beside it. The upper floor is invented |
 | Palm Tree Mosque, 185 Long (`heroes.ts`) | Palm Tree Mosque, 1988 and 2012 | Sure |
 
 Murals, lettering and shop names are not copied. Heights come from photographs where the measured height is wrong for the street front.
@@ -226,7 +231,7 @@ Houses are repainted often, so colours are of the year of the photo, mostly 2007
 
 **For someone from Bo-Kaap to check before launch**
 
-- How both mosques are shown. The plaque on the Auwal Mosque is blank, nobody can go in, and no stall stands within 30 metres. Masjid Boorhaanol Islam and Nurul Islam are plain buildings for now, without their minarets.
+- How the three mosques are shown, the Noor el Hamedia Mosque on Long Street among them. The plaques on it and on the Auwal Mosque are blank, nobody can go in, and no stall stands within 30 metres. Masjid Boorhaanol Islam and Nurul Islam are plain buildings for now, without their minarets.
 - Which house has which colour, and whether people mind their own home being recognisable.
 - Which streets are cobbled.
 - Whether there should be a call to prayer, and whether music, parties or taxi hooting should keep away from the mosques or stop at prayer times.

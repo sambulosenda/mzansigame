@@ -203,7 +203,9 @@ export function shopBay(f: Face, s0: number, s1: number, y0: number, y1: number,
     if (door && !open) f.block(h.l + 0.05, h.r - 0.05, h.b, h.b + 0.3, o - 0.03, o + 0.01, frame, 'ft', LAYER.gloss)
   }
   if (style === 'lobby') return
-  if (!door) f.block(h.l, h.r, y0, h.b, -0.05, 0.03, shade(frame, 0.8), 'ft', LAYER.gloss)
+  if (!door && skin.layer === LAYER.mosaic) f.panel(h.l, h.r, y0, h.b, 0.012, [1, 1, 1], LAYER.mosaic)
+  else if (!door) f.block(h.l, h.r, y0, h.b, -0.05, 0.03, shade(frame, 0.8), 'ft', LAYER.gloss)
+  if (skin.layer === LAYER.mosaic) return f.panel(s0, s0 + post, y0, head, 0.012, [1, 1, 1], LAYER.mosaic)
   // Pilaster with a little base and cap.
   f.block(s0 - post / 2, s0 + post, y0, head, 0, 0.07, trim, 'flr', LAYER.stucco)
   f.block(s0 - post / 2 - 0.03, s0 + post + 0.03, y0, y0 + 0.35, 0, 0.11, shade(trim, 0.85), 'flrt', LAYER.stucco)

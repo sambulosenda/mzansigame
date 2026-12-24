@@ -122,6 +122,8 @@ const HERO_NAMES: Record<string, Hero> = {
   'Mutual Heights': 'mutual', 'Auwal Masjid': 'auwal',
   'Standard Bank': 'standardBank', 'Groote Kerk': 'grooteKerk', 'Mosque Shafie': 'shafee',
 }
+/** The Noor el Hamedia Mosque, Long and Dorp Street. The map marks its minaret but doesn't name the building. */
+const NOOR: Pt = [-119, 115]
 /** The colourful streets west of Buitengracht: Rose, Chiappini, Pentz and upper Wale. */
 const BO_KAAP: Ring = ([
   [18.4167, -33.9243], [18.4189, -33.9181], [18.4148, -33.9166], [18.4118, -33.9205], [18.4130, -33.9248],
@@ -269,7 +271,7 @@ function kindOf(b: (typeof near)[number], walls: string): Kind {
 function row(b: SourceBuilding, ring: Ring, kind: Kind, w: string): BuildingRow {
   const levels = ring.map(heightAt)
   const low = Math.min(...levels), high = Math.max(...levels)
-  const hero = HEROES.indexOf(HERO_NAMES[b.name ?? ''])
+  const hero = HEROES.indexOf(inside(NOOR, ring) ? 'noor' : HERO_NAMES[b.name ?? ''])
   return {
     p: packRing(ring), g: Math.round(low * 10), h: Math.round((b.height + (high - low) / 2) * 10),
     k: KINDS.indexOf(kind), w, ...(hero >= 0 ? { hero } : {}),

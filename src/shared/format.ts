@@ -3,7 +3,7 @@ export const KINDS = ['shop', 'victorian', 'deco', 'office', 'tower', 'bokaap', 
 export type Kind = (typeof KINDS)[number]
 
 export const HEROES = [
-  'baths', 'palmMosque', 'townHouse', 'methodist', 'sendinggestig', 'lutheran', 'stGeorges', 'mutual', 'auwal', 'standardBank', 'grooteKerk', 'shafee',
+  'baths', 'palmMosque', 'townHouse', 'methodist', 'sendinggestig', 'lutheran', 'stGeorges', 'mutual', 'auwal', 'standardBank', 'grooteKerk', 'shafee', 'noor',
 ] as const
 export type Hero = (typeof HEROES)[number]
 

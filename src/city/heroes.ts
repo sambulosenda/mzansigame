@@ -70,7 +70,7 @@ export function addHero(m: Mesher, b: Building, heightAt: (x: number, z: number)
     LANDMARKS[name](m, b, heightAt, detail)
     return true
   }
-  if (name === 'auwal' || name === 'shafee') {
+  if (name === 'auwal' || name === 'shafee' || name === 'noor') {
     MOSQUES[name](m, b, heightAt, detail)
     return true
   }
