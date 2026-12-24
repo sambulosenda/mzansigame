@@ -17,7 +17,7 @@ export const BUTTON = 'min-h-12 rounded-full bg-sun px-6 font-bold text-ink shad
 
 export function LifeHud({ touch }: { touch: boolean }) {
   const life = useLife((s) => s.life)!, note = useLife((s) => s.note), dawn = useLife((s) => s.dawn), panel = useLife((s) => s.panel), canSave = useLife((s) => s.canSave), won = useLife((s) => s.won), aim = useLife((s) => s.aim)
-  const street = useGame((s) => s.street)
+  const street = useGame((s) => s.street), riding = useLife((s) => s.riding >= 0)
   const { outage, windy } = forecast(life.week, life.day)
   const news = !outage || life.time >= outage.to ? '' : life.time >= outage.from ? `Power off until ${clock(outage.to)}` : `Load-shedding ${clock(outage.from)} to ${clock(outage.to)}`
   const tasks = tasksFor(life.week, life.day), done = tasks.filter((t) => isDone(t, life.did)).length
@@ -26,7 +26,7 @@ export function LifeHud({ touch }: { touch: boolean }) {
   const rent = life.rentPaid ? 'Rent paid' : low ? `Rent ${rand(RENT)} due Sunday` : 'Rent is ready to pay'
   const today = !life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Today’s tasks, ${done} of ${tasks.length} done`} onClick={(e) => { e.currentTarget.blur(); if (useLife.getState().riding < 0) open('today') }}>Today {tasks.map((t) => <span key={t.text} aria-hidden="true" className={`size-3 rounded-full border-2 border-[#2e7d4f] ${isDone(t, life.did) ? 'bg-[#2e7d4f]' : ''}`} />)}</button>
   const events = <>{night && <span className="rounded bg-[#8c1f5c] px-2.5 py-1 text-white">{night}</span>}{news && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">{news}</span>}{windy && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">South-easter blowing</span>}</>
-  const text = aimed(goal(life), aim), lesson = !panel && !life.report && isNew(life) && <Coach touch={touch} />
+  const text = aimed(goal(life), aim), lesson = !panel && !riding && !life.report && isNew(life) && <Coach touch={touch} />
   return (
     <>
       {touch ? <PhoneTop life={life} target={panel ? '' : text} lesson={lesson}>

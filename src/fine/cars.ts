@@ -213,7 +213,7 @@ export function fineCar(shape: CarShape, moving: boolean): BufferGeometry {
 
 const inDoor = (x: number, y: number) => x < DOORWAY.front && x > DOORWAY.back && y > 0.36 && y < 2.03
 
-export function fineTaxi(): BufferGeometry {
+export function fineTaxi(empty = false): BufferGeometry {
   const m = new Mesher(), s = shell('taxi'), line = () => 1.25
   skin(m, s, 'taxi', (x, y, left) => left && inDoor(x, y))
   hollows(m, s, 'taxi', true)
@@ -235,7 +235,7 @@ export function fineTaxi(): BufferGeometry {
   mirror(m, s, 1.62, 1.24, 1.5, RUBBER)
   // Luggage rails and rain gutters.
   for (const k of [1, -1]) m.box([-0.6, 2.075, 0.79 * k], AXIS, [3.5, 0.02, 0.025], PAINT, 'fblrtu', LAYER.gloss)
-  cabin(m)
+  if (!empty) cabin(m)
   return m.build()
 }
 

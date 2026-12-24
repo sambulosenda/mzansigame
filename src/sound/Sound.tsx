@@ -127,7 +127,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
 
     // Inside the restaurant its music and talk are all around you.
     keep('song', 'goema', dining && !home && full ? 0.2 : 0, { indoors: true })
-    keep('talk', 'chatter', dining && !home ? 0.5 * full : 0, { indoors: true, rate: 0.97 })
+    keep('talk', 'diners', dining && !home ? 0.5 * full : 0, { indoors: true })
 
     let nearest = -1
     fleet.forEach((taxi, i) => {

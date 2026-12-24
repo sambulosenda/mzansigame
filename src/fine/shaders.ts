@@ -230,7 +230,10 @@ export function joinShadows() {
         float wide = ${call(0)};
         fineSun = mix( fineSun, wide > 0.0 ? ${call(1)} * smoothstep( 0.15, 0.6, wide ) : 0.0, close );
       }
+      // Inside the player's taxi, its own body would shade everything. The windows are worked out there instead.
+      #ifndef KOMBI
       if ( fineSun > 0.0 ) fineSun = min( fineSun, ${call(2)} );
+      #endif
     }
     directLight.color *= fineSun;
     RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
