@@ -20,9 +20,9 @@ import type { Pt } from '../shared/geometry'
 import { STRIDE, daytime, player } from '../store'
 import { AREAS, PHRASES, REACH, WAVE, nameOf, timeOn } from './protocol'
 import type { Person } from './protocol'
-import { shared, taxiWay, useFriends } from './shared'
+import { cartWay, shared, taxiWay, useFriends } from './shared'
 
-type Props = { city: City; assets: Assets; street: { value: Texture | null }; /** Where the taxi to the other part of the city stands. */ rank: Spot }
+type Props = { city: City; assets: Assets; street: { value: Texture | null }; /** Where the taxi to the other part of the city stands. */ rank: Spot; /** Where to stand to work at the coffee cart, in the part that has one. */ cart?: Spot }
 /** This part of the city, as the server numbers it. */
 const here = () => AREAS.indexOf(useLife.getState().area)
 
@@ -30,13 +30,18 @@ export function Friends(props: Props) {
   const people = useFriends((s) => s.people), slot = useFriends((s) => s.slot), on = useFriends((s) => s.phase === 'on' || s.phase === 'lost')
   const area = useLife((s) => AREAS.indexOf(s.area))
   if (!on) return null
-  return <><Clock {...props} /><Rank {...props} />{people.filter((p) => p.area === area || p.slot === slot).map((p) => (p.slot === slot ? <Me key="me" person={p} /> : <Friend key={p.slot} person={p} {...props} />))}</>
+  return <><Clock {...props} /><Sign {...props} spot={props.rank} seen={(s) => !s.near} />{props.cart && <Sign {...props} spot={props.cart} seen={(s) => !s.byCart} />}{people.filter((p) => p.area === area || p.slot === slot).map((p) => (p.slot === slot ? <Me key="me" person={p} /> : <Friend key={p.slot} person={p} {...props} />))}</>
 }
 
 /** Metres kept between two people, and how fast they shuffle apart. */
 const APART = 0.62, SHUFFLE = 1.4
+/** Keeps an arrow and its metres up to date. */
+function point(way: typeof taxiWay, { at }: Spot) {
+  way.bearing = Math.atan2(at[0] - player.x, player.z - at[1])
+  return (way.gap = distance(at, [player.x, player.z]))
+}
 /** Works out the moment being shown, before anything moves. */
-function Clock({ city, rank }: Props) {
+function Clock({ city, rank, cart }: Props) {
   useFrame((_, raw) => {
     const { motion } = shared
     shared.now = motion?.at(performance.now()) ?? null
@@ -44,10 +49,8 @@ function Clock({ city, rank }: Props) {
     shared.seconds = shared.now.ms / 1000
     Object.assign(daytime, timeOn(shared.now.ms))
     // Friends don't stand inside each other: everyone moves themselves out of the way.
-    const { slot, near } = useFriends.getState(), area = here(), gap = distance(rank.at, [player.x, player.z])
-    taxiWay.gap = gap
-    taxiWay.bearing = Math.atan2(rank.at[0] - player.x, player.z - rank.at[1])
-    if (gap < REACH !== near) useFriends.setState({ near: gap < REACH })
+    const { slot, near, byCart } = useFriends.getState(), area = here(), gap = point(taxiWay, rank), far = cart ? point(cartWay, cart) : Infinity
+    if (gap < REACH !== near || far < REACH !== byCart) useFriends.setState({ near: gap < REACH, byCart: far < REACH })
     for (const w of shared.now.walkers) {
       const dx = player.x - w.x, dz = player.z - w.z, gap = Math.hypot(dx, dz)
       if (w.slot === slot || w.area !== area || gap >= APART) continue
@@ -58,10 +61,10 @@ function Clock({ city, rank }: Props) {
   return null
 }
 
-/** The taxi's name over its sign. */
-function Rank({ city, rank: { at, label } }: Props) {
-  const near = useFriends((s) => s.near)
-  return near ? null : <Html position={[at[0], city.ground.heightAt(...at) + 2.9, at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}><p className="rounded bg-ink/80 px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-white">{label}</p></Html>
+/** The name over the taxi's sign or the coffee cart, until the player is there. */
+function Sign({ city, spot: { at, label }, seen }: Props & { spot: Spot; seen: (s: ReturnType<typeof useFriends.getState>) => boolean }) {
+  const working = useLife((s) => s.panel === 'coffee')
+  return !useFriends(seen) || working ? null : <Html position={[at[0], city.ground.heightAt(...at) + 2.9, at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}><p className="rounded bg-ink/80 px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-white">{label}</p></Html>
 }
 
 const WAVING = 2.4

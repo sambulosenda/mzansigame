@@ -7,6 +7,7 @@ import type { Places } from '../life/places'
 import { BAND, mallAt } from '../life/mall'
 import { gathering } from '../life/nights'
 import { fullness } from '../life/Restaurant'
+import { useFriends } from '../friends/shared'
 import { inRoom, say, useLife } from '../life/store'
 import type { Panel } from '../life/store'
 import { fleet } from '../life/taxis'
@@ -50,6 +51,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
   useEffect(() => {
     let tip = 0
     const stop = useLife.subscribe((s, was) => {
+      if (was.brewing && !s.brewing && s.panel === 'coffee') play('plate', { gain: 0.4, indoors: true })
       if (!s.life || !was.life) return clearTimeout(tip)
       const got = s.life.cash - was.life.cash
       if (got) play(got > 0 ? 'coins' : 'pay', { gain: 0.5, indoors: true })
@@ -62,7 +64,6 @@ export function Sound({ city, places }: { city: City; places: Places }) {
         if (went.moving) setTimeout(() => { if (useLife.getState().life?.trip) play('toot', { gain: 0.35, indoors: true }) }, 700)
       }
       if (went && before && went.hands.length < before.hands.length) play('coins', { gain: 0.4, indoors: true })
-      if (was.brewing && !s.brewing && s.panel === 'coffee') play('plate', { gain: 0.4, indoors: true })
       // The tip is counted just after the machine stops, as a change of its own.
       const tips = s.life.bar?.tips ?? []
       if (tips.length > (was.life.bar?.tips.length ?? 0) && tips[tips.length - 1] > 0) tip = window.setTimeout(() => play('coins', { gain: 0.35, indoors: true }), 350)
@@ -73,7 +74,9 @@ export function Sound({ city, places }: { city: City; places: Places }) {
         if (s.life.week === 1) say('Boom! That’s the noon gun on Signal Hill.')
       }
     })
-    return () => { clearTimeout(tip); stop() }
+    // With friends, tips come from the street rather than a life.
+    const off = useFriends.subscribe((s, was) => { if (s.served !== was.served && s.served?.tip) tip = window.setTimeout(() => play('coins', { gain: 0.35, indoors: true }), 350) })
+    return () => { clearTimeout(tip); stop(); off() }
   }, [city])
 
   useFrame((_, raw) => {

@@ -71,7 +71,7 @@ VITE_PLAY_LINK=https://your-game.example npx vite build
 
 ## Playing with friends
 
-Up to eight people on one street with a private link. They see each other walk, run, wave and use ready-made phrases, with the same time, weather, taxis and passers-by. They can take the taxi to Sea Point together: it stands at Long and Castle, waits a minute for others (`WAITS` in `src/friends/protocol.ts`), and leaves sooner if everyone is in or someone taps Go now. The server also runs shifts at the coffee cart (`cart` in `server/street.ts`): it picks the orders and works out the tips, and what each person earned that day is only for comparing, never saved. There is no typing, no real or saved money and no accounts. It is off unless the build is told where its server is, so the one-player game doesn't change.
+Up to eight people on one street with a private link. They see each other walk, run, wave and use ready-made phrases, with the same time, weather, taxis and passers-by. They can take the taxi to Sea Point together: it stands at Long and Castle, waits a minute for others (`WAITS` in `src/friends/protocol.ts`), and leaves sooner if everyone is in or someone taps Go now. They can work at the coffee cart side by side (`src/ui/Cart.tsx`), each with their own customers, and the list of who is here shows what everyone earned that day. The server runs those shifts (`cart` in `server/street.ts`): it picks the orders and works out the tips, and what each person earned that day is only for comparing, never saved. There is no typing, no real or saved money and no accounts. It is off unless the build is told where its server is, so the one-player game doesn't change.
 
 ```sh
 npm run friends:server                       # the server, on port 2567
