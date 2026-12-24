@@ -128,7 +128,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
 
     // Inside the restaurant its music and talk are all around you.
     keep('song', 'goema', dining && !home && full ? 0.2 : 0, { indoors: true })
-    keep('talk', 'chatter', dining && !home ? 0.5 * full : 0, { indoors: true, rate: 0.97 })
+    keep('talk', 'diners', dining && !home ? 0.5 * full : 0, { indoors: true })
 
     keep('far', 'engine', useLife.getState().far ? 0.7 : 0, { at: above(farTaxi.x, farTaxi.z, 0.8), near: 5, fade: 1.5, rate: 0.8 })?.rate(0.8 + farTaxi.speed * 0.085)
     all.get('far')?.move(above(farTaxi.x, farTaxi.z, 0.8))
