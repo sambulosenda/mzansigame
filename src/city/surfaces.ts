@@ -5,7 +5,7 @@ import type { Texture } from 'three'
 import type { Look, LookName } from '../shared/looks'
 import { paintPlates } from './plates'
 
-const PAINTED = ['signsA', 'signsB', 'plates', 'stripes'] as const
+const PAINTED = ['signsA', 'signsB', 'plates', 'stripes', 'mosaic'] as const
 type Painted = (typeof PAINTED)[number]
 /** Surfaces made in the shader, with no scan behind them. `person` reads the sheet of faces and clothes. `glow` is flat by day and shines after dark. */
 const SHADED = { person: 39, plain: 40, gloss: 41, metal: 42, glass: 43, shopGlass: 44, sashRow: 45, officeRow: 46, curtainRow: 47, shopRow: 48, glow: 49 } as const
@@ -84,6 +84,16 @@ export async function loadSurfaces(size: number, file: (name: string) => string,
       c.fillRect(0, 0, size, size)
       c.fillStyle = '#e9dfc9'
       for (let x = 0; x < 4; x++) c.fillRect((x * size) / 4, 0, size / 8, size)
+    } else if (name === 'mosaic') {
+      // A metre of small upright tiles, pale blue and off-white with a scatter of maroon.
+      c.fillStyle = '#8f9496'
+      c.fillRect(0, 0, size, size)
+      const cols = 40, rows = 18, w = size / cols, h = size / rows
+      for (let i = 0; i < cols * rows; i++) {
+        const dice = (Math.imul(i + 7, 2654435761) >>> 0) / 4294967296
+        c.fillStyle = dice < 0.16 ? '#6e2f3c' : dice < 0.55 ? '#a9c3cf' : dice < 0.75 ? '#8fb0c0' : '#d3d6d2'
+        c.fillRect((i % cols) * w + w * 0.08, Math.floor(i / cols) * h + h * 0.04, w * 0.84, h * 0.92)
+      }
     } else if (name === 'plates') paintPlates(c, size)
     else paintSigns(c, size, k * 4)
     store(colour, LOOK_NAMES.length + k)
