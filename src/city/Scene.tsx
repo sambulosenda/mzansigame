@@ -10,6 +10,8 @@ import { STRIDE, daytime, player, useGame, view } from '../store'
 import type { Pt } from '../shared/geometry'
 import type { Assets } from './assets'
 import { buildBuildings, seeded } from './buildings'
+import type { NearTile } from './buildings'
+import { finish as extras } from './finish'
 import type { City } from './data'
 import { coarse } from './coarse'
 import { cityMaterial, laceMaterial, leafMaterial } from './materials'
@@ -52,6 +54,8 @@ export function Stage({ city, assets, walks, children }: { city: City; assets: A
   const mats = useMemo(() => materials(assets, street, !!city.away), [assets, street, city])
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats])
   const all = useRef<Group>(null)
+  // Computers can have more light and finer shadows. Long Street only, for now.
+  const fine = useGame((s) => s.fine) && !city.away && extras.parts
   // Hands the graphics memory back when the player leaves for another part of the city.
   useLayoutEffect(() => { const g = all.current; return () => g?.traverse((o) => { if ('geometry' in o) (o as Mesh).geometry.dispose() }) }, [])
 
@@ -73,8 +77,8 @@ export function Stage({ city, assets, walks, children }: { city: City; assets: A
       <People city={city} walks={walks} material={mats.crowd} plain={assets.phone ? 16 : 28} />
       <Body material={mats.player} />
       <RobotLights city={city} lamps={SKY.lamps} />
-      <Mirror street={street} size={assets.phone ? 128 : 256} />
-      <Post phone={assets.phone} />
+      <Mirror street={street} size={assets.phone ? 128 : fine ? 512 : 256} />
+      {fine ? <fine.Look city={city} assets={assets} near={meshes.near} ground={[...meshes.streets.base, ...meshes.streets.top]} fixtures={meshes.fixtures} street={street} /> : <Post phone={assets.phone} />}
     </group>
   )
 }
@@ -109,8 +113,6 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
   )
 }
 
-type NearTile = ReturnType<typeof buildBuildings>['near'][number]
-
 /** At most one tile a frame is built in full, so walking stays smooth; the first frames build all at once. */
 const building = { frame: -1, warm: 0 }
 
@@ -140,6 +142,8 @@ function Tile({ tile, city, solid, lace, reach }: { tile: NearTile; city: City; 
     ref.current.geometry = f ? f.solid : tile.away
     trim.current.visible = !!f?.lace
     if (f?.lace) trim.current.geometry = f.lace
+    tile.now.shown = f?.solid ?? tile.away
+    tile.now.lace = f?.lace ?? null
   }, -0.5)
   return (
     <>
@@ -224,6 +228,7 @@ function Mirror({ street, size }: { street: { value: Texture | null }; size: num
       eye.position.set(player.x, player.y + 2.6, player.z)
       if (shots.current < 2 || jumped) {
         eye.update(gl, scene)
+        eye.renderTarget.texture.userData.from = eye.position
         street.value = eye.renderTarget.texture
         shots.current++
         return
@@ -239,6 +244,7 @@ function Mirror({ street, size }: { street: { value: Texture | null }; size: num
     gl.setRenderTarget(before)
     texture.generateMipmaps = true
     if (k < 5) return
+    texture.userData.from = eye.position
     street.value = texture
     shots.current++
   }, 0.5)

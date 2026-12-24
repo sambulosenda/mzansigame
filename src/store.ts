@@ -14,11 +14,15 @@ type State = {
   photo: boolean
   /** Timing how smoothly the game runs on this device. */
   testing: boolean
+  /** The high-quality look, on computers that can keep up with it. */
+  fine: boolean
+  /** Shows the street just after rain, in the high-quality look. */
+  rain: boolean
   set: (patch: Partial<Omit<State, 'set'>>) => void
 }
 
 export const useGame = create<State>((set) => ({
-  started: false, menu: false, stats: false, bare: false, hidden: false, photo: false, testing: false, street: '',
+  started: false, menu: false, stats: false, bare: false, hidden: false, photo: false, testing: false, fine: false, rain: false, street: '',
   set,
 }))
 

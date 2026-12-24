@@ -64,6 +64,14 @@ The camera button turns the view round to the player. The picture is drawn sharp
 VITE_PLAY_LINK=https://your-game.example npx vite build
 ```
 
+## The high-quality look
+
+Computers get a richer picture on Long Street and the streets around it: light that bounces off walls and road, a sharp shadow round the player, reflections of the street in glass and puddles, wear and dirt, rounder cars, and a film-like finish. It lives in `src/fine`, which phones never download, and plugs into the street through `src/city/finish.ts`. Every shader change sits behind `FINE`, so phones draw exactly what they did before.
+
+- **Menu**: "High-quality look" and "Street just after rain" on computers. `?look=plain` starts without it, `?rain` starts wet.
+- **Slow computers**: `src/fine/Pace.tsx` lowers the resolution after four slow seconds in a row, then leaves out the lit air and on-screen reflections, then goes back to the ordinary look.
+- **Where**: every part of town except Sea Point, which keeps the ordinary look for now.
+
 ## Testing a phone
 
 "Test my phone" in the menu runs up Long Street for 30 seconds and times every frame (`src/player/Trial.tsx`). It shows a plain result and asks three questions (`src/ui/PhoneTest.tsx`), then writes a message the player can send on WhatsApp or copy (`src/ui/verdict.ts`). Nothing is stored or sent by the game. Smooth means 45 frames a second or more with hardly any late ones; okay means 25 or more.
