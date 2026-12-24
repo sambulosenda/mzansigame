@@ -9,6 +9,7 @@ import { VIEWPOINTS } from '../viewpoints'
 import type { Viewpoint } from '../viewpoints'
 import { BEDTIME, FARE, RENT, STALL, clock, rand } from '../life/rules'
 import { aboard, leave, tripOf, useLife } from '../life/store'
+import { newBackCode } from '../friends/life'
 import { SERVER, useFriends } from '../friends/shared'
 import { FriendsHud } from './FriendsHud'
 import { Hands } from './Hands'
@@ -98,6 +99,7 @@ function Menu({ goTo, lookAtSea }: Goes) {
           <button className="h-12 rounded-full bg-ink px-5 font-bold text-white" onClick={close} autoFocus>Close</button>
         </div>
 
+        {friends && <BackCode />}
         <label className="mt-4 flex h-12 items-center gap-3">
           <input type="checkbox" className="size-5 accent-sea" checked={sound} onChange={(e) => { setSound(e.target.checked); setHeard(e.target.checked) }} />
           Sound
@@ -159,6 +161,26 @@ function Menu({ goTo, lookAtSea }: Goes) {
           <p>Shop names are invented. Landmarks are simplified and not endorsed by their owners.</p>
         </div>
       </section>
+    </div>
+  )
+}
+
+/** The code that brings this life to another phone. Only its fingerprint is kept, so it is made anew each time someone asks. */
+function BackCode() {
+  const purse = useFriends((s) => s.purse), [code, setCode] = useState(''), [state, setState] = useState<'' | 'asking' | 'failed' | 'copied'>('')
+  if (!purse) return null
+  const ask = async () => { setState('asking'); const c = await newBackCode(); setCode(c ?? ''); setState(c ? '' : 'failed') }
+  const copy = () => navigator.clipboard?.writeText(code).then(() => setState('copied'), () => {})
+  return (
+    <div className="mt-4 rounded-xl bg-slate-100 p-4">
+      <h3 className="font-extrabold">Play on another phone</h3>
+      {code
+        ? <><p className="mt-2 text-2xl font-extrabold tracking-wide whitespace-nowrap select-text">{code}</p>
+          <p className="mt-1 text-sm">Keep it somewhere safe. Anyone who has it can play as you and spend your money. An older code no longer works.</p>
+          <button className="mt-3 h-12 w-full rounded-lg bg-ink font-semibold text-white" onClick={copy}>{state === 'copied' ? 'Copied' : 'Copy the code'}</button></>
+        : <><p className="mt-1 text-sm">A come-back code brings this life and its money to another phone, or back to this one if your browser forgets you.</p>
+          <button className="mt-3 h-12 w-full rounded-lg bg-ink font-semibold text-white disabled:opacity-60" disabled={state === 'asking'} onClick={() => void ask()}>Get a come-back code</button>
+          {state === 'failed' && <p role="alert" className="mt-2 text-sm font-semibold">That didn’t get through. Try again in a moment.</p>}</>}
     </div>
   )
 }

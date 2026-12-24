@@ -29,7 +29,7 @@ const SHOWN = 9000
 const ROUND = 'pointer-events-auto min-h-12 rounded-full px-5 font-bold shadow-md'
 
 export function FriendsHud({ touch }: { touch: boolean }) {
-  const { people, slot, phase, code, leaves, near, by, bar, served, shift, rounds, done } = useFriends(), panel = useLife((s) => s.panel), joint = useLife((s) => s.joint), working = !!panel, note = useLife((s) => s.note), [listed, setListed] = useState(() => !touch), menu = useGame((s) => s.menu), street = useGame((s) => s.street)
+  const { people, slot, phase, code, leaves, near, by, bar, served, shift, rounds, done, purse } = useFriends(), panel = useLife((s) => s.panel), joint = useLife((s) => s.joint), working = !!panel, note = useLife((s) => s.note), [listed, setListed] = useState(() => !touch), menu = useGame((s) => s.menu), street = useGame((s) => s.street)
   const [talking, setTalking] = useState(false), [copied, setCopied] = useState<'' | 'yes' | 'no'>(''), [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
   useEffect(() => { if (copied !== 'yes') return; const t = setTimeout(() => setCopied(''), 2500); return () => clearTimeout(t) }, [copied])
@@ -65,6 +65,7 @@ export function FriendsHud({ touch }: { touch: boolean }) {
         <div className={`w-fit max-w-full rounded-xl text-white ${small ? 'bg-ink/70 px-3' : 'bg-ink/80 px-4 py-3 shadow-md'}`}>
           <p className="flex flex-wrap items-baseline gap-x-4 tabular-nums">
             <span className="font-extrabold">{day?.slice(0, 3)} {clock(daytime.minutes)}</span>
+            {purse && <span className="font-extrabold" aria-label={`You have ${rand(purse.cash)}`}>{rand(purse.cash)}</span>}
             <button className={`pointer-events-auto ${small ? 'min-h-11' : '-my-3 min-h-12'} text-sm font-semibold underline underline-offset-4`} aria-expanded={listed} onClick={(e) => { e.currentTarget.blur(); setListed(!listed) }}>{people.length} of 8 here</button>
           </p>
           {listed && <ul className="mt-1 text-sm">
@@ -123,13 +124,20 @@ function Way({ text, far }: { text: string; far: boolean }) {
 /** Everyone's earnings on the street's day so far, most first. */
 function Today({ people, slot }: { people: Person[]; slot: number }) {
   const some = people.filter((p) => p.earned > 0).sort((a, b) => b.earned - a.earned)
-  if (people.length < 2) return null
+  if (people.length < 2) return <Safe />
   return (
     <>
+      <Safe />
       <h3 className="mt-4 font-extrabold">Earned today</h3>
       <ol className="mt-1 max-h-36 overflow-y-auto">{some.map((p) => <li key={p.slot} className={`flex justify-between gap-4 py-0.5 ${p.slot === slot ? 'font-bold' : ''}`}><span>{nameOf(p.nick)}{p.slot === slot && ' (you)'}</span><span className="tabular-nums">{rand(p.earned)}</span></li>)}</ol>
     </>
   )
+}
+/** Whether the pay is safely written down, and what the player has now. Nothing where money isn't kept. */
+function Safe() {
+  const { purse, keeping } = useFriends()
+  if (!purse) return keeping === 'down' ? <p className="mt-3 text-slate-600">Saving isn’t working right now, so this won’t be kept.</p> : null
+  return <p role="status" className="mt-3 font-semibold">{purse.saving ? 'Saving your pay…' : <>Saved. You now have <span className="tabular-nums">{rand(purse.cash)}</span>.</>}</p>
 }
 /** Where to earn money, under the list of who is here. */
 function WorkWay({ at }: { at: Work }) {

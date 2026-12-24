@@ -21,10 +21,10 @@ const MOOD = 60
 /** A taxi closer to the stop than this has no room to pull in. */
 const BRAKES = 35
 
-type Worker = { slot: number; area: number; aboard: boolean; bar: unknown; shift: unknown; paid: number; x: number; z: number; facing: number; speed: number; room: number }
+type Worker = { slot: number; area: number; aboard: boolean; bar: unknown; shift: unknown; x: number; z: number; facing: number; speed: number; room: number }
 type Running = Round & { trip: Trip | null; /** Stops in a row that nobody did anything. */ idle: number; busy: boolean; called: number }
 
-export function createRounds({ loop, spot }: Pick<Places, 'loop' | 'spot'>, taxis: Taxi[], players: Map<number, Worker>, now: () => number, random: () => number) {
+export function createRounds({ loop, spot }: Pick<Places, 'loop' | 'spot'>, taxis: Taxi[], players: Map<number, Worker>, now: () => number, random: () => number, credit: (slot: number, amount: number) => void) {
   const running = new Map<number, Running>(), heading = new Map<number, number>()
   let news: RoundNews[] = []
 
@@ -56,7 +56,7 @@ export function createRounds({ loop, spot }: Pick<Places, 'loop' | 'spot'>, taxi
       const p = players.get(slot), pay = made(r, slot), n = r.crew.findIndex((c) => c.slot === slot)
       if (!p) return []
       const put: Put = { area: 0, at: [stop.wait[0] - at.dx * n * 0.9, stop.wait[1] - at.dz * n * 0.9], facing: Math.atan2(at.dx, -at.dz) }
-      p.paid += pay
+      credit(slot, pay)
       Object.assign(p, { x: put.at[0], z: put.at[1], facing: put.facing, speed: 0, room: 6 })
       return [{ slot, pay, carried: trip.carried, ...put }]
     })

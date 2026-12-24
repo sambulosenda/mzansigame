@@ -5,7 +5,7 @@ import type { Motion } from './motion'
 import type { Piece } from './pieces'
 import type { Bar } from '../life/coffee'
 import type { Pt } from '../shared/geometry'
-import type { Frame, Job, Nick, Person, Round, Selling, Served } from './protocol'
+import type { Frame, Job, LifeNow, Nick, Person, Purse, Round, Selling, Served } from './protocol'
 
 /** Changes every frame, so it lives outside React. `now` is the moment being drawn. */
 export const shared: { motion: Motion | null; now: Frame | null; /** The street's clock in seconds, for anything that keeps time. */ seconds: number; /** Metres round the taxis' loop and the cars', set by the 3D world. */ lengths: [number, number]; /** Where people wait at each taxi stop, set there too. */ waits: Pt[]
@@ -45,8 +45,13 @@ type State = {
   /** The last thing each person said, by their slot. `text` is what a gaatjie shouts. */
   said: Record<number, { what: number; text?: string; id: number }>
   error: string
+  /** The server keeps lives, or doesn't, or should but can't be reached for it. */
+  keeping: 'no' | 'yes' | 'down'
+  /** The life this browser has the key to, as last heard, and what the player has while they are on a street. */
+  life: Pick<LifeNow, 'cash'> | null
+  purse: Purse | null
 }
-export const useFriends = create<State>(() => ({ phase: 'off', code: '', slot: -1, people: [], leaves: [0, 0], near: false, by: null, bar: null, served: null, shift: null, rounds: [], done: null, said: {}, error: '' }))
+export const useFriends = create<State>(() => ({ phase: 'off', code: '', slot: -1, people: [], leaves: [0, 0], near: false, by: null, bar: null, served: null, shift: null, rounds: [], done: null, said: {}, error: '', keeping: 'down', life: null, purse: null }))
 
 /** Where the server is. Empty, as in the one-player build, leaves the whole feature out. `/` means the address the game itself came from. */
 const SET: string = import.meta.env.VITE_FRIENDS_SERVER ?? ''

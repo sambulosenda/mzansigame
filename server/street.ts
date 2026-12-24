@@ -8,7 +8,7 @@ import type { Bar, Cup } from '../src/life/coffee'
 import { openShift, sell, shiftOver, shiftPay } from '../src/life/rules'
 import type { Shift } from '../src/life/rules'
 import { FIRST, GOES, LAST, MOST, PHRASES, REACH, WAITS, WAVE, pack, timeOn } from '../src/friends/protocol'
-import type { AtCart, AtStall, Company, JoinAsk, Person, Selling, Served, Sold } from '../src/friends/protocol'
+import type { AtCart, AtStall, Company, JoinAsk, Job, Person, Selling, Served, Sold } from '../src/friends/protocol'
 import { createLeft } from './loose'
 import { createRounds } from './rounds'
 import { THINGS, tidy } from '../src/life/things'
@@ -23,6 +23,8 @@ const MOOD = 60, QUICKEST = 1500, READS = 400
 
 type Player = Omit<Person, 'job' | 'earned'> & { bar: Bar | null; shift: Shift | null; /** Paid out so far today. */ paid: number; handed: number; x: number; z: number; facing: number; speed: number; /** Metres they may still move. */ room: number; spoke: number }
 type Bounds = { x0: number; x1: number; z0: number; z1: number }
+/** Money somebody has just made. */
+export type Earning = { slot: number; job: Job; amount: number }
 /** A part of the city: its edges, and where the taxi to the other part stands. */
 export type Part = Bounds & { rank: { at: Pt; face: Pt } }
 
@@ -49,9 +51,17 @@ export function readAsk(ask: Partial<JoinAsk> | undefined): Pick<Person, 'nick' 
 export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, parts: Part[], random = Math.random) {
   const taxis = startTaxis(loop), cars = startCars(loop), players = new Map<number, Player>()
   const lengths: [number, number] = [loop.path.length, loop.cars.path.length]
-  let ms = 0, owed = 0, changed = true, tidied = 0
+  let ms = 0, owed = 0, changed = true, tidied = 0, earnings: Earning[] = []
+  /** The only place anyone is paid. */
+  const credit = (slot: number, job: Job, amount: number) => {
+    const p = players.get(slot)
+    if (!p || amount <= 0) return
+    p.paid += amount
+    earnings.push({ slot, job, amount })
+    changed = true
+  }
   const left = createLeft(players)
-  const rounds = createRounds({ loop, spot }, taxis, players, () => ms, random)
+  const rounds = createRounds({ loop, spot }, taxis, players, () => ms, random, (slot, amount) => credit(slot, 'taxi', amount))
   /** When each part's taxi leaves, or 0. */
   const leaves = parts.map(() => 0)
   const stuck = { taxis: new Array<boolean>(TAXIS).fill(false), cars: new Array<boolean>(CARS).fill(false) }
@@ -111,6 +121,8 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
     news() { const was = changed; changed = false; return was },
     /** What has happened in the taxis friends are working since this was last asked. */
     heard() { const all = rounds.news(); if (all.length) changed = true; return all },
+    /** What people were paid since this was last asked. */
+    earnings() { const all = earnings; earnings = []; return all },
     get: (slot: number) => players.get(slot),
     /** What a player says about loose things and their own fall, checked, for the others in that part of the city. */
     things: (slot: number, bytes: unknown) => left.tell(slot, bytes, ms),
@@ -135,6 +147,8 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
     },
     leave(slot: number) {
       const p = players.get(slot)
+      // They keep what they have made so far, as if they had stopped.
+      if (p) { credit(slot, 'cart', add(p.bar?.tips)); credit(slot, 'stall', add(p.shift?.sales)); credit(slot, 'taxi', rounds.earned(slot)) }
       rounds.leave(slot, true)
       if (players.delete(slot) && p) plan(p.area)
     },
@@ -163,7 +177,7 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
       const { bar } = p
       if (!bar) return null
       const tips = add(bar.tips)
-      if (what === 'stop') { p.bar = null; p.paid += tips; changed = true; return { bar: null, pay: tips } }
+      if (what === 'stop') { p.bar = null; credit(slot, 'cart', tips); changed = true; return { bar: null, pay: tips } }
       const ask = readCup(what)
       if (!ask || ms - p.handed < QUICKEST) return null
       p.handed = ms
@@ -175,7 +189,7 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
       if (!barOver(next)) { p.bar = next; return { bar: next, made, tip } }
       const pay = barPay(next)
       p.bar = null
-      p.paid += pay
+      credit(slot, 'cart', pay)
       return { bar: null, made, tip, pay }
     },
     /** A shift at the market stall. The customers are made up here, and how much they would pay never leaves. Null when there is nothing to answer. */
@@ -189,7 +203,7 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
       }
       const { shift } = p
       if (!shift) return null
-      const end = (pay: number) => { p.shift = null; p.paid += pay; changed = true; return { shift: null, pay } }
+      const end = (pay: number) => { p.shift = null; credit(slot, 'stall', pay); changed = true; return { shift: null, pay } }
       if (what === 'stop') return end(add(shift.sales))
       const say = (what as { say?: unknown } | null)?.say
       if ((say !== 'take' && say !== 'middle' && say !== 'hold') || ms - p.handed < READS) return null

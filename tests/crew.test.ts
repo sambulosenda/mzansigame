@@ -172,3 +172,19 @@ it('stands the crew by the door, clear of whoever gets in', () => {
   for (let n = 0; n < CREW; n++) { const [along, out] = beside(n); expect(along).toBeGreaterThan(DOORWAY.front + 0.4); expect(out).toBeGreaterThan(1.2); if (n) expect(along - beside(n - 1)[0]).toBeGreaterThan(0.62) }
   expect(stopAt(ROUND)).toBe(stopAt(0))
 })
+
+it('pays each job once, and pays people who leave halfway what they have made', () => {
+  const s = open(2, 'stall')
+  s.stall(0, 'start'); s.stall(1, 'start')
+  let pay = 0
+  while (s.get(0)!.shift) { pause(s, 1); pay = s.stall(0, { say: 'take' })!.pay ?? 0 }
+  expect(s.earnings()).toEqual([{ slot: 0, job: 'stall', amount: pay }])
+  expect(s.earnings()).toEqual([])
+  const cut = s.stall(1, { say: 'take' })!.shift!.sales[0]
+  s.leave(1)
+  s.leave(1)
+  expect(s.earnings()).toEqual([{ slot: 1, job: 'stall', amount: cut }])
+  // Nothing made, nothing paid.
+  s.leave(0)
+  expect(s.earnings()).toEqual([])
+})

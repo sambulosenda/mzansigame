@@ -8,7 +8,7 @@ import { CARS, TAXIS } from '../life/taxis'
 
 export const ROOM = 'street', MOST = 8
 /** Goes up whenever a page from before could no longer follow what the server says. Such a page is asked to refresh. */
-export const VERSION = 6
+export const VERSION = 7
 /** The parts of the city a shared street reaches, in the order they are numbered in what is sent. */
 export const AREAS = ['town', 'seapoint'] as const
 /** A taxi to the other part leaves this long after the first person gets in, or this soon once everyone is in or someone says go. In milliseconds. */
@@ -49,14 +49,18 @@ export const PHRASES = [
 /** Sent in place of a phrase. */
 export const WAVE = -1
 
-export type Person = { slot: number; nick: Nick; outfit: Outfit; self: Self; /** Their connection dropped and may come back. */ away: boolean; /** Which part of the city, as a number in `AREAS`. */ area: number; /** Sitting in the taxi to the other part. */ aboard: boolean; /** What they are working at, if anything. */ job: Job | null; /** Rand made on the street's day so far, a shift still going included. Only for comparing: it is never saved. */ earned: number }
+export type Person = { slot: number; nick: Nick; outfit: Outfit; self: Self; /** Their connection dropped and may come back. */ away: boolean; /** Which part of the city, as a number in `AREAS`. */ area: number; /** Sitting in the taxi to the other part. */ aboard: boolean; /** What they are working at, if anything. */ job: Job | null; /** Rand made on the street's day so far, a shift still going included. Only for comparing: what they have is in their `Purse`. */ earned: number }
 export type JoinAsk = { version: number; code: string; nick: Nick; outfit: Outfit; self: Self }
 export type Job = 'cart' | 'stall' | 'taxi'
+/** What a player has, told to them alone. `saving` is true until the last of their pay is safely written down. */
+export type Purse = { cash: number; saving: boolean }
+/** What the server answers about the life a browser has the key to. `elsewhere` is true when they last played with another browser. */
+export type LifeNow = { cash: number; look: Pick<Person, 'nick' | 'outfit' | 'self'>; elsewhere: boolean }
 /** Everyone on the street, when each part's taxi leaves by the street's clock, or 0 while it is empty, and the taxis with friends working in them. */
 export type Company = { people: Person[]; leaves: number[]; rounds: Round[] }
 /** Where a player now stands: when they join, come back or step out of the taxi. */
 export type Put = { area: number; at: [number, number]; facing: number }
-export type Welcome = Put & Company & { slot: number; bar: Bar | null; shift: Selling | null }
+export type Welcome = Put & Company & { slot: number; bar: Bar | null; shift: Selling | null; /** Null when what they earn can't be kept. */ purse: Purse | null }
 /** What a player asks at the coffee cart: to begin, to stop early and keep the tips, or to hand over a cup with the dial stopped at `at`. */
 export type AtCart = 'start' | 'stop' | { cup: Cup; at: number }
 /** The answer, to that player only. `bar` is null once the shift is over, and `pay` is then what it came to. */

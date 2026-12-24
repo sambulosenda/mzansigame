@@ -5,17 +5,18 @@ import { stopAt } from '../life/places'
 import { alight, boarded, calledText, changeText, crowd, haggleText, leave as leaveLife, lookOf, move, say as note, shoutFor, stopText, useLife, world } from '../life/store'
 import { answer } from '../life/coffee'
 import { STRIDE, daytime, input, player, useGame, view } from '../store'
+import { startLife } from './life'
 import { createMotion } from './motion'
 import { createBodies } from './bodies'
 import { unpackBody, unpackPieces } from './pieces'
 import { AREAS, CODE, RATE, ROOM, VERSION, WAVE, nameOf, packMe, unpack } from './protocol'
-import type { AtCart, AtStall, AtTaxi, Company, JoinAsk, Nick, Put, Round, RoundNews, Said, Served, Sold, Welcome } from './protocol'
+import type { AtCart, AtStall, AtTaxi, Company, JoinAsk, Nick, Purse, Put, Round, RoundNews, Said, Served, Sold, Welcome } from './protocol'
 import { SERVER, shared, useFriends } from './shared'
 
 const get = useFriends.getState, set = useFriends.setState
 const WORDS: Record<number, string> = {
   4103: 'This street is full. Eight people can be on it at once.', 4104: 'Every street is busy. Try again in a few minutes.', 4105: 'That link isn’t right. Ask your friend to send it again.',
-  4106: 'The game has been updated. Refresh this page, then join again.',
+  4106: 'The game has been updated. Refresh this page, then join again.', 4107: 'You carried on with this life in another tab or on another phone, so it stopped here.',
 }
 let room: Room | null = null, timer = 0, ids = 0
 
@@ -24,6 +25,8 @@ export async function join(code: string, nick: Nick) {
   if (!CODE.test(code)) return set({ error: WORDS[4105] })
   set({ phase: 'joining', code, error: '', people: [], said: {} })
   const { outfit, self } = lookOf(), ask: JoinAsk = { version: VERSION, code, nick, outfit, self }
+  // Without a life they can still play, but nothing they earn is kept.
+  await startLife({ nick, outfit, self })
   try {
     room = await new Client(SERVER).joinOrCreate(ROOM, ask)
   } catch (e) {
@@ -42,6 +45,7 @@ export async function join(code: string, nick: Nick) {
   // Places are used again, so what someone said goes when they do.
   on('company', ({ people, leaves, rounds }: Company) => { set({ people, leaves, rounds, said: Object.fromEntries(Object.entries(get().said).filter(([slot]) => people.some((p) => p.slot === +slot))) }); seat(); ride() })
   on('round', heard)
+  on('purse', (purse: Purse) => set({ purse, life: { cash: purse.cash } }))
   on('said', ({ slot, what }: Said) => set({ said: { ...get().said, [slot]: { what, id: ++ids } } }))
   on('served', (s: Served) => {
     const before = get().bar
@@ -65,7 +69,8 @@ export async function join(code: string, nick: Nick) {
     shared.pieces.forEach((p) => p.clear())
     shared.fresh = true
     shared.send = (type, bytes) => { if (room === mine && get().phase === 'on') mine.sendBytes(type, bytes) }
-    set({ slot: w.slot, people: w.people, leaves: w.leaves, rounds: w.rounds, bar: w.bar, shift: w.shift })
+    set({ slot: w.slot, people: w.people, leaves: w.leaves, rounds: w.rounds, bar: w.bar, shift: w.shift, purse: w.purse })
+    if (!entered && !w.purse && get().keeping !== 'no') { set({ keeping: 'down' }); note('Saving isn’t working right now. What you earn on this visit won’t be kept.') }
     set({ phase: 'on' })
     // The line may have dropped in the middle of a shift, or of an answer about one.
     if (w.bar || !get().served?.pay) work('coffee', !!w.bar)
@@ -84,7 +89,7 @@ export async function join(code: string, nick: Nick) {
   })
   mine.onDrop(() => set({ phase: 'lost' }))
   mine.onReconnect(() => { motion.clear(); mine.send('ready') })
-  mine.onLeave(() => { if (room === mine) end('The connection to the street was lost.') })
+  mine.onLeave((code) => { if (room === mine) end(WORDS[code] ?? 'The connection to the street was lost.') })
   mine.send('ready')
 }
 
@@ -255,7 +260,7 @@ function end(error: string) {
   shared.motion = shared.now = shared.send = null
   shared.bodies = createBodies()
   shared.pieces.forEach((p) => p.clear())
-  set({ phase: 'off', people: [], leaves: [0, 0], near: false, by: null, bar: null, served: null, shift: null, rounds: [], done: null, said: {}, slot: -1, error })
+  set({ phase: 'off', people: [], leaves: [0, 0], near: false, by: null, bar: null, served: null, shift: null, rounds: [], done: null, said: {}, slot: -1, purse: null, error })
   leaveLife()
   daytime.reset()
 }

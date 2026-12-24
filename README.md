@@ -86,7 +86,7 @@ Computers get a richer picture on Long Street and the streets around it: light t
 
 ## Playing with friends
 
-Up to eight people on one street with a private link. They see each other walk, run, wave and use ready-made phrases, with the same time, weather, taxis and passers-by. They can take the taxi to Sea Point together: it stands at Long and Castle, waits a minute for others (`WAITS` in `src/friends/protocol.ts`), and leaves sooner if everyone is in or someone taps Go now. They can work at the coffee cart side by side (`src/ui/Cart.tsx`), each with their own customers, and the list of who is here shows what everyone earned that day. They can sell at Auntie Joy's stall the same way (`src/ui/Selling.tsx`), and up to four can work one taxi round together (`src/ui/Fares.tsx`): anyone calls for passengers or tells the driver to go, the fares are shared out between them, and everyone earns the same share, less any extra change they gave out. The driver goes on by himself if a crew stands at a stop too long, so the taxis behind aren't stuck. The server runs all of this (`cart` and `stall` in `server/street.ts`, and `server/rounds.ts`): it makes up the customers and works out the pay. What each person earned that day is only for comparing, never saved. There is no typing, no real or saved money and no accounts. It is off unless the build is told where its server is, so the one-player game doesn't change.
+Up to eight people on one street with a private link. They see each other walk, run, wave and use ready-made phrases, with the same time, weather, taxis and passers-by. They can take the taxi to Sea Point together: it stands at Long and Castle, waits a minute for others (`WAITS` in `src/friends/protocol.ts`), and leaves sooner if everyone is in or someone taps Go now. They can work at the coffee cart side by side (`src/ui/Cart.tsx`), each with their own customers, and the list of who is here shows what everyone earned that day. They can sell at Auntie Joy's stall the same way (`src/ui/Selling.tsx`), and up to four can work one taxi round together (`src/ui/Fares.tsx`): anyone calls for passengers or tells the driver to go, the fares are shared out between them, and everyone earns the same share, less any extra change they gave out. The driver goes on by himself if a crew stands at a stop too long, so the taxis behind aren't stuck. The server runs all of this (`cart` and `stall` in `server/street.ts`, and `server/rounds.ts`): it makes up the customers and works out the pay. What people earn goes into a life the server keeps, if it has a database (see below). There is no typing, no real money and no sign-in. It is off unless the build is told where its server is, so the one-player game doesn't change.
 
 ```sh
 npm run friends:server                       # the server, on port 2567
@@ -108,6 +108,27 @@ npx tsx server/pretend.ts <street code> 7    # seven pretend players for that st
 The server refuses anyone moving faster than a run, and any name, phrase or garment that isn't on the lists. It doesn't yet check walls, the minibuses that drive round Long Street can't be ridden, and the cars on Adderley Street and Beach Road are each player's own.
 
 Raise `VERSION` in `src/friends/protocol.ts` when the messages change, so a page from before is asked to refresh.
+
+### Keeping people's lives
+
+With `DATABASE_URL` set to a Postgres database, the server keeps each player's character and money, and makes its own tables in a schema called `game`. Without it, everything works but nothing is kept.
+
+- **No sign-in.** Joining a street for the first time starts a life with R150, and puts a secret key to it in a cookie the page's scripts can't read. The database holds only the key's fingerprint. The game and the server must share one web address for this.
+- **Another phone.** Menu, then "Get a come-back code". The code gives another browser a key of its own. A new code replaces the last one.
+- **Every payment is written once.** The amount and the new balance are saved together under a number made when the money was earned, so trying again after a failure never pays twice. The game says "Saved" only once that is done. If the server dies on the spot, a payment it hadn't yet called saved can be lost.
+- **One place at a time.** Joining with a life that is already on a street ends it there.
+- **The week played alone** stays in the browser, with its own money.
+
+| Part | Where |
+| --- | --- |
+| The tables, keys, codes and payments | `server/lives.ts` |
+| Trying payments again until they are saved | `server/book.ts` |
+| The web addresses under `/life` | `server/keeping.ts` |
+| The browser's side | `src/friends/life.ts` |
+
+`TEST_DATABASE_URL=postgres://… npm test` includes the tests that need a database, and `DATABASE_URL=postgres://… npx tsx server/crashtest.ts` kills the server ten times while people are being paid, then checks every balance (about two minutes). Use empty databases on your own machine for both.
+
+The connection to a database elsewhere is encrypted, but its certificate is only checked if `DATABASE_CA` holds the certificate it is signed with.
 
 ### Putting it online
 
