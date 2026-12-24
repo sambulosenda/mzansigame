@@ -10,6 +10,7 @@ import { hipRoof, roof } from './buildings'
 import type { Building } from './data'
 import { Face, cornice, edgeOf, quoins, windowBay } from './kit'
 import type { Skin, WindowStyle } from './kit'
+import { imperial } from './imperial'
 import { LANDMARKS } from './landmarks'
 import { MOSQUES } from './mosques'
 import { Mesher, hex } from './mesher'
@@ -35,7 +36,7 @@ function spire(m: Mesher, at: V3, axis: Pt, wide: number, tower: number, point: 
   m.column([at[0], at[1] + tower + 0.6, at[2]], wide * 0.6, 0, point, [0.35, 0.37, 0.4], 8, false, LAYER.slates)
 }
 
-const LOOKS: Record<Exclude<Hero, keyof typeof LANDMARKS | keyof typeof MOSQUES>, Look> = {
+const LOOKS: Record<Exclude<Hero, 'imperial' | keyof typeof LANDMARKS | keyof typeof MOSQUES>, Look> = {
   baths: {
     colour: hex(0xf3e6c8), window: 'arched', storeys: 2, roof: [1, 1, 1], roofing: LAYER.clayTiles,
     extra: (m, f, top) => { for (const s of [-0.85, 0.85]) minaret(m, f.p(s, 0.8, top - 1), 4, hex(0xf3e6c8), hex(0x3d8a80)) },
@@ -72,6 +73,10 @@ export function addHero(m: Mesher, b: Building, heightAt: (x: number, z: number)
   }
   if (name === 'auwal' || name === 'shafee' || name === 'noor') {
     MOSQUES[name](m, b, heightAt, detail)
+    return true
+  }
+  if (name === 'imperial') {
+    imperial(m, b, heightAt, detail)
     return true
   }
   const look = LOOKS[name]
