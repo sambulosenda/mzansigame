@@ -37,7 +37,7 @@ Progress is saved in the browser's local storage under `long-street-life`. `test
 
 Prices, wages, the wording and the taxi route are guesses. The PRD asks for paid Capetonian reviewers before release.
 
-Street, sea, engines, birds and footsteps are real recordings from Wikimedia Commons. `src/sound/recordings.ts` lists each one with its author and licence, and `npm run city:sound` cuts them into `public/sound` (needs ffmpeg). Only public domain, CC0 and CC BY recordings are used, and the game's menu credits them. The tunes and a few small sounds are worked out in code (`src/sound/synth.ts`), which also stands in for any recording that fails to download. The big loops download when they are first heard, and not at all with the sound off.
+Traffic, engines, hooters, crowds, birds, wind and the sea are real recordings from Wikimedia Commons. `src/sound/recordings.ts` lists each one with its author and licence, and `npm run city:sound` cuts them into `public/sound` (needs ffmpeg). Only public domain, CC0 and CC BY recordings are used, and the game's menu credits them. The tunes, footsteps and other small sounds are worked out in code (`src/sound/synth.ts`), which also stands in for any recording that fails to download. The big loops download when they are first heard, and not at all with the sound off.
 
 Mama Zola's, on the corner of Long and Church Street, is a restaurant you can walk into (11:00 to 22:00). `src/city/venue.ts` holds its walls and tables, `src/life/diner.ts` its inside, and `src/life/Restaurant.tsx` the people in it.
 
