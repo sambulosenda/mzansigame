@@ -14,6 +14,8 @@ export const COLS = 9, ROWS = Math.ceil(NY / COLS)
 const WAYS = 72
 /** Directions followed in one frame. */
 const EACH = 3
+/** The same just after arriving somewhere, so its light is there in moments without a stutter. */
+const HURRY = 12
 
 const HEAD = /* glsl */ `
   precision highp float; precision highp int; precision highp sampler3D; precision highp sampler2D;
@@ -158,7 +160,7 @@ export function createBounce(assets: Assets) {
       of(gather).again.value = first ? 0 : 1
     },
     /** Follows a few more directions. Returns true when a round is done and in use. */
-    step(gl: WebGLRenderer, sunlight: { r: number; g: number; b: number }, power: number, soft: number, all = false) {
+    step(gl: WebGLRenderer, sunlight: { r: number; g: number; b: number }, power: number, soft: number, hurry = false) {
       if (at < 0) return false
       const u = of(gather), was = gl.getRenderTarget(), auto = gl.autoClear
       if (at === 0) {
@@ -169,7 +171,7 @@ export function createBounce(assets: Assets) {
       }
       gl.autoClear = false
       gl.setRenderTarget(fresh)
-      for (let n = 0; n < (all ? WAYS : EACH) && at < WAYS; n++, at++) {
+      for (let n = 0; n < (hurry ? HURRY : EACH) && at < WAYS; n++, at++) {
         u.way.value.copy(ways[order[at]])
         // Rays are spread evenly in the grid, which is close to even in the world on a gentle hill.
         u.wayOut.value.copy(dir.copy(ways[order[at]]).transformDirection(back))

@@ -78,12 +78,13 @@ export function Glow({ city, assets, near, ground, fixtures }: { city: City; ass
     }
     const j = job.current
     if (j) {
-      // The first time round it is all done at once, behind the start screen. After that, one part a frame.
+      // On arriving somewhere the street is laid out at once. After that, one part a frame.
       do j.list.shift()?.(); while (now && j.list.length)
       if (j.list.length) return
       was.at = [player.x, player.z]; was.shown = j.shown; was.sun.copy(way)
       job.current = null
-      if (bounce.busy) while (!step());
+      // The old place's light no longer matters after a jump. Otherwise it is finished first.
+      if (bounce.busy && !now) while (!step());
       bounce.start(gl, voxels.data, j.frame.matrix, way)
     }
     if (step()) was.rounds++
