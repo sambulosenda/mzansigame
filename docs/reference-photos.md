@@ -275,4 +275,6 @@ These stretches are still dressed by the rules for the street. Real fronts cover
 - The top of the street by the Baths: 305 Long is photographed, but its footprint is not confirmed.
 - Around Greenmarket Square: the cafés in the middle, and the corners towards Long Street.
 
+Openly licensed photos that may help but have not been seen yet, because Wikimedia refused to send them on 24 December 2026: Long Street flea market Cape town; Cape Town in July 2018 - 208 and 209; 1895 bldg Long St CT jeh; DSC00275 (16279026055); South Africa 2011 IMG 4066, IMG 4069 and P1000993; Purple Turtle 1; Mr Pickwicks; T Gibson Building, 34 Long Street.
+
 Other sources: Panoramax has no pictures here. Mapillary needs an access token, so it is unchecked.
