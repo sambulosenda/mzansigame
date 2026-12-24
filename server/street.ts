@@ -75,9 +75,9 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
   const depart = (area: number) => {
     const to = 1 - area, { at, face } = parts[to].rank, gone = riders(area)
     for (const p of gone) {
-      // Side by side along the pavement, looking across it.
+      // In a row along the pavement, looking down it, so the taxi isn't in front of anyone's camera.
       const along = (p.slot - (MOST - 1) / 2) * 0.9
-      Object.assign(p, { area: to, aboard: false, x: at[0] - face[1] * along, z: at[1] + face[0] * along, facing: Math.atan2(-face[0], face[1]), speed: 0, room: 4 })
+      Object.assign(p, { area: to, aboard: false, x: at[0] - face[1] * along, z: at[1] + face[0] * along, facing: Math.atan2(face[1], face[0]), speed: 0, room: 4 })
     }
     plan(area)
     plan(to)

@@ -46,7 +46,7 @@ function fourWay(lane: Lane, t: Taxi, dt: number) {
 }
 
 /** Room to the next robot that says stop, or orange with time to brake. */
-function robotRoom(lane: Lane, t: Taxi, seconds: number, dt: number) {
+export function robotRoom(lane: Lane, t: Taxi, seconds: number, dt: number) {
   if (!robotClock.on) return fourWay(lane, t, dt)
   let room = Infinity
   for (const r of lane.robots) {
@@ -65,7 +65,7 @@ function stamp(lane: Lane, all: Taxi[], i: number, dt: number) {
 }
 
 /** Eases a vehicle towards the speed that fits the room ahead of it. */
-function drive(lane: Lane, all: Taxi[], i: number, room: number, cruise: number, dt: number) {
+export function drive(lane: Lane, all: Taxi[], i: number, room: number, cruise: number, dt: number) {
   const t = all[i]
   all.forEach((o, k) => { if (k !== i) room = Math.min(room, Math.max(0, ahead(lane, t.d, o.d) - GAP)) })
   // Aim a hair short, so nothing creeps over a line.

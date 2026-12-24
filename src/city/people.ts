@@ -29,7 +29,9 @@ export function readPeople({ pieces, data }: PeopleFile) {
 }
 
 /** One thing on a body: its name in the file, the colour it is dyed, and what it is made of, which is plain skin or leather if left out. */
-export type Worn = { piece: string; colour: Rgb; layer?: number }
+export type Worn = { piece: string; colour: Rgb; layer?: number; /** Arms under short sleeves, drawn in a little so they don't come through when bent. */ tuck?: boolean }
+/** Where short sleeves end, and how far an arm is drawn in above that. */
+const HEM = 1.25, TUCK = 0.013
 
 /**
  * One body from the pieces it wears, plus `extra` shapes made here, such as hats. In `extra`, `uv.x` holds the body part.
@@ -53,13 +55,14 @@ export function dress(worn: Worn[], extra: BufferGeometry, far = false) {
   index.set(extra.index!.array)
   for (let i = 0; i < more; i++) { limb[i * 2] = extra.attributes.uv.getX(i); limb[i * 2 + 1] = limb[i * 2] === PART.body ? 0 : 1 }
   let v = more, k = extra.index!.count
-  for (const { level, colour, layer: made = LAYER.person } of parts) {
+  for (const { level, colour, layer: made = LAYER.person, tuck } of parts) {
     const paint = colour.map((c) => Math.round(Math.min(1, Math.sqrt(c)) * 255))
     normal.set(level.normal, v * 3)
     layer.fill(made, v, v + level.count)
     for (let i = 0; i < level.count; i++) {
       const at = v + i
       for (let c = 0; c < 3; c++) { position[at * 3 + c] = level.position[i * 3 + c] * STEP; color[at * 3 + c] = paint[c] }
+      if (tuck && position[at * 3 + 1] > HEM) for (let c = 0; c < 3; c++) position[at * 3 + c] -= (level.normal[i * 3 + c] / 127) * TUCK
       uv[at * 2] = level.uv[i * 2] / 65535
       uv[at * 2 + 1] = level.uv[i * 2 + 1] / 65535
       limb[at * 2] = level.limb[i * 2]

@@ -4,7 +4,7 @@ import { AREAS, PHRASES, WAVE, nameOf } from '../friends/protocol'
 import type { AtCart, Person } from '../friends/protocol'
 import { cartWay, inviteLink, shared, taxiWay, useFriends } from '../friends/shared'
 import { DAYS, clock, rand } from '../life/rules'
-import { useLife } from '../life/store'
+import { skipRide, useLife } from '../life/store'
 import { daytime, useGame } from '../store'
 import { Making, Paid } from './Cart'
 import { useCompass } from './compass'
@@ -38,6 +38,7 @@ export function FriendsHud({ touch }: { touch: boolean }) {
   const area = useLife((s) => AREAS.indexOf(s.area)), other = NAMES[1 - area], me = people.find((p) => p.slot === slot)
   const [fresh, setFresh] = useState(true)
   useEffect(() => { setFresh(true); const t = setTimeout(() => setFresh(false), SHOWN); return () => clearTimeout(t) }, [area])
+  const far = useLife((s) => s.far), onWay = !!far && far.leg !== 'wait'
   const riders = people.filter((p) => p.area === area && p.aboard), left = Math.max(1, Math.ceil(((leaves[area] ?? 0) - (shared.now?.ms ?? 0)) / 1000))
   // Worth walking to the taxi for: someone is in it, or everyone else is where it goes.
   const call = me?.aboard ? `Leaves for ${other} in ${left} s` : near ? `Taxi to ${other}${riders.length ? `, ${riders.length} in` : ''}` : riders.length ? `${nameOf(riders[0].nick)} is in the taxi to ${other}` : people.length > 1 && people.every((p) => p.slot === slot || p.area !== area) ? `Your friends are at ${other}. Taxi:` : listed || fresh ? `Taxi to ${other}` : ''
@@ -61,7 +62,7 @@ export function FriendsHud({ touch }: { touch: boolean }) {
           {(!small || people.length < 2) && <button className={`pointer-events-auto w-full rounded-full bg-sun px-5 ${small ? 'mb-2 min-h-11 text-sm' : 'mt-2 min-h-12'} font-bold text-ink`} onClick={sendable ? send : copy}>{copied === 'yes' ? 'Link copied' : sendable ? 'Invite friends' : 'Copy link for friends'}</button>}
           {copied === 'no' && <input readOnly aria-label="Link for friends" value={link} className="pointer-events-auto mt-2 h-12 w-full rounded bg-white px-2 text-sm text-ink select-text" onFocus={(e) => e.target.select()} />}
         </div>
-        {call && !working && <Way text={call} far={!near} />}
+        {call && !working && !onWay && <Way text={call} far={!near} />}
         {note && <p key={note.id} role="status" className="note mt-2 w-fit rounded-lg bg-white px-3 py-1.5 text-sm font-semibold shadow">{note.text}</p>}
         {street && !working && <p key={touch ? street : ''} style={touch ? { animationDuration: '3.5s' } : undefined} className={`${touch ? 'note' : ''} mt-2 w-fit rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 text-sm font-bold text-white shadow`}>{street}</p>}
       </div>
@@ -74,11 +75,12 @@ export function FriendsHud({ touch }: { touch: boolean }) {
             {PHRASES.map((text, i) => <button key={text} className="min-h-12 rounded-2xl bg-white px-3.5 text-left font-semibold text-ink shadow-md" onClick={() => { void say(i); setTalking(false) }}>{text}</button>)}
           </div>
         )}
-        {near && !talking && (me?.aboard ? <div className="flex flex-wrap justify-end gap-3">
+        {onWay && !talking && <button className={`${ROUND} bg-white`} onClick={skipRide}>Skip the ride</button>}
+        {near && !talking && !onWay && (me?.aboard ? <div className="flex flex-wrap justify-end gap-3">
           <button className={`${ROUND} bg-white`} onClick={() => taxi('out')}>Get out</button>
           <button className={`${ROUND} bg-sun`} onClick={() => taxi('go')}>Go now</button>
         </div> : <button className={`${ROUND} bg-sun`} aria-label={`Get in the taxi to ${other}`} onClick={() => taxi('in')}>Get in</button>)}
-        {byCart && !talking && !me?.aboard && <button className={`${ROUND} bg-sun`} onClick={() => atCart('start')}>Make coffee</button>}
+        {byCart && !talking && !me?.aboard && !far && <button className={`${ROUND} bg-sun`} onClick={() => atCart('start')}>Make coffee</button>}
         <div className="flex flex-wrap justify-end gap-3">
           <button className={`${ROUND} bg-white`} onClick={(e) => { e.currentTarget.blur(); void say(WAVE) }}>Wave{!touch && <Key name="G" />}</button>
           <button className={`${ROUND} bg-sun`} aria-expanded={talking} onClick={(e) => { e.currentTarget.blur(); setTalking(!talking) }}>{talking ? 'Close' : 'Say'}{!touch && <Key name="T" />}</button>

@@ -1,7 +1,7 @@
 /** Talks to the shared street's server. Loaded only when someone plays with friends. */
 import { Client } from '@colyseus/sdk'
 import type { Room } from '@colyseus/sdk'
-import { leave as leaveLife, move, say as note, useLife, world } from '../life/store'
+import { alight, leave as leaveLife, move, say as note, useLife, world } from '../life/store'
 import { answer } from '../life/coffee'
 import { FIRST_OUTFIT, FIRST_SELF } from '../life/things'
 import { STRIDE, daytime, input, player, useGame } from '../store'
@@ -37,7 +37,7 @@ export async function join(code: string, nick: Nick) {
   const on = <T,>(type: string, then: (message: T) => void) => mine.onMessage(type, (message: T) => { if (room === mine) then(message) })
   on('frame', (bytes: Uint8Array) => { const f = unpack(bytes, lengths); if (f) motion.add(f, performance.now()) })
   // Places are used again, so what someone said goes when they do.
-  on('company', ({ people, leaves }: Company) => set({ people, leaves, said: Object.fromEntries(Object.entries(get().said).filter(([slot]) => people.some((p) => p.slot === +slot))) }))
+  on('company', ({ people, leaves }: Company) => { set({ people, leaves, said: Object.fromEntries(Object.entries(get().said).filter(([slot]) => people.some((p) => p.slot === +slot))) }); seat() })
   on('said', ({ slot, what }: Said) => set({ said: { ...get().said, [slot]: { what, id: ++ids } } }))
   on('served', (s: Served) => {
     const before = get().bar
@@ -47,15 +47,15 @@ export async function join(code: string, nick: Nick) {
     if (!s.made && !s.bar) note(s.pay ? `You stopped early and kept R${s.pay} in tips.` : 'You left the cart.')
   })
   // Behind the counter there is nowhere better to stand.
-  on('back', (at: [number, number]) => { const { journey, panel } = useLife.getState(); if (!journey && panel !== 'coffee') world.put(at) })
-  on('put', (to: Put) => goTo(to, true))
+  on('back', (at: [number, number]) => { const { journey, far, panel } = useLife.getState(); if (!journey && !far && panel !== 'coffee') world.put(at) })
+  on('put', drive)
   on('welcome', (w: Welcome) => {
     set({ slot: w.slot, people: w.people, leaves: w.leaves, bar: w.bar })
     set({ phase: 'on' })
     // The line may have dropped in the middle of a shift, or of an answer about one.
     if (w.bar || !get().served?.pay) shift(w.bar)
     // Only the first welcome puts them on the street, even if the line dropped before it came. After that, only if the taxi left with them meanwhile.
-    if (entered) { if (w.area !== AREAS.indexOf(useLife.getState().area)) goTo(w); return }
+    if (entered) { const { area, far } = useLife.getState(); if (far && far.leg !== 'wait') return; if (w.area !== AREAS.indexOf(area)) { alight(); goTo(w) } else seat(); return }
     entered = true
     shared.motion = motion
     goTo(w)
@@ -69,19 +69,36 @@ export async function join(code: string, nick: Nick) {
 }
 
 /** Puts the player down somewhere, taking them to that part of the city first if they aren't there. */
-function goTo({ area, at, facing }: Put, rode = false) {
-  const mine = room
-  move(AREAS[area], area ? 'To Sea Point' : 'To Long Street', () => {
+function goTo({ area, at, facing }: Put) {
+  move(AREAS[area], WAY[area], () => { world.put(at); player.facing = input.yaw = facing }, missed(room))
+}
+const WAY = ['To Long Street', 'To Sea Point']
+/** What to do when the other part can't be loaded: without it there is no street to be on. */
+const missed = (mine: Room | null) => () => { if (room === mine) { void mine?.leave(); end('That part of the city didn’t load. Check your connection and join again.') } }
+
+/** The others sitting in the player's taxi. */
+const mates = () => { const { people, slot } = get(), me = people.find((p) => p.slot === slot); return people.filter((p) => p !== me && p.aboard && p.area === me?.area) }
+/** Puts the player in the taxi at the kerb, or back on the pavement, once the street says so, and seats whoever else is in. */
+function seat() {
+  const { people, slot } = get(), { far, area, journey } = useLife.getState(), me = people.find((p) => p.slot === slot), to = 1 - AREAS.indexOf(area)
+  if (journey || (far && far.leg !== 'wait')) return
+  if (me?.aboard) useLife.setState({ far: { leg: 'wait', to: AREAS[to], text: WAY[to], mates: mates(), done: () => {}, lost: missed(room) } })
+  else if (far) { alight(); world.go(far.to) }
+}
+/** The taxi leaves. The street already has everyone at the other end, so each player watches the ride for themselves. */
+function drive({ area, at, facing }: Put) {
+  useLife.setState({ far: { leg: 'off', to: AREAS[area], text: WAY[area], mates: mates(), lost: missed(room), done: () => {
     world.put(at)
     player.facing = input.yaw = facing
-    if (rode) note(area ? 'Sea Point. Taxis back to town stop here too.' : 'You got off at Long and Castle.')
-  }, () => { if (room === mine) { void mine?.leave(); end('That part of the city didn’t load. Check your connection and join again.') } })
+    note(area ? 'Sea Point. Taxis back to town stop here too.' : 'You got off at Long and Castle.')
+  } } })
 }
 
 let still = 0, sent = [0, 0]
 function report() {
   // On the way somewhere else, they are nowhere to be seen yet.
-  if (!room || get().phase !== 'on' || useLife.getState().journey) return
+  const { journey, far } = useLife.getState()
+  if (!room || get().phase !== 'on' || journey || (far && far.leg !== 'wait')) return
   // Ten times a second on the move, once a second standing about.
   const speed = STRIDE.speed.value
   // Someone who shuffles aside has moved too, though they aren't walking.
