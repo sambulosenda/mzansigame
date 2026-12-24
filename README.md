@@ -89,7 +89,7 @@ Up to eight people on one street with a private link. They see each other walk, 
 npm run friends:server                       # the server, on port 2567
 npm run friends:build                        # the game with friends switched on, in dist-friends/
 npx vite preview --outDir dist-friends       # open it, choose Play with friends
-npx tsx server/pretend.ts <street code> 7    # seven pretend players for that street
+npx tsx server/pretend.ts <street code> 7    # seven pretend players for that street (WORK=crew or WORK=stall puts them to work)
 ```
 
 | Part | Where |

@@ -15,7 +15,7 @@ export const MONEY = [100, 50, 20, 10, 5, 2, 1]
 /** People travelling together. `off` counts stops from the start of the round. */
 export type Group = { people: number; off: number; paid: boolean }
 /** Money passed forward, waiting for change. */
-export type Hand = { people: number; given: number; /** You already gave too little once. */ short: boolean }
+export type Hand = { people: number; given: number; /** You already gave too little once. */ short: boolean; /** With friends in the crew: whose hands it was put in. */ by?: number }
 export type Trip = {
   /** Stops reached so far. */
   stop: number
@@ -31,6 +31,11 @@ export type Trip = {
   lost: number
 }
 type Random = () => number
+
+/** Friends who can work one taxi together. */
+export const CREW = 4
+/** Metres from the middle of a taxi at a stop, along it and out from it, where each gaatjie stands: in front of the door, clear of whoever is getting in. */
+export const beside = (n: number): [number, number] => [0.85 + n * 0.72, 1.5]
 
 const total = (groups: { people: number }[]) => groups.reduce((a, g) => a + g.people, 0)
 export const seated = (t: Trip) => total(t.aboard)
@@ -75,19 +80,19 @@ function note(people: number, random: Random) {
   return options[Math.floor(random() * options.length)]
 }
 
-/** Pulls off. Up to two rows pass money forward and need change; everyone else has it right. */
-export function depart(t: Trip, random: Random): Trip {
+/** Pulls off. Up to two rows pass money forward and need change, or one for each gaatjie in a bigger crew; everyone else has it right. */
+export function depart(t: Trip, random: Random, rows = 2): Trip {
   if (t.moving || tripOver(t) || t.hands.length) return t
-  const owing = t.aboard.filter((g) => !g.paid), hands = owing.slice(0, 2).map(({ people }): Hand => ({ people, given: note(people, random), short: false }))
+  const owing = t.aboard.filter((g) => !g.paid), hands = owing.slice(0, rows).map(({ people }): Hand => ({ people, given: note(people, random), short: false }))
   return {
-    ...t, moving: true, kerb: crowd(random), calls: 0, hands, takings: t.takings + total(owing.slice(2)) * FARE,
+    ...t, moving: true, kerb: crowd(random), calls: 0, hands, takings: t.takings + total(owing.slice(rows)) * FARE,
     aboard: t.aboard.map((g) => ({ ...g, paid: true })),
   }
 }
 
 export type Change = 'right' | 'short' | 'over'
-export function giveChange(t: Trip, amount: number): { trip: Trip; result: Change } | null {
-  const [hand, ...rest] = t.hands
+export function giveChange(t: Trip, amount: number, by?: number): { trip: Trip; result: Change } | null {
+  const hand = t.hands.find((h) => h.by === by), rest = t.hands.filter((h) => h !== hand)
   if (!hand || !Number.isInteger(amount) || amount < 0) return null
   const owed = changeFor(hand)
   if (amount < owed) return { result: 'short', trip: { ...t, hands: [{ ...hand, short: true }, ...rest] } }

@@ -3,6 +3,7 @@ import { Room, ServerError } from '@colyseus/core'
 import type { Client } from '@colyseus/core'
 import { CODE, RATE, VERSION, unpackMe } from '../src/friends/protocol'
 import type { JoinAsk, Put, Said, Welcome } from '../src/friends/protocol'
+import { selling } from './street'
 import type { SharedStreet } from './street'
 
 /** Close codes and errors the browser turns into words. */
@@ -45,6 +46,7 @@ export class StreetRoom extends Room {
       const driven = this.street.pass(now - last)
       last = now
       for (const client of this.clients) { const p = this.mine(client); if (p && driven.includes(p.slot)) client.send('put', at(p)) }
+      for (const n of this.street.heard()) this.broadcast('round', n)
       if (this.street.news()) this.broadcast('company', this.street.company())
       this.broadcastBytes('frame', this.street.frame(), {})
     }, 1000 / RATE)
@@ -52,7 +54,7 @@ export class StreetRoom extends Room {
     // Sent once the browser is listening, on joining and on coming back.
     this.onMessage('ready', (client) => {
       const p = this.mine(client)
-      if (p) client.send('welcome', { slot: p.slot, bar: p.bar, ...at(p), ...this.street.company() } satisfies Welcome)
+      if (p) client.send('welcome', { slot: p.slot, bar: p.bar, shift: p.shift && selling(p.shift), ...at(p), ...this.street.company() } satisfies Welcome)
     })
     this.onMessageBytes('me', (client, bytes: unknown) => {
       const p = this.mine(client), to = unpackMe(bytes)
@@ -69,6 +71,14 @@ export class StreetRoom extends Room {
     this.onMessage('cart', (client, what: unknown) => {
       const p = this.mine(client), answer = p && this.street.cart(p.slot, what)
       if (answer) client.send('served', answer)
+    })
+    this.onMessage('stall', (client, what: unknown) => {
+      const p = this.mine(client), answer = p && this.street.stall(p.slot, what)
+      if (answer) client.send('sold', answer)
+    })
+    this.onMessage('crew', (client, what: unknown) => {
+      const p = this.mine(client)
+      if (p) this.street.crew(p.slot, what)
     })
     // Anything else is ignored.
     this.onMessage('*', () => {})

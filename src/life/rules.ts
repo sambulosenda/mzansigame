@@ -164,28 +164,32 @@ function roller(s: Life) {
 
 export function startShift(s: Life): Life {
   if (shiftBlock(s) || s.shift || s.trip || s.bar) return s
-  const r = roller(s), customer = meet(r.random, s.mood)
-  return { ...s, food: broke(s) ? 35 : s.food, seed: r.seed(), shift: { served: 0, customer, sales: [], lost: 0 } }
+  const r = roller(s), shift = openShift(r.random, s.mood)
+  return { ...s, food: broke(s) ? 35 : s.food, seed: r.seed(), shift }
 }
+export const openShift = (random: () => number, mood: number): Shift => ({ served: 0, customer: meet(random, mood), sales: [], lost: 0 })
 
 /** Your half of what a sale made above cost. */
 export const cut = (good: number, price: number) => Math.max(0, Math.round((price - GOODS[good].cost) / 2))
 export const shiftPay = (shift: Shift) => STALL.basePay + shift.sales.reduce((a, b) => a + b, 0)
 export const shiftOver = (shift: Shift) => shift.served >= STALL.customers
 
+/** One answer to the customer at the stall. Once they buy or walk off, the next one is there. */
+export function sell(shift: Shift, a: Answer, random: () => number, mood: number): { shift: Shift; result: ReturnType<typeof answer> } | null {
+  if (shiftOver(shift)) return null
+  const result = answer(shift.customer, a)
+  if ('customer' in result) return { result, shift: { ...shift, customer: result.customer } }
+  const sold = 'sold' in result, served = shift.served + 1, customer = served < STALL.customers ? meet(random, mood) : shift.customer
+  return { result, shift: { served, customer, sales: sold ? [...shift.sales, cut(shift.customer.good, result.sold)] : shift.sales, lost: shift.lost + (sold ? 0 : 1) } }
+}
+
 export function serve(s: Life, a: Answer): { life: Life; result: ReturnType<typeof answer> } | null {
-  if (!s.shift || shiftOver(s.shift)) return null
-  const { shift } = s, result = answer(shift.customer, a)
-  if ('customer' in result) return { life: { ...s, shift: { ...shift, customer: result.customer } }, result }
-  const sold = 'sold' in result
-  const t = pass(s, STALL.minutesEach, 4.5), r = roller(s), served = shift.served + 1
-  const customer = served < STALL.customers ? meet(r.random, t.mood) : shift.customer
-  return {
-    result, life: {
-      ...t, seed: r.seed(), mood: clamp(t.mood + (sold ? 1 : -2)),
-      shift: { served, customer, sales: sold ? [...shift.sales, cut(shift.customer.good, result.sold)] : shift.sales, lost: shift.lost + (sold ? 0 : 1) },
-    },
-  }
+  if (!s.shift) return null
+  const t = pass(s, STALL.minutesEach, 4.5), r = roller(s), out = sell(s.shift, a, r.random, t.mood)
+  if (!out) return null
+  const { shift, result } = out
+  if ('customer' in result) return { result, life: { ...s, shift } }
+  return { result, life: { ...t, seed: r.seed(), mood: clamp(t.mood + ('sold' in result ? 1 : -2)), shift } }
 }
 
 export function endShift(s: Life): Life {
