@@ -1,12 +1,18 @@
 /** The shared street this browser is on, if any. Small and always loaded, so the one-player game can ask cheaply. */
 import { create } from 'zustand'
+import { createBodies } from './bodies'
 import type { Motion } from './motion'
+import type { Piece } from './pieces'
 import type { Bar } from '../life/coffee'
 import type { Pt } from '../shared/geometry'
 import type { Frame, Job, Nick, Person, Round, Selling, Served } from './protocol'
 
 /** Changes every frame, so it lives outside React. `now` is the moment being drawn. */
-export const shared: { motion: Motion | null; now: Frame | null; /** The street's clock in seconds, for anything that keeps time. */ seconds: number; /** Metres round the taxis' loop and the cars', set by the 3D world. */ lengths: [number, number]; /** Where people wait at each taxi stop, set there too. */ waits: Pt[] } = { motion: null, now: null, seconds: 0, lengths: [0, 0], waits: [] }
+export const shared: { motion: Motion | null; now: Frame | null; /** The street's clock in seconds, for anything that keeps time. */ seconds: number; /** Metres round the taxis' loop and the cars', set by the 3D world. */ lengths: [number, number]; /** Where people wait at each taxi stop, set there too. */ waits: Pt[]
+  /** Sends bytes to the street, while there is one. */ send: ((type: 'body' | 'things', bytes: Uint8Array) => void) | null
+  /** How friends fall and use their hands. */ bodies: ReturnType<typeof createBodies>
+  /** Where loose things were last said to be in each part of the city, until the 3D world has read it, and who said so. */ pieces: Map<number, { piece: Piece; slot: number }>[]
+  /** The player has just arrived, so nothing they moved before counts. */ fresh: boolean } = { motion: null, now: null, seconds: 0, lengths: [0, 0], waits: [], send: null, bodies: createBodies(), pieces: [new Map(), new Map()], fresh: false }
 
 /** Distance and direction of the taxi to the other part of the city. Changes every frame too. */
 export const taxiWay = { gap: 0, bearing: 0 }

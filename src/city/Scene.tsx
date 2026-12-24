@@ -512,6 +512,7 @@ function Body({ city, material }: { city: City; material: Material }) {
       feet[i] += Math.max(-1.6 * dt, Math.min(1.6 * dt, to - feet[i]))
     }
     pose.left = Math.abs(feet[0]) > 0.004 ? feet[0] : 0; pose.under = Math.abs(feet[1]) > 0.004 ? feet[1] : 0
+    pose.keep = me.moment
     figure.draw(gait, 0)
     me.posed = figure.posed
     if (s) place(m, ...s.at, ...s.face)

@@ -7,6 +7,8 @@ import { answer } from '../life/coffee'
 import { FIRST_OUTFIT, FIRST_SELF } from '../life/things'
 import { STRIDE, daytime, input, player, useGame, view } from '../store'
 import { createMotion } from './motion'
+import { createBodies } from './bodies'
+import { unpackBody, unpackPieces } from './pieces'
 import { AREAS, CODE, RATE, ROOM, VERSION, WAVE, nameOf, packMe, unpack } from './protocol'
 import type { AtCart, AtStall, AtTaxi, Company, JoinAsk, Nick, Put, Round, RoundNews, Said, Served, Sold, Welcome } from './protocol'
 import { SERVER, shared, useFriends } from './shared'
@@ -36,6 +38,8 @@ export async function join(code: string, nick: Nick) {
   // Messages still on their way when someone leaves mean nothing any more.
   const on = <T,>(type: string, then: (message: T) => void) => mine.onMessage(type, (message: T) => { if (room === mine) then(message) })
   on('frame', (bytes: Uint8Array) => { const f = unpack(bytes, lengths); if (f) motion.add(f, performance.now()) })
+  on('body', (bytes: Uint8Array) => { const b = unpackBody(bytes); if (b) shared.bodies.add(b, performance.now()) })
+  on('things', (bytes: Uint8Array) => { const said = unpackPieces(bytes); if (said) for (const piece of said.all) shared.pieces[said.area]?.set(piece.id, { piece, slot: said.slot }) })
   // Places are used again, so what someone said goes when they do.
   on('company', ({ people, leaves, rounds }: Company) => { set({ people, leaves, rounds, said: Object.fromEntries(Object.entries(get().said).filter(([slot]) => people.some((p) => p.slot === +slot))) }); seat(); ride() })
   on('round', heard)
@@ -56,8 +60,12 @@ export async function join(code: string, nick: Nick) {
   })
   // Behind the counter there is nowhere better to stand.
   on('back', (at: [number, number]) => { const { journey, far, panel } = useLife.getState(); if (!journey && !far && panel !== 'coffee' && panel !== 'stall' && panel !== 'taxi') world.put(at) })
-  on('put', drive)
+  on('put', (to: Put) => { shared.pieces[to.area]?.clear(); shared.fresh = true; drive(to) })
   on('welcome', (w: Welcome) => {
+    // Where things lie comes straight after this.
+    shared.pieces.forEach((p) => p.clear())
+    shared.fresh = true
+    shared.send = (type, bytes) => { if (room === mine && get().phase === 'on') mine.sendBytes(type, bytes) }
     set({ slot: w.slot, people: w.people, leaves: w.leaves, rounds: w.rounds, bar: w.bar, shift: w.shift })
     set({ phase: 'on' })
     // The line may have dropped in the middle of a shift, or of an answer about one.
@@ -239,7 +247,9 @@ function end(error: string) {
   room = null
   shown = -1
   clearInterval(timer)
-  shared.motion = shared.now = null
+  shared.motion = shared.now = shared.send = null
+  shared.bodies = createBodies()
+  shared.pieces.forEach((p) => p.clear())
   set({ phase: 'off', people: [], leaves: [0, 0], near: false, by: null, bar: null, served: null, shift: null, rounds: [], done: null, said: {}, slot: -1, error })
   leaveLife()
   daytime.reset()

@@ -1,6 +1,6 @@
 /** What the player's body is up to between pictures: how fast it really goes, how it leans, and what it holds. Changes every frame, so it lives outside React. */
 import type { Doing } from '../city/skeleton'
-import { lasts, moved } from '../city/skeleton'
+import { lasts, moment, moved } from '../city/skeleton'
 import { inHands } from '../physics/street'
 import type { Loose, Thing } from '../physics/street'
 import { rotate } from '../physics/solver'
@@ -14,6 +14,7 @@ export const me = {
   /** Seconds left of finding their feet after a shove. */ reel: 0,
   /** Metres of water they stand in, and how hard it blows on them, from 0 to 1. */ deep: 0, blow: 0,
   /** How every bone was turned when last drawn, for a fall to begin from. */ posed: null as Float32Array | null,
+  /** The same, the way friends are told about it. */ moment: moment(),
 }
 /** Throws them off balance, in metres a second. */
 export function shove(vx: number, vz: number, reel = 0.8) { me.vx += vx; me.vz += vz; me.reel = Math.max(me.reel, reel) }
@@ -43,7 +44,7 @@ export function letGo() {
 export const throwSpeed = (mass: number) => Math.min(11.5, 13.5 / Math.sqrt(mass + 0.75))
 
 /** The right hand, and the middle of what it holds, on a body that stands at rest. */
-const HAND = 9, PALM = [0.05, 0.79, 0.19]
+export const HAND = 9, PALM = [0.05, 0.79, 0.19]
 const G: V3 = [0, 0, 0]
 
 export function useHands(loose: Loose, dt: number, y: number) {

@@ -16,7 +16,9 @@ export type Thing = {
   id: number; kind: KindName; home: Home; body: Body
   /** No longer where it stood in the morning. */ moved: boolean
   /** Seconds this player still looks after it, having touched it last. */ mine: number
-  /** Where another player's screen says it is, and how long ago that was. */ told: { x: number; y: number; z: number; q: Quat; age: number; last: boolean } | null
+  /** Friends still have to hear that it has come to rest. */ telling: boolean
+  /** Where a friend's screen says it is and how fast it goes, how long ago that was, and whether it is in that friend's hands. */
+  told: { x: number; y: number; z: number; q: Quat; age: number; last: boolean; by: number; held: boolean; vx: number; vy: number; vz: number } | null
 }
 /** Metres round the player where things move at all, and where things that were moved go home again. */
 const NEAR = 48, HOME = 75
@@ -37,7 +39,7 @@ export function shelter(city: City, x: number, y: number, z: number) {
 export function createLoose(city: City) {
   const bounds = boundsOf(city), { floor } = floorOf(city)
   const place = ({ body, home }: Thing) => { const y = floor(home.x, home.z) + standing(KINDS[home.kind]) + home.up; body.put(home.x, y, home.z, [0, Math.sin(home.turn / 2), 0, Math.cos(home.turn / 2)]); body.asleep = true; body.held = false }
-  const things = scatter(city).map((home, id): Thing => { const t = { id, kind: home.kind, home, body: makeBody(home.kind), moved: false, mine: 0, told: null }; place(t); return t })
+  const things = scatter(city).map((home, id): Thing => { const t = { id, kind: home.kind, home, body: makeBody(home.kind), moved: false, mine: 0, telling: false, told: null }; place(t); return t })
   const doll = { fall: null as Fall | null, calm: 1 }, air: [number, number] = [0, 0]
   const world: World = {
     bodies: [], joints: [], movers: [], floor, near: bounds.near,
@@ -80,7 +82,14 @@ export function createLoose(city: City) {
       // A gust gets under light things that lie still.
       if (gust > 6) for (const t of active) if (t.body.asleep && !t.body.held && gust * gust * 0.62 * t.body.sail > t.body.mass * 9.8 * t.body.grip * 0.55) t.body.wake()
       for (const t of active) if (t.body.asleep && world.water && t.moved) { const sea = world.water(t.body.x, t.body.z); if (sea && sea[0] > t.body.y - 0.08) t.body.wake() }
-      for (const t of active) if (t.told) follow(t, steps * STEP)
+      for (const t of active) {
+        // Walking into something a friend set going makes it this player's to look after.
+        if (t.told && !t.told.held && me.solid) {
+          const dx = t.body.x - player.x, dz = t.body.z - player.z, d = Math.hypot(dx, dz)
+          if (d < t.body.reach + 0.4 && Math.abs(t.body.y - player.y) < 1.7 && me.vx * dx + me.vz * dz > 0.3 * d) { t.told = null; t.body.held = false; t.body.wake(); t.mine = 2 }
+        }
+        if (t.told) follow(t, steps * STEP)
+      }
       for (let i = 0; i < steps; i++) { fall?.doll?.brace(STEP); advance(world) }
       // Bodies jolt the car, and people are stopped by what is too heavy to kick.
       for (const [m, { of }] of cars) if (m.took > 4) { of.pitchRate -= Math.min(0.55, m.took * 0.0035); of.rollRate += Math.min(0.3, m.took * 0.0016) }
@@ -111,8 +120,8 @@ export function createLoose(city: City) {
       return best
     },
     /** Sends home whatever was carried or blown far from everyone. `far` says how far the nearest player is. */
-    tidy(far: (x: number, z: number) => number, mine: (t: Thing) => boolean): Thing[] {
-      const gone = things.filter((t) => t.moved && t !== holding.thing && mine(t) && (far(t.body.x, t.body.z) > HOME || t.body.y < -6) && far(t.home.x, t.home.z) > HOME * 0.6)
+    tidy(far: (x: number, z: number) => number): Thing[] {
+      const gone = things.filter((t) => t.moved && t !== holding.thing && (far(t.body.x, t.body.z) > HOME || t.body.y < -6) && far(t.home.x, t.home.z) > HOME * 0.6)
       for (const t of gone) this.home(t)
       return gone
     },
@@ -125,7 +134,8 @@ function follow(t: Thing, dt: number) {
   const { told, body: b } = t
   if (!told) return
   told.age += dt
-  const k = Math.min(1, dt * 14), x = b.x + (told.x - b.x) * k, y = b.y + (told.y - b.y) * k, z = b.z + (told.z - b.z) * k
+  // Between two messages it carries on the way it was going.
+  const on = Math.min(told.age, 0.35), k = Math.min(1, dt * 14), x = b.x + (told.x + told.vx * on - b.x) * k, y = b.y + (told.y + told.vy * on - b.y) * k, z = b.z + (told.z + told.vz * on - b.z) * k
   b.held = true
   b.vx = (x - b.x) / dt; b.vy = (y - b.y) / dt; b.vz = (z - b.z) / dt
   b.x = x; b.y = y; b.z = z
@@ -136,7 +146,7 @@ function follow(t: Thing, dt: number) {
   for (let i = 0; i < 4; i++) b.q[i] /= Math.sqrt(l)
   t.moved = true
   // It has come to rest there, or nothing has been heard for a while. From here on it is this screen's to move.
-  if (told.last ? told.age > 0.4 : told.age > 1.2) { b.held = false; b.vx = b.vy = b.vz = b.ox = b.oy = b.oz = 0; b.asleep = told.last; t.told = null }
+  if (told.last ? told.age > 0.4 : told.age > 1.2) { if (told.last) { b.x = told.x; b.y = told.y; b.z = told.z } b.held = false; b.vx = b.vy = b.vz = b.ox = b.oy = b.oz = 0; b.asleep = told.last; t.told = null }
 }
 
 const known = new WeakMap<City, Loose>()

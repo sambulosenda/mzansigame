@@ -1,7 +1,7 @@
 /** One shared street: who is on it, where they are, and the traffic they all see. Knows nothing about connections. */
 import { robotClock } from '../src/city/robots'
 import type { Places } from '../src/life/places'
-import { CARS, TAXIS, inRoad, moveCars, moveTaxis, startCars, startTaxis } from '../src/life/taxis'
+import { CARS, TAXIS, inRoad, lookOut, moveCars, moveTaxis, startCars, startTaxis } from '../src/life/taxis'
 import { powerOn } from '../src/life/weather'
 import { BASES, TOPS, barOver, barPay, hand, nextOrder, tipFor } from '../src/life/coffee'
 import type { Bar, Cup } from '../src/life/coffee'
@@ -9,6 +9,7 @@ import { openShift, sell, shiftOver, shiftPay } from '../src/life/rules'
 import type { Shift } from '../src/life/rules'
 import { FIRST, GOES, LAST, MOST, PHRASES, REACH, WAITS, WAVE, pack, timeOn } from '../src/friends/protocol'
 import type { AtCart, AtStall, Company, JoinAsk, Person, Selling, Served, Sold } from '../src/friends/protocol'
+import { createLeft } from './loose'
 import { createRounds } from './rounds'
 import { THINGS, tidy } from '../src/life/things'
 import type { Pt } from '../src/shared/geometry'
@@ -48,7 +49,8 @@ export function readAsk(ask: Partial<JoinAsk> | undefined): Pick<Person, 'nick' 
 export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, parts: Part[], random = Math.random) {
   const taxis = startTaxis(loop), cars = startCars(loop), players = new Map<number, Player>()
   const lengths: [number, number] = [loop.path.length, loop.cars.path.length]
-  let ms = 0, owed = 0, changed = true
+  let ms = 0, owed = 0, changed = true, tidied = 0
+  const left = createLeft(players)
   const rounds = createRounds({ loop, spot }, taxis, players, () => ms, random)
   /** When each part's taxi leaves, or 0. */
   const leaves = parts.map(() => 0)
@@ -64,9 +66,12 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
     robotClock.on = powerOn(Math.ceil(day / 7), ((day - 1) % 7) + 1, minutes)
     // Only people on Long Street can stand in front of its traffic.
     const here = [...players.values()].filter((p) => p.area === 0 && !rounds.riding(p.slot)), blocked = (lane: typeof loop | typeof loop.cars, d: number, nose: number) => here.some((p) => inRoad(lane, d, nose, p.x, p.z))
-    moveTaxis(loop, taxis, dt, { waiting: -1, riding: -1, off: -1, rounds: rounds.heading, blocked: (i) => (stuck.taxis[i] = blocked(loop, taxis[i].d, 2.7)) }, seconds)
-    moveCars(loop.cars, cars, dt, (i) => (stuck.cars[i] = blocked(loop.cars, cars[i].d, 2.1)), seconds)
+    // Drivers also see where people are about to be, and what lies in the road.
+    const seen = here.flatMap((p): [number, number][] => [[p.x, p.z], [p.x + Math.sin(p.facing) * p.speed * 0.7, p.z - Math.cos(p.facing) * p.speed * 0.7]]), things = left.big()
+    moveTaxis(loop, taxis, dt, { waiting: -1, riding: -1, off: -1, rounds: rounds.heading, blocked: (i) => (stuck.taxis[i] = blocked(loop, taxis[i].d, 2.7)), room: (i, dt) => lookOut(loop, taxis[i], 2.7, seen, things, dt) }, seconds)
+    moveCars(loop.cars, cars, dt, (i) => (stuck.cars[i] = blocked(loop.cars, cars[i].d, 2.1)), seconds, (i, dt) => lookOut(loop.cars, cars[i], 2.1, seen, things, dt))
     rounds.step()
+    if (ms - tidied > 1000) { tidied = ms; left.tidy() }
     for (const p of players.values()) p.room = Math.min(SAVED, p.room + FASTEST * dt)
   }
 
@@ -107,6 +112,11 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
     /** What has happened in the taxis friends are working since this was last asked. */
     heard() { const all = rounds.news(); if (all.length) changed = true; return all },
     get: (slot: number) => players.get(slot),
+    /** What a player says about loose things and their own fall, checked, for the others in that part of the city. */
+    things: (slot: number, bytes: unknown) => left.tell(slot, bytes, ms),
+    body: (slot: number, bytes: unknown) => left.body(slot, bytes),
+    /** Where loose things were left, for someone who has just arrived. */
+    left: (area: number) => left.all(area),
 
     /** Lets someone in, side by side on the pavement at Long and Longmarket. Null when the street is full. */
     enter(ask: Partial<JoinAsk> | undefined): Player | null {

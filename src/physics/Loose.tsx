@@ -6,6 +6,7 @@ import type { Material } from 'three'
 import type { City } from '../city/data'
 import { patch } from '../city/moving'
 import { traffic } from '../city/vehicles'
+import { AREAS } from '../friends/protocol'
 import { shared } from '../friends/shared'
 import { recovered } from '../life/knocks'
 import { paused, useLife } from '../life/store'
@@ -91,9 +92,9 @@ export function Loose({ city, material }: { city: City; material: Material }) {
 
     if ((kit.tidy -= dt) < 0) {
       kit.tidy = 1
-      const others = shared.now?.walkers ?? []
-      if (!shared.now) loose.tidy((x, z) => Math.hypot(x - player.x, z - player.z), () => true)
-      else loose.tidy((x, z) => Math.min(Math.hypot(x - player.x, z - player.z), ...others.map((o) => Math.hypot(x - o.x, z - o.z))), (t) => t.mine > 0 || !t.told)
+      // With friends, everyone in this part of the city counts, so all screens tidy the same things.
+      const others = shared.now?.walkers.filter((w) => w.area === AREAS.indexOf(useLife.getState().area)) ?? []
+      loose.tidy((x, z) => Math.min(Math.hypot(x - player.x, z - player.z), ...others.map((o) => Math.hypot(x - o.x, z - o.z))))
     }
     tellFriends(loose, dt)
   }, -0.9)

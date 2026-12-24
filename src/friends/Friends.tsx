@@ -6,6 +6,14 @@ import { useEffect, useMemo, useRef } from 'react'
 import { DynamicDrawUsage, Matrix4 } from 'three'
 import type { Group, InstancedMesh, Material } from 'three'
 import type { City } from '../city/data'
+import { moved } from '../city/skeleton'
+import { facingTurn } from '../physics/ragdoll'
+import { rotate } from '../physics/solver'
+import type { V3 } from '../physics/solver'
+import { inHands, looseIn } from '../physics/street'
+import { KINDS } from '../physics/things'
+import { HAND, PALM } from '../player/me'
+import { play } from '../sound/mixer'
 import { strideTurn } from '../city/gait'
 import { personGeometry } from '../city/loft'
 import { Patches, place } from '../city/moving'
@@ -91,7 +99,7 @@ const inTaxi = (slot: number) => !!useFriends.getState().rounds.find((r) => r.cr
 
 function Friend({ city, material, person }: Props & { person: Person }) {
   const ref = useRef<InstancedMesh>(null), tag = useRef<Group>(null)
-  const { figure, m, at } = useMemo(() => ({ figure: new Figure(person.slot * 5 + 1, 'wait0'), m: new Matrix4(), at: { x: NaN, z: 0, up: PAVEMENT, wait: 0, aim: PAVEMENT } }), [person.slot])
+  const { figure, m, at } = useMemo(() => ({ figure: new Figure(person.slot * 5 + 1, 'wait0'), m: new Matrix4(), at: { x: NaN, z: 0, up: PAVEMENT, wait: 0, aim: PAVEMENT, down: false } }), [person.slot])
   const { outfit, self } = person, look = JSON.stringify([outfit, self])
   const { geometry, gait } = useMemo(() => manned(personGeometry('player', true, dressed(outfit, self)), 1), [look])
   useEffect(() => () => geometry.dispose(), [geometry])
@@ -108,16 +116,31 @@ function Friend({ city, material, person }: Props & { person: Person }) {
     const { doing } = figure, speed = doing.speed + (w.speed - doing.speed) * Math.min(1, dt * 10)
     figure.stride((doing.phase + strideTurn(moving, speed)) % (Math.PI * 2), doing.swing + (Math.min(1, w.speed) - doing.swing) * Math.min(1, dt * 8), speed)
     figure.rest(person.job ? AT_WORK[person.job] : 'wait0')
-    figure.hands(wave(raw) ? 'wave' : undefined, true)
+    // Falls and busy hands come as they were on their own screen, and are laid over the walking.
+    const shown = shared.bodies.at(person.slot, performance.now()), slack = shown?.slack ?? 0, thing = looseIn(city).things.find((t) => t.told?.held && t.told.by === person.slot)
+    doing.limp = shown?.moment; doing.slack = slack
+    if (thing && !shown) figure.hands('carry')
+    else figure.hands(wave(raw) ? 'wave' : undefined, true)
     figure.draw(gait, 0)
+    if (shown?.falling && !at.down) play('thud', { at: { x: shown.x, y: shown.y + 0.8, z: shown.z }, near: 6, gain: 0.5 })
+    at.down = !!shown?.falling
     at.x = w.x
     at.z = w.z
     const indoors = !!city.venue?.holds(w.x, w.z), ground = city.ground.heightAt(w.x, w.z)
     if ((at.wait -= dt) < 0) { at.wait = 0.15; at.aim = onRoad(city, [w.x, w.z]) ? ROAD : PAVEMENT }
     at.up += ((indoors ? city.venue!.floor - ground : at.aim) - at.up) * Math.min(1, dt * 14)
-    mesh.setMatrixAt(0, place(m, w.x, ground + at.up, w.z, Math.sin(w.facing), -Math.cos(w.facing)))
+    const y = ground + at.up, facing = slack > 0.5 ? shown!.facing : w.facing, sx = w.x + ((shown?.x ?? w.x) - w.x) * slack, sy = y + ((shown?.y ?? y) - y) * slack, sz = w.z + ((shown?.z ?? w.z) - w.z) * slack
+    mesh.setMatrixAt(0, place(m, sx, sy, sz, Math.sin(facing), -Math.cos(facing)))
+    if (thing && !shown) {
+      // What they carry goes with their hands, not with what was last heard of it.
+      const { body, kind } = thing, turn = facingTurn(w.facing)
+      let [hx, hy, hz] = inHands(kind, w.x, y, w.z, w.facing)
+      if (KINDS[kind].palm) { rotate(turn, ...moved(figure.posed, HAND, PALM), G); hx = w.x + G[0]; hy = y + G[1]; hz = w.z + G[2] }
+      body.x = hx; body.y = hy; body.z = hz
+      body.q.splice(0, 4, ...turn)
+    }
     mesh.instanceMatrix.needsUpdate = true
-    tag.current.position.set(w.x, ground + at.up + 2.32, w.z)
+    tag.current.position.set(sx, sy + 2.32 - (shown?.falling ? 0.9 * slack : 0), sz)
   }, -0.5)
   return (
     <>
@@ -133,6 +156,7 @@ function Friend({ city, material, person }: Props & { person: Person }) {
   )
 }
 
+const G: V3 = [0, 0, 0]
 const onRoad = (city: City, p: Pt) => city.streets.some((s) => s.kind !== 'foot' && s.line.some((q, i) => i > 0 && distance(p, nearestOnSegment(p, s.line[i - 1], q)) < s.width / 2))
 
 export function Words({ slot }: { slot: number }) {

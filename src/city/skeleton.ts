@@ -31,7 +31,7 @@ export function readMotion({ clips: list, data }: MotionFile) {
 
 /** One moment: 16 turns of 4 numbers, then the hips and both ankles. */
 export const HIPS = BONES * 4, MOMENT = HIPS + 9
-const moment = () => new Float32Array(MOMENT)
+export const moment = () => new Float32Array(MOMENT)
 const [now, step, dash, held] = [moment(), moment(), moment(), moment()]
 
 /** Fills `out` with a clip at `at`, from 0 to 1 through it. One that is done `once` stops on its last picture instead of going round. */
@@ -111,6 +111,8 @@ export type Doing = {
   lean?: number; bank?: number
   /** Metres the ground under the left and the right foot is higher than under the middle. */
   left?: number; under?: number
+  /** Gets a copy of the whole moment, to show to friends. */
+  keep?: Float32Array | null
 }
 /** Where the feet were in the last body posed, seen from its middle: forwards and to the right, left foot first. */
 export const soles = [0, 0, 0, 0]
@@ -148,7 +150,7 @@ export const running = (speed: number) => { const k = Math.min(1, Math.max(0, (s
 export const POSED = BONES * 12
 
 /** Works out where every bone is and writes it to `out`. A point p of the resting body goes to `row · (p, 1)`. */
-export function pose(out: Float32Array, { rest, time, was, fade = 1, walk, phase, swing, speed, arms, much = 0, right, sink = 0, look = 0, act, limp, slack = 0, lean = 0, bank = 0, left = 0, under = 0 }: Doing) {
+export function pose(out: Float32Array, { rest, time, was, fade = 1, walk, phase, swing, speed, arms, much = 0, right, sink = 0, look = 0, act, limp, slack = 0, lean = 0, bank = 0, left = 0, under = 0, keep }: Doing) {
   const clip = clips.get(rest), go = Math.min(1, Math.max(0, swing))
   if (go < 0.999 || !clip) sample(now, rest, clip ? time / clip.seconds : 0)
   if (was && fade < 1 && go < 0.999) { sample(held, was, time / clips.get(was)!.seconds); towards(now, held, 1 - fade * fade * (3 - 2 * fade)) }
@@ -202,6 +204,7 @@ export function pose(out: Float32Array, { rest, time, was, fade = 1, walk, phase
     now[HIPS + 4] += left; now[HIPS + 7] += under
   }
   if (limp && slack > 0.001) towards(now, limp, slack)
+  keep?.set(now)
 
   at[0] = now[HIPS]; at[1] = now[HIPS + 1]; at[2] = now[HIPS + 2]
   rows(now, 0)

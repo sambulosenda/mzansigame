@@ -86,7 +86,8 @@ it('makes taxis stop for whoever is in the road, for everyone', () => {
   run(s, 20)
   const t = f().taxis[0], at = places.loop.path.sample(t.d + 30)
   Object.assign(p, { x: at.x, z: at.z })
-  run(s, 25)
+  // Long enough for a red robot on the way, and to roll up gently after it.
+  run(s, 32)
   expect(f().taxis.some((v) => v.blocked && v.speed === 0)).toBe(true)
   for (const v of f().taxis) expect(ahead(places.loop, v.d, t.d + 30)).toBeGreaterThan(1)
 })

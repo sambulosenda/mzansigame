@@ -19,7 +19,8 @@ const at = (p: { area: number; x: number; z: number; facing: number }): Put => (
 export class StreetRoom extends Room {
   // More seats than players, so a ninth friend is told the street is full instead of getting an empty one of their own.
   override maxClients = 64
-  override maxMessagesPerSecond = 40
+  // Where someone is, what they kick about and how they fall come to thirty at most, and arrive in bunches after a stutter.
+  override maxMessagesPerSecond = 90
   private street!: SharedStreet
   private slots = new Map<string, number>()
   private counted = false
@@ -45,7 +46,7 @@ export class StreetRoom extends Room {
       const now = performance.now()
       const driven = this.street.pass(now - last)
       last = now
-      for (const client of this.clients) { const p = this.mine(client); if (p && driven.includes(p.slot)) client.send('put', at(p)) }
+      for (const client of this.clients) { const p = this.mine(client); if (p && driven.includes(p.slot)) { client.send('put', at(p)); for (const b of this.street.left(p.area)) client.sendBytes('things', b) } }
       for (const n of this.street.heard()) this.broadcast('round', n)
       if (this.street.news()) this.broadcast('company', this.street.company())
       this.broadcastBytes('frame', this.street.frame(), {})
@@ -54,12 +55,16 @@ export class StreetRoom extends Room {
     // Sent once the browser is listening, on joining and on coming back.
     this.onMessage('ready', (client) => {
       const p = this.mine(client)
-      if (p) client.send('welcome', { slot: p.slot, bar: p.bar, shift: p.shift && selling(p.shift), ...at(p), ...this.street.company() } satisfies Welcome)
+      if (!p) return
+      client.send('welcome', { slot: p.slot, bar: p.bar, shift: p.shift && selling(p.shift), ...at(p), ...this.street.company() } satisfies Welcome)
+      for (const b of this.street.left(p.area)) client.sendBytes('things', b)
     })
     this.onMessageBytes('me', (client, bytes: unknown) => {
       const p = this.mine(client), to = unpackMe(bytes)
       if (p && to && !this.street.move(p.slot, to)) client.send('back', [p.x, p.z])
     })
+    this.onMessageBytes('things', (client, bytes: unknown) => { const p = this.mine(client); if (p) this.pass(client, p.area, 'things', this.street.things(p.slot, bytes)) })
+    this.onMessageBytes('body', (client, bytes: unknown) => { const p = this.mine(client); if (p) this.pass(client, p.area, 'body', this.street.body(p.slot, bytes)) })
     this.onMessage('say', (client, what: unknown) => {
       const p = this.mine(client)
       if (p && this.street.say(p.slot, what)) this.broadcast('said', { slot: p.slot, what } satisfies Said)
@@ -112,6 +117,11 @@ export class StreetRoom extends Room {
   }
 
   override onDispose() { if (this.counted) host.open-- }
+
+  /** Sends something on to everyone else in the same part of the city. */
+  private pass(from: Client, area: number, type: string, bytes: Uint8Array | null) {
+    if (bytes) for (const c of this.clients) if (c !== from && this.mine(c)?.area === area) c.sendBytes(type, bytes)
+  }
 
   private mine(client: Client) {
     const slot = this.slots.get(client.sessionId)

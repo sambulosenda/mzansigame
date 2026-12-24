@@ -1,4 +1,5 @@
 /** What the promenade sounds like: the sea above all, then wind, gulls, traffic and the player's own feet. */
+import { me } from '../player/me'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { WIND } from '../city/daylight'
@@ -28,7 +29,7 @@ export function SeaSound({ shore }: { shore: Shore }) {
     if (foot !== c.foot) {
       c.foot = foot
       const soft = !shore.onLand(player.x, player.z)
-      if (STRIDE.swing.value > 0.2) play((['step0', 'step1', 'step2', 'step3'] as const)[(foot * 7 + (foot >> 2)) & 3], { gain: soft ? 0.22 : 0.42 + 0.2 * STRIDE.swing.value, rate: (soft ? 0.62 : 0.94) + Math.random() * 0.12 })
+      if (STRIDE.swing.value > 0.2) play((['step0', 'step1', 'step2', 'step3'] as const)[(foot * 7 + (foot >> 2)) & 3], { gain: me.deep > 0.05 ? 0.06 : soft ? 0.22 : 0.42 + 0.2 * STRIDE.swing.value, rate: (soft ? 0.62 : 0.94) + Math.random() * 0.12 })
     }
     if ((c.next -= Math.min(raw, 0.2)) > 0) return
     const gone = 0.1 - c.next
