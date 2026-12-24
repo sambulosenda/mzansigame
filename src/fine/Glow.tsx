@@ -10,7 +10,7 @@ import type { Assets } from '../city/assets'
 import { LAYER, LAYER_GAIN } from '../city/surfaces'
 import { player } from '../store'
 import { createBounce } from './bounce'
-import { longStreet } from './measure'
+import { mainWay } from './measure'
 import { FINE } from './state'
 import { Voxels, frameAt } from './voxels'
 import type { Frame, Tones } from './voxels'
@@ -19,7 +19,7 @@ import type { Frame, Tones } from './voxels'
 const WALKED = 26, TURNED = 0.025
 
 /** What each surface gives back on average, from its own picture. */
-function tonesOf({ surfaces }: Assets): Tones {
+export function tonesOf({ surfaces }: Assets): Tones {
   const { data, width } = surfaces.colour.image as unknown as { data: Uint8Array; width: number }, each = width * width * 4
   const scans = LAYER_GAIN.map((gain, id) => {
     const sum = [0, 0, 0], to = id * each
@@ -34,7 +34,7 @@ function tonesOf({ surfaces }: Assets): Tones {
 export function Glow({ city, assets, near, ground, fixtures }: { city: City; assets: Assets; near: NearTile[]; ground: BufferGeometry[]; fixtures: { solid: BufferGeometry; leaves: BufferGeometry | null }[] }) {
   const { gl, scene } = useThree()
   const kit = useMemo(() => {
-    return { bounce: createBounce(assets), voxels: new Voxels(), tones: tonesOf(assets), along: longStreet(city) }
+    return { bounce: createBounce(assets), voxels: new Voxels(), tones: tonesOf(assets), along: mainWay(city) }
   }, [city, assets])
   const job = useRef<{ frame: Frame; list: (() => void)[]; shown: string } | null>(null), had = useRef({ at: [Infinity, 0], sun: new Vector3(), shown: '', rounds: 0 })
   useEffect(() => {

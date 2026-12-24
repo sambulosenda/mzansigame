@@ -10,7 +10,7 @@ import { NX, NY, NZ } from './voxels'
 export const ON = '(NUM_DIR_LIGHT_SHADOWS > 2)'
 
 /** Reads the bounced light at a place, for a surface facing `n`. `w` is how far inside the grid it is. */
-const BOUNCE = /* glsl */ `
+export const BOUNCE = /* glsl */ `
   uniform sampler2D bounceR, bounceG, bounceB; uniform mat4 bounceAt; uniform float bounceOn;
   void bounced(sampler2D sheet, vec2 a, vec2 b, float f, out vec4 k) { k = mix(textureLod(sheet, a, 0.0), textureLod(sheet, b, 0.0), f); }
   vec4 bounce(vec3 place, vec3 n) {
@@ -30,7 +30,7 @@ const BOUNCE = /* glsl */ `
   }`
 
 /** Finds a reflection among what was on the screen a moment ago. Returns how sure it is in `w`. */
-const SCREEN = /* glsl */ `
+export const SCREEN = /* glsl */ `
   uniform sampler2D before, beforeDepth; uniform mat4 beforeView; uniform float beforeOn;
   float farAway(vec2 p) { float d = textureLod(beforeDepth, p, 0.0).r; return 0.25 * 20000.0 / (20000.0 - d * (20000.0 - 0.25)); }
   vec4 onScreen(vec3 from, vec3 way) {
@@ -132,8 +132,8 @@ const SURFACE = /* glsl */ `
     vec2 p = vPlace.xz, spot = floor(p * 3.1), off = fract(p * 3.1) - 0.5 - (vec2(hash(spot), hash(spot + 4.0)) - 0.5) * 0.7;
     float gum = step(0.88, hash(spot + 8.0)) * (1.0 - smoothstep(0.035, 0.06, length(off)));
     diffuseColor.rgb *= 1.0 - 0.42 * gum;
-    float stain = smoothstep(0.5, 0.8, noise(p * 0.8 + 5.0) * 0.6 + noise(p * 3.3 + 2.0) * 0.4);
-    diffuseColor.rgb *= 1.0 - 0.38 * stain;
+    float stain = smoothstep(0.5, 0.85, noise(p * 0.8 + 5.0) * 0.45 + noise(p * 3.3 + 2.0) * 0.3 + noise(p * 13.0) * 0.25);
+    diffuseColor.rgb *= 1.0 - 0.24 * stain;
   }
   if (id == ${LAYER.gloss}) surfaceRough = 0.07;
   if (wet > 0.01 && vOver < 1.2) {
