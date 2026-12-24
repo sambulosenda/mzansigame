@@ -109,17 +109,21 @@ export function App() {
   const stage = useRef<HTMLDivElement>(null)
   // Other parts of the city are fetched when someone goes there, and Long Street stays up until they are.
   const area = useLife((s) => s.area), journey = useLife((s) => s.journey), [shore, setShore] = useState<Shore | null>(null), to = journey?.to, [dark, setDark] = useState(false)
+  const riding = useLife((s) => !!s.far)
   const at = dark && to && (to === 'town' || shore) ? to : area
   // The screen goes black first, because putting up the other place keeps the browser busy for a moment.
   useEffect(() => {
     if (!to) return setDark(false)
-    const wait = setTimeout(() => setDark(true), 80)
+    const wait = setTimeout(() => setDark(true), useLife.getState().far ? 450 : 80)
     return () => clearTimeout(wait)
   }, [to])
+  const coming = useRef<Promise<Shore> | null>(null), soon = useLife((s) => s.far?.to === 'seapoint')
   useEffect(() => {
-    if (to !== 'seapoint' || shore) return
-    import('./seapoint').then(async (part) => setShore({ place: await part.loadSeaPoint(), Promenade: part.Promenade })).catch(lost)
-  }, [to, shore])
+    if ((to !== 'seapoint' && !soon) || shore) return
+    // Fetched from the moment someone gets in, so the dark in the middle is short.
+    const get = (coming.current ??= import('./seapoint').then(async (part) => ({ place: await part.loadSeaPoint(), Promenade: part.Promenade })))
+    get.then(setShore).catch(() => { coming.current = null; if (to) lost() })
+  }, [to, soon, shore])
   useKeyboard()
   useLook(stage)
 
@@ -168,7 +172,7 @@ export function App() {
       </div>
       {started && !bare && city && <Hud goTo={(v) => move('town', '', () => goTo(city, v))} lookAtSea={() => move('seapoint', 'Sea Point', () => world.go('town'))} />}
       {!started && <Intro ready={!!city} progress={progress} error={error} retry={load} />}
-      {journey && <div className="absolute inset-0 z-50 flex items-center justify-center bg-black text-3xl font-bold text-white" role="status">{journey.text}</div>}
+      {journey && <div className={`${riding ? 'dusk ' : ''}absolute inset-0 z-50 flex items-center justify-center bg-black text-3xl font-bold text-white`} role="status">{journey.text}</div>}
       {bare && (
         <button
           className="absolute inset-0 opacity-0" aria-label="Show the controls again"

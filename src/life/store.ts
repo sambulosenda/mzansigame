@@ -4,6 +4,7 @@ import { create } from 'zustand'
 import { isOpen } from '../city/venue'
 import type { Pt } from '../shared/geometry'
 import { daytime, player, useGame, view } from '../store'
+import type { Person } from '../friends/protocol'
 import { answer, barPay } from './coffee'
 import type { Cup } from './coffee'
 import { changeFor, tripPay } from './gaatjie'
@@ -42,12 +43,19 @@ export const inRoom = (panel: Panel) => ROOM.includes(panel)
 /** `then` puts the player down once the other place is there, and `back` picks up where they were if it can't be loaded. */
 type Journey = { to: Area; text: string; then: () => void; back: () => void; up: boolean }
 
+/**
+ * The taxi to the other part of the city, once the player is in it: standing at the kerb while friends get in, driving off, and
+ * pulling in at the far end. The screen is dark between the last two, because the road between isn't in the game.
+ */
+export type Far = { leg: 'wait' | 'off' | 'on'; to: Area; text: string; /** The friends in it, or null when strangers fill the seats. */ mates: Person[] | null; /** Sees the player out at the far end. */ done: () => void; /** What to do when the other place can't be loaded. */ lost: () => void }
+
 type State = {
   /** The 3D world is up and can move the player. */
   ready: boolean
   /** The part of the city that is up, and the trip to another one, shown over black until that one is up. */
   area: Area
   journey: Journey | null
+  far: Far | null
   /** Null while looking around without playing. */
   life: Life | null
   saved: Save | null
@@ -96,7 +104,7 @@ type State = {
 }
 
 export const useLife = create<State>(() => ({
-  ready: false, area: 'town', journey: null, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, won: null,
+  ready: false, area: 'town', journey: null, far: null, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, won: null,
 }))
 const get = useLife.getState, set = useLife.setState
 
@@ -124,8 +132,8 @@ export function save() {
   // Another tab may have saved something newer before this one was told.
   const last = owner()
   if (mine && last && last !== TAB) return handOver()
-  const { riding, area, journey } = get()
-  const record: Save = (riding >= 0 || journey) && beforeRide ? beforeRide : { life, at: [player.x, player.z], ...(area === 'town' ? {} : { area }) }
+  const { area, journey } = get()
+  const record: Save = (aboard() || journey) && beforeRide ? beforeRide : { life, at: [player.x, player.z], ...(area === 'town' ? {} : { area }) }
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...record, by: TAB }))
     mine = true
@@ -177,7 +185,7 @@ export function landed() {
   const { journey, life } = get()
   if (!journey?.up) return
   const id = ++ids
-  beforeRide = null
+  if (!get().far) beforeRide = null
   set({ journey: null, dawn: life ? { text: journey.text, id } : null })
   setTimeout(() => { if (get().dawn?.id === id) set({ dawn: null }) }, 2600)
   save()
@@ -194,7 +202,8 @@ function rideTo(to: Area) {
   const { life } = get()
   if (!life) return
   beforeRide = { life, at: [player.x, player.z], ...(to === 'town' ? { area: 'seapoint' } : {}) }
-  move(to, to === 'town' ? 'Back to Long Street' : 'To Sea Point', () => {
+  const text = to === 'town' ? 'Back to Long Street' : 'To Sea Point', lost = () => say('The taxi couldn’t get through. Check your connection and try again.')
+  set({ far: { leg: 'off', to, text, mates: null, lost, done: () => {
     // Down at the stop for the way back.
     world.go(to === 'town' ? 'seapoint' : 'town')
     const { life: now } = get()
@@ -202,7 +211,45 @@ function rideTo(to: Area) {
     const next = rules.rideFar(now)
     set({ life: to === 'seapoint' ? rules.seaAir(next) : next })
     say(to === 'seapoint' ? 'Sea Point. Breathe in that sea air! Taxis back to town stop here too.' : 'You got off at Long and Castle.')
-  }, () => say('The taxi couldn’t get through. Check your connection and try again.'))
+  } }, near: null })
+}
+
+/** The player is in a taxi, on either kind of ride. */
+export const aboard = (s = get()) => s.riding >= 0 || !!s.far
+/** Back to walking, wherever they now stand. */
+export function alight() {
+  if (!get().far) return
+  set({ far: null })
+  view.ride = false
+  useGame.getState().set({ hidden: false })
+}
+/** The taxi has left this part of the city behind, or the player doesn't want to watch it do so. */
+export function leaveArea(skip = false) {
+  const { far, journey } = get()
+  if (!far || journey) return
+  move(far.to, far.text, () => {
+    // They may have left the game or the street while it was loading.
+    if (get().far !== far) return
+    world.go(far.to === 'town' ? 'seapoint' : 'town')
+    // Loading the place turned the view, so it starts again looking down the road.
+    view.ride = false
+    if (skip) getOff()
+    else set({ far: { ...far, leg: 'on' } })
+  }, () => { alight(); world.go(far.to); far.lost() })
+}
+/** The taxi has pulled in at the other end. */
+export function getOff() {
+  const { far } = get()
+  if (!far) return
+  alight()
+  beforeRide = null
+  far.done()
+  save()
+}
+export function skipRide() {
+  const leg = get().far?.leg
+  if (leg === 'off') leaveArea(true)
+  else if (leg === 'on') getOff()
 }
 
 export function begin(fresh: boolean) {
@@ -241,6 +288,7 @@ export function leave() {
 }
 
 function close() {
+  alight()
   view.shot = null
   view.ride = false
   daytime.reset()
@@ -249,7 +297,7 @@ function close() {
 }
 
 /** True while the clock should stand still. */
-export const paused = () => { const s = get(); return !s.life || !!s.panel || !!s.journey || !!s.life.report || useGame.getState().menu || useGame.getState().photo || document.hidden }
+export const paused = () => { const s = get(); return !s.life || !!s.panel || !!s.journey || !!s.far || !!s.life.report || useGame.getState().menu || useGame.getState().photo || document.hidden }
 
 export function tick(minutes: number, running: boolean) {
   const { life, riding } = get()

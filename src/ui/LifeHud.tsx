@@ -5,7 +5,7 @@ import type { Goal, Life } from '../life/rules'
 import { forecast } from '../life/weather'
 import { NIGHT, isFirstThursday, nightOpen } from '../life/nights'
 import { isDone, tasksFor } from '../life/tasks'
-import { open, rank, use, useLife } from '../life/store'
+import { aboard, open, rank, skipRide, use, useLife } from '../life/store'
 import { STOPS } from '../life/route'
 import { input, player, useGame } from '../store'
 import { readFor } from '../shared/reading'
@@ -17,14 +17,14 @@ export const BUTTON = 'min-h-12 rounded-full bg-sun px-6 font-bold text-ink shad
 
 export function LifeHud({ touch }: { touch: boolean }) {
   const life = useLife((s) => s.life)!, note = useLife((s) => s.note), dawn = useLife((s) => s.dawn), panel = useLife((s) => s.panel), canSave = useLife((s) => s.canSave), won = useLife((s) => s.won), aim = useLife((s) => s.aim)
-  const street = useGame((s) => s.street), riding = useLife((s) => s.riding >= 0)
+  const street = useGame((s) => s.street), riding = useLife((s) => aboard(s))
   const { outage, windy } = forecast(life.week, life.day)
   const news = !outage || life.time >= outage.to ? '' : life.time >= outage.from ? `Power off until ${clock(outage.to)}` : `Load-shedding ${clock(outage.from)} to ${clock(outage.to)}`
   const tasks = tasksFor(life.week, life.day), done = tasks.filter((t) => isDone(t, life.did)).length
   const night = isFirstThursday(life.week, life.day) && life.time < NIGHT.closes ? (nightOpen(life.week, life.day, life.time) ? `First Thursdays until ${clock(NIGHT.closes)}` : `First Thursdays from ${clock(NIGHT.opens)}`) : ''
   const low = life.cash < RENT && !life.rentPaid
   const rent = life.rentPaid ? 'Rent paid' : low ? `Rent ${rand(RENT)} due Sunday` : 'Rent is ready to pay'
-  const today = !life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Today’s tasks, ${done} of ${tasks.length} done`} onClick={(e) => { e.currentTarget.blur(); if (useLife.getState().riding < 0) open('today') }}>Today {tasks.map((t) => <span key={t.text} aria-hidden="true" className={`size-3 rounded-full border-2 border-[#2e7d4f] ${isDone(t, life.did) ? 'bg-[#2e7d4f]' : ''}`} />)}</button>
+  const today = !life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Today’s tasks, ${done} of ${tasks.length} done`} onClick={(e) => { e.currentTarget.blur(); if (!aboard()) open('today') }}>Today {tasks.map((t) => <span key={t.text} aria-hidden="true" className={`size-3 rounded-full border-2 border-[#2e7d4f] ${isDone(t, life.did) ? 'bg-[#2e7d4f]' : ''}`} />)}</button>
   const events = <>{night && <span className="rounded bg-[#8c1f5c] px-2.5 py-1 text-white">{night}</span>}{news && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">{news}</span>}{windy && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">South-easter blowing</span>}</>
   const text = aimed(goal(life), aim), lesson = !panel && !riding && !life.report && isNew(life) && <Coach touch={touch} />
   return (
@@ -121,12 +121,15 @@ function Target({ text }: { text: string }) {
 
 const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', dorm: 'Go into the dorm', cafe: 'Buy food', clothes: 'Look at clothes', furniture: 'Look at furniture', fruit: 'Buy a snack', stall: 'Work a shift', crew: 'Work as the gaatjie', cart: 'Work as the barista', braai: 'Buy something to eat', band: 'Tip the band R10' }
 
+/** Quieter than the others: most people will want to look out of the window. */
+export const SKIP = 'min-h-12 rounded-full bg-white px-5 font-bold text-ink shadow-md'
 /** The one button for whatever is in reach. E or Enter presses it too. */
 function Action({ touch }: { touch: boolean }) {
-  const { near, waiting, hired, taxiHere, riding, off, nextStop, life } = useLife()
+  const { near, waiting, hired, taxiHere, riding, off, nextStop, life, far } = useLife(), rides = riding >= 0 || !!far
   // What a place offers is said for a moment. What someone is waiting for stays.
   let text = '', hint = '', act: (() => void) | null = null
-  if (riding >= 0) {
+  if (far) { text = 'Skip the ride'; act = skipRide }
+  else if (riding >= 0) {
     if (off === -1) { text = 'Short left, driver!'; hint = nextStop >= 0 ? `Next stop: ${STOPS[nextStop].name}` : ''; act = () => useLife.setState({ off: -2 }) }
     else hint = `Stopping at ${STOPS[off >= 0 ? off : Math.max(0, nextStop)].name}`
   } else if (hired) {
@@ -157,9 +160,9 @@ function Action({ touch }: { touch: boolean }) {
   }, [])
   if (!text && !hint) return null
   return (
-    <div className={`pointer-events-none absolute bottom-[max(2rem,env(safe-area-inset-bottom))] z-10 flex flex-col gap-2 ${touch && riding < 0 ? 'right-5 max-w-[calc(100%-12.5rem)] short:max-w-[calc(100%-20rem)] items-end text-right' : 'inset-x-4 items-center text-center'}`}>
-      {hint && <p key={hint} className={`rounded-lg bg-ink/80 px-3 py-1.5 text-sm font-semibold text-white ${touch && act && riding < 0 ? 'note' : ''}`} style={{ animationDuration: `${readFor(hint)}ms` }}>{hint}</p>}
-      {act && <button className={`${BUTTON} pointer-events-auto text-lg`} onClick={(e) => { e.currentTarget.blur(); act!() }}>{text}{!touch && <kbd className="ml-3 rounded border border-ink/40 px-1.5 font-sans text-sm">E</kbd>}</button>}
+    <div className={`pointer-events-none absolute bottom-[max(2rem,env(safe-area-inset-bottom))] z-10 flex flex-col gap-2 ${touch && !rides ? 'right-5 max-w-[calc(100%-12.5rem)] short:max-w-[calc(100%-20rem)] items-end text-right' : 'inset-x-4 items-center text-center'}`}>
+      {hint && <p key={hint} className={`rounded-lg bg-ink/80 px-3 py-1.5 text-sm font-semibold text-white ${touch && act && !rides ? 'note' : ''}`} style={{ animationDuration: `${readFor(hint)}ms` }}>{hint}</p>}
+      {act && <button className={`${far ? SKIP : BUTTON} pointer-events-auto text-lg`} onClick={(e) => { e.currentTarget.blur(); act!() }}>{text}{!touch && <kbd className="ml-3 rounded border border-ink/40 px-1.5 font-sans text-sm">E</kbd>}</button>}
     </div>
   )
 }

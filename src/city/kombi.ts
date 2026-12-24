@@ -96,6 +96,11 @@ export const DRIVER: Pt = [1.12, 0.42]
 /** Passengers' places, in the order they fill up. The last is beside the driver. */
 export const PLACES: Pt[] = [[-0.62, 0.62], [-1.42, 0.6], [-1.42, -0.36], [-2.08, 0.6], [-2.08, -0.6], [1.12, -0.5]]
 
+/** Where friends sit, best seen first: beside the driver, then the rows ahead of the back one, where the player gets in. */
+export const MATES: Pt[] = [[1.12, -0.5], [-0.62, 0.19], [-0.62, 0.62], [-1.42, -0.36], [-1.42, 0.6], [-2.08, -0.6], [-2.08, 0.6]]
+/** Where the friend beside the driver goes when the player takes that seat. */
+export const SPARE: Pt = [-2.08, 0]
+
 /** Where the player's eyes are, in their own seat and beside the driver. */
 export const EYES: Record<'seat' | 'front', V3> = { seat: [0.26, 1.63, -0.02], front: [0.98, 1.61, -0.42] }
 /** Getting in: from the back row, up between the seats, to the player's own. Forward, up and across, then how far the head is turned. */

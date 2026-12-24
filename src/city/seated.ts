@@ -8,5 +8,5 @@ export const DROP = 0.4
 
 export function seatedGeometry(kind: PersonKind, wear?: Dressed) {
   // A skirt can't fold into a chair, so it sits as if tucked round each leg.
-  return personGeometry(kind, false, wear?.legs.style === 'skirt' ? { ...wear, legs: { ...wear.legs, style: 'shorts' as const } } : wear)
+  return personGeometry(kind, false, wear?.legs.style === 'skirt' ? { ...wear, legs: { ...wear.legs, style: 'shorts' as const } } : wear, false, true)
 }

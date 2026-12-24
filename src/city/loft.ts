@@ -325,7 +325,7 @@ const CLOTH: Partial<Record<Cut['style'], number>> = { tee: LAYER.cotton, jersey
 const HAIR: Record<string, number> = { fade: LAYER.coils, coils: LAYER.coils, afro: LAYER.coils, braids: LAYER.braid, locs: LAYER.braid, cornrows: LAYER.braid, under: LAYER.braid }
 
 /** A walker facing +x, about 1.76 m tall. `far` gives the light copy for people a street away. */
-export function personGeometry(kind: PersonKind, bag = true, wear?: Dressed, far = false) {
+export function personGeometry(kind: PersonKind, bag = true, wear?: Dressed, far = false, sitting = false) {
   const m = new Mesher(), look: Look = kind === 'player' ? { shape: 'man', face: 'A', skin: 1, hair: 'coils', top: 'tee', legs: 'long' } : LOOKS[kind]
   const shape = wear?.shape ?? look.shape, own = wear && MINE[shape][wear.skin], face = own?.face ?? look.face
   const skin = hex(TONES[wear?.skin ?? look.skin]), top = wear?.top.style ?? look.top, legs = wear?.legs.style ?? look.legs, shirt: Rgb = wear ? hex(wear.top.colour) : WHITE, trousers = wear ? hex(wear.legs.colour) : BLACK
@@ -344,7 +344,7 @@ export function personGeometry(kind: PersonKind, bag = true, wear?: Dressed, far
   if (top === 'jacket') { put('jacket', shirt, cloth('jacket', LAYER.anyJacket)); put('vest', hex(wear?.top.print?.[0] ?? 0xe9e4d8), wear ? LAYER.cotton : LAYER.anyVest) }
   else if (top === 'hoodie' || top === 'sweater') put('sweater', shirt, wear ? LAYER.fleece : LAYER.anyKnit)
   else if (top === 'shirt') put('shirt', shirt, cloth('shirt', LAYER.anyShirt))
-  else { put('tee', shirt, cloth(top, LAYER.anyTee)); put('arms', skin, SKIN) }
+  else { put('tee', shirt, cloth(top, LAYER.anyTee)); put('arms', skin, SKIN); worn[worn.length - 1].tuck = sitting }
   if (legs === 'long') { put('jeans', trousers, below); put('ankles', hex(0x8d8a84), LAYER.cotton) }
   else { put('legs', skin, SKIN); if (legs === 'shorts') put('shorts', trousers, wear ? LAYER.canvas : LAYER.anyTrousers); else skirt(m, trousers, cloth('skirt', LAYER.anySkirt)) }
   put('shoes', hex(wear?.shoes.colour ?? look.shoes ?? 0x2e2925))
