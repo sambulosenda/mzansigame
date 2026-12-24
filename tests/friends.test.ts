@@ -184,7 +184,7 @@ it('leaves after a minute without those who stay, and lets people change their m
   s.away(2, true)
   expect(wait(GOES + 200)).toEqual([0])
   s.leave(0); s.leave(1); s.leave(2)
-  expect(s.company()).toEqual({ people: [], leaves: [0, 0], rounds: [] })
+  expect(s.company()).toEqual({ people: [], leaves: [0, 0], rounds: [], skipped: 0 })
 })
 
 it('doesn’t stop Long Street’s traffic for someone who is by the sea', () => {

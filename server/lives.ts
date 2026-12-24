@@ -1,17 +1,21 @@
 /**
- * Players' lives, kept in Postgres: who they are, their money, and a record of every rand that came in.
+ * Players' lives, kept in Postgres: who they are, how they are, their money, and a record of every rand that came or went.
  * A player is known by a secret key in their browser's cookie. Only the key's fingerprint is stored, so reading the database doesn't let anyone play as someone else.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { newCode } from '../src/friends/protocol'
-import type { Job, Person } from '../src/friends/protocol'
-import { START_CASH } from '../src/life/rules'
+import type { Person } from '../src/friends/protocol'
+import { START_CASH, newLife, readLife } from '../src/life/rules'
+import type { Kind, Life } from '../src/life/rules'
 
 export type Look = Pick<Person, 'nick' | 'outfit' | 'self'>
 export type Kept = { id: string; cash: number; look: Look; /** They last played with another browser, so this one may show an old look. */ elsewhere: boolean }
-/** `id` is made up once, when the money is earned, so trying again never pays twice. */
-export type Payment = { id: string; life: string; kind: Job; amount: number }
+/**
+ * How a life has changed, and the payment that did it, if one did. `holder` is the visit it happened on.
+ * A payment's `id` is made up once, when the money moves, so trying again never pays twice.
+ */
+export type Change = { life: string; holder: string; state: Life; payment?: { id: string; kind: Kind; amount: number } }
 
 /** Browsers one life can be open to. The oldest is forgotten first. */
 const KEYS = 10
@@ -25,12 +29,15 @@ const TABLES = `
     back text unique, made timestamptz not null default now(), seen timestamptz not null default now()
   );
   create table if not exists game.keys (hash text primary key, life uuid not null references game.lives on delete cascade, made timestamptz not null default clock_timestamp());
+  alter table game.lives add column if not exists state jsonb, add column if not exists holder uuid;
   create index if not exists keys_life on game.keys (life);
   create table if not exists game.payments (id uuid primary key, life uuid not null references game.lives on delete cascade, kind text not null, amount integer not null, cash integer not null, at timestamptz not null default clock_timestamp());
   create index if not exists payments_life on game.payments (life);
 `
 
 const print = (secret: string) => createHash('sha256').update(secret).digest('hex')
+/** What is kept of a life besides its money and looks, which have places of their own. */
+const stateOf = ({ cash: _, outfit: _o, self: _s, shift: _w, trip: _t, bar: _b, ...state }: Life) => state
 /** A come-back code as typed: capitals, spaces and dashes don't matter. */
 const plain = (code: string) => code.toLowerCase().replace(/[^a-z0-9]/g, '')
 
@@ -91,10 +98,14 @@ export function createLives(url: string) {
         return { key, life: { id, cash: START_CASH, look, elsewhere: false } }
       })
     },
-    /** Keeps how someone looks as they walk onto a street. */
-    async wear(life: string, key: string, look: Look) {
+    /** Someone walks onto a street: keeps how they look, and gives them their life as they left it. From now on only this visit, `holder`, may say how they are. */
+    async claim(life: string, key: string, look: Look, holder: string): Promise<Life> {
       await ready()
-      await pool.query('update game.lives set look = $2, worn_by = $3, seen = now() where id = $1', [life, look, print(key)])
+      const { rows: [r] } = await pool.query('update game.lives set look = $2, worn_by = $3, holder = $4, seen = now() where id = $1 returning cash, state', [life, look, print(key), holder])
+      if (!r) throw new Error('No such life')
+      const mine = { ...newLife(0), ...r.state, cash: r.cash, outfit: look.outfit, self: look.self }
+      // Someone who has only ever earned starts their first week with it.
+      return readLife(JSON.stringify(mine)) ?? { ...newLife(0), cash: r.cash, outfit: look.outfit, self: look.self }
     },
     /** Makes the code that brings this life to another phone. The one before stops working. */
     async code(life: string) {
@@ -108,15 +119,19 @@ export function createLives(url: string) {
       const { rows: [r] } = await c.query('select id from game.lives where back = $1', [print(plain(code))])
       return r ? addKey(c, r.id) : null
     }),
-    /** Adds the money and the record of it together, once, however often it is asked. Gives what they now have. */
-    pay: ({ id, life, kind, amount }: Payment): Promise<number> => together(async (c) => {
+    /** Keeps how someone is and, together with it, the money and the record of it. Once, however often it is asked. */
+    write: ({ life, holder, state, payment }: Change): Promise<void> => together(async (c) => {
       // Holds the life still until this is done, so two payments at once can't miss each other.
       const { rows: [had] } = await c.query('select cash from game.lives where id = $1 for update', [life])
       if (!had) throw new Error('No such life')
-      const cash = had.cash + amount, { rowCount } = await c.query('insert into game.payments (id, life, kind, amount, cash) values ($1, $2, $3, $4, $5) on conflict (id) do nothing', [id, life, kind, amount, cash])
-      if (!rowCount) return had.cash
-      await c.query('update game.lives set cash = $2 where id = $1', [life, cash])
-      return cash
+      if (payment) {
+        // For a moment two servers may run, and both know the same life. What was spent twice then comes to no less than nothing.
+        const cash = Math.max(0, had.cash + payment.amount)
+        const { rowCount } = await c.query('insert into game.payments (id, life, kind, amount, cash) values ($1, $2, $3, $4, $5) on conflict (id) do nothing', [payment.id, life, payment.kind, cash - had.cash, cash])
+        if (!rowCount) return
+        await c.query('update game.lives set cash = $2 where id = $1', [life, cash])
+      }
+      await c.query('update game.lives set state = $2 where id = $1 and holder = $3', [life, stateOf(state), holder])
     }),
     close: () => pool.end(),
   }

@@ -167,8 +167,8 @@ function Menu({ goTo, lookAtSea }: Goes) {
 
 /** The code that brings this life to another phone. Only its fingerprint is kept, so it is made anew each time someone asks. */
 function BackCode() {
-  const purse = useFriends((s) => s.purse), [code, setCode] = useState(''), [state, setState] = useState<'' | 'asking' | 'failed' | 'copied'>('')
-  if (!purse) return null
+  const kept = useFriends((s) => s.mine?.kept), [code, setCode] = useState(''), [state, setState] = useState<'' | 'asking' | 'failed' | 'copied'>('')
+  if (!kept) return null
   const ask = async () => { setState('asking'); const c = await newBackCode(); setCode(c ?? ''); setState(c ? '' : 'failed') }
   const copy = () => navigator.clipboard?.writeText(code).then(() => setState('copied'), () => {})
   return (

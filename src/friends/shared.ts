@@ -5,22 +5,25 @@ import type { Motion } from './motion'
 import type { Piece } from './pieces'
 import type { Bar } from '../life/coffee'
 import type { Pt } from '../shared/geometry'
-import type { Frame, Job, LifeNow, Nick, Person, Purse, Round, Selling, Served } from './protocol'
+import type { Frame, Job, LifeNow, Mine, Nick, Person, Round, Selling, Served } from './protocol'
 
 /** Changes every frame, so it lives outside React. `now` is the moment being drawn. */
-export const shared: { motion: Motion | null; now: Frame | null; /** The street's clock in seconds, for anything that keeps time. */ seconds: number; /** Metres round the taxis' loop and the cars', set by the 3D world. */ lengths: [number, number]; /** Where people wait at each taxi stop, set there too. */ waits: Pt[]
+export const shared: { motion: Motion | null; now: Frame | null; /** The street's clock in seconds, for anything that keeps time. */ seconds: number; /** Milliseconds of night skipped so far, which only the time of day counts. */ skipped: number; /** Metres round the taxis' loop and the cars', set by the 3D world. */ lengths: [number, number]; /** Where people wait at each taxi stop, set there too. */ waits: Pt[]
   /** Sends bytes to the street, while there is one. */ send: ((type: 'body' | 'things', bytes: Uint8Array) => void) | null
   /** How friends fall and use their hands. */ bodies: ReturnType<typeof createBodies>
   /** Where loose things were last said to be in each part of the city, until the 3D world has read it, and who said so. */ pieces: Map<number, { piece: Piece; slot: number }>[]
-  /** The player has just arrived, so nothing they moved before counts. */ fresh: boolean } = { motion: null, now: null, seconds: 0, lengths: [0, 0], waits: [], send: null, bodies: createBodies(), pieces: [new Map(), new Map()], fresh: false }
+  /** The player has just arrived, so nothing they moved before counts. */ fresh: boolean } = { motion: null, now: null, seconds: 0, skipped: 0, lengths: [0, 0], waits: [], send: null, bodies: createBodies(), pieces: [new Map(), new Map()], fresh: false }
 
 /** Distance and direction of the taxi to the other part of the city. Changes every frame too. */
 export const taxiWay = { gap: 0, bearing: 0 }
 
 /** Where there is work: the coffee cart, the market stall, and Uncle Faiez, who is looking for a gaatjie. */
 export type Work = 'cart' | 'stall' | 'crew'
+/** Those, and where to eat and sleep. */
+export type Door = Work | 'home' | 'dorm' | 'cafe' | 'fruit'
+export const DOORS: Door[] = ['cart', 'stall', 'crew', 'home', 'dorm', 'cafe', 'fruit']
 /** The same for each of those. */
-export const workWay: Record<Work, typeof taxiWay> = { cart: { gap: 0, bearing: 0 }, stall: { gap: 0, bearing: 0 }, crew: { gap: 0, bearing: 0 } }
+export const doorWay = Object.fromEntries(DOORS.map((d) => [d, { gap: 0, bearing: 0 }])) as Record<Door, typeof taxiWay>
 
 type State = {
   phase: 'off' | 'joining' | 'on' | 'lost'
@@ -31,8 +34,8 @@ type State = {
   leaves: number[]
   /** Standing beside the taxi to the other part. */
   near: boolean
-  /** Close enough to start work there. */
-  by: Work | null
+  /** Close enough to start work there, or to go in. */
+  by: Door | null
   /** This player's shift at the coffee cart, and what came of the last thing they did there. The server decides both. */
   bar: Bar | null
   served: (Served & { id: number }) | null
@@ -47,11 +50,11 @@ type State = {
   error: string
   /** The server keeps lives, or doesn't, or should but can't be reached for it. */
   keeping: 'no' | 'yes' | 'down'
-  /** The life this browser has the key to, as last heard, and what the player has while they are on a street. */
+  /** The life this browser has the key to, as last heard, and how the player is while they are on a street. */
   life: Pick<LifeNow, 'cash'> | null
-  purse: Purse | null
+  mine: Mine | null
 }
-export const useFriends = create<State>(() => ({ phase: 'off', code: '', slot: -1, people: [], leaves: [0, 0], near: false, by: null, bar: null, served: null, shift: null, rounds: [], done: null, said: {}, error: '', keeping: 'down', life: null, purse: null }))
+export const useFriends = create<State>(() => ({ phase: 'off', code: '', slot: -1, people: [], leaves: [0, 0], near: false, by: null, bar: null, served: null, shift: null, rounds: [], done: null, said: {}, error: '', keeping: 'down', life: null, mine: null }))
 
 /** Where the server is. Empty, as in the one-player build, leaves the whole feature out. `/` means the address the game itself came from. */
 const SET: string = import.meta.env.VITE_FRIENDS_SERVER ?? ''

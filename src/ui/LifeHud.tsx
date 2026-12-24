@@ -98,7 +98,7 @@ function Coach({ touch }: { touch: boolean }) {
 
 /** Below this a need is called low. */
 export const LOW = 25
-function Need({ name, value }: { name: string; value: number }) {
+export function Need({ name, value }: { name: string; value: number }) {
   const low = value < LOW
   return (
     <div role="meter" aria-label={name} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100} className="min-w-0 sm:w-24">

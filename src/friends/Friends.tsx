@@ -27,10 +27,10 @@ import type { Pt } from '../shared/geometry'
 import { STRIDE, daytime, player } from '../store'
 import { AREAS, PHRASES, REACH, WAVE, nameOf, timeOn } from './protocol'
 import type { Person } from './protocol'
-import { shared, taxiWay, useFriends, workWay } from './shared'
-import type { Work } from './shared'
+import { DOORS, doorWay, shared, taxiWay, useFriends } from './shared'
+import type { Door } from './shared'
 
-type Props = { city: City; /** What people are drawn with. */ material: Material; /** Where the taxi to the other part of the city stands. */ rank: Spot; /** Where to stand to start work, in the part that has any. */ work?: Record<Work, Spot> }
+type Props = { city: City; /** What people are drawn with. */ material: Material; /** Where the taxi to the other part of the city stands. */ rank: Spot; /** Where to stand to work, eat or go home, in the part that has any. */ doors?: Record<Door, Spot> }
 /** This part of the city, as the server numbers it. */
 const here = () => AREAS.indexOf(useLife.getState().area)
 
@@ -38,10 +38,9 @@ export function Friends(props: Props) {
   const people = useFriends((s) => s.people), slot = useFriends((s) => s.slot), on = useFriends((s) => s.phase === 'on' || s.phase === 'lost')
   const area = useLife((s) => AREAS.indexOf(s.area))
   if (!on) return null
-  return <><Clock {...props} /><Sign {...props} spot={props.rank} seen={(s) => !s.near} />{props.work && WORK.map((w) => <Sign key={w} {...props} spot={props.work![w]} seen={(s) => s.by !== w} />)}{people.filter((p) => p.area === area || p.slot === slot).map((p) => (p.slot === slot ? <Me key="me" person={p} /> : <Friend key={p.slot} person={p} {...props} />))}</>
+  return <><Clock {...props} /><Sign {...props} spot={props.rank} seen={(s) => !s.near} />{props.doors && DOORS.map((d) => <Sign key={d} {...props} spot={props.doors![d]} seen={(s) => s.by !== d} />)}{people.filter((p) => p.area === area || p.slot === slot).map((p) => (p.slot === slot ? <Me key="me" person={p} /> : <Friend key={p.slot} person={p} {...props} />))}</>
 }
 
-const WORK: Work[] = ['cart', 'stall', 'crew']
 /** Metres kept between two people, and how fast they shuffle apart. */
 const APART = 0.62, SHUFFLE = 1.4
 /** Keeps an arrow and its metres up to date. */
@@ -50,15 +49,15 @@ function point(way: typeof taxiWay, { at }: Spot) {
   return (way.gap = distance(at, [player.x, player.z]))
 }
 /** Works out the moment being shown, before anything moves. */
-function Clock({ city, rank, work }: Props) {
+function Clock({ city, rank, doors }: Props) {
   useFrame((_, raw) => {
     const { motion } = shared
     shared.now = motion?.at(performance.now()) ?? null
     if (!shared.now) return
     shared.seconds = shared.now.ms / 1000
-    Object.assign(daytime, timeOn(shared.now.ms))
+    Object.assign(daytime, timeOn(shared.now.ms + shared.skipped))
     // Friends don't stand inside each other: everyone moves themselves out of the way.
-    const { slot, near, by } = useFriends.getState(), area = here(), gap = point(taxiWay, rank), at = (work && WORK.filter((w) => point(workWay[w], work[w]) < REACH)[0]) ?? null
+    const { slot, near, by } = useFriends.getState(), area = here(), gap = point(taxiWay, rank), at = (doors && DOORS.filter((d) => point(doorWay[d], doors[d]) < REACH)[0]) ?? null
     if (gap < REACH !== near || at !== by) useFriends.setState({ near: gap < REACH, by: at })
     if (!aboard()) for (const w of shared.now.walkers) {
       const dx = player.x - w.x, dz = player.z - w.z, gap = Math.hypot(dx, dz)

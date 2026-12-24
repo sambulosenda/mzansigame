@@ -5,36 +5,41 @@ import { randomUUID } from 'node:crypto'
 import { createBook } from '../server/book'
 import { keeping, keyFrom } from '../server/keeping'
 import { createLives } from '../server/lives'
-import type { Payment } from '../server/lives'
+import type { Change } from '../server/lives'
+import { newLife } from '../src/life/rules'
+import type { Kind } from '../src/life/rules'
 import { FIRST_OUTFIT, FIRST_SELF } from '../src/life/things'
 
 it('saves each payment once and in order, however often the database fails', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  const paid = new Map<string, number>(), told: string[] = []
-  let has = 100, calls = 0
-  const pay = async ({ id, amount }: Payment) => {
+  const paid = new Map<string, number>(), notes: number[] = [], told: boolean[] = [], life = newLife(0)
+  let calls = 0
+  const write = async ({ payment, state }: Change) => {
     calls++
     if (calls % 3 === 1) throw new Error('No answer')
+    if (!payment) return void notes.push(state.food)
     // Saved, but the answer gets lost on the way back.
-    const late = calls % 3 === 2 && !paid.has(id)
-    if (!paid.has(id)) { paid.set(id, amount); has += amount }
+    const late = calls % 3 === 2 && !paid.has(payment.id)
+    paid.set(payment.id, payment.amount)
     if (late) throw new Error('Cut off')
-    return has
   }
-  const book = createBook(pay, (life) => told.push(`${book.purse(life).cash} ${book.purse(life).saving}`), 1)
-  book.open('a', 100)
-  for (const amount of [5, 10, 20]) book.earn('a', 'stall', amount)
-  expect(book.purse('a')).toEqual({ cash: 100, saving: true })
-  // Leaving doesn't stop it.
-  book.close('a')
-  expect(await book.settle(2000)).toBe(true)
-  expect([...paid.values()]).toEqual([5, 10, 20])
-  expect(told.at(-1)).toBe('135 false')
+  const book = createBook(write, (life) => told.push(book.saving(life)), 1)
+  for (const amount of [5, -10, 20]) book.pay('a', 'visit', life, 'wage', amount)
+  expect(book.saving('a')).toBe(true)
+  // How they are can wait while money is being written, but not when they leave.
+  book.note('a', 'visit', { ...life, food: 1 })
+  book.note('a', 'visit', { ...life, food: 2 }, true)
+  expect(await book.done('a', 2000)).toBe(true)
+  expect([...paid.values()]).toEqual([5, -10, 20])
+  expect(notes).toEqual([2])
+  expect(told).toEqual([false])
+  expect(await book.done('nobody', 10)).toBe(true)
 })
 
 it('says so when it can’t save before the server stops', async () => {
   const book = createBook(() => new Promise(() => {}), () => {}, 1)
-  book.earn('a', 'cart', 5)
+  book.pay('a', 'visit', newLife(0), 'wage', 5)
+  expect(await book.done('a', 20)).toBe(false)
   expect(await book.settle(30)).toBe(false)
 })
 
@@ -50,13 +55,31 @@ describe.skipIf(!url)('with a database', () => {
   const lives = url ? createLives(url) : null!, look = { nick: [1, 2] as [number, number], outfit: FIRST_OUTFIT, self: FIRST_SELF }
   afterAll(() => lives?.close())
 
+  const paying = (life: string, holder: string, amount: number, kind: Kind = 'wage'): Change => ({ life, holder, state: { ...newLife(0), food: 33 }, payment: { id: randomUUID(), kind, amount } })
+
   it('pays the same payment once, and many at once in full', async () => {
-    const { key, life } = (await lives.start(look))!, first = { id: randomUUID(), life: life.id, kind: 'cart' as const, amount: 40 }
-    expect(await Promise.all([lives.pay(first), lives.pay(first), lives.pay(first)])).toEqual([190, 190, 190])
-    await Promise.all(Array.from({ length: 20 }, () => lives.pay({ ...first, id: randomUUID(), amount: 1 })))
+    const { key, life: { id } } = (await lives.start(look))!, visit = randomUUID(), first = paying(id, visit, 40)
+    await Promise.all([lives.write(first), lives.write(first), lives.write(first)])
+    expect((await lives.find(key))!.cash).toBe(190)
+    await Promise.all(Array.from({ length: 20 }, () => lives.write(paying(id, visit, 1))))
     expect((await lives.find(key))!.cash).toBe(210)
-    await expect(lives.pay({ ...first, id: randomUUID(), amount: -500 })).rejects.toThrow()
-    expect((await lives.find(key))!.cash).toBe(210)
+    await lives.write(paying(id, visit, -60, 'food'))
+    expect((await lives.find(key))!.cash).toBe(150)
+    // Two servers at once can both spend it. It never goes below nothing, and never gets stuck.
+    await lives.write(paying(id, visit, -500, 'rent'))
+    expect((await lives.find(key))!.cash).toBe(0)
+  })
+
+  it('gives a life back as it was left, and only believes the latest visit', async () => {
+    const { key, life: { id } } = (await lives.start(look))!, [one, two] = [randomUUID(), randomUUID()]
+    expect(await lives.claim(id, key, look, one)).toMatchObject({ cash: 150, food: 55, day: 1, lodging: 'room' })
+    const mine = { ...newLife(0), cash: 999, food: 12, energy: 34, week: 3, day: 6, lodging: 'dorm' as const, phoned: true, shiftsToday: 2 }
+    await lives.write({ life: id, holder: one, state: mine })
+    // Money only ever changes with a record of it.
+    expect(await lives.claim(id, key, look, two)).toMatchObject({ ...mine, cash: 150, outfit: look.outfit })
+    await lives.write({ life: id, holder: one, state: { ...mine, food: 90 } })
+    await lives.write(paying(id, one, 30))
+    expect(await lives.claim(id, key, look, two)).toMatchObject({ food: 12, cash: 180 })
   })
 
   it('gives a life a key in a cookie, and brings it to another phone with a code', async () => {
@@ -79,7 +102,7 @@ describe.skipIf(!url)('with a database', () => {
       expect(two).not.toBe(one)
       // Both phones have it now, and the one that didn't play last is told how they look.
       const { id } = (await lives.find(two.slice(5)))!, hat = { ...look, nick: [3, 4] as [number, number] }
-      await lives.wear(id, two.slice(5), hat)
+      await lives.claim(id, two.slice(5), hat, randomUUID())
       expect(await get(one)).toEqual({ cash: 150, look: hat, elsewhere: true })
       expect((await get(two)).elsewhere).toBe(false)
       expect(await get('life=' + 'x'.repeat(32))).toBeNull()

@@ -24,7 +24,8 @@ import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import { STRIDE, daytime, input, player, useGame, view } from '../store'
 import { Friends } from '../friends/Friends'
-import { SERVER, freePost, onlooker, shared, useFriends } from '../friends/shared'
+import { DOORS, SERVER, freePost, onlooker, shared, useFriends } from '../friends/shared'
+import type { Door } from '../friends/shared'
 import { Coffee } from './CoffeeCart'
 import { compass } from './compass'
 import { createGuide } from './guide'
@@ -62,7 +63,7 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
   // Worked out while the street loads, not when someone presses start.
   const places = useMemo(() => findPlaces(city), [city]), guide = useMemo(() => createGuide(city), [city])
   const bay = useMemo(() => bayAt(places.loop, places.spot('seapoint').at, TOWN), [places])
-  const work = useMemo(() => ({ cart: places.spot('cart'), stall: places.spot('stall'), crew: places.spot('crew') }), [places])
+  const doors = useMemo(() => Object.fromEntries(DOORS.map((d) => [d, places.spot(d)])) as Record<Door, Spot>, [places])
   const playing = useLife((s) => !!s.life)
 
   useEffect(() => {
@@ -85,7 +86,7 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
 
   return (
     <>
-      {SERVER && <Friends city={city} material={crowd} rank={places.spot('seapoint')} work={work} />}
+      {SERVER && <Friends city={city} material={crowd} rank={places.spot('seapoint')} doors={doors} />}
       <Sound city={city} places={places} />
       <Taxis city={city} places={places} material={solid} />
       <FarTaxi city={city} bay={bay} material={solid} />

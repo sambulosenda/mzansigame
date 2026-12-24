@@ -109,24 +109,34 @@ The server refuses anyone moving faster than a run, and any name, phrase or garm
 
 Raise `VERSION` in `src/friends/protocol.ts` when the messages change, so a page from before is asked to refresh.
 
+### Living on a shared street
+
+Everyone on a street has a life of their own there, worked out by the server (`src/life/together.ts` holds what differs from a week alone, `server/street.ts` runs it).
+
+- **The clock is shared.** It never jumps for one person, so eating, resting and working take real time. Food, energy and mood run down as it goes.
+- **Work** tires people, needs food and energy, stops at 18:00 and is limited to three shifts between two nights. A shift counts from its start.
+- **Night.** People can go to bed after 18:00 or when worn out. Once everyone is in bed, or has already slept, the street skips to 07:00. Someone who dropped off the line holds nobody up. If a friend stays up, sleepers wake rested after a minute.
+- **Rent** falls due after seven nights of your own, so days you don't play don't count. Without it you sleep in the dorm until you can pay a week up front.
+- Clothes, furniture, the restaurant, daily tasks and First Thursdays aren't on shared streets yet.
+
 ### Keeping people's lives
 
-With `DATABASE_URL` set to a Postgres database, the server keeps each player's character and money, and makes its own tables in a schema called `game`. Without it, everything works but nothing is kept.
+With `DATABASE_URL` set to a Postgres database, the server keeps each player's character, money and how they are, and makes its own tables in a schema called `game`. Without it, everything works but nothing is kept.
 
 - **No sign-in.** Joining a street for the first time starts a life with R150, and puts a secret key to it in a cookie the page's scripts can't read. The database holds only the key's fingerprint. The game and the server must share one web address for this.
 - **Another phone.** Menu, then "Get a come-back code". The code gives another browser a key of its own. A new code replaces the last one.
-- **Every payment is written once.** The amount and the new balance are saved together under a number made when the money was earned, so trying again after a failure never pays twice. The game says "Saved" only once that is done. If the server dies on the spot, a payment it hadn't yet called saved can be lost.
+- **Every payment is written once.** The amount and the new balance are saved together under a number made when the money moved, so trying again after a failure never pays twice. The game says "Saved" only once that is done. If the server dies on the spot, a payment it hadn't yet called saved can be lost, together with what it was for. Hunger and the like are also noted every half minute and on leaving.
 - **One place at a time.** Joining with a life that is already on a street ends it there.
 - **The week played alone** stays in the browser, with its own money.
 
 | Part | Where |
 | --- | --- |
 | The tables, keys, codes and payments | `server/lives.ts` |
-| Trying payments again until they are saved | `server/book.ts` |
+| Trying again until they are saved | `server/book.ts` |
 | The web addresses under `/life` | `server/keeping.ts` |
 | The browser's side | `src/friends/life.ts` |
 
-`TEST_DATABASE_URL=postgres://… npm test` includes the tests that need a database, and `DATABASE_URL=postgres://… npx tsx server/crashtest.ts` kills the server ten times while people are being paid, then checks every balance (about two minutes). Use empty databases on your own machine for both.
+`TEST_DATABASE_URL=postgres://… npm test` includes the tests that need a database, and `DATABASE_URL=postgres://… npx tsx server/crashtest.ts` stops the server six times while people are being paid and spend it, then checks every balance (about three minutes). Use empty databases on your own machine for both.
 
 The connection to a database elsewhere is encrypted, but its certificate is only checked if `DATABASE_CA` holds the certificate it is signed with.
 

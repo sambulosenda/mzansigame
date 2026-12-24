@@ -17,7 +17,7 @@ import { rank } from '../src/seapoint/rank'
 import { createBook } from './book'
 import { keeping } from './keeping'
 import { createLives } from './lives'
-import { StreetRoom, host, tellPurse } from './room'
+import { StreetRoom, host, tellMine } from './room'
 import { createStreet } from './street'
 import type { Part } from './street'
 
@@ -33,7 +33,7 @@ host.most = Number(process.env.STREETS) || 20
 if (process.env.DATABASE_URL) {
   try {
     const lives = createLives(process.env.DATABASE_URL)
-    host.kept = { lives, book: createBook(lives.pay, tellPurse) }
+    host.kept = { lives, book: createBook(lives.write, tellMine) }
   } catch { console.error('DATABASE_URL isn’t a web address, so nothing is kept. A password with symbols in it has to be written in URL form.') }
 }
 

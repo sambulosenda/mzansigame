@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 import { paintPicture } from '../life/art'
 import { GALLERIES, PRINT, VISIT } from '../life/nights'
 import { BONUS, LIFT, isDone, progress, tasksFor } from '../life/tasks'
 import { shareOf, tripOver, tripPay } from '../life/gaatjie'
 import type { Trip } from '../life/gaatjie'
 import { DAYS, DORM, MENUS, RENT, canMake, canSleep, clock, has, napGain, rand, shiftOver, shiftPay } from '../life/rules'
-import type { Meal, Shift } from '../life/rules'
+import type { Life, Meal, Shift, Week } from '../life/rules'
 import { THINGS, canPutAway, lift, thing } from '../life/things'
 import type { Piece, Thing } from '../life/things'
 import { bed, buyThing, callOut, cook, look, open, putAway, setSelf, closePanel, doneReading, finishShift, finishTrip, handBack, nap, order, phone, pullOff, rent, serve, shop, useLife } from '../life/store'
@@ -22,7 +23,7 @@ export function LifePanel() {
   const life = useLife((s) => s.life)!, panel = useLife((s) => s.panel)
   if (life.report) return <Report />
   if (panel === 'cafe' || panel === 'fruit') return <Food kind={panel} />
-  if (panel === 'braai') return <Sheet title="Boerie rolls" close={closePanel} closeLabel="Leave"><Menu meals={MENUS.braai} choose={shop} /></Sheet>
+  if (panel === 'braai') return <Sheet title="Boerie rolls" close={closePanel} closeLabel="Leave"><MyMenu meals={MENUS.braai} choose={shop} /></Sheet>
   if (panel === 'gallery') return <Gallery />
   if (panel === 'today') return <Today />
   if (panel === 'table') return <Table />
@@ -31,7 +32,7 @@ export function LifePanel() {
   if (panel === 'furniture') return <Things title="Second Time Around" kind="room" shop />
   if (panel === 'wardrobe') return <Things title="Get dressed" kind="clothes" />
   if (panel === 'decor') return <Things title="Your furniture" kind="room" />
-  if (panel === 'cooker') return <Sheet title="Cook something" close={closePanel} closeLabel="Back"><Menu meals={MENUS.cooker} choose={cook} /></Sheet>
+  if (panel === 'cooker') return <Sheet title="Cook something" close={closePanel} closeLabel="Back"><MyMenu meals={MENUS.cooker} choose={cook} /></Sheet>
   if (panel === 'taxi' && life.trip) return <Round trip={life.trip} />
   if (panel === 'stall' && life.shift) return <Stall shift={life.shift} />
   if (panel === 'coffee' && life.bar) return <Cart />
@@ -83,8 +84,9 @@ function Gallery() {
   )
 }
 
+export const FOOD = { cafe: 'Corner café', fruit: 'Fruit and snacks' }
 function Food({ kind }: { kind: 'cafe' | 'fruit' }) {
-  return <Sheet title={kind === 'cafe' ? 'Corner café' : 'Fruit and snacks'} close={closePanel} closeLabel="Leave"><Menu meals={MENUS[kind]} choose={shop} /></Sheet>
+  return <Sheet title={FOOD[kind]} close={closePanel} closeLabel="Leave"><MyMenu meals={MENUS[kind]} choose={shop} /></Sheet>
 }
 
 function Table() {
@@ -93,21 +95,24 @@ function Table() {
     <Sheet title="Mama Zola’s" close={closePanel} closeLabel="Stand up">
       {coming ? (
         <p role="status" className="mt-3 pb-2 text-lg leading-snug">{coming.stage === 'cooking' ? <>“Coming right up, my darling.” Your <b>{coming.meal.name.toLowerCase()}</b> is on its way.</> : <>You take your time over the <b>{coming.meal.name.toLowerCase()}</b>.</>}</p>
-      ) : <Menu meals={MENUS.table} choose={order} />}
+      ) : <MyMenu meals={MENUS.table} choose={order} />}
     </Sheet>
   )
 }
 
-function Menu({ meals, choose }: { meals: Meal[]; choose: (meal: Meal) => void }) {
+function MyMenu({ meals, choose }: { meals: Meal[]; choose: (meal: Meal) => void }) {
   const life = useLife((s) => s.life)!
+  return <Menu meals={meals} choose={choose} cash={life.cash} can={(meal) => canMake(life, meal)} />
+}
+export function Menu({ meals, choose, cash, can }: { meals: Meal[]; choose: (meal: Meal) => void; cash: number; can: (meal: Meal) => boolean }) {
   return (
       <ul className="mt-2">
         {meals.map((meal) => (
           <li key={meal.name}>
-            <button className={ROW} disabled={life.cash < meal.price || !canMake(life, meal)} onClick={() => choose(meal)}>
+            <button className={ROW} disabled={cash < meal.price || !can(meal)} onClick={() => choose(meal)}>
               <span>
                 <span className="block font-bold">{meal.name}</span>
-                <span className="text-sm text-slate-600">{!canMake(life, meal) ? 'Not while the power is off' : [['Food', meal.food], ['Energy', meal.energy], ['Mood', meal.mood]].filter(([, v]) => v).map(([n, v]) => `${n} +${v}`).join(', ')}</span>
+                <span className="text-sm text-slate-600">{!can(meal) ? 'Not while the power is off' : [['Food', meal.food], ['Energy', meal.energy], ['Mood', meal.mood]].filter(([, v]) => v).map(([n, v]) => `${n} +${v}`).join(', ')}</span>
               </span>
               <span className="text-lg font-bold">{rand(meal.price)}</span>
             </button>
@@ -117,11 +122,11 @@ function Menu({ meals, choose }: { meals: Meal[]; choose: (meal: Meal) => void }
   )
 }
 
+export const option = (name: string, detail: string, act: () => void, off = false) => (
+  <li key={name}><button className={ROW} disabled={off} onClick={act}><span><span className="block font-bold">{name}</span><span className="text-sm text-slate-600">{detail}</span></span></button></li>
+)
 function Bed({ dorm }: { dorm: boolean }) {
   const life = useLife((s) => s.life)!, sleepy = canSleep(life)
-  const option = (name: string, detail: string, act: () => void, off = false) => (
-    <li><button className={ROW} disabled={off} onClick={act}><span><span className="block font-bold">{name}</span><span className="text-sm text-slate-600">{detail}</span></span></button></li>
-  )
   return (
     <Sheet title={dorm ? 'Backpackers dorm' : 'Your room'} close={closePanel} closeLabel="Go out">
       <ul className="mt-2">
@@ -194,7 +199,10 @@ function Round({ trip }: { trip: Trip }) {
 }
 
 function Report() {
-  const { report, lodging, time } = useLife((s) => s.life)!, r = report!, canSave = useLife((s) => s.canSave)
+  const { report, lodging, time } = useLife((s) => s.life)!, canSave = useLife((s) => s.canSave)
+  return <WeekReport report={report!} lodging={lodging} done={doneReading}>It’s {DAYS[0]}, {clock(time)}. {canSave ? 'Your progress is saved in this browser.' : 'This browser won’t save your progress.'}</WeekReport>
+}
+export function WeekReport({ report: r, lodging, done, children }: { report: Week; lodging: Life['lodging']; done: () => void; children?: ReactNode }) {
   const lines: [string, number][] = [['Earned', r.earned], ['Food', -r.food], ['Taxis', -r.taxi], ['Dorm', -r.bed], ['Rent', -r.rent], ['Daily tasks', r.bonus ?? 0], ['Shopping and tips', -(r.things ?? 0)], ['Clinic', -(r.clinic ?? 0)]]
   return (
     <Sheet title={r.kept ? `You made it through week ${r.week}` : `Week ${r.week}: you lost the room`}>
@@ -203,8 +211,8 @@ function Report() {
         {lines.filter(([, v]) => v).map(([name, v]) => <div key={name} className="contents"><dt>{name}</dt><dd className="text-right">{v < 0 ? `−${rand(-v)}` : rand(v)}</dd></div>)}
         <dt className="border-t border-slate-300 pt-1 text-lg font-extrabold">In your pocket</dt><dd className="border-t border-slate-300 pt-1 text-right text-lg font-extrabold">{rand(r.cash)}</dd>
       </dl>
-      <button className={`${BUTTON} mt-4 w-full`} onClick={doneReading}>{lodging === 'room' ? `Start week ${r.week + 1}` : 'Try to get it back'}</button>
-      <p className="mt-2 text-center text-sm text-slate-600">It’s {DAYS[0]}, {clock(time)}. {canSave ? 'Your progress is saved in this browser.' : 'This browser won’t save your progress.'}</p>
+      <button className={`${BUTTON} mt-4 w-full`} onClick={done}>{lodging === 'room' ? `Start week ${r.week + 1}` : 'Try to get it back'}</button>
+      {children && <p className="mt-2 text-center text-sm text-slate-600">{children}</p>}
     </Sheet>
   )
 }

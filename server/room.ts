@@ -1,8 +1,10 @@
 /** Connects players to a shared street. */
+import { randomUUID } from 'node:crypto'
 import { Room, ServerError } from '@colyseus/core'
 import type { AuthContext, Client } from '@colyseus/core'
 import { CODE, RATE, VERSION, unpackMe } from '../src/friends/protocol'
-import type { JoinAsk, Put, Said, Welcome } from '../src/friends/protocol'
+import type { JoinAsk, Mine, Put, Said, Welcome, Woke } from '../src/friends/protocol'
+import type { Life } from '../src/life/rules'
 import type { Book } from './book'
 import { keyFrom } from './keeping'
 import type { Lives } from './lives'
@@ -11,17 +13,23 @@ import type { SharedStreet } from './street'
 
 /** Close codes and errors the browser turns into words. */
 export const FULL = 4103, NO_ROOM = 4104, BAD_LINK = 4105, OLD_PAGE = 4106, ELSEWHERE = 4107
-/** Seconds a dropped player's place is kept. */
-const KEPT = 20
+/** Seconds a dropped player's place is kept, and milliseconds between two notes of how everyone is. */
+const KEPT = 20, NOTE = 30_000
+/** The longest anyone waits, in milliseconds, for what they did on their last visit to be written down. */
+const WRITTEN = 6000
 
 /** Set by the server before the first player arrives. */
 export const host: { street: () => SharedStreet; /** Streets that may be open at once, which caps the cost. */ most: number; open: number; /** Where lives are kept, if anywhere. */ kept: { lives: Lives; book: Book } | null } = { street: () => { throw new Error('The city is not loaded') }, most: 20, open: 0, kept: null }
 /** Who is living each life now. A life can only be in one place at a time. */
-const living = new Map<string, { client: Client; room: StreetRoom }>()
-/** Tells someone what they have, if they are still here. */
-export const tellPurse = (life: string) => { if (host.kept) living.get(life)?.client.send('purse', host.kept.book.purse(life)) }
+const living = new Map<string, { client: Client; room: StreetRoom; /** This visit. */ holder: string }>()
+/** The last to come in for each life, so two at once take turns. */
+const arriving = new Map<string, Promise<unknown>>()
+/** Tells someone how they are doing, if they are still here. */
+export const tellMine = (life: string) => { const l = living.get(life); l?.room.tell(l.client) }
 /** Which life a player has the key to, or null when what they earn can't be kept. */
-type Auth = { life: string; key: string; cash: number } | { life: null }
+type Auth = { life: string; key: string } | { life: null }
+
+const unreached = (e: unknown) => console.error(`A life couldn't be reached: ${(e as Error).message}`)
 
 const at = (p: { area: number; x: number; z: number; facing: number }): Put => ({ area: p.area, at: [p.x, p.z], facing: p.facing })
 
@@ -43,10 +51,10 @@ export class StreetRoom extends Room {
     if (!host.kept || !key) return { life: null }
     try {
       const life = await host.kept.lives.find(key)
-      return life ? { life: life.id, key, cash: life.cash } : { life: null }
+      return life ? { life: life.id, key } : { life: null }
     } catch (e) {
       // Better to play without keeping anything than not at all. The page says so.
-      console.error(`A life couldn't be reached: ${(e as Error).message}`)
+      unreached(e)
       return { life: null }
     }
   }
@@ -59,12 +67,22 @@ export class StreetRoom extends Room {
     this.counted = true
     this.street = host.street()
     this.patchRate = null
-    let last = performance.now()
+    let last = performance.now(), noted = last
     this.clock.setInterval(() => {
       const now = performance.now()
       const driven = this.street.pass(now - last)
       this.settle()
       last = now
+      const woken = this.street.woken(), fresh = this.street.fresh()
+      for (const client of this.clients) {
+        const p = this.mine(client), woke = p && woken.find((w) => w.slot === p.slot)
+        if (woke) client.send('woke', { rough: woke.rough, morning: woke.morning } satisfies Woke)
+        if (p && fresh.includes(p.slot)) this.tell(client)
+      }
+      if (now - noted > NOTE) {
+        noted = now
+        for (const [life, l] of living) { const p = l.room === this && this.mine(l.client); if (p) host.kept?.book.note(life, l.holder, p.life) }
+      }
       for (const client of this.clients) { const p = this.mine(client); if (p && driven.includes(p.slot)) { client.send('put', at(p)); for (const b of this.street.left(p.area)) client.sendBytes('things', b) } }
       for (const n of this.street.heard()) this.broadcast('round', n)
       if (this.street.news()) this.broadcast('company', this.street.company())
@@ -75,8 +93,7 @@ export class StreetRoom extends Room {
     this.onMessage('ready', (client) => {
       const p = this.mine(client)
       if (!p) return
-      const { life } = client.auth as Auth
-      client.send('welcome', { slot: p.slot, bar: p.bar, shift: p.shift && selling(p.shift), purse: life && host.kept ? host.kept.book.purse(life) : null, ...at(p), ...this.street.company() } satisfies Welcome)
+      client.send('welcome', { slot: p.slot, bar: p.bar, shift: p.shift && selling(p.shift), mine: this.how(client, p.slot), ...at(p), ...this.street.company() } satisfies Welcome)
       for (const b of this.street.left(p.area)) client.sendBytes('things', b)
     })
     this.onMessageBytes('me', (client, bytes: unknown) => {
@@ -107,22 +124,49 @@ export class StreetRoom extends Room {
       const p = this.mine(client)
       if (p) this.street.crew(p.slot, what)
     })
+    this.onMessage('live', (client, what: unknown) => {
+      const p = this.mine(client)
+      if (!p) return
+      this.street.live(p.slot, what)
+      this.settle()
+      this.tell(client)
+    })
     // Anything else is ignored.
     this.onMessage('*', () => {})
   }
 
-  override onJoin(client: Client, ask?: Partial<JoinAsk>) {
+  override async onJoin(client: Client, ask?: Partial<JoinAsk>) {
     if (ask?.code !== this.code) throw new ServerError(BAD_LINK, 'That link is not right')
     const auth = client.auth as Auth
+    if (!auth.life) return this.seat(client, ask)
+    const turn = (arriving.get(auth.life) ?? Promise.resolve()).then(() => this.bring(client, ask, auth))
+    // Whoever is next doesn't care how this one went.
+    const over = turn.catch(() => {})
+    arriving.set(auth.life, over)
+    try { await turn } finally { if (arriving.get(auth.life) === over) arriving.delete(auth.life) }
+  }
+
+  /** Fetches a life and puts its player on the street. */
+  private async bring(client: Client, ask: Partial<JoinAsk>, auth: Auth & { life: string }) {
+    const { life, key } = auth, holder = randomUUID()
     // The same life in another tab or on another phone stops there, and gives up its place here.
-    if (auth.life) living.get(auth.life)?.room.moveOut(auth.life)
-    const p = this.street.enter(ask)
+    living.get(life)?.room.moveOut(life)
+    let mine: Life | undefined
+    try {
+      if (!host.kept || !await host.kept.book.done(life, WRITTEN)) throw new Error('Their last visit is still being saved')
+      mine = await host.kept.lives.claim(life, key, readAsk(ask), holder)
+    } catch (e) {
+      unreached(e)
+      client.auth = { life: null } satisfies Auth
+    }
+    this.seat(client, ask, mine)
+    if (mine) living.set(life, { client, room: this, holder })
+  }
+
+  private seat(client: Client, ask: Partial<JoinAsk>, life?: Life) {
+    const p = this.street.enter(ask, life)
     if (!p) throw new ServerError(FULL, 'This street is full')
     this.slots.set(client.sessionId, p.slot)
-    if (!auth.life) return
-    living.set(auth.life, { client, room: this })
-    host.kept?.book.open(auth.life, auth.cash)
-    host.kept?.lives.wear(auth.life, auth.key, readAsk(ask)).catch((e: Error) => console.error(`A look wasn't saved: ${e.message}`))
   }
 
   override onDrop(client: Client) {
@@ -149,28 +193,36 @@ export class StreetRoom extends Room {
   moveOut(life: string) {
     const client = living.get(life)?.client
     if (!client) return
-    this.letGo(client, true)
+    this.letGo(client)
     client.leave(ELSEWHERE)
   }
 
-  /** Frees someone's place and pays them what they have made. Doing it again changes nothing. `moving` is for a life that carries on somewhere else straight away. */
-  private letGo(client: Client, moving = false) {
+  /** Frees someone's place, pays them what they have made and keeps how they are. Doing it again changes nothing. */
+  private letGo(client: Client) {
     const slot = this.slots.get(client.sessionId), { life } = client.auth as Auth
     if (slot === undefined) return
-    this.street.leave(slot)
+    const last = this.street.leave(slot)
     this.settle()
     this.slots.delete(client.sessionId)
-    if (!life || living.get(life)?.client !== client) return
+    const l = life ? living.get(life) : undefined
+    if (!life || l?.client !== client) return
     living.delete(life)
-    if (!moving) host.kept?.book.close(life)
+    if (last) host.kept?.book.note(life, l.holder, last, true)
   }
 
-  /** Has everything people were just paid written down. */
+  /** Has all the money that just came or went written down. */
   private settle() {
-    for (const { slot, job, amount } of this.street.earnings()) {
-      const id = [...this.slots].find(([, s]) => s === slot)?.[0], life = [...living].find(([, l]) => l.room === this && l.client.sessionId === id)?.[0]
-      if (life) host.kept?.book.earn(life, job, amount)
+    for (const { slot, kind, amount, life: state } of this.street.changes()) {
+      const id = [...this.slots].find(([, s]) => s === slot)?.[0], [life, l] = [...living].find(([, l]) => l.room === this && l.client.sessionId === id) ?? []
+      if (life && l) host.kept?.book.pay(life, l.holder, state, kind, amount)
     }
+  }
+
+  /** Tells a player how they are doing. */
+  tell(client: Client) { const p = this.mine(client); if (p) client.send('mine', this.how(client, p.slot)) }
+  private how(client: Client, slot: number): Mine {
+    const { life } = client.auth as Auth
+    return { ...this.street.mine(slot), kept: !!life, saving: !!life && !!host.kept?.book.saving(life) }
   }
 
   /** Sends something on to everyone else in the same part of the city. */
