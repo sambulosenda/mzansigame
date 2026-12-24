@@ -47,6 +47,8 @@ export type Portrait = {
   kind?: Kind
   /** A round-headed tower on the corner where the two street fronts meet, though the footprint has no cut there. The colour is its dome's. */
   turret?: Rgb
+  /** Slant-sided bay windows on the longest street front: where along it (0 to 1), how wide, from which upper floor, and over how many. */
+  oriels?: { at: number[]; wide: number; from: number; storeys: number }
   /** Glass pyramid standing on the roof. */
   pyramid?: Rgb
 }
@@ -86,9 +88,13 @@ const PORTRAITS: Portrait[] = [
     at: [65, -88], height: 13.4, storeys: 3, wraps: true, band: WHITE, dormers: hex(0x6d6258), corner: 'mansard',
     look: { ...PLAIN, sign: 1, skin: skin(0xa08c78, 0x3a2a20), grand: true, porch: { open: true, rail: 'bars' } },
   },
-  { // Ochre building with the dark two-storey veranda, next to Winchester House.
-    at: [47, -80], height: 13, storeys: 2,
-    look: { ...PLAIN, sign: 6, skin: skin(0xe6b656, 0x3a2a20, hex(0xe9cf8c)), balconies: 2, iron: hex(0x1f3d33), porch: { open: true }, ironRoof: hex(0x5b5f60) },
+  { // Old YWCA, 78 Long Street: yellow, with bay windows and grey-green iron.
+    at: [47, -80], height: 14.8, storeys: 3, pilasters: true, oriels: { at: [0.16, 0.84], wide: 3.4, from: 0, storeys: 2 },
+    look: { ...PLAIN, sign: 6, skin: skin(0xffc23a, 0x4a2a20, hex(0xe8cf9c)), grand: true, balconies: 2, iron: hex(0x5f7f78), shopFrame: hex(0x4a241c), porch: { open: true, board: hex(0xd99a74) } },
+  },
+  { // Low red and grey front squeezed in beside it.
+    at: [46, -66], height: 7.6, storeys: 1, crest: hex(0x8a8d90),
+    look: { ...PLAIN, sign: 3, skin: skin(0x8f9296, 0x2a2622, hex(0xb9bbbd)), upper: 'casement', shop: 'modern', shopFrame: weathered(hex(0xc4262c)), balconies: 0 },
   },
   { // Green building beside Windsor House.
     at: [85, -66], height: 11.5, storeys: 2,

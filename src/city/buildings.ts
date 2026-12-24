@@ -8,7 +8,7 @@ import type { Pt } from '../shared/geometry'
 import type { Building, City } from './data'
 import { addFlats } from './flats'
 import { addHero } from './heroes'
-import { Face, awning, canopy, cornice, edgeOf, fascia, parapet, quoins, shopBay, sign, veranda, windowBay } from './kit'
+import { Face, awning, canopy, cornice, edgeOf, fascia, oriel, parapet, quoins, shopBay, sign, veranda, windowBay } from './kit'
 import type { GableStyle, Iron, ShopStyle, Skin, WindowStyle } from './kit'
 import { addHouse, isHouse, paintHouses } from './bokaap'
 import { footings } from './footing'
@@ -221,6 +221,7 @@ function addBuilding(ctx: Ctx, b: Building) {
         windowBay(f, s0, s1, first + s * high, first + (s + 1) * high, style, skin, seed + k * 17 + s * 31)
       }
     }
+    if (portrait?.oriels && L === longest) for (const at of portrait.oriels.at) oriel(f, at * L, portrait.oriels.wide, first + portrait.oriels.from * high, high, portrait.oriels.storeys, skin, seed + Math.round(at * 100))
     if (homes) {
       if (kind === 'bokaap') {
         parapet(f, top, 0.5, skin, look.grand && L > 5 ? 'curved' : 'none')

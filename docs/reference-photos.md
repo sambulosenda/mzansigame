@@ -51,6 +51,8 @@ All are on Wikimedia Commons. The first table is the Long Street, Cape Town cate
 | [Wiener Building.JPG](https://commons.wikimedia.org/wiki/File:Wiener_Building.JPG) | Discott | CC BY-SA 3.0 | 2012-09-15 |
 | [Wikimania 2018, Cape Town (P1050981).jpg](https://commons.wikimedia.org/wiki/File:Wikimania_2018,_Cape_Town_(P1050981).jpg) | Matti Blume | CC BY-SA 4.0 | 2018-07-23 |
 | [Windsor House Long St CT jeh.jpg](https://commons.wikimedia.org/wiki/File:Windsor_House_Long_St_CT_jeh.jpg) | Jim.henderson | CC BY-SA 4.0 | 2018-07-15 |
+| [Old YWCA Building, 78 Long Street, Cape Town.JPG](https://commons.wikimedia.org/wiki/File:Old_YWCA_Building,_78_Long_Street,_Cape_Town.JPG) | Ossewa | CC BY-SA 3.0 | 2012-09-22 |
+| [Old YWCA Building, 78 Long Street, Cape Town detail1.JPG](https://commons.wikimedia.org/wiki/File:Old_YWCA_Building,_78_Long_Street,_Cape_Town_detail1.JPG) | Ossewa | CC BY-SA 3.0 | 2012-09-22 |
 
 ## Greenmarket Square photos
 
@@ -90,7 +92,8 @@ Found by searching Commons on 23 December 2026. Licences are as Commons listed t
 | Old YMCA, 44 Long | Old YMCA Building; Wikimania 2018 (P1050981) | Sure: beside the museum |
 | Cameraland corner, 68 Long | DSC00281 Capetown | Sure: street sign in shot |
 | Winchester House, 72-74 Long | DSC00281 Capetown | Sure |
-| Ochre building next to it | DSC00281 Capetown | Sure of the place, seen at an angle |
+| Old YWCA, 78 Long, next to it | Old YWCA Building, and its detail | Sure: number in the title, Winchester House beside it |
+| Low red and grey front beside the YWCA | Old YWCA Building | Sure of the place. Only its right-hand end is in the photo, so the rest is read from that |
 | Windsor House and the green building beside it | Windsor House Long St CT | Likely: order of buildings and "81 on Long" sign next door |
 | 134-136 Long | 134-136 Long Street | Likely: width and order |
 | Tyne Buildings, 140 Long | Tyne Building | Sure |

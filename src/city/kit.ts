@@ -157,6 +157,25 @@ export function windowBay(f: Face, s0: number, s1: number, y0: number, y1: numbe
   }
 }
 
+/** Windows standing out from the wall on slanted sides, over one or more storeys, with a moulded cap. */
+export function oriel(f: Face, c: number, wide: number, y0: number, high: number, storeys: number, skin: Skin, seed: number) {
+  const { m } = f, deep = 0.75, l = c - wide / 2, r = c + wide / 2, y1 = y0 + high * storeys
+  const across = (s: number, o: number): Pt => { const p = f.at(s, 0, o); return [p[0], p[2]] }
+  const plan = [across(l, 0), across(l + deep, deep), across(r - deep, deep), across(r, 0)]
+  for (let i = 0; i < 3; i++) {
+    // An edge runs right to left as seen from the street.
+    const [b, a] = [plan[i], plan[i + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), dir: Pt = [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
+    const side = new Face(m, { a, b, len, dir, out: [dir[1], -dir[0]] })
+    for (let s = 0; s < storeys; s++) windowBay(side, 0, len, y0 + s * high, y0 + (s + 1) * high, 'sash', skin, seed + i * 11 + s * 23, false)
+    side.block(-0.05, len + 0.05, y1 - 0.12, y1 + 0.1, 0, 0.14, skin.trim, 'flrtu', LAYER.stucco)
+  }
+  const cap = plan.map(([x, z]): V3 => [x, y1 + 0.1, z]), foot = plan.map(([x, z]): V3 => [x, y0, z])
+  for (const k of [1, 2]) {
+    m.face(cap[0], cap[k], cap[k + 1], skin.trim, LAYER.stucco)
+    m.face(foot[0], foot[k + 1], foot[k], shade(skin.colour, 0.6), skin.layer)
+  }
+}
+
 export type ShopStyle = 'victorian' | 'modern' | 'arcade' | 'lobby'
 
 /** Street-level bay: glass over a low plinth, a set-back door in every third bay, pilasters and a name board. */
