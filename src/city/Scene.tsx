@@ -5,11 +5,13 @@ import {
   BackSide, Color, CubeCamera, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedMesh, LinearMipmapLinearFilter,
   Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, Vector3, WebGLCubeRenderTarget,
 } from 'three'
-import type { Group, Material, Texture } from 'three'
+import type { BufferGeometry, Group, Material, Texture } from 'three'
 import { STRIDE, daytime, player, useGame, view } from '../store'
 import type { Pt } from '../shared/geometry'
 import type { Assets } from './assets'
 import { buildBuildings, seeded } from './buildings'
+import type { NearTile } from './buildings'
+import { finish as extras } from './finish'
 import type { City } from './data'
 import { coarse } from './coarse'
 import { cityMaterial, laceMaterial, leafMaterial } from './materials'
@@ -24,6 +26,8 @@ import { LifeWorld } from '../life/World'
 import { shared } from '../friends/shared'
 import { boundsOf } from '../player/bounds'
 import { strideTurn } from './gait'
+import { useLife } from '../life/store'
+import { Figure, manned, openPoses, waits } from './poses'
 import { axlesOf, carGeometry, WALKERS, personGeometry } from './loft'
 import type { PersonKind } from './loft'
 import { parkedCars } from './parked'
@@ -46,14 +50,22 @@ import { PAVEMENT, ROAD, buildGround, buildStreets } from './streets'
 
 const HAZE = '#b4cbe0'
 
+/** Ground and solid things a place draws itself. */
+export type Own = { ground: BufferGeometry[]; fixtures: { solid: BufferGeometry; leaves: BufferGeometry | null }[] }
+const NONE: Own = { ground: [], fixtures: [] }
+
 /** A part of the city: its ground, buildings, light, weather and people. What is particular to one place goes in `children`. */
-export function Stage({ city, assets, walks, children }: { city: City; assets: Assets; /** Where people walk, other than along Long Street. */ walks: Walk[]; children: (kit: { mats: Mats; street: { value: Texture | null } }) => ReactNode }) {
+export function Stage({ city, assets, walks, own = NONE, children }: { city: City; assets: Assets; /** Where people walk, other than along Long Street. */ walks: Walk[]; /** What only this place has, for light to bounce off. */ own?: Own; children: (mats: Mats) => ReactNode }) {
   const meshes = useMemo(() => ({ ...buildBuildings(city), streets: city.away ? buildStreets(city.away.land, LAWN) : buildStreets(city), mountain: buildMountain(city.mountain), fixtures: buildFixtures(city) }), [city])
   /** What windows and paintwork reflect. Shared by every material, so it can be swapped in one place. */
   const street = useMemo<{ value: Texture | null }>(() => ({ value: null }), [])
   const mats = useMemo(() => materials(assets, street, !!city.away), [assets, street, city])
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats])
+  useFrame((_, dt) => openPoses(Math.min(dt, 0.05)), -10)
   const all = useRef<Group>(null)
+  // Computers can have more light and finer shadows.
+  const fine = useGame((s) => s.fine) && extras.parts
+  const lit = useMemo(() => ({ ground: [...meshes.streets.base, ...meshes.streets.top, ...own.ground], fixtures: [...meshes.fixtures, ...own.fixtures] }), [meshes, own])
   // Hands the graphics memory back when the player leaves for another part of the city.
   useLayoutEffect(() => { const g = all.current; return () => g?.traverse((o) => { if ('geometry' in o) (o as Mesh).geometry.dispose() }) }, [])
 
@@ -70,13 +82,13 @@ export function Stage({ city, assets, walks, children }: { city: City; assets: A
       {meshes.near.map((t) => <Tile key={t.away.id} tile={t} city={city} solid={mats.city} lace={mats.lace} reach={assets.phone ? 60 : 110} />)}
       {meshes.far.map((g) => <mesh key={g.id} geometry={g} material={mats.city} />)}
       {meshes.fixtures.map((g) => <Fixtures key={g.solid.id} of={g} solid={mats.city} leaves={mats.leaves} />)}
-      {children({ mats, street })}
+      {children(mats)}
       <Parked city={city} material={mats.city} />
       <People city={city} walks={walks} material={mats.crowd} plain={assets.phone ? 16 : 28} />
       <Body material={mats.player} />
       <RobotLights city={city} lamps={SKY.lamps} />
-      <Mirror street={street} size={assets.phone ? 128 : 256} />
-      <Post phone={assets.phone} />
+      <Mirror street={street} size={assets.phone ? 128 : fine ? 512 : 256} />
+      {fine ? <fine.Look city={city} assets={assets} near={meshes.near} ground={lit.ground} fixtures={lit.fixtures} street={street} /> : <Post phone={assets.phone} />}
     </group>
   )
 }
@@ -87,7 +99,7 @@ const LAWN: [number, number, number] = [0.62, 1.3, 0.7]
 export type Mats = ReturnType<typeof materials>
 function materials(assets: Assets, street: { value: Texture | null }, seaSide: boolean) {
   const layered = (n: number) => cityMaterial(assets.surfaces, street, { polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 2 })
-  return { city: cityMaterial(assets.surfaces, street), kerb: layered(1), road: layered(2), paint: layered(3), lace: laceMaterial(), leaves: leafMaterial(), crowd: cityMaterial(assets.surfaces, street, {}, 'each'), player: cityMaterial(assets.surfaces, street, {}, STRIDE), rock: mountainMaterial(assets.aerial, assets.surfaces, seaSide) }
+  return { city: cityMaterial(assets.surfaces, street), kerb: layered(1), road: layered(2), paint: layered(3), lace: laceMaterial(), leaves: leafMaterial(), crowd: cityMaterial(assets.surfaces, street, {}, {}), player: cityMaterial(assets.surfaces, street, {}, { fill: STRIDE.fill }), rock: mountainMaterial(assets.aerial, assets.surfaces, seaSide) }
 }
 
 /** Long Street and the streets around it. */
@@ -95,23 +107,21 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
   const ground = useMemo(() => buildGround(city), [city]), walks = useMemo(() => buildWalks(city), [city])
   return (
     <Stage city={city} assets={assets} walks={walks}>
-      {({ mats, street }) => (
+      {(mats) => (
         <>
           <mesh rotation-x={-Math.PI / 2} position={[0, -1, -2000]}>
             <planeGeometry args={[40000, 40000]} />
             <meshStandardMaterial color="#1d4a63" roughness={0.25} />
           </mesh>
           <mesh geometry={ground} material={mats.city} receiveShadow />
-          <LifeWorld city={city} assets={assets} street={street} solid={mats.city} crowd={mats.crowd} />
-          <Bystanders city={city} assets={assets} street={street} />
+          <LifeWorld city={city} assets={assets} solid={mats.city} crowd={mats.crowd} />
+          <Bystanders city={city} material={mats.crowd} />
           <Tablecloth city={city} />
         </>
       )}
     </Stage>
   )
 }
-
-type NearTile = ReturnType<typeof buildBuildings>['near'][number]
 
 /** At most one tile a frame is built in full, so walking stays smooth; the first frames build all at once. */
 const building = { frame: -1, warm: 0 }
@@ -142,6 +152,8 @@ function Tile({ tile, city, solid, lace, reach }: { tile: NearTile; city: City; 
     ref.current.geometry = f ? f.solid : tile.away
     trim.current.visible = !!f?.lace
     if (f?.lace) trim.current.geometry = f.lace
+    tile.now.shown = f?.solid ?? tile.away
+    tile.now.lace = f?.lace ?? null
   }, -0.5)
   return (
     <>
@@ -226,6 +238,7 @@ function Mirror({ street, size }: { street: { value: Texture | null }; size: num
       eye.position.set(player.x, player.y + 2.6, player.z)
       if (shots.current < 2 || jumped) {
         eye.update(gl, scene)
+        eye.renderTarget.texture.userData.from = eye.position
         street.value = eye.renderTarget.texture
         shots.current++
         return
@@ -241,6 +254,7 @@ function Mirror({ street, size }: { street: { value: Texture | null }; size: num
     gl.setRenderTarget(before)
     texture.generateMipmaps = true
     if (k < 5) return
+    texture.userData.from = eye.position
     street.value = texture
     shots.current++
   }, 0.5)
@@ -365,17 +379,12 @@ function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** 
     const walkers = lines.map(({ path, wide, pace }) => {
       const from = r() * path.length, side = path === long ? (r() > 0.5 ? 1 : -1) * (6.6 + r() * 0.7) : (r() - 0.5) * wide
       return { path, rest: 0, from, d: from, side, way: r() > 0.5 ? 1 : -1, pace: (1.1 + r() * 0.45) * pace, speed: 1.2, size: (man ? 0.98 : 0.92) + r() * 0.08,
-      phase: r() * 6, drift: r() * 9, dodge: 0, x: NaN, z: 0, dx: 1, dz: 0,
+      figure: new Figure(seed * 11 + Math.floor(r() * 97), ''), phase: r() * 6, drift: r() * 9, dodge: 0, x: NaN, z: 0, dx: 1, dz: 0,
       /** The roads with robots on their way, how far from the kerb they wait, how long they have, and how much their legs are swinging. */
       roads: roadsOn(city, path, path === long ? Math.sign(side) * 7 : 0), back: 0.4 + r() * 1.5, waited: 0, swing: 1, lane: laneOf(city, path, path === long ? Math.sign(side) * 7 : 0), weaver: null as Weaver | null, stroll: { t: 0, d: from, walking: true } as Stroll }
     })
-    const levels = [false, true].map((far) => {
-      const geometry = personGeometry(kind, true, undefined, far)
-      const gait = new InstancedBufferAttribute(new Float32Array(count * 4), 4)
-      gait.setUsage(DynamicDrawUsage)
-      geometry.setAttribute('gait', gait)
-      return { geometry, gait }
-    })
+    walkers.forEach((w, i) => w.figure.rest(waits(seed + i)))
+    const levels = [false, true].map((far) => manned(personGeometry(kind, true, undefined, far), count))
     return { levels, walkers, gaze: new Vector3() }
   }, [city, long, walks, street, count, kind, seed])
   const bounds = useMemo(() => boundsOf(city), [city])
@@ -432,30 +441,41 @@ function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** 
       if (away > GONE * 1.4) w.rest = 30
       if (away > GONE || cx * gaze.x + cz * gaze.z < -3 || (minds ? !spot : city.collider.solidAt(x, 0, z))) return
       const k = away > beyond ? 1 : 0, slot = used[k]++
-      levels[k].gait.setXYZW(slot, w.phase, w.swing, Math.max(0.6, w.speed), i)
+      w.figure.stride(w.phase, w.swing, Math.max(0.6, w.speed))
+      w.figure.draw(levels[k].gait, slot, i, away > 60 ? 4 : k ? 2 : 1)
       meshes[k]!.setMatrixAt(slot, place(m, x, city.ground.heightAt(x, z) + PAVEMENT, z, w.dx, w.dz, w.size))
       meshes[k]!.setColorAt(slot, shirts[i])
     })
-    levels.forEach(({ gait }, k) => {
-      const mesh = meshes[k]!
-      mesh.count = used[k]
-      gait.needsUpdate = mesh.instanceMatrix.needsUpdate = true
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    meshes.forEach((mesh, k) => {
+      mesh!.count = used[k]
+      mesh!.instanceMatrix.needsUpdate = true
+      if (mesh!.instanceColor) mesh!.instanceColor.needsUpdate = true
     })
-  })
+  }, -0.5)
   return [whole, plain].map((ref, k) => <Fragment key={k}><instancedMesh ref={ref} layers={WALKING} args={[levels[k].geometry, material, count]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Patches of={ref} count={count} size={[1, 0.9]} /></Fragment>)
+}
+
+/** What the player's hands and weight are doing while they stand. */
+function doing() {
+  const { panel, life } = useLife.getState()
+  return panel === 'coffee' ? 'serve' : panel === 'stall' ? 'talk2' : panel === 'taxi' && life?.trip && !life.trip.moving ? 'talk1' : 'wait0'
 }
 
 /** The player's own body. */
 function Body({ material }: { material: Material }) {
   const ref = useRef<InstancedMesh>(null)
   const bare = useGame((s) => s.bare || s.hidden)
-  const outfit = useDressed(), geometry = useMemo(() => personGeometry('player', true, outfit), [outfit])
+  const outfit = useDressed(), { geometry, gait } = useMemo(() => manned(personGeometry('player', true, outfit), 1), [outfit]), figure = useMemo(() => new Figure(2, 'wait0'), [])
   useEffect(() => () => geometry.dispose(), [geometry])
   const m = useMemo(() => new Matrix4(), [])
   const { over, shift, axis } = useMemo(() => ({ over: new Matrix4(), shift: new Matrix4(), axis: new Vector3() }), [])
   useFrame(() => {
     if (!ref.current) return
+    figure.rest(doing())
+    figure.hands(STRIDE.wave.value ? 'wave' : undefined, true)
+    figure.stride(STRIDE.phase.value, STRIDE.swing.value, STRIDE.speed.value)
+    figure.doing.sink = STRIDE.sink.value
+    figure.draw(gait, 0)
     const s = view.stand, { now } = fall, y = player.y + player.step
     if (s) place(m, ...s.at, ...s.face)
     else place(m, player.x, y, player.z, Math.sin(player.facing), -Math.cos(player.facing))
@@ -467,7 +487,7 @@ function Body({ material }: { material: Material }) {
     }
     ref.current.setMatrixAt(0, m)
     ref.current.instanceMatrix.needsUpdate = true
-  })
+  }, -0.5)
   return <group visible={!bare}><instancedMesh ref={ref} args={[undefined, material, 1]} geometry={geometry} frustumCulled={false} /><Patches of={ref} count={1} size={[1, 0.9]} /></group>
 }
 

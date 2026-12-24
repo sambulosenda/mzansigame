@@ -3,7 +3,7 @@ import { boundsOf } from '../player/bounds'
 import { person } from '../city/footing'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { CircleGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, Matrix4, PlaneGeometry, ShaderMaterial } from 'three'
+import { CircleGeometry, Color, DynamicDrawUsage, Matrix4, PlaneGeometry, ShaderMaterial } from 'three'
 import type { Group, InstancedMesh, Material, Mesh, MeshStandardMaterial } from 'three'
 import { AXIS, OUT, READY, SPOUT, TOP, cartAt, cartFloor, cartGeometry, cupGeometry } from '../city/cart'
 import type { City } from '../city/data'
@@ -13,6 +13,7 @@ import { PAVEMENT } from '../city/streets'
 import { personGeometry } from '../city/loft'
 import type { PersonKind } from '../city/loft'
 import { Patches, place } from '../city/moving'
+import { Figure, manned, waits } from '../city/poses'
 import { player, useGame, view } from '../store'
 import { shared, useFriends } from '../friends/shared'
 import { CUSTOMERS, barOver } from './coffee'
@@ -22,6 +23,7 @@ const KINDS: PersonKind[] = ['bob', 'man', 'skirt', 'runner', 'long', 'jacket', 
 const SHIRTS = ['#e07a9b', '#4a6fb5', '#f0b429', '#3b3f46', '#2f8f83', '#f3efe6', '#7a4fa3', '#d9483b']
 /** The one being served stands here, and the rest wait in a line towards Long Street. */
 const HEAD_S = 0.3, LINE_T = 1.15, GAP = 0.95, SEEN = 4
+const LINE = cartAt(HEAD_S, LINE_T)
 const placeIn = (n: number): [number, number] => (n === 0 ? [HEAD_S, LINE_T] : [HEAD_S - 0.35 - n * GAP, LINE_T + 0.25 + (n % 2) * 0.12])
 /** What each finished drink looks like from above. */
 const LOOKS = { coffee: { none: '#2a150a', water: '#1e0f08', milk: '#b98a5e', foam: '#e6d3b8' }, rooibos: { none: '#7a2410', water: '#7a2410', milk: '#c77b50', foam: '#ecc9ac' } }
@@ -31,13 +33,13 @@ const myBar = () => useLife.getState().life?.bar ?? useFriends.getState().bar
 /** Someone is behind the counter, whether the player or a friend. */
 const staffed = () => useLife.getState().panel === 'coffee' || useFriends.getState().people.some((p) => p.working)
 
-export function Coffee({ city, solid, crowd, still }: { city: City; solid: Material; crowd: Material; still: Material }) {
+export function Coffee({ city, solid, crowd }: { city: City; solid: Material; crowd: Material }) {
   const cart = useMemo(() => cartGeometry(city.ground), [city])
   useEffect(() => () => cart.dispose(), [cart])
   return (
     <>
       <mesh geometry={cart} material={solid} castShadow receiveShadow />
-      <Boss city={city} material={still} />
+      <Boss city={city} material={crowd} />
       <Queue city={city} material={crowd} />
       <Counter city={city} material={solid} />
       <Shot city={city} />
@@ -48,7 +50,8 @@ export function Coffee({ city, solid, crowd, still }: { city: City; solid: Mater
 /** Lindiwe, who owns the cart. She takes a break beside it while you work. */
 function Boss({ city, material }: { city: City; material: Material }) {
   const mine = useLife((s) => s.panel === 'coffee'), working = useFriends((s) => s.people.some((p) => p.working)) || mine, ref = useRef<InstancedMesh>(null)
-  const geometry = useMemo(() => personGeometry('woman', false), [])
+  const { geometry, gait } = useMemo(() => manned(personGeometry('woman', false), 1), []), figure = useMemo(() => new Figure(4, 'serve'), [])
+  useFrame(() => { if (Math.hypot(player.x - LINE[0], player.z - LINE[1]) < 120) { figure.rest(working ? 'wait0' : 'serve'); figure.draw(gait, 0) } }, -0.5)
   useEffect(() => {
     if (!ref.current) return
     const [x, z] = working ? cartAt(1.95, -0.2) : cartAt(-0.2, -0.85), way = working ? [OUT[0] - AXIS[0], OUT[1] - AXIS[1]] : OUT
@@ -73,19 +76,14 @@ function watched(seen: { people: unknown; slot: number; earned: number; served: 
   return seen.slot < 0 ? null : seen
 }
 
-type Person = { s: number; t: number; dx: number; dz: number; phase: number; speed: number; swing: number; gone: boolean; here: boolean }
+type Person = { figure: Figure; s: number; t: number; dx: number; dz: number; phase: number; speed: number; swing: number; gone: boolean; here: boolean }
 /** Everyone who comes for coffee during a shift: they walk up, move along the line, and leave with their cup. */
 function Queue({ city, material }: { city: City; material: Material }) {
   const refs = useRef<(InstancedMesh | null)[]>([])
   const kit = useMemo(() => ({
     m: new Matrix4(), seen: { people: null as unknown, slot: -1, earned: 0, served: 0 },
-    shapes: KINDS.map((kind) => {
-      const geometry = personGeometry(kind), gait = new InstancedBufferAttribute(new Float32Array(EACH * 4), 4)
-      gait.setUsage(DynamicDrawUsage)
-      geometry.setAttribute('gait', gait)
-      return { geometry, gait }
-    }),
-    people: Array.from({ length: CUSTOMERS }, (_, i): Person => ({ s: 0, t: 0, dx: 1, dz: 0, phase: i, speed: 0, swing: 0, gone: false, here: false })),
+    shapes: KINDS.map((kind) => manned(personGeometry(kind), EACH)),
+    people: Array.from({ length: CUSTOMERS }, (_, i): Person => ({ figure: new Figure(i + 3, 'wait0'), s: 0, t: 0, dx: 1, dz: 0, phase: i, speed: 0, swing: 0, gone: false, here: false })),
   }), [])
   useEffect(() => () => kit.shapes.forEach((s) => s.geometry.dispose()), [kit])
   useEffect(() => { for (let i = 0; i < CUSTOMERS; i++) refs.current[i % KINDS.length]?.setColorAt(Math.floor(i / KINDS.length), new Color(SHIRTS[i])) }, [])
@@ -114,10 +112,13 @@ function Queue({ city, material }: { city: City; material: Material }) {
       if (go) { const step = Math.min(gap, p.speed * dt); p.s += (gs / gap) * step; p.t += (gt / gap) * step; p.phase = (p.phase + strideTurn(step, Math.max(0.5, p.speed))) % (Math.PI * 2) }
       const [x, z] = cartAt(p.s, p.t), mesh = refs.current[i % KINDS.length], slot = Math.floor(i / KINDS.length)
       mesh?.setMatrixAt(slot, place(m, x, city.ground.heightAt(x, z) + PAVEMENT + 0.02, z, AXIS[0] * p.dx + OUT[0] * p.dz, AXIS[1] * p.dx + OUT[1] * p.dz, p.here ? 0.93 + (i % 3) * 0.03 : GONE))
-      shapes[i % KINDS.length].gait.setXYZW(slot, p.phase, p.swing, Math.max(0.8, p.speed), slot)
+      // The one at the front orders, then pays. Everyone else waits their own way.
+      p.figure.rest(n === 0 ? (i % 2 ? 'pay' : 'talk2') : waits(i))
+      p.figure.stride(p.phase, p.swing, Math.max(0.8, p.speed))
+      if (p.here) p.figure.draw(shapes[i % KINDS.length].gait, slot)
     })
-    refs.current.forEach((mesh, k) => { if (mesh) { mesh.instanceMatrix.needsUpdate = true; shapes[k].gait.needsUpdate = true } })
-  })
+    refs.current.forEach((mesh) => { if (mesh) mesh.instanceMatrix.needsUpdate = true })
+  }, -0.5)
   return KINDS.map((kind, k) => <instancedMesh key={kind} ref={(mesh) => { refs.current[k] = mesh }} args={[kit.shapes[k].geometry, material, EACH]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />)
 }
 

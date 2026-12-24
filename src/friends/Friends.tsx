@@ -3,14 +3,13 @@ import { boundsOf } from '../player/bounds'
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { DynamicDrawUsage, Matrix4, Vector2 } from 'three'
-import type { Group, InstancedMesh, Texture } from 'three'
-import type { Assets } from '../city/assets'
+import { DynamicDrawUsage, Matrix4 } from 'three'
+import type { Group, InstancedMesh, Material } from 'three'
 import type { City } from '../city/data'
 import { strideTurn } from '../city/gait'
 import { personGeometry } from '../city/loft'
-import { cityMaterial } from '../city/materials'
 import { Patches, place } from '../city/moving'
+import { Figure, manned } from '../city/poses'
 import { PAVEMENT, ROAD } from '../city/streets'
 import type { Spot } from '../life/places'
 import { useLife } from '../life/store'
@@ -22,7 +21,7 @@ import { AREAS, PHRASES, REACH, WAVE, nameOf, timeOn } from './protocol'
 import type { Person } from './protocol'
 import { cartWay, shared, taxiWay, useFriends } from './shared'
 
-type Props = { city: City; assets: Assets; street: { value: Texture | null }; /** Where the taxi to the other part of the city stands. */ rank: Spot; /** Where to stand to work at the coffee cart, in the part that has one. */ cart?: Spot }
+type Props = { city: City; /** What people are drawn with. */ material: Material; /** Where the taxi to the other part of the city stands. */ rank: Spot; /** Where to stand to work at the coffee cart, in the part that has one. */ cart?: Spot }
 /** This part of the city, as the server numbers it. */
 const here = () => AREAS.indexOf(useLife.getState().area)
 
@@ -68,37 +67,29 @@ function Sign({ city, spot: { at, label }, seen }: Props & { spot: Spot; seen: (
 }
 
 const WAVING = 2.4
-/** Raises the arm, moves the hand, and lowers it again. Starts when the last thing they said was a wave. */
-function useWave(slot: number, arm: Vector2) {
+/** Says whether to be waving. Starts when the last thing they said was a wave. */
+function useWave(slot: number) {
   const said = useFriends((s) => s.said[slot]), left = useRef(0)
   useEffect(() => { if (said?.what === WAVE) left.current = left.current > 0.4 ? WAVING - 0.3 : WAVING }, [said])
-  useEffect(() => () => { arm.set(0, 0) }, [arm])
   // By the clock rather than the frame, so a slow phone doesn't wave in slow motion.
-  return (raw: number) => {
-    left.current = Math.max(0, left.current - raw)
-    const t = WAVING - left.current
-    arm.set(left.current ? Math.min(1, t / 0.3, left.current / 0.35) : 0, Math.sin(t * 11))
-  }
+  return (raw: number) => (left.current = Math.max(0, left.current - raw)) > 0.3
 }
 
 /** The player's own wave and words. Their body is drawn with the one-player game's. */
 function Me({ person }: { person: Person }) {
-  const ref = useRef<Group>(null), wave = useWave(person.slot, STRIDE.wave.value)
-  useFrame((_, raw) => { wave(raw); ref.current?.position.set(player.x, player.y + player.step + 2.4, player.z) })
+  const ref = useRef<Group>(null), wave = useWave(person.slot)
+  useEffect(() => () => { STRIDE.wave.value = false }, [])
+  useFrame((_, raw) => { STRIDE.wave.value = wave(raw); ref.current?.position.set(player.x, player.y + player.step + 2.4, player.z) }, -0.7)
   return <group ref={ref}><Words slot={person.slot} /></group>
 }
 
-function Friend({ city, assets, street, person }: Props & { person: Person }) {
+function Friend({ city, material, person }: Props & { person: Person }) {
   const ref = useRef<InstancedMesh>(null), tag = useRef<Group>(null)
-  const { stride, material, m, at } = useMemo(() => {
-    const stride = { phase: { value: 0 }, swing: { value: 0 }, speed: { value: 0 }, wave: { value: new Vector2() } }
-    return { stride, material: cityMaterial(assets.surfaces, street, {}, stride), m: new Matrix4(), at: { x: NaN, z: 0, up: PAVEMENT, wait: 0, aim: PAVEMENT } }
-  }, [assets, street])
+  const { figure, m, at } = useMemo(() => ({ figure: new Figure(person.slot * 5 + 1, 'wait0'), m: new Matrix4(), at: { x: NaN, z: 0, up: PAVEMENT, wait: 0, aim: PAVEMENT } }), [person.slot])
   const { outfit, self } = person, look = JSON.stringify([outfit, self])
-  const geometry = useMemo(() => personGeometry('player', true, dressed(outfit, self)), [look])
-  useEffect(() => () => material.dispose(), [material])
+  const { geometry, gait } = useMemo(() => manned(personGeometry('player', true, dressed(outfit, self)), 1), [look])
   useEffect(() => () => geometry.dispose(), [geometry])
-  const wave = useWave(person.slot, stride.wave.value)
+  const wave = useWave(person.slot)
   useFrame((_, raw) => {
     const w = shared.now?.walkers.find((o) => o.slot === person.slot && o.area === here()), mesh = ref.current, dt = Math.min(raw, 0.05)
     if (!mesh || !tag.current) return
@@ -106,10 +97,11 @@ function Friend({ city, assets, street, person }: Props & { person: Person }) {
     if (!w) return
     // Feet turn over by the ground really covered, so they never skate.
     const step = Math.hypot(w.x - at.x, w.z - at.z), moving = step < 3 ? step : 0
-    stride.speed.value += (w.speed - stride.speed.value) * Math.min(1, dt * 10)
-    stride.phase.value = (stride.phase.value + strideTurn(moving, stride.speed.value)) % (Math.PI * 2)
-    stride.swing.value += (Math.min(1, w.speed) - stride.swing.value) * Math.min(1, dt * 12)
-    wave(raw)
+    const { doing } = figure, speed = doing.speed + (w.speed - doing.speed) * Math.min(1, dt * 10)
+    figure.stride((doing.phase + strideTurn(moving, speed)) % (Math.PI * 2), doing.swing + (Math.min(1, w.speed) - doing.swing) * Math.min(1, dt * 8), speed)
+    figure.rest(person.working ? 'serve' : 'wait0')
+    figure.hands(wave(raw) ? 'wave' : undefined, true)
+    figure.draw(gait, 0)
     at.x = w.x
     at.z = w.z
     const indoors = !!city.venue?.holds(w.x, w.z), ground = city.ground.heightAt(w.x, w.z)
@@ -118,7 +110,7 @@ function Friend({ city, assets, street, person }: Props & { person: Person }) {
     mesh.setMatrixAt(0, place(m, w.x, ground + at.up, w.z, Math.sin(w.facing), -Math.cos(w.facing)))
     mesh.instanceMatrix.needsUpdate = true
     tag.current.position.set(w.x, ground + at.up + 2.32, w.z)
-  })
+  }, -0.5)
   return (
     <>
       <instancedMesh ref={ref} args={[undefined, material, 1]} geometry={geometry} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
