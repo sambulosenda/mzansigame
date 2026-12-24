@@ -154,6 +154,103 @@ Looked at as references only: nothing is copied from the pictures into the game.
 
 Two things on the Mall are left out on purpose. Brett Murray's sculpture and the Arch for Arch are recent works by living designers, so they need permission. Kiosk names are invented, and the graffiti on the wall piece is not copied.
 
+## The edge of Bo-Kaap
+
+Looked at as references only: nothing is copied from the pictures into the game.
+
+| Photo | Author | Licence | Date |
+|---|---|---|---|
+| [9 2 018 0264 001-BoKaap Museum-Wale st-Cape Town-s.jpg](https://commons.wikimedia.org/wiki/File:9_2_018_0264_001-BoKaap_Museum-Wale_st-Cape_Town-s.jpg) | Janek Szymanowski | CC BY-SA 3.0 | 1988 |
+| [Bo-Kaap Museum (18133232282).jpg](https://commons.wikimedia.org/wiki/File:Bo-Kaap_Museum_(18133232282).jpg) | David Stanley from Nanaimo, Canada | CC BY 2.0 | 2015-03-30 |
+| [Bo-Kaap Museum 001.jpeg](https://commons.wikimedia.org/wiki/File:Bo-Kaap_Museum_001.jpeg) | Geraldshields11 | CC BY-SA 4.0 | 2023-11-16 |
+| [Bo-Kaap Museum 01 CT.jpg](https://commons.wikimedia.org/wiki/File:Bo-Kaap_Museum_01_CT.jpg) | KNewman1 | CC BY-SA 3.0 | 2010-12-01 |
+| [Bo-Kaap museum 01.jpg](https://commons.wikimedia.org/wiki/File:Bo-Kaap_museum_01.jpg) | Caroline Léna Becker | CC BY 3.0 | 2018-07-16 |
+| [Bo-Kaap Museum 02 CT.jpg](https://commons.wikimedia.org/wiki/File:Bo-Kaap_Museum_02_CT.jpg) | KNewman1 | CC BY-SA 3.0 | 2010-12-01 |
+| [Bo-Kaap Museum, Cape Town.jpg](https://commons.wikimedia.org/wiki/File:Bo-Kaap_Museum,_Cape_Town.jpg) | Daniel Case | CC BY-SA 3.0 | 2018-07-23 |
+| [Bo-Kaap Museum.JPG](https://commons.wikimedia.org/wiki/File:Bo-Kaap_Museum.JPG) | LiebeB | CC BY-SA 4.0 | 2015-09-05 |
+| [Bo-Kapp Museum tour by Discott jeh.jpg](https://commons.wikimedia.org/wiki/File:Bo-Kapp_Museum_tour_by_Discott_jeh.jpg) | Jim.henderson | CC BY-SA 4.0 | 2018-07-24 |
+| [BOKAAP MUSeum.jpg](https://commons.wikimedia.org/wiki/File:BOKAAP_MUSeum.jpg) | zainab moodeen | FAL | 2012-09 |
+| [120-122, Chiappini Street, Bo-Kaap (16).jpg](https://commons.wikimedia.org/wiki/File:120-122,_Chiappini_Street,_Bo-Kaap_(16).jpg) | Nkansahrexford | CC BY-SA 4.0 | 2014-09-29 |
+| [120-122, Chiappini Street, Bo-Kaap (17).jpg](https://commons.wikimedia.org/wiki/File:120-122,_Chiappini_Street,_Bo-Kaap_(17).jpg) | Nkansahrexford | CC BY-SA 4.0 | 2014-09-29 |
+| [120-126 Chiappini Street, Bo-Kaap (01).jpg](https://commons.wikimedia.org/wiki/File:120-126_Chiappini_Street,_Bo-Kaap_(01).jpg) | Barry haynes | CC BY-SA 4.0 | 2015-02-28 |
+| [120-130 Chiappini Street, Bo-Kaap (04).jpg](https://commons.wikimedia.org/wiki/File:120-130_Chiappini_Street,_Bo-Kaap_(04).jpg) | PIERRE ANDRE LECLERCQ | CC BY-SA 4.0 | 2007-09-19 |
+| [120-130 Chiappini Street, Bo-Kaap (41).jpg](https://commons.wikimedia.org/wiki/File:120-130_Chiappini_Street,_Bo-Kaap_(41).jpg) | Liridon | CC BY-SA 4.0 | 2018-07-17 |
+| [120-130 Chiappini Street, Bo-Kaap with Mosque Shafee (01).jpg](https://commons.wikimedia.org/wiki/File:120-130_Chiappini_Street,_Bo-Kaap_with_Mosque_Shafee_(01).jpg) | PIERRE ANDRE LECLERCQ | CC BY-SA 4.0 | 2007-09-19 |
+| [120-130, Chiappini Street, Bo-Kaap (01).jpg](https://commons.wikimedia.org/wiki/File:120-130,_Chiappini_Street,_Bo-Kaap_(01).jpg) | Moheen Reeyad | CC BY-SA 4.0 | 2018 |
+| [120-130, Chiappini Street, Bo-Kaap (02).jpg](https://commons.wikimedia.org/wiki/File:120-130,_Chiappini_Street,_Bo-Kaap_(02).jpg) | KNewman1 | CC BY-SA 3.0 | 2010-12-01 |
+| [120-130, Chiappini Street, Bo-Kaap (32685928585).jpg](https://commons.wikimedia.org/wiki/File:120-130,_Chiappini_Street,_Bo-Kaap_(32685928585).jpg) | yeowatzup from Göttingen, Germany | CC BY 2.0 | 2017-01-16 |
+| [128 Chiappini Street, Bo-Kaap (01).jpg](https://commons.wikimedia.org/wiki/File:128_Chiappini_Street,_Bo-Kaap_(01).jpg) | Schavda | CC BY-SA 3.0 | 2011-07-23 |
+| [130, Chiappini Street, Bo-Kaap (09).jpg](https://commons.wikimedia.org/wiki/File:130,_Chiappini_Street,_Bo-Kaap_(09).jpg) | Nkansahrexford | CC BY-SA 4.0 | 2014-09-29 |
+| [130, Chiappini Street, Bo-Kaap (10).jpg](https://commons.wikimedia.org/wiki/File:130,_Chiappini_Street,_Bo-Kaap_(10).jpg) | Nkansahrexford | CC BY-SA 4.0 | 2014-09-29 |
+| [130, Chiappini Street, Bo-Kaap (11).jpg](https://commons.wikimedia.org/wiki/File:130,_Chiappini_Street,_Bo-Kaap_(11).jpg) | Nkansahrexford | CC BY-SA 4.0 | 2014-09-29 |
+| [130, Chiappini Street, Bo-Kaap (42).jpg](https://commons.wikimedia.org/wiki/File:130,_Chiappini_Street,_Bo-Kaap_(42).jpg) | Liridon | CC BY-SA 4.0 | 2018-07-17 |
+| [69 Chiappini Street, Bo-Kaap, Cape Town.JPG](https://commons.wikimedia.org/wiki/File:69_Chiappini_Street,_Bo-Kaap,_Cape_Town.JPG) | Suzi-k | CC BY-SA 3.0 | 2011-11-17 |
+| [71 Chiappini Street, Bo-Kaap (01).jpg](https://commons.wikimedia.org/wiki/File:71_Chiappini_Street,_Bo-Kaap_(01).jpg) | Magemu | CC BY-SA 4.0 | 2015-09-05 |
+| [75 Chiappini Street, Bo Kaap.jpg](https://commons.wikimedia.org/wiki/File:75_Chiappini_Street,_Bo_Kaap.jpg) | Pipples91 | CC BY-SA 4.0 | 2015-09-04 |
+| [83 Chiappini Street Bo-Kaap Cape Town.JPG](https://commons.wikimedia.org/wiki/File:83_Chiappini_Street_Bo-Kaap_Cape_Town.JPG) | Raymond Ellis | CC BY-SA 3.0 | 2012-01-01 |
+| [91 Chiappini Street, Bo Kaap.jpg](https://commons.wikimedia.org/wiki/File:91_Chiappini_Street,_Bo_Kaap.jpg) | Pipples91 | CC BY-SA 4.0 | 2015-09-04 |
+| [Bo-Kaap Children in Chiappini Street.jpg](https://commons.wikimedia.org/wiki/File:Bo-Kaap_Children_in_Chiappini_Street.jpg) | Pierre André Leclercq | CC BY-SA 4.0 | 2007-09-19 |
+| [Bo-Kaap Children in Chiappini Street.ogv](https://commons.wikimedia.org/wiki/File:Bo-Kaap_Children_in_Chiappini_Street.ogv) | Pierre André Leclercq | CC BY-SA 4.0 | 2007-09-19 |
+| [Dorp Street, Bo Kaap 2.jpg](https://commons.wikimedia.org/wiki/File:Dorp_Street,_Bo_Kaap_2.jpg) | Pipples91 | CC BY-SA 4.0 | 2015-09-04 |
+| [Dorp Street, Bo Kaap 3.jpg](https://commons.wikimedia.org/wiki/File:Dorp_Street,_Bo_Kaap_3.jpg) | Pipples91 | CC BY-SA 4.0 | 2015-09-04 |
+| [Dorp Street, Bo Kaap 4.jpg](https://commons.wikimedia.org/wiki/File:Dorp_Street,_Bo_Kaap_4.jpg) | Pipples91 | CC BY-SA 4.0 | 2015-09-04 |
+| [Dorp Street, Bo Kaap 5.jpg](https://commons.wikimedia.org/wiki/File:Dorp_Street,_Bo_Kaap_5.jpg) | Pipples91 | CC BY-SA 4.0 | 2015-09-04 |
+| [Dorp Street, Bo Kaap.jpg](https://commons.wikimedia.org/wiki/File:Dorp_Street,_Bo_Kaap.jpg) | Pipples91 | CC BY-SA 4.0 | 2015-09-04 |
+| [Dorp Street, Bo-Kaap, Cape Town.JPG](https://commons.wikimedia.org/wiki/File:Dorp_Street,_Bo-Kaap,_Cape_Town.JPG) | Martinvl | CC BY-SA 4.0 | 2015-11-02 |
+| [Oldest house - Dorp Street, Bo Kaap.jpg](https://commons.wikimedia.org/wiki/File:Oldest_house_-_Dorp_Street,_Bo_Kaap.jpg) | Pipples91 | CC BY-SA 4.0 | 2015-09-04 |
+| [73 Wale Street, Bo-Kaap, Cape Town.jpg](https://commons.wikimedia.org/wiki/File:73_Wale_Street,_Bo-Kaap,_Cape_Town.jpg) | NegativeC | CC BY-SA 3.0 | 2014-09-30 |
+| [A day in the Bo-Kaap at the Museum.JPG](https://commons.wikimedia.org/wiki/File:A_day_in_the_Bo-Kaap_at_the_Museum.JPG) | LiebeB | CC BY-SA 4.0 | 2015-09-05 |
+| [Bo-Kaap - houses on Wale Street.JPG](https://commons.wikimedia.org/wiki/File:Bo-Kaap_-_houses_on_Wale_Street.JPG) | JessyAM | CC BY-SA 4.0 | 2015-09-05 |
+| [Auwal Masjid, Cape Town 01.jpg](https://commons.wikimedia.org/wiki/File:Auwal_Masjid,_Cape_Town_01.jpg) | Sidheeq | CC BY-SA 4.0 | 2018-07-16 |
+| [Auwal Masjid, Cape Town 02.jpg](https://commons.wikimedia.org/wiki/File:Auwal_Masjid,_Cape_Town_02.jpg) | Sidheeq | CC BY-SA 4.0 | 2018-07-16 |
+| [Auwal Masjid, Cape Town 03.jpg](https://commons.wikimedia.org/wiki/File:Auwal_Masjid,_Cape_Town_03.jpg) | Sidheeq | CC BY-SA 4.0 | 2018-07-16 |
+| [Auwal moskee.jpg](https://commons.wikimedia.org/wiki/File:Auwal_moskee.jpg) | Geertvdcr | CC0 | 2024-12-23 |
+| [Auwal Mosque in Bo-Kaap.jpg](https://commons.wikimedia.org/wiki/File:Auwal_Mosque_in_Bo-Kaap.jpg) | LiebeB | CC BY-SA 4.0 | 2015-09-05 |
+
+| In the game | Photos it follows | How sure |
+|---|---|---|
+| 120 to 130 Chiappini Street (`bokaap.ts`) | the 120-130 Chiappini Street pictures | Sure of order, colours and stoeps |
+| 69, 71, 75, 83 and 91 Chiappini Street | pictures titled with those numbers | Sure |
+| Pink house with the arched passage, top of Chiappini Street | 120-130 Chiappini Street with Mosque Shafee | Sure |
+| Bo-Kaap Museum, 71 Wale Street | the museum pictures | Sure |
+| The rest of the row on Wale Street, and the row on Dorp Street | houses on Wale Street, Dorp Street 1 to 5 | Likely: placed by their order along the street |
+| Auwal Mosque (`mosques.ts`) | Auwal Masjid 01 to 03 | Sure of the street front and tower; how far back the tower stands is read by eye |
+| Mosque Shafee (`mosques.ts`) | 120-130 Chiappini Street with Mosque Shafee, the Chiappini mosque pictures | Sure of the hall and tower; the low wall in front is left out |
+| Every other house | none | Invented, in the manner of its neighbours |
+| Cobbles, brick pavements, poles and wires | the street pictures | Sure of the look; which stretches are cobbled, and where each pole stands, is partly by rule |
+
+Houses are repainted often, so colours are of the year of the photo, mostly 2007 to 2018.
+
+**For someone from Bo-Kaap to check before launch**
+
+- How both mosques are shown. The plaque on the Auwal Mosque is blank, nobody can go in, and no stall stands within 30 metres. Masjid Boorhaanol Islam and Nurul Islam are plain buildings for now, without their minarets.
+- Which house has which colour, and whether people mind their own home being recognisable.
+- Which streets are cobbled.
+- Whether there should be a call to prayer, and whether music, parties or taxi hooting should keep away from the mosques or stop at prayer times.
+
+## Sea Point Promenade
+
+The wall, beaches, steps, pools, kiosks, car park, lawns, trees, benches and outlines of the flats come from the map. Heights are measured. These photos, seen on Wikimedia Commons, set the look. None of them is in the game.
+
+| Photo | Author | Licence | Taken | What it shows |
+| --- | --- | --- | --- | --- |
+| [Promenade, Sea Point, Cape Town - panoramio](<https://commons.wikimedia.org/wiki/File:Promenade,_Sea_Point,_Cape_Town_-_panoramio.jpg>) | ~ souTH AFRica ~ | CC BY 3.0 | 24 Jan 2013 | Coursed stone sea wall about 3 m over pale sand, posts with rails, car park, white-topped parapet by the Pavilion, date palms, Norfolk pines |
+| [Promenade, Sea Point, Cape Town - panoramio (3)](<https://commons.wikimedia.org/wiki/File:Promenade,_Sea_Point,_Cape_Town_-_panoramio_(3).jpg>) | ~ souTH AFRica ~ | CC BY 3.0 | 24 Jan 2013 | Dark red-brown rock shelves, small white kiosks with hipped roofs, brick-banded flats, Lion's Head |
+| [Aerial View of Sea Point, Cape Town South Africa](<https://commons.wikimedia.org/wiki/File:Aerial_View_of_Sea_Point,_Cape_Town_South_Africa.jpg>) | Hilton1949 | CC BY-SA 3.0 | 29 Jun 2009 | Twin kiosks at Rocklands, lawns with wind-shaped bushes, tall lamps, surf |
+| [Cape Town - Beach Road with tree](<https://commons.wikimedia.org/wiki/File:Cape_Town_-_Beach_Road_with_tree.jpg>) | Romaine | CC0 | 14 Jul 2018 | Norfolk pine, palms in the brick-edged strip down Beach Road, curved flats |
+| [Sea Point Pools 3](<https://commons.wikimedia.org/wiki/File:Sea_Point_Pools_3.jpg>) | Stephanie Martin | CC BY-SA 4.0 | 19 Apr 2017 | Black and white patterned terrace with round vents, brick-red deck, turquoise pools |
+| [Sea Point Promenade (17919667120)](<https://commons.wikimedia.org/wiki/File:Sea_Point_Promenade_(17919667120).jpg>) | David Stanley | CC BY 2.0 | 29 Mar 2015 | Grey block paving, posts about 2.4 m apart with pointed caps, low stone seating wall, lamp heads, green bins |
+| [An Eye On Robben Island (190900059)](<https://commons.wikimedia.org/wiki/File:An_Eye_On_Robben_Island_(190900059).jpeg>) | Rad Dougall | CC BY 3.0 | 21 Nov 2015 | Two steel rails, paving then lawn, Robben Island on the horizon. The glasses sculpture is left out: it is a recent artwork |
+
+**Guesses, for a Capetonian to check**
+
+- The promenade stands about 5 metres above the sea all along, and the shape of the rocks is made by rule. Only the edge of the beaches is mapped.
+- The grass between the car park and the Rocklands kiosks. The map leaves that strip empty.
+- Every block of flats has its mapped outline and height, but balconies and colours are by rule. None is a portrait of a real one yet.
+- Which taxi rank serves Sea Point, the fare, and where taxis stop on Beach Road.
+- The pools are closed to walk into, with a plain fence and no Pavilion building.
+- How busy the promenade is at each hour, and how many people run.
+
 ## No usable photo yet
 
 These stretches are still dressed by the rules for the street. Real fronts cover about a fifth of the Long Street frontage.

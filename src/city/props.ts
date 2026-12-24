@@ -3,18 +3,21 @@ import { distance, nearestOnSegment } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import { seeded } from './buildings'
 import type { City } from './data'
+import { lampPosts } from './lamps'
 import { addFurniture } from './furniture'
 import { addMall } from './mall'
+import { addWires } from './wires'
 import { LAYER } from './surfaces'
+import { footings, trunk } from './footing'
 import { tube } from './loft'
 import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
 
-const TRUNK = hex(0x8a7a66), LEAF = [0x6f8a4c, 0x7d9652, 0x5f7d48, 0x8a9a58], METAL = hex(0x3b4046)
+export const TRUNK = hex(0x8a7a66), LEAF = [0x6f8a4c, 0x7d9652, 0x5f7d48, 0x8a9a58], METAL = hex(0x3b4046)
 const LAMP = hex(0x8d9496)
 
 /** A leafy card centred on `at`, shaded as part of a round crown around `heart`. */
-function card(leaves: Mesher, at: V3, heart: V3, size: number, r: () => number, colour: Rgb) {
+export function card(leaves: Mesher, at: V3, heart: V3, size: number, r: () => number, colour: Rgb) {
   const a = r() * 6.3, tilt = (r() - 0.5) * 1.8, roll = r() * 6.3
   const right: V3 = [Math.cos(a), 0, Math.sin(a)], up: V3 = [-Math.sin(a) * Math.sin(tilt), Math.cos(tilt), Math.cos(a) * Math.sin(tilt)]
   const out: V3 = [at[0] - heart[0], at[1] - heart[1] + 0.6, at[2] - heart[2]], len = Math.hypot(...out) || 1
@@ -28,6 +31,7 @@ function card(leaves: Mesher, at: V3, heart: V3, size: number, r: () => number, 
 
 function tree(m: Mesher, leaves: Mesher, at: V3, r: () => number) {
   const high = 5.5 + r() * 3.5, colour = hex(LEAF[Math.floor(r() * LEAF.length)]), lean = (r() - 0.5) * 0.6
+  m.blocks.push(trunk(at, 0.2))
   const fork = high * 0.36, wide = high * 0.36
   tube(m, [[at[0], at[1] - 0.1, at[2], 0.24, 0.24], [at[0], at[1] + 0.3, at[2], 0.17, 0.17], [at[0] + lean * 0.3, at[1] + fork * 0.6, at[2], 0.14, 0.14], [at[0] + lean, at[1] + fork, at[2], 0.13, 0.13]], TRUNK, LAYER.planks)
   const heart: V3 = [at[0] + lean, at[1] + high * 0.66, at[2]]
@@ -45,6 +49,7 @@ function tree(m: Mesher, leaves: Mesher, at: V3, r: () => number) {
 }
 
 function palm(m: Mesher, leaves: Mesher, at: V3, high: number) {
+  m.blocks.push(trunk(at, 0.3))
   const bend = (y: number) => Math.sin(y / high) * 0.5
   tube(m, Array.from({ length: 8 }, (_, i): [number, number, number, number, number] => { const y = (i / 7) * high; return [at[0] + bend(y), at[1] + y, at[2], 0.3 - 0.12 * (i / 7), 0.3 - 0.12 * (i / 7)] }), hex(0x8a7558), LAYER.planks, 9)
   const top: V3 = [at[0] + bend(high), at[1] + high, at[2]]
@@ -87,6 +92,7 @@ function stall(m: Mesher, at: V3, axis: Pt, colour: Rgb) {
       else { m.column(q, 0.07, 0.05, high, c, 5, true, LAYER.planks); m.column([q[0], q[1] + high, q[2]], 0.055, 0.02, 0.1, shade(c, 0.7), 5, true, LAYER.planks) }
     }
   // Shirts and cloths hung along the back.
+  m.block(p(0, 0.6, -1.1), axis, 3.2, 0.1, 1.4)
   m.box(p(0, 2.02, -1.1), axis, [3.3, 0.03, 0.03], METAL, 'fbtu')
   for (let i = 0; i < 9; i++) {
     const s = -1.4 + i * 0.35, long = 0.75 + r() * 0.6, c = shade(hex(goods[Math.floor(r() * goods.length)]), 0.75 + r() * 0.3), w = 0.16, t = -1.1 + (r() - 0.5) * 0.08
@@ -96,12 +102,15 @@ function stall(m: Mesher, at: V3, axis: Pt, colour: Rgb) {
   if (r() > 0.4) m.box(p(1.15, 0, -0.55), axis, [0.55, 0.38, 0.4], hex(0x9a7a54), 'fblrt', LAYER.planks)
 }
 
-/** Everything that stands still, merged by area so the camera can skip what it can't see. */
-export function buildFixtures(city: City) {
+const built = new WeakMap<City, ReturnType<typeof build>>()
+/** Everything that stands still, merged by area so the camera can skip what it can't see, and the ground each thing takes up. */
+export const buildFixtures = (city: City) => { const had = built.get(city) ?? build(city); built.set(city, had); return had }
+
+function build(city: City) {
   const areas = new Map<string, { m: Mesher; leaves: Mesher }>()
   const area = (x: number, z: number) => {
     const key = `${Math.floor(x / 400)},${Math.floor(z / 400)}`
-    const m = areas.get(key) ?? { m: new Mesher(), leaves: new Mesher() }
+    const m = areas.get(key) ?? { m: new Mesher(true), leaves: new Mesher() }
     areas.set(key, m)
     return m
   }
@@ -113,6 +122,7 @@ export function buildFixtures(city: City) {
   }
   addFurniture(city, area)
   addMall(city, area, seeded)
+  addWires(city, area)
   for (let i = 0; i < props.palms.length; i += 2) {
     const p = at(props.palms, i), a = area(p[0], p[2])
     palm(a.m, a.leaves, p, 8.5 + seeded(p[0], p[2])() * 3)
@@ -127,20 +137,18 @@ export function buildFixtures(city: City) {
     stall(area(p[0], p[2]).m, p, [Math.cos(a), Math.sin(a)], hex(AWNINGS[Math.floor(seeded(p[0], p[2])() * AWNINGS.length)]))
   }
   // Lamp posts down both sides of Long Street, and the palm outside the Palm Tree Mosque.
-  walkLine(city.route, 32, (p, d, i) => {
-    const side = i % 2 ? 1 : -1, x = p[0] - d[1] * 6.1 * side, z = p[1] + d[0] * 6.1 * side, y = ground.heightAt(x, z)
-    if (collider.solidAt(x, y + 1, z)) return
+  for (const { foot: [x, y, z], over: d } of lampPosts(city)) {
     const { m } = area(x, z)
-    const reach = (t: number): V3 => [x + d[1] * t * side, 0, z - d[0] * t * side]
+    const reach = (t: number): V3 => [x + d[0] * t, 0, z + d[1] * t]
     m.column([x, y, z], 0.12, 0.1, 0.9, LAMP, 8, false, LAYER.metal)
     m.column([x, y + 0.9, z], 0.07, 0.05, 5.9, LAMP, 8, false, LAYER.metal)
     for (let k = 0; k < 4; k++) {
       const [p0, p1] = [reach(k * 0.35), reach((k + 1) * 0.35)], h = (t: number) => y + 6.75 + Math.sin(t * 1.1) * 0.35
-      m.box([(p0[0] + p1[0]) / 2, h(k * 0.35 + 0.17), (p0[2] + p1[2]) / 2], [d[1], -d[0]], [0.4, 0.06, 0.06], LAMP, 'fbtu', LAYER.metal)
+      m.box([(p0[0] + p1[0]) / 2, h(k * 0.35 + 0.17), (p0[2] + p1[2]) / 2], d, [0.4, 0.06, 0.06], LAMP, 'fbtu', LAYER.metal)
     }
     const head = reach(1.55)
-    m.box([head[0], y + 7.05, head[2]], [d[1], -d[0]], [0.65, 0.11, 0.24], LAMP, 'fblrtu', LAYER.metal)
-  })
+    m.box([head[0], y + 7.05, head[2]], d, [0.65, 0.11, 0.24], LAMP, 'fblrtu', LAYER.metal)
+  }
   const mosque = city.near.find((b) => b.hero === 1)
   if (mosque) {
     const x = mosque.ring.reduce((s, p) => s + p[0], 0) / mosque.ring.length, z = mosque.ring.reduce((s, p) => s + p[1], 0) / mosque.ring.length
@@ -149,7 +157,7 @@ export function buildFixtures(city: City) {
     const px = kerb.at[0] + out[0] * 7 - out[1] * 3.5, pz = kerb.at[1] + out[1] * 7 + out[0] * 3.5, a = area(px, pz)
     palm(a.m, a.leaves, [px, ground.heightAt(px, pz), pz], 10.5)
   }
-  return [...areas.values()].map(({ m, leaves }) => ({ solid: m.build(), leaves: leaves.empty ? null : leaves.build() }))
+  return [...areas.values()].map(({ m, leaves }) => ({ solid: m.build(), leaves: leaves.empty ? null : leaves.build(), footings: footings(m.blocks, ground.heightAt) }))
 }
 
 function nearestOnRoute(route: Pt[], p: Pt) {
@@ -181,8 +189,8 @@ export function createPath(line: Pt[]) {
     length,
     sample(d: number) {
       const s = ((d % length) + length) % length
-      let i = 1
-      while (i < at.length - 1 && at[i] < s) i++
+      let i = 1, last = at.length - 1
+      while (i < last) { const mid = (i + last) >> 1; if (at[mid] < s) i = mid + 1; else last = mid }
       const t = (s - at[i - 1]) / (at[i] - at[i - 1] || 1), a = line[i - 1], b = line[i], len = distance(a, b) || 1
       return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, dx: (b[0] - a[0]) / len, dz: (b[1] - a[1]) / len }
     },

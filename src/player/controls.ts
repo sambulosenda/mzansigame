@@ -14,23 +14,24 @@ export function useKeyboard() {
       let x = 0, y = 0
       for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1] }
       const len = Math.hypot(x, y) || 1
-      // Stay under the joystick's run threshold unless Shift is held.
-      input.x = (x / len) * 0.94
-      input.y = (y / len) * 0.94
+      input.x = x / len
+      input.y = y / len
     }
     const down = (e: KeyboardEvent) => {
-      if (e.code.startsWith('Shift')) input.run = true
-      if (e.code === 'Escape') useGame.getState().set(useGame.getState().bare ? { bare: false } : { menu: !useGame.getState().menu })
+      // The test drives by itself, and its questions need the letters.
+      if (useGame.getState().testing) return
+      if (e.code.startsWith('Shift')) input.shift = true
+      if (e.code === 'Escape' && !e.defaultPrevented) useGame.getState().set(useGame.getState().bare ? { bare: false } : useGame.getState().photo ? { photo: false } : { menu: !useGame.getState().menu })
       if (!KEYS[e.code] || !useGame.getState().started) return
       e.preventDefault()
       held.add(e.code)
       update()
     }
     const up = (e: KeyboardEvent) => {
-      if (e.code.startsWith('Shift')) input.run = false
+      if (e.code.startsWith('Shift')) input.shift = false
       if (held.delete(e.code)) update()
     }
-    const clear = () => { held.clear(); input.run = false; update() }
+    const clear = () => { held.clear(); input.shift = false; update() }
     addEventListener('keydown', down)
     addEventListener('keyup', up)
     addEventListener('blur', clear)

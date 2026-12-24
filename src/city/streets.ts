@@ -11,7 +11,7 @@ import { LAYER } from './surfaces'
 import { Mesher, hex } from './mesher'
 import type { Rgb, V3 } from './mesher'
 
-const WHITE: Rgb = [1, 1, 1], LINE = hex(0xd9d6cc), KERB = hex(0xb9b6ae), TAR = hex(0x6b6a69), BRICK = hex(0xa5705c), SLAB = hex(0xa8a199)
+const WHITE: Rgb = [1, 1, 1], LINE = hex(0xd9d6cc), KERB = hex(0xb9b6ae), TAR = hex(0x6b6a69), BRICK = hex(0xa5705c), SLAB = hex(0xa8a199), STONES: Rgb = [0.7, 0.66, 0.6]
 /** Height of the road surface and of the pavement beside it, above the bare ground. */
 export const ROAD = 0.05, PAVEMENT = 0.18
 /** Paved width beside the kerb that is raised to pavement height. */
@@ -108,7 +108,7 @@ function cap(m: Mesher, city: City, p: Pt, radius: number, lift: number, colour:
 }
 
 /** Cuts a flat polygon along the ground triangles, so squares and lawns lie flush on the slope. */
-function drape(m: Mesher, city: City, ring: Pt[], lift: number, colour: Rgb, layer: number) {
+export function drape(m: Mesher, city: Pick<City, 'ground'>, ring: Pt[], lift: number, colour: Rgb, layer: number) {
   const { x0, z0, step, heightAt } = city.ground
   const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1])
   const clip = (poly: Pt[], a: Pt, b: Pt): Pt[] => {
@@ -191,7 +191,10 @@ function junctionPaint(city: City, paintAt: (p: Pt) => Mesher) {
 
 /** How far round a corner the kerb starts to bend, and the grid used to cut corner paving. */
 const BEND = 5, CELL = 1.2, REACH = WALKWAY + BEND
-const isBrick = (name?: string) => name === 'Long Street' || name === 'Church Street' || name === 'Bree Street' || name === 'Adderley Street'
+const isBrick = (name?: string) => name === 'Long Street' || name === 'Church Street' || name === 'Bree Street' || name === 'Adderley Street' || name === 'Chiappini Street'
+/** Bo-Kaap's old lanes are still stone: Helliger Lane, and the tops of Church and Dorp Streets. */
+const isCobbled = (s: Street) => s.name === 'Helliger Lane' || (s.name === 'Church Street' && middleOf(s)[0] < -230) || (s.name === 'Dorp Street' && middleOf(s)[0] < -435)
+const middleOf = (s: Street): Pt => s.line.reduce((a, p) => [a[0] + p[0] / s.line.length, a[1] + p[1] / s.line.length], [0, 0])
 
 type Gap = { road: number; brick: number; sharp: number; second: number }
 
@@ -296,7 +299,7 @@ function pavements(m: Mesher, city: City, s: Street, field: (p: Pt) => Gap, corn
       const lanes = beside.some((g) => g.sharp < 0.2)
       // The narrow strip between two halves of one road has paving of its own.
       const [across, there] = [at(i, half + 3, 0), at(i + 1, half + 3, 0)].map((p) => field([p[0], p[2]]).sharp)
-      if (s.oneway && s.name === 'Adderley Street' && across < 2 && there < 2) continue
+      if (s.oneway && (s.name === 'Adderley Street' || s.name === 'Beach Road') && across < 2 && there < 2) continue
       if (near[0] || near[1] || lanes) {
         const around = [at(i, half - 1, 0), at(i, half + WALKWAY + 1, 0), at(i + 1, half - 1, 0), at(i + 1, half + WALKWAY + 1, 0)]
         for (let x = Math.floor(Math.min(...around.map((p) => p[0])) / CELL); x <= Math.max(...around.map((p) => p[0])) / CELL; x++)
@@ -322,7 +325,7 @@ function pavements(m: Mesher, city: City, s: Street, field: (p: Pt) => Gap, corn
 
 const AREA = 250, MALL = 'Saint George\'s Mall'
 
-export function buildStreets(city: City) {
+export function buildStreets(city: City, lawn: Rgb = WHITE) {
   const areas = new Map<string, { base: Mesher; top: Mesher; paint: Mesher }>()
   const areaAt = ([x, z]: Pt) => {
     const key = `${Math.floor(x / AREA)},${Math.floor(z / AREA)}`
@@ -330,7 +333,7 @@ export function buildStreets(city: City) {
     areas.set(key, area)
     return area
   }
-  for (const s of city.props.greens.map(unpackRing)) drape(areaAt(s[0]).base, city, s, 0.2, WHITE, LAYER.grass)
+  for (const s of city.props.greens.map(unpackRing)) drape(areaAt(s[0]).base, city, s, 0.2, lawn, LAYER.grass)
   const squares = city.props.squares.map(unpackRing), middle = (r: Pt[]): Pt => [r.reduce((a, p) => a + p[0], 0) / r.length, r.reduce((a, p) => a + p[1], 0) / r.length]
   const malls = city.streets.filter((s) => s.name === MALL && s.kind === 'foot')
   // The lower half of St George's Mall is mapped as squares, but it is brick like the rest.
@@ -358,13 +361,15 @@ export function buildStreets(city: City) {
       continue
     }
     if (s.kind === 'road') pavements(base, city, s, field, corners)
-    ribbon(top, city, s.line, half, ROAD, TAR, LAYER.asphalt)
+    // Laid a hair lower, so tar wins where the two meet.
+    const stones = isCobbled(s), lift = stones ? ROAD - 0.006 : ROAD, colour = stones ? STONES : TAR, layer = stones ? LAYER.cobble : LAYER.asphalt
+    ribbon(top, city, s.line, half, lift, colour, layer)
     for (const e of [s.line[0], s.line[s.line.length - 1]]) {
       const key = `${e.map(Math.round)},${s.width}`
-      if (!capped.has(key)) cap(top, city, e, half, ROAD, TAR, LAYER.asphalt)
+      if (!capped.has(key)) cap(top, city, e, half, lift, colour, layer)
       capped.add(key)
     }
-    if (s.kind === 'road') markings(paint, city, s)
+    if (s.kind === 'road' && !stones && s.name !== 'Chiappini Street') markings(paint, city, s)
   }
   junctionPaint(city, (p) => areaAt(p).paint)
   for (const key of corners) {

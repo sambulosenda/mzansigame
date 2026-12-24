@@ -1,7 +1,10 @@
-import { CanvasTexture, DoubleSide, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace } from 'three'
+import { CanvasTexture, DoubleSide, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector2 } from 'three'
 import type { MeshStandardMaterialParameters, Texture } from 'three'
+import { CLOTH_FRAGMENT, CLOTH_VERTEX } from './cloth'
+import { GAIT } from './gait'
 import { LAYER, LAYER_GAIN, LAYER_SCALE } from './surfaces'
 import type { Surfaces } from './surfaces'
+import { LIT, SKY, WIND } from './daylight'
 
 const N = LAYER_SCALE.length
 const floats = (list: number[]) => `float[${list.length}](${list.map((v) => v.toFixed(5)).join(', ')})`
@@ -11,6 +14,9 @@ const HELPERS = /* glsl */ `
   uniform sampler2DArray surfaceColour;
   uniform sampler2DArray surfaceDetail;
   uniform samplerCube street;
+  uniform float lamps, mains;
+  uniform vec4 roomAt, roomSize;
+  uniform vec4 lit[${LIT}];
   varying vec2 vMetres;
   flat varying float vLayer;
   varying vec3 vPlace;
@@ -82,10 +88,17 @@ const HELPERS = /* glsl */ `
       }
       if (t == far.y && d.y > 0.0) {
         vec2 lamp = abs(fract(hit.xz * vec2(2.0, 3.0)) - 0.5);
-        c += smoothstep(0.12, 0.07, max(lamp.x, lamp.y)) * vec3(5.0, 4.2, 3.1);
+        c += (1.0 - smoothstep(0.07, 0.12, max(lamp.x, lamp.y))) * vec3(5.0, 4.2, 3.1) * mains;
       }
       light *= 0.55 + 0.7 * r2;
-    } else if (r2 > 0.86) { light = 0.45; c *= vec3(1.25, 1.0, 0.7); }
+      light *= 1.0 + 0.5 * lamps;
+      // Without power only daylight reaches in.
+      light *= mix(mix(0.6, 0.05, lamps), 1.0, mains);
+      c *= mix(vec3(1.0), vec3(1.15, 0.95, 0.7), lamps);
+    } else if (r2 > mix(mix(0.99, 0.92, lamps), mix(0.86, 0.5, lamps), mains)) {
+      // A few homes have candles or a battery when the power is off.
+      light = mix(0.45, 0.8, lamps); c *= vec3(1.25, 1.0, 0.7); }
+    else light *= 1.0 - 0.85 * lamps;
     c *= light * (1.0 - 0.6 * hit.z);
     if (!shop) {
       // Curtains and half-drawn blinds hang just inside the glass.
@@ -93,6 +106,9 @@ const HELPERS = /* glsl */ `
       float fold = 0.88 + 0.12 * sin(p.x * 110.0);
       if (r2 < 0.45 && min(p.x, 1.0 - p.x) < 0.3 + open * 0.4) c = vec3(0.5, 0.47, 0.41) * fold * 0.5;
       else if (r2 > 0.6 && p.y > 0.42 + r * 0.4) c = vec3(0.52, 0.5, 0.45) * 0.5 * (0.85 + 0.15 * step(0.5, fract(p.y * 40.0)));
+      else return c;
+      // Cloth in a lit room glows, and goes dark in an empty one.
+      c *= mix(vec3(1.0), r2 > mix(0.92, 0.5, mains) ? vec3(1.1, 0.8, 0.5) : vec3(0.05), lamps);
     }
     return c;
   }
@@ -132,9 +148,11 @@ const SURFACE = /* glsl */ `
     }
     if (id == ${LAYER.slabs} || id == ${LAYER.brickPaving}) diffuseColor.rgb *= 0.78 + 0.34 * noise(vPlace.xz * 0.5);
     if (id == ${LAYER.iron}) surfaceRough = 0.55;
+    if (id == ${LAYER.signsA} || id == ${LAYER.signsB}) glow = diffuseColor.rgb * 0.45 * lamps * mains;
   } else if (id == ${LAYER.gloss}) { surfaceRough = 0.3; mirror = 1.0; }
   else if (id == ${LAYER.metal}) { surfaceRough = 0.42; surfaceMetal = 0.7; }
-  else if (id >= ${LAYER.sashRow}) {
+  else if (id == ${LAYER.glow}) glow = diffuseColor.rgb * 1.6 * lamps * mains;
+  else if (id >= ${LAYER.sashRow} && id <= ${LAYER.shopRow}) {
     // Windows seen from too far away to need real frames and sills.
     vec2 p = fract(vMetres);
     vec4 edge = id == ${LAYER.sashRow} ? vec4(0.32, 0.22, 0.68, 0.8) : id == ${LAYER.officeRow} ? vec4(0.06, 0.28, 0.94, 0.78) : id == ${LAYER.curtainRow} ? vec4(0.03, 0.05, 0.97, 0.95) : vec4(0.08, 0.1, 0.92, 0.72);
@@ -146,57 +164,51 @@ const SURFACE = /* glsl */ `
     diffuseColor.rgb = mix(wall, vec3(0.05, 0.06, 0.07) + r * 0.05, pane);
     surfaceRough = mix(0.85, 0.08, pane);
     mirror = pane * 0.8;
+    glow = vec3(1.0, 0.7, 0.4) * pane * step(mix(0.95, 0.62, mains), r) * (0.25 + 0.5 * r) * lamps;
   }
 `
 
-/** Shared clock and stride of a group of walkers. */
-export type Walk = { phase: { value: number }; swing: { value: number } }
-
-/** Moves legs and arms, and gives each walker their own skin and trousers. */
-const WALKER = {
-  colour: `
-    if (color.r > 0.99 && color.b < 0.01) {
-      vec3 tones[4] = vec3[4](vec3(0.085, 0.036, 0.018), vec3(0.17, 0.078, 0.04), vec3(0.3, 0.16, 0.09), vec3(0.5, 0.3, 0.2));
-      vColor.rgb = tones[(gl_InstanceID * 7 + gl_InstanceID / 3) % 4];
-    } else if (color.g > 0.99 && color.b < 0.01) {
-      vec3 cloth[4] = vec3[4](vec3(0.025, 0.035, 0.07), vec3(0.018), vec3(0.16, 0.13, 0.09), vec3(0.05, 0.075, 0.13));
-      vColor.rgb = cloth[(gl_InstanceID * 5 + 1) % 4];
-    }`,
-  turn: `
-    float turn = sin(walkPhase + float(gl_InstanceID) * 2.4) * uv.x * walkSwing;
-    mat2 swing = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));`,
-}
+/** Stride of one person, or `'each'` when every copy carries its own in a `gait` attribute: phase, swing, speed, and a number that picks their skin and trousers. */
+export type Walk = { phase: { value: number }; swing: { value: number }; speed: { value: number }; /** Arm raised to wave, and where the hand is. */ wave?: { value: Vector2 }; /** How low the body crouches, from 0 to 1. */ sink?: { value: number }; /** A soft light beside the camera, for photos. */ fill?: { value: number } } | 'each'
 
 /** The one material for buildings, streets and furniture: each corner says which surface it is made of. */
+const DOWN = new Vector2()
 export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null }, options: MeshStandardMaterialParameters = {}, walk?: Walk) {
-  const material = new MeshStandardMaterial({ vertexColors: true, ...options })
+  const material = new MeshStandardMaterial({ vertexColors: true, ...(walk && { side: DoubleSide }), ...options })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, ...(walk && { walkPhase: walk.phase, walkSwing: walk.swing }) })
+    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, mains: SKY.mains, windTime: WIND.time, wind: WIND.strength, lit: SKY.lit, roomAt: SKY.roomAt, roomSize: SKY.roomSize, ...(walk && walk !== 'each' && { walkPhase: walk.phase, walkSwing: walk.swing, walkSpeed: walk.speed, walkWave: walk.wave ?? { value: DOWN }, walkSink: walk.sink ?? { value: 0 }, fill: walk.fill ?? { value: 0 } }), ...(walk && { people: { value: surfaces.people } }) })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float layer;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (walk ? '\nuniform float walkPhase, walkSwing;' : ''))
+      .replace('#include <common>', '#include <common>\nattribute float layer;\nuniform float windTime, wind;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (walk ? `\n#define WHO ${walk === 'each' ? 'int(gait.w + 0.5)' : 'gl_InstanceID'}\nattribute vec2 limb;\n${walk === 'each' ? 'attribute vec4 gait;' : 'uniform float walkPhase, walkSwing, walkSpeed, walkSink; uniform vec2 walkWave;'}\n${GAIT}\n${CLOTH_VERTEX.head}` : ''))
       // Colours are stored as square roots to keep dark tones smooth in 8 bits.
       .replace('#include <color_vertex>', `
         vColor = vec4(color.rgb * color.rgb, 1.0);
         #ifdef USE_INSTANCING_COLOR
           if (color.b > 0.99) vColor.rgb *= instanceColor.rgb;
         #endif
-        ${walk ? WALKER.colour : ''}
-        vMetres = uv; vLayer = layer;`)
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${walk ? `${WALKER.turn} objectNormal.xy = swing * objectNormal.xy;` : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${walk ? 'transformed.y -= uv.y; transformed.xy = swing * transformed.xy; transformed.y += uv.y;' : ''}`)
+        vMetres = uv; vLayer = layer;
+        ${walk ? CLOTH_VERTEX.main : ''}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${walk ? `vec3 posed = position; pose(posed, objectNormal, limb, ${walk === 'each' ? 'gait.x, gait.y, gait.z, vec3(0.0)' : 'walkPhase, walkSwing, walkSpeed, vec3(walkWave, walkSink)'});` : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${walk ? 'transformed = posed;' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 placed = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           placed = instanceMatrix * placed;
         #endif
-        vPlace = (modelMatrix * placed).xyz;`)
+        vPlace = (modelMatrix * placed).xyz;
+        if (int(layer + 0.5) == ${LAYER.stripes}) {
+          // Canvas lifts and snaps. Corners that touch move together, because only their place counts.
+          float flap = sin(windTime * 9.0 + vPlace.x * 2.1 + vPlace.z * 1.7) + 0.6 * sin(windTime * 14.3 + vPlace.x * 3.7);
+          mvPosition.xyz += (viewMatrix * vec4(0.35, 1.0, -0.35, 0.0)).xyz * (1.6 + flap) * 0.035 * wind * wind;
+          gl_Position = projectionMatrix * mvPosition;
+        }`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `${HELPERS}\nvoid main() {`)
-      .replace('#include <color_fragment>', SURFACE)
+      .replace('void main() {', `${HELPERS}\n${walk ? `uniform sampler2D people;\n${walk === 'each' ? '' : 'uniform float fill;'}\n${CLOTH_FRAGMENT.head}` : ''}\nvoid main() {`)
+      .replace('#include <color_fragment>', SURFACE + (walk ? CLOTH_FRAGMENT.main : ''))
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = surfaceRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = surfaceMetal;')
-      .replace('#include <normal_fragment_maps>', `
+      .replace('#include <normal_fragment_maps>', `${walk ? '// Hair and hems are thin, so both sides are lit like the outside. Turning them round makes bright dots along edges.\nnormal *= faceDirection;' : ''}
         if (id < ${N}) normal = normalize(frameOf(normal, frameUv) * surfaceNormal);
+        ${walk ? CLOTH_FRAGMENT.normal + CLOTH_FRAGMENT.glow : ''}
         if (id == ${LAYER.glass} || id == ${LAYER.shopGlass}) {
           // Windows stand upright, so their frame follows from the wall's direction.
           vec3 above = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
@@ -211,6 +223,28 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
           normal = normalize(normal + (f[0] * wave.x + f[1] * wave.y) * 0.035);
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        if (lamps > 0.01) {
+          vec3 facingOut = inverseTransformDirection(normal, viewMatrix), sum = vec3(0.0);
+          for (int i = 0; i < ${LIT}; i++) {
+            vec3 to = lit[i].xyz - vPlace;
+            float d2 = dot(to, to);
+            if (d2 > 900.0) continue;
+            float drop = lit[i].w * (1.0 - smoothstep(300.0, 900.0, d2)) / (d2 + 1.5);
+            // Lamps point down, and soft light wraps a little round shapes.
+            sum += vec3(1.0, 0.62, 0.3) * drop * saturate(dot(facingOut, to) / sqrt(d2) * 0.8 + 0.2) * (0.25 + 0.75 * saturate(to.y / sqrt(d2)));
+          }
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * sum * 26.0 * lamps;
+        }
+        ${walk && walk !== 'each' ? 'if (fill > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.95, 0.88) * fill * (0.4 + 0.6 * saturate(dot(normal, normalize(vViewPosition + vec3(-0.5, 0.6, 0.0) * length(vViewPosition)))));' : ''}
+        // Indoors, warm lamps burn day and night: pools of light under a row of shades, softer on walls and ceiling.
+        vec2 fromCorner = vPlace.xz - roomAt.xy, within = vec2(dot(fromCorner, roomAt.zw), dot(fromCorner, vec2(roomAt.w, -roomAt.z)));
+        if (roomSize.w > 0.0 && all(greaterThan(within, vec2(0.25))) && all(lessThan(within, roomSize.xy - 0.25)) && abs(vPlace.y - roomSize.z - 1.9) < 2.0) {
+          vec3 up = inverseTransformDirection(normal, viewMatrix);
+          vec2 cell = cos((within - vec2(2.0, 1.75)) * vec2(2.0944, 2.2));
+          float pool = 0.75 + 0.25 * cell.x * cell.y;
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.76, 0.5) * roomSize.w * (0.62 + 0.5 * max(up.y, 0.0) * pool + 0.12 * up.y);
+          if (id == ${LAYER.glow}) glow = diffuseColor.rgb * 2.2;
+        }
         if (mirror > 0.0) {
           vec3 eye = normalize(vViewPosition);
           float facing = saturate(dot(eye, normal));
@@ -222,7 +256,7 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
         }
         totalEmissiveRadiance += glow;`)
   }
-  material.customProgramCacheKey = () => (walk ? 'walker' : 'city')
+  material.customProgramCacheKey = () => (walk ? (walk === 'each' ? 'walkers' : 'walker') : 'city')
   return material
 }
 
@@ -297,10 +331,18 @@ export function leafMaterial() {
   map.anisotropy = 4
   const material = new MeshStandardMaterial({ map, alphaTest: 0.35, alphaToCoverage: true, side: DoubleSide, vertexColors: true, roughness: 0.75 })
   material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(color.rgb * color.rgb, 1.0);')
+    shader.uniforms.softLight = SKY.soft
+    Object.assign(shader.uniforms, { windTime: WIND.time, wind: WIND.strength })
+    shader.vertexShader = 'uniform float windTime, wind;\n' + shader.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(color.rgb * color.rgb, 1.0);')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        // Palm fronds use the right half of the picture, from stalk to tip, and hold on at the stalk.
+        float loose = uv.x > 0.5 ? (uv.x - 0.5) * 2.0 : 0.28, slow = windTime * 1.7 + position.x * 0.31 + position.z * 0.23, fast = windTime * 6.1 + position.x * 2.3 + position.y * 1.9 + position.z * 1.7;
+        float bend = wind * (0.55 + 0.3 * sin(slow)) + (0.05 + 0.3 * wind) * 0.35 * sin(fast);
+        transformed += vec3(0.69, -0.18 * wind, -0.724) * bend * loose;`)
     // Both sides of a card share the crown's own rounded shading, plus light glowing through.
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.16, 0.2, 0.05);')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.16, 0.2, 0.05) * softLight;')
+    shader.fragmentShader = 'uniform float softLight;\n' + shader.fragmentShader
   }
   return material
 }

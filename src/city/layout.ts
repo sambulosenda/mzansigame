@@ -10,7 +10,8 @@ export const leftOf = ([dx, dz]: Pt): Pt => [dz, -dx]
 const PARKED = ['Long Street', 'Loop Street', 'Bree Street', 'Church Street', 'Wale Street', 'Chiappini Street', 'Rose Street', 'Burg Street']
 /** Width of a kerbside bay, and the length of one. */
 export const BAY = 2.1, BAY_LENGTH = 6.2
-export const hasParking = (s: Street) => !!s.name && PARKED.includes(s.name) && s.width >= 7
+/** Wale Street carries two lanes one way, so its narrow stretch by the cathedral has no room for bays. */
+export const hasParking = (s: Street) => !!s.name && PARKED.includes(s.name) && s.width >= (s.name === 'Wale Street' && s.oneway ? 8.5 : 7)
 /** Moving lanes between the parked cars. */
 export const lanesOf = (s: Street) => Math.max(1, Math.round((s.width - (hasParking(s) ? BAY * 2 : 0)) / 3.4))
 

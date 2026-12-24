@@ -1,23 +1,47 @@
 import { useEffect, useState } from 'react'
+import { setSound, soundOn } from '../sound/mixer'
 import { stats, useGame } from '../store'
 import { VIEWPOINTS } from '../viewpoints'
 import type { Viewpoint } from '../viewpoints'
+import { BEDTIME, FARE, RENT, STALL, clock, rand } from '../life/rules'
+import { leave, useLife } from '../life/store'
+import { SERVER, useFriends } from '../friends/shared'
+import { FriendsHud } from './FriendsHud'
 import { Joystick } from './Joystick'
+import { LifeHud } from './LifeHud'
+import { PhoneTest, startTest } from './PhoneTest'
+import { Photo, startPhoto } from './Photo'
 
-export function Hud({ goTo }: { goTo: (v: Viewpoint) => void }) {
-  const { street, menu, stats: showStats, set } = useGame()
+const ROUND = 'pointer-events-auto grid place-items-center rounded-full bg-white shadow-md'
+
+type Goes = { goTo: (v: Viewpoint) => void; /** Looks around Sea Point without playing. */ lookAtSea: () => void }
+export function Hud({ goTo, lookAtSea }: Goes) {
+  const { street, menu, photo, testing, stats: showStats, set } = useGame()
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
+  const playing = useLife((s) => !!s.life), still = useLife((s) => !!s.panel || s.riding >= 0 || !!s.life?.report)
+  const friends = useFriends((s) => !!SERVER && s.phase !== 'off')
+  if (testing) return <PhoneTest />
+  if (photo) return <Photo friends={friends} />
   return (
     <>
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4">
-        {street
+      {friends && <FriendsHud touch={touch} />}
+      {playing && <LifeHud touch={touch} />}
+      <div className={`pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 ${touch ? 'p-3' : 'p-4'}`}>
+        {street && !playing && !friends
           ? <p className="rounded-md border-2 border-white bg-[#0b5d3b] px-4 py-1.5 text-lg font-bold text-white shadow-md" aria-live="polite">{street}</p>
           : <span />}
-        <button className="pointer-events-auto h-12 rounded-full bg-white px-5 font-bold shadow-md" onClick={() => set({ menu: true })}>Menu</button>
+        <div className={`relative z-20 flex gap-2 ${touch ? 'flex-row-reverse' : 'flex-col items-end'}`}>
+          {touch
+            ? <button className={`${ROUND} size-11`} aria-label="Menu" onClick={() => set({ menu: true })}><svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
+            : <button className="pointer-events-auto h-12 rounded-full bg-white px-5 font-bold shadow-md" onClick={() => set({ menu: true })}>Menu</button>}
+          {!still && !menu && <button className={`${ROUND} ${touch ? 'size-11' : 'size-12'}`} aria-label="Take a photo" title="Take a photo" onClick={startPhoto}>
+            <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z" /><circle cx="12" cy="13" r="3.6" /></svg>
+          </button>}
+        </div>
       </div>
       {showStats && <Speed />}
-      {touch && <Joystick />}
-      {menu && <Menu goTo={goTo} />}
+      {touch && !still && <Joystick />}
+      {menu && <Menu goTo={goTo} lookAtSea={lookAtSea} />}
     </>
   )
 }
@@ -35,12 +59,14 @@ function Speed() {
   )
 }
 
-function Menu({ goTo }: { goTo: (v: Viewpoint) => void }) {
+function Menu({ goTo, lookAtSea }: Goes) {
   const { stats: showStats, set } = useGame()
+  const playing = useLife((s) => !!s.life), friends = useFriends((s) => !!SERVER && s.phase !== 'off')
+  const [sound, setHeard] = useState(soundOn)
   const close = () => set({ menu: false })
   const option = 'h-12 flex-1 rounded-lg px-4 font-semibold'
   return (
-    <div className="absolute inset-0 flex justify-end bg-ink/40" onClick={close}>
+    <div className="absolute inset-0 z-30 flex justify-end bg-ink/40" onClick={close}>
       <section role="dialog" aria-label="Menu" className="h-full w-full max-w-sm overflow-y-auto bg-white p-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 className="text-2xl font-extrabold">Menu</h2>
@@ -48,18 +74,41 @@ function Menu({ goTo }: { goTo: (v: Viewpoint) => void }) {
         </div>
 
         <label className="mt-4 flex h-12 items-center gap-3">
+          <input type="checkbox" className="size-5 accent-sea" checked={sound} onChange={(e) => { setSound(e.target.checked); setHeard(e.target.checked) }} />
+          Sound
+        </label>
+        <label className="flex h-12 items-center gap-3">
           <input type="checkbox" className="size-5 accent-sea" checked={showStats} onChange={(e) => set({ stats: e.target.checked })} />
           Show frame rate
         </label>
 
-        <h3 className="mt-5 font-bold">Go to a viewpoint</h3>
-        <ul className="mt-1">
+        <button className={`${option} mt-4 w-full bg-slate-200`} onClick={friends ? () => void import('../friends/link').then((l) => l.leave()) : leave}>{friends ? 'Leave this street' : playing ? 'Save and go to the start screen' : 'Back to the start screen'}</button>
+
+        {!friends && <>
+          <button className={`${option} mt-4 w-full bg-slate-200`} onClick={startTest}>Test my phone</button>
+          <p className="mt-1 text-sm text-slate-600">Half a minute on Long Street shows how smoothly the game runs here.{playing && ' Your week is saved first.'}</p>
+        </>}
+
+        {playing && <>
+          <h3 className="mt-6 font-bold">How to play</h3>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5 leading-snug text-slate-700">
+            <li>Make {rand(RENT)} for the rent by Sunday night, and pay it in your room.</li>
+            <li>The yellow arrow shows what to do next. Walk to the yellow light and tap the button that appears.</li>
+            <li>There are three jobs: the coffee cart on Church Street, Auntie Joy’s stall on Greenmarket Square and Uncle Faiez’s taxi on Long Street. The last shifts start at {clock(STALL.lastStart)}.</li>
+            <li>Eat before Food runs low, and sleep in your room from {clock(BEDTIME)}.</li>
+            <li>Taxis stop at the blue signs. They cost {rand(FARE)} and save your legs.</li>
+            <li>For the sea, catch the Sea Point taxi at Long and Castle.</li>
+          </ul>
+        </>}
+        {!playing && !friends && <h3 className="mt-5 font-bold">Go to a viewpoint</h3>}
+        {!playing && !friends && <ul className="mt-1">
           {VIEWPOINTS.map((v) => (
             <li key={v.name}>
               <button className="min-h-12 w-full border-b border-slate-200 py-2 text-left" onClick={() => { goTo(v); close() }}>{v.name}</button>
             </li>
           ))}
-        </ul>
+          <li><button className="min-h-12 w-full border-b border-slate-200 py-2 text-left" onClick={() => { lookAtSea(); close() }}>Sea Point Promenade</button></li>
+        </ul>}
         <button className={`${option} mt-4 w-full bg-slate-200`} onClick={() => set({ menu: false, bare: true })}>Hide controls for a screenshot</button>
         <p className="mt-1 text-sm text-slate-600">Tap the screen to bring them back.</p>
 
@@ -70,6 +119,7 @@ function Menu({ goTo }: { goTo: (v: Viewpoint) => void }) {
           <p>Mountain and ground: produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
           <p>Colours of the mountain: contains modified Copernicus Sentinel data 2026.</p>
           <p>Surface scans and sky from <a className="underline" href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
+          <p>People made with <a className="underline" href="https://static.makehumancommunity.org">MakeHuman</a> (CC0).</p>
           <p>Shop names are invented. Landmarks are simplified and not endorsed by their owners.</p>
         </div>
       </section>

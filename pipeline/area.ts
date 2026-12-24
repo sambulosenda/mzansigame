@@ -1,14 +1,28 @@
 /** The one place that says which part of the city is built. */
 import { TERRAIN } from '../src/shared/terrain'
 
-export const RAW_DIR = 'data/raw'
+/** `PLACE=seapoint` before a pipeline command works on the Sea Point Promenade instead of the city centre. */
+export const PLACE = process.env.PLACE === 'seapoint' ? 'seapoint' : 'city'
+export const RAW_DIR = PLACE === 'seapoint' ? 'data/raw-seapoint' : 'data/raw'
+
+const BOXES = {
+  city: {
+    /** Long Street, Greenmarket Square and the edge of Bo-Kaap. */
+    playable: { west: 18.4115, south: -33.931, east: 18.4245, north: -33.9165 },
+    /** City Bowl, drawn as plain blocks. */
+    backdrop: { west: 18.395, south: -33.945, east: 18.44, north: -33.905 },
+  },
+  seapoint: {
+    /** Beach Road and the promenade, from the Pavilion pool to Rocklands Beach. */
+    playable: { west: 18.378, south: -33.9205, east: 18.396, north: -33.904 },
+    /** The rest of Sea Point and Green Point, up to the slope of Signal Hill. */
+    backdrop: { west: 18.372, south: -33.93, east: 18.405, north: -33.898 },
+  },
+}
 
 export const AREA = {
   overtureRelease: '2026-12-16.0',
-  /** Long Street, Greenmarket Square and the edge of Bo-Kaap. */
-  playable: { west: 18.4115, south: -33.931, east: 18.4245, north: -33.9165 },
-  /** City Bowl, drawn as plain blocks. */
-  backdrop: { west: 18.395, south: -33.945, east: 18.44, north: -33.905 },
+  ...BOXES[PLACE],
   /** Table Mountain, Devil's Peak, Lion's Head and Signal Hill. */
   terrain: TERRAIN,
   rasters: {

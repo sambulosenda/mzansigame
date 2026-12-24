@@ -15,7 +15,7 @@ type Area = [number, number, number, number]
 const step = (p: Pt, d: Pt, by: number): Pt => [p[0] + d[0] * by, p[1] + d[1] * by]
 const isFree = (city: City, [x, z]: Pt) => !city.collider.solidAt(x, city.ground.heightAt(x, z) + 1, z)
 
-export type RobotPost = { at: Pt; foot: number; /** The way its lenses look. */ back: Pt; street: Street; /** Where its traffic waits. */ line: Pt; to: Pt }
+export type RobotPost = { at: Pt; foot: number; /** The way its lenses look. */ back: Pt; street: Street; /** The way across the road from here. */ over: Pt; /** Where its traffic waits. */ line: Pt; to: Pt }
 
 /** Robots stand on both kerbs, facing the traffic they stop. */
 export const robotPosts = once((city: City): RobotPost[] => {
@@ -23,12 +23,16 @@ export const robotPosts = once((city: City): RobotPost[] => {
   for (const { at: line, to, street } of approaches(city))
     for (const side of [1, -1]) {
       const at = step(line, leftOf(to), (street.width / 2 + 0.55) * side)
-      if (isFree(city, at) && !out.some((o) => distance(o.at, at) < 1.2)) out.push({ at, foot: city.ground.heightAt(...at) + 0.18, back: [-to[0], -to[1]], street, line, to })
+      if (isFree(city, at) && !out.some((o) => distance(o.at, at) < 1.2)) out.push({ at, foot: city.ground.heightAt(...at) + 0.18, back: [-to[0], -to[1]], over: step([0, 0], leftOf(to), -side), street, line, to })
     }
   return out
 })
 
 export const LENSES = [0x2fd47a, 0xf0a828, 0xe23b38], LENS = 0.12
+/** The small head below, for people on foot. It looks across the road at the other kerb. The green man is below the red one. */
+export const MAN = { up: 2.0, apart: 0.27, size: 0.125 }
+/** Middle of the man `k` (0 green, 1 red) on a robot's pole. */
+export const manAt = ({ at, foot, over }: RobotPost, k: number, out: number): V3 => [at[0] + over[0] * out, foot + MAN.up + 0.17 + k * MAN.apart, at[1] + over[1] * out]
 /** Middle of lens `k` (green, orange, red from the bottom), `out` metres in front of the pole. */
 export const lensAt = ({ at, foot, back }: RobotPost, k: number, out: number): V3 => [at[0] + back[0] * out, foot + 2.79 + k * 0.33, at[1] + back[1] * out]
 
@@ -61,6 +65,8 @@ export function addFurniture(city: City, area: (x: number, z: number) => { m: Me
       const rim = Array.from({ length: 10 }, (_, i): V3 => { const a = (i / 10) * Math.PI * 2; return [x + right[0] * Math.cos(a) * LENS, h + Math.sin(a) * LENS, z + right[1] * Math.cos(a) * LENS] })
       rim.forEach((v, i) => i > 1 && m.face(rim[0], rim[i - 1], v, shade(hex(c), 0.12), LAYER.plain))
     })
+    const { over } = post, box = step(p, over, 0.13)
+    m.box([box[0], foot + MAN.up, box[1]], back, [0.3, 0.62, 0.14], BLACK, 'fblrtu', LAYER.gloss)
     // One-way arrow for drivers about to turn into Long Street's traffic.
     const cross = meets.find((j) => distance(j.at, line) < 22 && [j.a, j.b].some((r) => r.street.name === street.name))
     const other = cross && [cross.a, cross.b].find((r) => r.street.name !== street.name)

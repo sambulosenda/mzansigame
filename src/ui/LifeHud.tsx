@@ -1,0 +1,165 @@
+import { useEffect, useRef, useState } from 'react'
+import type { SpotId } from '../life/places'
+import { DAYS, FAR, FARE, RENT, clock, goal, rand } from '../life/rules'
+import type { Goal, Life } from '../life/rules'
+import { forecast } from '../life/weather'
+import { NIGHT, isFirstThursday, nightOpen } from '../life/nights'
+import { isDone, tasksFor } from '../life/tasks'
+import { open, rank, use, useLife } from '../life/store'
+import { STOPS } from '../life/route'
+import { input, player, useGame } from '../store'
+import { readFor } from '../shared/reading'
+import { LifePanel } from './LifePanel'
+import { PhoneTop } from './PhoneTop'
+import { useCompass } from './compass'
+
+export const BUTTON = 'min-h-12 rounded-full bg-sun px-6 font-bold text-ink shadow-md disabled:opacity-50'
+
+export function LifeHud({ touch }: { touch: boolean }) {
+  const life = useLife((s) => s.life)!, note = useLife((s) => s.note), dawn = useLife((s) => s.dawn), panel = useLife((s) => s.panel), canSave = useLife((s) => s.canSave), won = useLife((s) => s.won), aim = useLife((s) => s.aim)
+  const street = useGame((s) => s.street)
+  const { outage, windy } = forecast(life.week, life.day)
+  const news = !outage || life.time >= outage.to ? '' : life.time >= outage.from ? `Power off until ${clock(outage.to)}` : `Load-shedding ${clock(outage.from)} to ${clock(outage.to)}`
+  const tasks = tasksFor(life.week, life.day), done = tasks.filter((t) => isDone(t, life.did)).length
+  const night = isFirstThursday(life.week, life.day) && life.time < NIGHT.closes ? (nightOpen(life.week, life.day, life.time) ? `First Thursdays until ${clock(NIGHT.closes)}` : `First Thursdays from ${clock(NIGHT.opens)}`) : ''
+  const low = life.cash < RENT && !life.rentPaid
+  const rent = life.rentPaid ? 'Rent paid' : low ? `Rent ${rand(RENT)} due Sunday` : 'Rent is ready to pay'
+  const today = !life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Today’s tasks, ${done} of ${tasks.length} done`} onClick={(e) => { e.currentTarget.blur(); if (useLife.getState().riding < 0) open('today') }}>Today {tasks.map((t) => <span key={t.text} aria-hidden="true" className={`size-3 rounded-full border-2 border-[#2e7d4f] ${isDone(t, life.did) ? 'bg-[#2e7d4f]' : ''}`} />)}</button>
+  const events = <>{night && <span className="rounded bg-[#8c1f5c] px-2.5 py-1 text-white">{night}</span>}{news && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">{news}</span>}{windy && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">South-easter blowing</span>}</>
+  const text = aimed(goal(life), aim), lesson = !panel && !life.report && isNew(life) && <Coach touch={touch} />
+  return (
+    <>
+      {touch ? <PhoneTop life={life} target={panel ? '' : text} lesson={lesson}>
+        <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+          <p className="w-full">{rent}</p>
+          <div className="grid w-full min-w-56 grid-cols-3 gap-3"><Need name="Food" value={life.food} /><Need name="Energy" value={life.energy} /><Need name="Mood" value={life.mood} /></div>
+          {!panel && today}{events}
+          {!canSave && <p className="w-full">This browser won’t save your progress.</p>}
+        </div>
+      </PhoneTop> : <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-4 pr-24">
+        <div className="flex w-fit max-w-full flex-col gap-2 rounded-xl bg-ink/80 px-4 py-3 text-white shadow-md">
+          <p className="flex flex-wrap items-baseline gap-x-4 tabular-nums">
+            <span className="text-2xl leading-none font-extrabold">{rand(life.cash)}</span>
+            <span className="font-semibold">{DAYS[life.day - 1].slice(0, 3)} {clock(life.time)}</span>
+            <span className="text-sm text-white/80">{rent}</span>
+          </p>
+          <div className="grid min-w-56 grid-cols-3 gap-3">
+            <Need name="Food" value={life.food} /><Need name="Energy" value={life.energy} /><Need name="Mood" value={life.mood} />
+          </div>
+        </div>
+        {!panel && <Target text={text} />}
+        {!panel && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
+          {today}
+          {street && <span className="rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 font-bold text-white shadow">{street}</span>}
+          {events}</div>}
+        {!canSave && <p className="mt-2 w-fit rounded bg-ink/80 px-2.5 py-1 text-sm text-white">This browser won’t save your progress.</p>}
+        {/* Under the rest, so nothing is ever hidden behind a message. It reaches past the buttons on the right. */}
+        <div className="-mr-20 flex flex-col items-center gap-2 pt-3">
+          {note && <p key={note.id} role="status" className="note w-fit max-w-sm rounded-lg bg-white px-4 py-2.5 text-center font-semibold shadow-lg" style={{ animationDuration: `${readFor(note.text)}ms` }}>{note.text}</p>}
+          {won && <p key={won.id} role="status" className="note w-fit max-w-sm rounded-lg bg-[#2e7d4f] px-4 py-2.5 text-center font-bold text-white shadow-lg">{won.text}</p>}
+        </div>
+      </div>}
+      {!panel && !life.report && <Action touch={touch} />}
+      {!touch && lesson}
+      <LifePanel />
+      {dawn && <div key={dawn.id} className="dawn pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-black text-3xl font-bold text-white">{dawn.text}</div>}
+    </>
+  )
+}
+
+/** Says which place the arrow means, so nobody has to guess what "a shift" is. */
+function aimed({ text, spot }: Goal, aim: SpotId | null) {
+  if (aim === 'town') return 'Taxi back to Long Street'
+  const place = spot === 'work' ? { stall: 'Auntie Joy’s stall', crew: 'Uncle Faiez’s taxi', cart: 'the coffee cart' }[aim as string] : spot === 'cafe' ? { cafe: 'the Corner café', fruit: 'the fruit stall' }[aim as string] : undefined
+  if (!place) return text
+  return spot === 'cafe' ? `${text} at ${place}` : text.startsWith('Work another') ? `Work again at ${place}` : `${text} at ${place}`
+}
+
+const isNew = (life: Life) => life.week === 1 && life.day === 1 && !life.shiftsToday
+/** How far the lesson has come. Kept here because panels take it off the screen. */
+let lesson = 0
+/** Teaches walking, looking and running, one at a time, each until it has been done. */
+function Coach({ touch }: { touch: boolean }) {
+  const [step, setStep] = useState(lesson), from = useRef({ x: player.x, z: player.z, yaw: input.yaw })
+  useEffect(() => {
+    from.current = { x: player.x, z: player.z, yaw: input.yaw }
+    const since = performance.now(), check = setInterval(() => {
+      const { x, z, yaw } = from.current
+      const done = step === 0 ? Math.hypot(player.x - x, player.z - z) > 3 : step === 1 ? Math.abs(input.yaw - yaw) > 0.25 : performance.now() - since > 12000 || ((input.run || input.shift) && performance.now() - since > 4000)
+      if (done) setStep((lesson = step + 1))
+    }, 250)
+    return () => clearInterval(check)
+  }, [step])
+  const text = (touch ? ['Push the white circle to walk.', 'Drag the street to look around.', 'Follow the arrow to the yellow light. Tap Run to go faster.']
+    : ['Hold W or the up arrow to walk.', 'Drag with the mouse to look around.', 'Follow the arrow to the yellow light. Hold Shift to run.'])[step]
+  if (!text) return null
+  return <p key={step} role="status" className={touch ? 'max-w-[85%] rounded-lg bg-white px-3 py-1.5 text-sm leading-snug font-bold shadow' : 'pointer-events-none absolute inset-x-4 bottom-28 z-10 mx-auto w-fit rounded-xl bg-white px-4 py-3 text-lg leading-snug font-bold shadow-lg'}>{text}</p>
+}
+
+/** Below this a need is called low. */
+export const LOW = 25
+function Need({ name, value }: { name: string; value: number }) {
+  const low = value < LOW
+  return (
+    <div role="meter" aria-label={name} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100} className="min-w-0 sm:w-24">
+      <p className="flex justify-between text-xs font-semibold"><span>{name}</span>{low && <span>Low</span>}</p>
+      <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/25"><div className={`h-full rounded-full ${low ? 'bg-[#ff6b4a]' : 'bg-white'}`} style={{ width: `${value}%` }} /></div>
+    </div>
+  )
+}
+
+/** What to do next, how far, and which way. */
+function Target({ text }: { text: string }) {
+  const { arrow, gap } = useCompass()
+  return (
+    <p className="mt-2 flex w-fit items-center gap-2 rounded-xl bg-sun px-3 py-1.5 font-semibold text-ink shadow-md">
+      <svg ref={arrow} viewBox="0 0 24 24" className="size-5 shrink-0" aria-hidden="true"><path d="M12 2l7 19-7-4.5L5 21z" fill="currentColor" /></svg>
+      <span>{text}</span><span ref={gap} className="font-normal whitespace-nowrap tabular-nums" />
+    </p>
+  )
+}
+
+const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', dorm: 'Go into the dorm', cafe: 'Buy food', clothes: 'Look at clothes', furniture: 'Look at furniture', fruit: 'Buy a snack', stall: 'Work a shift', crew: 'Work as the gaatjie', cart: 'Work as the barista', braai: 'Buy something to eat', band: 'Tip the band R10' }
+
+/** The one button for whatever is in reach. E or Enter presses it too. */
+function Action({ touch }: { touch: boolean }) {
+  const { near, waiting, hired, taxiHere, riding, off, nextStop, life } = useLife()
+  // What a place offers is said for a moment. What someone is waiting for stays.
+  let text = '', hint = '', act: (() => void) | null = null
+  if (riding >= 0) {
+    if (off === -1) { text = 'Short left, driver!'; hint = nextStop >= 0 ? `Next stop: ${STOPS[nextStop].name}` : ''; act = () => useLife.setState({ off: -2 }) }
+    else hint = `Stopping at ${STOPS[off >= 0 ? off : Math.max(0, nextStop)].name}`
+  } else if (hired) {
+    if (taxiHere) { text = 'Start the round'; act = () => rank.hire(waiting) } else hint = 'Your taxi is on its way. Wait here.'
+  } else if (taxiHere) { text = `Get in for ${rand(FARE)}`; act = () => rank.board(waiting) }
+  else if (waiting >= 0) hint = 'Waiting for a taxi. Stay by the sign.'
+  else if (near) {
+    text = VERBS[near] ?? (near.startsWith('table') ? 'Sit down' : near.startsWith('gallery') ? 'Look at the pictures' : 'Wait for a taxi')
+    if (near === 'home' && life?.lodging === 'dorm') text = `Get your room back for ${rand(RENT)}`
+    if (near.startsWith('stop')) hint = Number(near.slice(4)) < 4 ? 'Goes up Long Street, then back down Loop' : 'Goes down Loop Street, then back up Long'
+    if (near === 'seapoint' || near === 'town') { text = near === 'town' ? `Taxi to Long Street for ${rand(Math.min(FARE, life?.cash ?? FARE))}` : `Taxi to Sea Point for ${rand(FARE)}`; hint = near === 'town' ? `About ${FAR} minutes, back to Long and Castle` : `The promenade and the beach, about ${FAR} minutes away` }
+    if (near === 'crew') hint = 'Call people in, collect fares, give change'
+    if (near.startsWith('gallery')) hint = life?.did.includes(near) ? 'You’ve been here tonight, but look as long as you like' : 'Two pictures, and the stories behind them'
+    if (near === 'cart') hint = 'Take orders, make coffee, earn tips'
+    if (near === 'furniture') hint = 'See each piece in your own room before you buy it'
+    act = () => use(near)
+  }
+  const now = useRef(act)
+  now.current = act
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      if ((e.code !== 'KeyE' && e.code !== 'Enter') || e.repeat || !now.current || useGame.getState().menu || e.target instanceof HTMLButtonElement) return
+      e.preventDefault()
+      now.current()
+    }
+    addEventListener('keydown', press)
+    return () => removeEventListener('keydown', press)
+  }, [])
+  if (!text && !hint) return null
+  return (
+    <div className={`pointer-events-none absolute bottom-[max(2rem,env(safe-area-inset-bottom))] z-10 flex flex-col gap-2 ${touch && riding < 0 ? 'right-5 max-w-[calc(100%-12.5rem)] short:max-w-[calc(100%-20rem)] items-end text-right' : 'inset-x-4 items-center text-center'}`}>
+      {hint && <p key={hint} className={`rounded-lg bg-ink/80 px-3 py-1.5 text-sm font-semibold text-white ${touch && act && riding < 0 ? 'note' : ''}`} style={{ animationDuration: `${readFor(hint)}ms` }}>{hint}</p>}
+      {act && <button className={`${BUTTON} pointer-events-auto text-lg`} onClick={(e) => { e.currentTarget.blur(); act!() }}>{text}{!touch && <kbd className="ml-3 rounded border border-ink/40 px-1.5 font-sans text-sm">E</kbd>}</button>}
+    </div>
+  )
+}

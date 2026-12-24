@@ -32,7 +32,8 @@ export type SourceBuilding = {
 const FLOOR = 3.4
 
 function sampler(kind: string) {
-  const rasters = [0, 1].map((i) => loadRaster(`google-${kind}-${i}`))
+  // A small area can lie on a single satellite tile.
+  const rasters = [0, 1].map((i) => `google-${kind}-${i}`).filter((name) => existsSync(`${RAW_DIR}/${name}.meta.json`)).map(loadRaster)
   return (p: Pt) => {
     const at = toLonLat(p)
     for (const r of rasters as Raster[]) {

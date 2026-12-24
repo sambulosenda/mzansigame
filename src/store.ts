@@ -1,3 +1,4 @@
+import { Vector2 } from 'three'
 import { create } from 'zustand'
 
 type State = {
@@ -6,18 +7,42 @@ type State = {
   stats: boolean
   /** Hides every control, for screenshots and the recognition test. */
   bare: boolean
+  /** The player's body is out of sight, such as inside a taxi. */
+  hidden: boolean
   street: string
+  /** Lining up a picture: the camera looks back at the player and everything else on the screen is out of the way. */
+  photo: boolean
+  /** Timing how smoothly the game runs on this device. */
+  testing: boolean
   set: (patch: Partial<Omit<State, 'set'>>) => void
 }
 
 export const useGame = create<State>((set) => ({
-  started: false, menu: false, stats: false, bare: false, street: '',
+  started: false, menu: false, stats: false, bare: false, hidden: false, photo: false, testing: false, street: '',
   set,
 }))
 
 /** Controls and player position change every frame, so they live outside React. */
-export const input = { x: 0, y: 0, run: false, yaw: 0, pitch: 0.12 }
+export const input = { x: 0, y: 0, run: false, /** Shift is held down. */ shift: false, yaw: 0, pitch: 0.12 }
 export const player = { x: 0, y: 0, z: 0, facing: 0, moved: false, step: 0 }
 /** Leg swing of the player's body, read by its shader. */
-export const STRIDE = { phase: { value: 0 }, swing: { value: 0 } }
+export const STRIDE = { phase: { value: 0 }, swing: { value: 0 }, speed: { value: 0 }, wave: { value: new Vector2() }, sink: { value: 0 }, fill: { value: 0 } }
+/**
+ * Lets the game take over the camera. `shot` fixes it in place, `ride` follows a vehicle from further back,
+ * and either one stops the player walking.
+ */
+export const view: { shot: { eye: [number, number, number]; look: [number, number, number] } | null; ride: boolean; /** A light bulb where the player is, indoors. */ lamp: [number, number, number] | null; /** Draws the player's body here instead of on the street, facing this way. */ stand: { at: [number, number, number]; face: [number, number] } | null } = { shot: null, ride: false, lamp: null, stand: null }
+/** Three in the afternoon, the light the street was designed in. */
+const DEFAULT_TIME = 15 * 60
+/** Time of day the scene is lit for, in minutes past midnight. */
+export const daytime = {
+  minutes: DEFAULT_TIME,
+  /** Days since the first Monday, counting it as 1. 0 while only looking around, when the weather holds still. */
+  day: 0,
+  reset: () => { daytime.minutes = DEFAULT_TIME; daytime.day = 0 },
+}
+/** The camera while a picture is lined up. `take` is handed the finished picture as soon as it is drawn. */
+export const lens: { away: number; wave: boolean; take: ((picture: HTMLCanvasElement) => void) | null } = { away: 2.6, wave: false, take: null }
+/** "Test my phone": the frames timed so far, in milliseconds, and the seconds still to go. */
+export const trial: { frames: number[]; left: number; /** How sharply the game was drawn by the end. */ drawn: number; done: () => void } = { frames: [], left: 0, drawn: 1, done: () => {} }
 export const stats = { fps: 0, calls: 0, triangles: 0 }

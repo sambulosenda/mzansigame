@@ -2,21 +2,32 @@ import { unpackRing } from '../shared/format'
 import type { CityFile, GroundFile, MountainFile, PropsFile, StreetsFile } from '../shared/format'
 import { createGround } from './ground'
 import { createCollider } from './collider'
+import { createVenue } from './venue'
 import { kioskRings } from './kiosks'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
+import type { LampPost } from './lamps'
+import type { ParkedCar } from './parked'
 
-const get = async <T,>(name: string): Promise<T> => {
-  const res = await fetch(`./city/${name}.json`)
+/** Reads one of the map files. Each part of the city keeps its own folder. */
+export const get = async <T,>(name: string, from = 'city'): Promise<T> => {
+  const res = await fetch(`./${from}/${name}.json`)
   if (!res.ok) throw new Error(`Could not load ${name} (${res.status})`)
   return res.json()
 }
+
+export type Files = { ground: GroundFile; mountain: MountainFile; buildings: CityFile; streets: StreetsFile; props: PropsFile }
 
 export async function loadCity() {
   const [ground, mountain, buildings, streets, props] = await Promise.all([
     get<GroundFile>('ground'), get<MountainFile>('mountain'), get<CityFile>('buildings'),
     get<StreetsFile>('streets'), get<PropsFile>('props'),
   ])
+  return readCity({ ground, mountain, buildings, streets, props })
+}
+
+/** Turns the map files into a city. The shared street's server reads the same files, so both agree where everything is. */
+export function readCity({ ground, mountain, buildings, streets, props }: Files) {
   const near = buildings.near.map((b) => ({ ...b, ring: unpackRing(b.p), base: b.g / 10, height: b.h / 10 }))
   const far = buildings.far.map((b) => ({ ...b, ring: unpackRing(b.p), base: b.g / 10, height: b.h / 10 }))
   const lines = streets.streets.map((s) => ({ name: s.n, kind: s.k, width: s.w / 10, oneway: !!s.oneway, line: unpackRing(s.p) as Pt[] }))
@@ -27,12 +38,31 @@ export async function loadCity() {
     if (joined.length) s.width = Math.max(...joined.map((o) => o.width))
   }
   const land = createGround(ground)
+  // The flower sellers' kiosks are as solid as the buildings.
+  const solid = [...near, ...kioskRings(props.kiosks).map((ring) => ({ ring, w: '', base: land.heightAt(...ring[0]), height: 3.5 }))]
+  const collider = createCollider(solid.map((b) => ({ ring: b.ring, top: b.base + b.height }))), venue = createVenue(solid, land)
   return {
     ground: land, mountain, near, far, streets: lines, route: unpackRing(streets.route), props,
-    collider: createCollider([...near.map((b) => ({ ring: b.ring, top: b.base + b.height })), ...kioskRings(props.kiosks).map((ring) => ({ ring, top: land.heightAt(...ring[0]) + 3.5 }))]),
+    /** Every building as a solid block, for placing things in the street. */
+    collider,
+    /** What stops people and the camera: the same, but with the restaurant's inside open. */
+    walls: venue?.walls ?? collider, venue,
   }
 }
 
-export type City = Awaited<ReturnType<typeof loadCity>>
+/** What is different in a part of the city away from Long Street, such as Sea Point. */
+export type Away = {
+  /** The same place without the shore, for laying streets on. */
+  land: City
+  posts: LampPost[]
+  cars: ParkedCar[]
+  /** Where people may walk: up to the barriers and the water. */
+  within: (x: number, z: number) => boolean
+  /** What the sign at the top of the screen says, where no street is near. */
+  label: (x: number, z: number) => string
+  /** The middle of it. Far walls that face away from here are never seen. */
+  heart: Pt
+}
+export type City = ReturnType<typeof readCity> & { away?: Away }
 export type Building = City['near'][number]
 export type Street = City['streets'][number]

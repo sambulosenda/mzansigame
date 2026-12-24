@@ -7,6 +7,7 @@ import { FloatType } from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { AREA, RAW_DIR, toLonLat, toWorld } from './area'
 import { retry } from './net'
+import { packPhone } from './phone'
 import { LOOKS, TINT_LEVEL } from '../src/shared/looks'
 import type { Look } from '../src/shared/looks'
 
@@ -113,4 +114,5 @@ export async function fetchLooks() {
   console.log('surfaces', (bytes / 1048576).toFixed(1), 'MB')
   await packSky()
   await packAerial()
+  await packPhone()
 }

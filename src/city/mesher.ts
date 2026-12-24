@@ -9,6 +9,9 @@ export const hex = (value: number): Rgb =>
   [value >> 16, (value >> 8) & 255, value & 255].map((c) => ((c / 255 + 0.055) / 1.055) ** 2.4) as Rgb
 export const shade = (c: Rgb, by: number): Rgb => [c[0] * by, c[1] * by, c[2] * by]
 
+/** The ground a box or column covers, and how far up it reaches. */
+export type Block = { ring: [number, number][]; y0: number; y1: number }
+
 /** Collects textured, coloured quads into one geometry, so a whole tile is one draw call. */
 export class Mesher {
   private pos: number[] = []
@@ -17,6 +20,10 @@ export class Mesher {
   private uv: number[] = []
   private layer: number[] = []
   private idx: number[] = []
+  /** Where boxes and columns stand, kept when asked for so people can bump into them (footing.ts). */
+  readonly blocks: Block[] = []
+
+  constructor(private readonly keep = false) {}
 
   get empty() { return this.idx.length === 0 }
 
@@ -66,6 +73,7 @@ export class Mesher {
     const [ux, uz] = axis, [len, high, deep] = [size[0] / 2, size[1], size[2] / 2]
     const at = (s: number, y: number, t: number): V3 =>
       [centre[0] + ux * len * s - uz * deep * t, centre[1] + y * high, centre[2] + uz * len * s + ux * deep * t]
+    this.block(centre, axis, size[0], size[2], size[1])
     if (sides.includes('f')) this.quad(at(-1, 0, 1), at(1, 0, 1), at(1, 1, 1), at(-1, 1, 1), colour, layer)
     if (sides.includes('b')) this.quad(at(1, 0, -1), at(-1, 0, -1), at(-1, 1, -1), at(1, 1, -1), colour, layer)
     if (sides.includes('r')) this.quad(at(1, 0, 1), at(1, 0, -1), at(1, 1, -1), at(1, 1, 1), colour, layer)
@@ -74,8 +82,17 @@ export class Mesher {
     if (sides.includes('u')) this.quad(at(-1, 0, -1), at(1, 0, -1), at(1, 0, 1), at(-1, 0, 1), colour, layer)
   }
 
+  /** Something drawn another way that people should bump into: its length, depth and height. */
+  block(centre: V3, [ux, uz]: [number, number], long: number, deep: number, high: number) {
+    if (this.keep) this.blocks.push({ ring: ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([s, t]) => [centre[0] + (ux * long * s - uz * deep * t) / 2, centre[2] + (uz * long * s + ux * deep * t) / 2]), y0: centre[1], y1: centre[1] + high })
+  }
+
   /** Tapered column. Set `top` to 0 for a cone. */
   column(centre: V3, bottom: number, top: number, high: number, colour: Rgb, sides = 6, cap = false, layer: number = LAYER.plain) {
+    if (this.keep) {
+      const r = Math.max(bottom, top)
+      this.blocks.push({ ring: Array.from({ length: 6 }, (_, i) => [centre[0] + Math.cos((i * Math.PI) / 3) * r, centre[2] + Math.sin((i * Math.PI) / 3) * r]), y0: centre[1], y1: centre[1] + high })
+    }
     for (let i = 0; i < sides; i++) {
       const a = (i / sides) * Math.PI * 2, b = ((i + 1) / sides) * Math.PI * 2
       const at = (t: number, r: number, y: number): V3 => [centre[0] + Math.cos(t) * r, centre[1] + y, centre[2] + Math.sin(t) * r]

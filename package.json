@@ -10,11 +10,17 @@
     "test": "vitest run",
     "typecheck": "tsc",
     "city:fetch": "tsx pipeline/fetch.ts",
-    "city:build": "tsx pipeline/build.ts"
+    "city:build": "tsx pipeline/build.ts",
+    "city:phone": "tsx pipeline/phone.ts",
+    "friends:server": "tsx server/index.ts",
+    "friends:build": "tsc && VITE_FRIENDS_SERVER=http://localhost:2567 vite build --outDir dist-friends",
+    "online:build": "tsc && VITE_FRIENDS_SERVER=/ vite build --outDir dist-online && find dist-online -type f \\( -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.html' \\) -exec gzip -9 -k -f {} + && esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/index.js",
+    "online:start": "node dist-server/index.js"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/earcut": "^3.0.0",
+    "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
     "@types/proj4": "^2.5.6",
     "@types/react": "^19.3.4",
@@ -23,6 +29,7 @@
     "@vitejs/plugin-react": "^6.4.0",
     "delatin": "^0.2.0",
     "earcut": "^3.3.0",
+    "esbuild": "^0.28.2",
     "geotiff": "^3.0.5",
     "hyparquet": "^1.35.3",
     "hyparquet-compressors": "^1.1.5",
@@ -35,8 +42,13 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@colyseus/core": "^0.18.30",
+    "@colyseus/schema": "^5.0.53",
+    "@colyseus/sdk": "^0.18.10",
+    "@colyseus/ws-transport": "^0.18.5",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "express": "^5.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.188.0",

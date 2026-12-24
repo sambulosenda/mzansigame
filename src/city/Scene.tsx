@@ -1,70 +1,113 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
-import type { RefObject } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import type { ReactNode } from 'react'
 import {
-  BackSide, Color, CubeCamera, DirectionalLight, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedMesh, LinearMipmapLinearFilter,
-  Matrix4, Mesh, PMREMGenerator, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, Vector3, WebGLCubeRenderTarget,
+  BackSide, Color, CubeCamera, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedMesh, LinearMipmapLinearFilter,
+  Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, Vector3, WebGLCubeRenderTarget,
 } from 'three'
-import type { BufferGeometry, Material, Texture } from 'three'
-import { STRIDE, player, useGame } from '../store'
+import type { Group, Material, Texture } from 'three'
+import { STRIDE, daytime, player, useGame, view } from '../store'
 import type { Pt } from '../shared/geometry'
 import type { Assets } from './assets'
 import { buildBuildings, seeded } from './buildings'
 import type { City } from './data'
+import { coarse } from './coarse'
 import { cityMaterial, laceMaterial, leafMaterial } from './materials'
-import type { Walk } from './materials'
+import { Patches, place, shade, shadeGeometry, stand } from './moving'
 import { buildMountain, mountainMaterial, plateauRim } from './mountain'
 import { Post } from './Post'
-import { carGeometry, personGeometry, taxiGeometry } from './loft'
-import { buildFixtures, createPath, walkLine } from './props'
+import { Light } from './Lighting'
+import { SKY, WIND } from './daylight'
+import { Weather } from './Weather'
+import { useDressed } from '../life/dress'
+import { LifeWorld } from '../life/World'
+import { shared } from '../friends/shared'
+import { boundsOf } from '../player/bounds'
+import { strideTurn } from './gait'
+import { axlesOf, carGeometry, WALKERS, personGeometry } from './loft'
+import type { PersonKind } from './loft'
+import { parkedCars } from './parked'
+import { Bystanders } from './Bystanders'
+import { buildWalks } from './walks'
+import type { Walk } from './walks'
+import type { Path } from './props'
+import type { Stance } from './moving'
+import type { ParkedCar } from './parked'
+import { buildFixtures, createPath } from './props'
 import { RobotLights } from './RobotLights'
+import { MOST, OFF, crossingAt, crossingsOn, kerbAhead, strollTo } from './kerbs'
+import type { Crossing, Stroll } from './kerbs'
+import { manFor, robotClock, untilWalk } from './robots'
+import { afoot, traffic } from './vehicles'
+import { clearOf, createLane, onWay, reachable, weave } from './weave'
+import type { Lane, Weaver } from './weave'
+import { fall, tumble } from '../player/road'
 import { PAVEMENT, ROAD, buildGround, buildStreets } from './streets'
 
-/** Everyone else keeps a steady walk; the player's stride follows the controls. */
-const CROWD: Walk = { phase: { value: 0 }, swing: { value: 1 } }
-
-const UP = new Vector3(0, 1, 0)
 const HAZE = '#b4cbe0'
 
-export function Scene({ city, assets }: { city: City; assets: Assets }) {
-  const meshes = useMemo(() => ({
-    ...buildBuildings(city), ground: buildGround(city), streets: buildStreets(city), mountain: buildMountain(city.mountain), fixtures: buildFixtures(city),
-  }), [city])
+/** A part of the city: its ground, buildings, light, weather and people. What is particular to one place goes in `children`. */
+export function Stage({ city, assets, walks, children }: { city: City; assets: Assets; /** Where people walk, other than along Long Street. */ walks: Walk[]; children: (kit: { mats: Mats; street: { value: Texture | null } }) => ReactNode }) {
+  const meshes = useMemo(() => ({ ...buildBuildings(city), streets: city.away ? buildStreets(city.away.land, LAWN) : buildStreets(city), mountain: buildMountain(city.mountain), fixtures: buildFixtures(city) }), [city])
   /** What windows and paintwork reflect. Shared by every material, so it can be swapped in one place. */
   const street = useMemo<{ value: Texture | null }>(() => ({ value: null }), [])
-  const mats = useMemo(() => {
-    const layered = (n: number) => cityMaterial(assets.surfaces, street, { polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 2 })
-    return { city: cityMaterial(assets.surfaces, street), kerb: layered(1), road: layered(2), paint: layered(3), lace: laceMaterial(), leaves: leafMaterial(), crowd: cityMaterial(assets.surfaces, street, {}, CROWD), player: cityMaterial(assets.surfaces, street, {}, STRIDE), rock: mountainMaterial(assets.aerial, assets.surfaces) }
-  }, [assets, street])
+  const mats = useMemo(() => materials(assets, street, !!city.away), [assets, street, city])
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats])
+  const all = useRef<Group>(null)
+  // Hands the graphics memory back when the player leaves for another part of the city.
+  useLayoutEffect(() => { const g = all.current; return () => g?.traverse((o) => { if ('geometry' in o) (o as Mesh).geometry.dispose() }) }, [])
 
   return (
-    <>
+    <group ref={all}>
       <fog attach="fog" args={[HAZE, 300, 26000]} />
-      <Light assets={assets} />
+      <Light city={city} assets={assets} />
+      <Weather city={city} />
       <Dome assets={assets} />
       <mesh geometry={meshes.mountain} material={mats.rock} />
-      <mesh rotation-x={-Math.PI / 2} position={[0, -1, -2000]}>
-        <planeGeometry args={[40000, 40000]} />
-        <meshStandardMaterial color="#1d4a63" roughness={0.25} />
-      </mesh>
-      <mesh geometry={meshes.ground} material={mats.city} receiveShadow />
       {meshes.streets.base.map((g) => <mesh key={g.id} geometry={g} material={mats.kerb} receiveShadow />)}
       {meshes.streets.top.map((g) => <mesh key={g.id} geometry={g} material={mats.road} receiveShadow />)}
       {meshes.streets.paint.map((g) => <mesh key={g.id} geometry={g} material={mats.paint} receiveShadow />)}
-      {meshes.near.map((t) => <Tile key={t.away.id} tile={t} solid={mats.city} lace={mats.lace} reach={assets.phone ? 60 : 110} />)}
+      {meshes.near.map((t) => <Tile key={t.away.id} tile={t} city={city} solid={mats.city} lace={mats.lace} reach={assets.phone ? 60 : 110} />)}
       {meshes.far.map((g) => <mesh key={g.id} geometry={g} material={mats.city} />)}
-      {meshes.fixtures.map((g) => <mesh key={g.solid.id} geometry={g.solid} material={mats.city} castShadow receiveShadow />)}
-      {meshes.fixtures.map((g) => g.leaves && <mesh key={g.leaves.id} geometry={g.leaves} material={mats.leaves} castShadow receiveShadow />)}
-      <Traffic city={city} material={mats.city} />
+      {meshes.fixtures.map((g) => <Fixtures key={g.solid.id} of={g} solid={mats.city} leaves={mats.leaves} />)}
+      {children({ mats, street })}
       <Parked city={city} material={mats.city} />
-      <People city={city} material={mats.crowd} />
-      <Body city={city} material={mats.player} />
-      <RobotLights city={city} />
-      <Tablecloth city={city} />
+      <People city={city} walks={walks} material={mats.crowd} plain={assets.phone ? 16 : 28} />
+      <Body material={mats.player} />
+      <RobotLights city={city} lamps={SKY.lamps} />
       <Mirror street={street} size={assets.phone ? 128 : 256} />
       <Post phone={assets.phone} />
-    </>
+    </group>
+  )
+}
+
+/** The lawns by the sea are watered and stay green all summer. */
+const LAWN: [number, number, number] = [0.62, 1.3, 0.7]
+
+export type Mats = ReturnType<typeof materials>
+function materials(assets: Assets, street: { value: Texture | null }, seaSide: boolean) {
+  const layered = (n: number) => cityMaterial(assets.surfaces, street, { polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 2 })
+  return { city: cityMaterial(assets.surfaces, street), kerb: layered(1), road: layered(2), paint: layered(3), lace: laceMaterial(), leaves: leafMaterial(), crowd: cityMaterial(assets.surfaces, street, {}, 'each'), player: cityMaterial(assets.surfaces, street, {}, STRIDE), rock: mountainMaterial(assets.aerial, assets.surfaces, seaSide) }
+}
+
+/** Long Street and the streets around it. */
+export function Scene({ city, assets }: { city: City; assets: Assets }) {
+  const ground = useMemo(() => buildGround(city), [city]), walks = useMemo(() => buildWalks(city), [city])
+  return (
+    <Stage city={city} assets={assets} walks={walks}>
+      {({ mats, street }) => (
+        <>
+          <mesh rotation-x={-Math.PI / 2} position={[0, -1, -2000]}>
+            <planeGeometry args={[40000, 40000]} />
+            <meshStandardMaterial color="#1d4a63" roughness={0.25} />
+          </mesh>
+          <mesh geometry={ground} material={mats.city} receiveShadow />
+          <LifeWorld city={city} assets={assets} street={street} solid={mats.city} crowd={mats.crowd} />
+          <Bystanders city={city} assets={assets} street={street} />
+          <Tablecloth city={city} />
+        </>
+      )}
+    </Stage>
   )
 }
 
@@ -74,7 +117,7 @@ type NearTile = ReturnType<typeof buildBuildings>['near'][number]
 const building = { frame: -1, warm: 0 }
 
 /** Shows real windows, balconies and mouldings close up, and plain walls further away. */
-function Tile({ tile, solid, lace, reach }: { tile: NearTile; solid: Material; lace: Material; reach: number }) {
+function Tile({ tile, city, solid, lace, reach }: { tile: NearTile; city: City; solid: Material; lace: Material; reach: number }) {
   const ref = useRef<Mesh>(null), trim = useRef<Mesh>(null)
   const full = useRef<ReturnType<NearTile['close']> | null>(null)
   const drop = () => {
@@ -92,6 +135,7 @@ function Tile({ tile, solid, lace, reach }: { tile: NearTile; solid: Material; l
       building.frame = now
       building.warm++
       full.current = tile.close()
+      boundsOf(city).add(`tile ${tile.x},${tile.z}`, full.current.footings)
       gl.shadowMap.needsUpdate = true
     } else if (gap > reach * 1.4 && full.current) drop()
     const f = full.current
@@ -107,39 +151,20 @@ function Tile({ tile, solid, lace, reach }: { tile: NearTile; solid: Material; l
   )
 }
 
-/** Photographed sky light plus one sun. The city stands still, so shadows are redrawn only as the player moves. */
-function Light({ assets }: { assets: Assets }) {
-  const { gl, scene } = useThree()
-  const light = useRef<DirectionalLight>(null)
-  const last = useRef<Pt>([Infinity, 0])
-  const reach = assets.phone ? 70 : 110
-  useEffect(() => {
-    const maker = new PMREMGenerator(gl)
-    const soft = maker.fromEquirectangular(assets.sky.light)
-    scene.environment = soft.texture
-    scene.environmentIntensity = 0.95
-    maker.dispose()
-    gl.shadowMap.autoUpdate = false
-    last.current = [Infinity, 0]
-    return () => { scene.environment = null; soft.dispose() }
-  }, [gl, scene, assets])
+/** Metres beyond which benches, stalls and trees are too small to miss. */
+const SMALL = 330
+/** One area's street furniture, left out while the player is far from all of it. */
+function Fixtures({ of, solid, leaves }: { of: ReturnType<typeof buildFixtures>[number]; solid: Material; leaves: Material }) {
+  const ref = useRef<Group>(null), box = useMemo(() => { of.solid.computeBoundingBox(); return of.solid.boundingBox! }, [of])
   useFrame(() => {
-    const l = light.current
-    if (!l || Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 12) return
-    last.current = [player.x, player.z]
-    // Look a little ahead of the player, where most of the picture is.
-    l.target.position.set(player.x + Math.sin(player.facing) * reach * 0.45, player.y, player.z - Math.cos(player.facing) * reach * 0.45)
-    l.position.copy(l.target.position).addScaledVector(assets.sky.sun, 300)
-    l.target.updateMatrixWorld()
-    gl.shadowMap.needsUpdate = true
-  })
-  const map = assets.phone ? 2048 : 4096
+    const dx = Math.max(box.min.x - player.x, 0, player.x - box.max.x), dz = Math.max(box.min.z - player.z, 0, player.z - box.max.z)
+    if (ref.current) ref.current.visible = Math.hypot(dx, dz) < SMALL
+  }, -0.5)
   return (
-    <directionalLight
-      ref={light} color="#ffeacb" intensity={4.6} castShadow shadow-mapSize={[map, map]} shadow-bias={-0.0003} shadow-normalBias={0.05} shadow-radius={2}
-      shadow-camera-left={-reach} shadow-camera-right={reach} shadow-camera-top={reach} shadow-camera-bottom={-reach}
-      shadow-camera-near={20} shadow-camera-far={600}
-    />
+    <group ref={ref}>
+      <mesh geometry={of.solid} material={solid} castShadow receiveShadow />
+      {of.leaves && <mesh geometry={of.leaves} material={leaves} castShadow receiveShadow />}
+    </group>
   )
 }
 
@@ -148,9 +173,10 @@ function Dome({ assets }: { assets: Assets }) {
     geometry: new SphereGeometry(18000, 48, 24),
     material: new ShaderMaterial({
       side: BackSide, depthWrite: false, fog: false,
-      uniforms: { picture: { value: assets.dome }, turn: { value: assets.sky.turn }, haze: { value: new Color(HAZE) }, sun: { value: assets.sky.sun } },
+      uniforms: { picture: { value: assets.dome }, turn: SKY.turn, haze: SKY.haze, sun: SKY.sun, tint: SKY.tint, dusk: SKY.dusk, lamps: SKY.lamps, high: { value: assets.sky.sun.y } },
       vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform sampler2D picture; uniform vec3 haze, sun; uniform float turn; varying vec3 d;
+      fragmentShader: `uniform sampler2D picture; uniform vec3 haze, sun, tint, dusk; uniform float turn, lamps, high; varying vec3 d;
+        float hash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
         void main() {
           vec3 n = normalize(d);
           float u = atan(n.z, n.x) / 6.2831853 + 0.5 - turn;
@@ -158,8 +184,19 @@ function Dome({ assets }: { assets: Assets }) {
           // The picture was toned for a screen; open the bright end up again.
           c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.82);
           c = c * 1.25 / (1.1 - 0.72 * c);
+          // The sun in the picture stays high, so fade its glare as the real one sinks.
+          vec2 level = normalize(sun.xz + 1e-4);
+          vec3 printed = normalize(vec3(level.x * sqrt(1.0 - high * high), high, level.y * sqrt(1.0 - high * high)));
+          float glare = smoothstep(0.86, 0.99, dot(n, printed)) * smoothstep(0.0, 0.25, high - sun.y);
+          c = mix(c, vec3(0.32, 0.46, 0.7), glare) * tint;
           c = mix(haze, c, smoothstep(-0.01, 0.12, n.y));
-          c += vec3(1.0, 0.86, 0.62) * pow(max(dot(n, sun), 0.0), 1200.0) * 18.0;
+          float toward = max(dot(normalize(n.xz + 1e-4), level), 0.0);
+          c += dusk * (0.18 + 0.82 * pow(toward, 3.0)) * exp(-max(n.y, 0.0) * 5.0);
+          c += mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 0.45, 0.15), (1.0 - smoothstep(0.05, 0.35, sun.y))) * pow(max(dot(n, sun), 0.0), 1200.0) * 18.0 * smoothstep(-0.05, 0.0, sun.y);
+          // Stars, thinned out near the horizon by the city's own light.
+          vec3 cell = floor(n * 170.0);
+          float star = step(0.9965, hash(cell)) * (1.0 - smoothstep(0.1, 0.45, length(fract(n * 170.0) - 0.5)));
+          c += star * hash(cell + 7.0) * 0.5 * smoothstep(0.75, 1.0, lamps) * smoothstep(0.08, 0.5, n.y) * (1.0 - smoothstep(0.02, 0.1, tint.g));
           gl_FragColor = vec4(c, 1.0);
         }`,
     }),
@@ -167,180 +204,271 @@ function Dome({ assets }: { assets: Assets }) {
   return <mesh geometry={geometry} material={material} renderOrder={-1} frustumCulled={false} />
 }
 
-/** Photographs the street in all directions as the player walks, for glass and paint to reflect. */
+/**
+ * Photographs the street in all directions as the player walks, for glass and paint to reflect. The first picture is taken
+ * at once; later ones take a side a frame, so walking never stalls while six views are drawn.
+ */
 function Mirror({ street, size }: { street: { value: Texture | null }; size: number }) {
   const { gl, scene } = useThree()
   const last = useRef<Pt>([Infinity, 0])
-  const shots = useRef(0)
+  const shots = useRef(0), when = useRef(0), power = useRef(1), side = useRef(6)
   const eyes = useMemo(() => [0, 1].map(() => new CubeCamera(0.5, 20000, new WebGLCubeRenderTarget(size, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter }))), [size])
   useEffect(() => () => eyes.forEach((e) => e.renderTarget.dispose()), [eyes])
   useFrame(() => {
     // Two pictures take turns, because a surface can't reflect the picture it is being drawn into.
-    if (shots.current > 1 && Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 18) return
-    last.current = [player.x, player.z]
-    const eye = eyes[shots.current++ % 2]
-    eye.position.set(player.x, player.y + 2.6, player.z)
-    eye.update(gl, scene)
-    street.value = eye.renderTarget.texture
+    const eye = eyes[shots.current % 2]
+    if (side.current > 5) {
+      if (shots.current > 1 && Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 18 && Math.abs(daytime.minutes - when.current) < 25 && Math.abs(SKY.mains.value - power.current) < 0.8) return
+      power.current = SKY.mains.value
+      when.current = daytime.minutes
+      const jumped = Math.hypot(player.x - last.current[0], player.z - last.current[1]) > 40
+      last.current = [player.x, player.z]
+      eye.position.set(player.x, player.y + 2.6, player.z)
+      if (shots.current < 2 || jumped) {
+        eye.update(gl, scene)
+        street.value = eye.renderTarget.texture
+        shots.current++
+        return
+      }
+      eye.updateMatrixWorld()
+      side.current = 0
+    }
+    // Smaller copies of the picture, for rough surfaces, are made once the last side is in.
+    const { texture } = eye.renderTarget, k = side.current++, before = gl.getRenderTarget()
+    texture.generateMipmaps = k === 5
+    gl.setRenderTarget(eye.renderTarget as WebGLCubeRenderTarget, k)
+    gl.render(scene, eye.children[k] as PerspectiveCamera)
+    gl.setRenderTarget(before)
+    texture.generateMipmaps = true
+    if (k < 5) return
+    street.value = texture
+    shots.current++
   }, 0.5)
   return null
 }
 
-function Instances({ geometry, material, count, setup, shadow = true }: {
-  geometry: BufferGeometry; material: Material; count: number; setup: (mesh: InstancedMesh) => void; shadow?: boolean
-}) {
-  const ref = useRef<InstancedMesh>(null)
-  useEffect(() => {
-    if (!ref.current) return
-    setup(ref.current)
-    ref.current.instanceMatrix.needsUpdate = true
-    if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true
-    ref.current.computeBoundingSphere()
-  }, [setup])
-  return <instancedMesh ref={ref} args={[geometry, material, count]} castShadow={shadow} />
-}
-
-/** Soft dark patch under things that move, since the sun's own shadows are only redrawn now and then. */
-const patch = new ShaderMaterial({
-  transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12,
-  vertexShader: 'varying vec2 at; void main() { at = uv - 0.5; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'varying vec2 at; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, smoothstep(0.5, 0.12, length(at)) * 0.62); }',
-})
-function Patches({ of, count, size }: { of: RefObject<InstancedMesh | null>; count: number; size: [number, number] }) {
-  const ref = useRef<InstancedMesh>(null)
-  const geometry = useMemo(() => new PlaneGeometry(...size).rotateX(-Math.PI / 2).translate(0, 0.015, 0), [size[0], size[1]])
-  // Shares the owner's positions, so the two never drift apart.
-  useEffect(() => { if (ref.current && of.current) ref.current.instanceMatrix = of.current.instanceMatrix }, [of])
-  return <instancedMesh ref={ref} args={[geometry, patch, count]} frustumCulled={false} />
-}
-
-const place = (m: Matrix4, x: number, y: number, z: number, dx: number, dz: number, scale = 1) =>
-  m.compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(UP, Math.atan2(-dz, dx)), new Vector3(scale, scale, scale))
-
 const SHAPES = ['hatch', 'sedan', 'suv'] as const
-const PAINTS = ['#f2f2ef', '#c9ccd0', '#8b9096', '#2b2f36', '#9e2b2b', '#2c4f7c', '#e8e4da', '#5a6a5c']
+/** Metres within which a parked car is drawn in full, and a size below which its details are lost further out. */
+const CLOSE = 45, LOST = 0.2
 
-type Spot = { x: number; z: number; dx: number; dz: number; colour: string }
-
+/** Cars along the kerb: a light copy of each in blocks the camera can skip, and the full shape for the few beside the player. */
 function Parked({ city, material }: { city: City; material: Material }) {
-  const { shapes, areas } = useMemo(() => {
-    const spots: Spot[] = []
-    const lined = ['Long Street', 'Loop Street', 'Bree Street', 'Church Street', 'Wale Street', 'Chiappini Street', 'Rose Street', 'Burg Street']
-    for (const s of city.streets) {
-      if (!s.name || !lined.includes(s.name) || s.width < 7) continue
-      walkLine(s.line, 6.2, ([x, z], [dx, dz]) => {
-        const r = seeded(x, z)
-        for (const side of [-1, 1]) {
-          if (r() < 0.5) continue
-          const off = s.width / 2 - 1.05, px = x - dz * off * side, pz = z + dx * off * side
-          // Keep corners clear.
-          if (city.streets.some((o) => o.name !== s.name && o.kind !== 'service' && o.line.some((q) => Math.hypot(q[0] - px, q[1] - pz) < 13))) continue
-          spots.push({ x: px, z: pz, dx, dz, colour: PAINTS[Math.floor(r() * PAINTS.length)] })
+  const kinds = useMemo(() => {
+    const areas = new Map<string, ParkedCar[]>(), { cars } = parkedCars(city)
+    for (const c of cars) {
+      const key = `${Math.floor(c.x / 200)},${Math.floor(c.z / 200)}`
+      areas.set(key, [...(areas.get(key) ?? []), c])
+    }
+    return SHAPES.map((shape, k) => {
+      const geometry = carGeometry(shape)
+      return { geometry, light: coarse(geometry, LOST), stance: axlesOf(shape), blocks: [...areas.values()].map((spots) => spots.filter((_, n) => n % SHAPES.length === k)).filter((b) => b.length) }
+    })
+  }, [city])
+  useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.light.dispose() }), [kinds])
+  const full = useRef<(InstancedMesh | null)[]>([]), blocks = useRef<(InstancedMesh | null)[][]>(SHAPES.map(() => [])), last = useRef<Pt>([Infinity, 0])
+  useFrame(() => {
+    if (Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 6) return
+    last.current = [player.x, player.z]
+    const m = new Matrix4(), paint = new Color()
+    kinds.forEach(({ blocks: all, stance }, k) => {
+      const near = full.current[k]
+      let n = 0
+      all.forEach((spots, b) => {
+        const mesh = blocks.current[k][b]
+        let far = 0
+        for (const s of spots) {
+          const to = near && Math.hypot(s.x - player.x, s.z - player.z) < CLOSE && n < NEAREST ? near : mesh, slot = to === near ? n++ : far++
+          to?.setMatrixAt(slot, stand(m, city.ground, s.x, s.z, s.dx, s.dz, stance, ROAD))
+          to?.setColorAt(slot, paint.set(s.colour))
         }
-      }, 5)
-    }
-    const areas = new Map<string, Spot[]>()
-    for (const s of spots) {
-      const key = `${Math.floor(s.x / 400)},${Math.floor(s.z / 400)}`
-      areas.set(key, [...(areas.get(key) ?? []), s])
-    }
-    return { shapes: SHAPES.map(carGeometry), areas: [...areas.values()] }
-  }, [city])
-  return areas.flatMap((spots, i) => shapes.map((geometry, k) => {
-    const some = spots.filter((_, n) => n % shapes.length === k)
-    return some.length > 0 && <ParkedArea key={`${i}-${k}`} city={city} spots={some} geometry={geometry} material={material} />
-  }))
-}
-
-function ParkedArea({ city, spots, geometry, material }: { city: City; spots: Spot[]; geometry: BufferGeometry; material: Material }) {
-  const setup = useMemo(() => (mesh: InstancedMesh) => {
-    const m = new Matrix4()
-    spots.forEach((s, i) => {
-      mesh.setMatrixAt(i, place(m, s.x, city.ground.heightAt(s.x, s.z) + ROAD, s.z, s.dx, s.dz))
-      mesh.setColorAt(i, new Color(s.colour))
+        if (mesh) finish(mesh, far)
+      })
+      if (near) finish(near, n)
     })
-  }, [spots, city])
-  return <Instances geometry={geometry} material={material} count={spots.length} setup={setup} />
+  }, -0.6)
+  return <><Shades city={city} kinds={kinds} />{kinds.map(({ geometry, light, blocks: all }, k) => (
+    <Fragment key={SHAPES[k]}>
+      <instancedMesh ref={(r) => { full.current[k] = r }} args={[geometry, material, NEAREST]} castShadow />
+      {all.map((spots, b) => <instancedMesh key={b} ref={(r) => { blocks.current[k][b] = r }} args={[light, material, spots.length]} castShadow />)}
+    </Fragment>
+  ))}</>
 }
-
-/** Minibus taxis run up Long Street with the one-way traffic, and brake for the player. */
-function Traffic({ city, material }: { city: City; material: Material }) {
-  const count = 6
-  const ref = useRef<InstancedMesh>(null)
-  const { geometry, path, cars } = useMemo(() => {
-    const path = createPath(city.route)
-    return { geometry: taxiGeometry(), path, cars: Array.from({ length: count }, (_, i) => ({ d: (path.length * (i + 0.35)) / count, speed: 7, lane: i % 2 ? 1.6 : -1.6 })) }
-  }, [city])
-  const m = useMemo(() => new Matrix4(), [])
-  useFrame((_, raw) => {
-    const mesh = ref.current
-    if (!mesh) return
-    const dt = Math.min(raw, 0.05)
-    cars.forEach((car, i) => {
-      const at = path.sample(car.d)
-      const x = at.x - at.dz * car.lane, z = at.z + at.dx * car.lane
-      const ahead = (player.x - x) * at.dx + (player.z - z) * at.dz, beside = Math.abs((player.x - x) * at.dz - (player.z - z) * at.dx)
-      const wait = ahead > -3 && ahead < 9 && beside < 1.8
-      car.speed += ((wait ? 0 : 7 + (i % 3)) - car.speed) * Math.min(1, dt * (wait ? 6 : 1.2))
-      car.d = (car.d + car.speed * dt) % path.length
-      mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + ROAD, z, at.dx, at.dz))
-    })
-    mesh.instanceMatrix.needsUpdate = true
-  })
-  return <><instancedMesh ref={ref} args={[geometry, material, count]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Patches of={ref} count={count} size={[6.4, 3]} /></>
+/** The dark patch under every parked car. They never move, so it is laid once. */
+function Shades({ city, kinds }: { city: City; kinds: { stance: Stance; blocks: ParkedCar[][] }[] }) {
+  const mesh = useMemo(() => {
+    const all = kinds.flatMap(({ stance, blocks }) => blocks.flat().map((s) => ({ s, stance }))), m = new Matrix4()
+    const made = new InstancedMesh(shadeGeometry(4.1, 1.72), shade, all.length)
+    all.forEach(({ s, stance }, i) => made.setMatrixAt(i, stand(m, city.ground, s.x, s.z, s.dx, s.dz, stance, ROAD)))
+    made.frustumCulled = false
+    return made
+  }, [city, kinds])
+  useEffect(() => () => { mesh.geometry.dispose(); mesh.dispose() }, [mesh])
+  return <primitive object={mesh} />
+}
+const NEAREST = 40
+function finish(mesh: InstancedMesh, count: number) {
+  mesh.count = count
+  mesh.visible = count > 0
+  mesh.instanceMatrix.needsUpdate = true
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+  if (count) mesh.computeBoundingSphere()
 }
 
 const SHIRTS = ['#d9483b', '#f0b429', '#2f8f83', '#4a6fb5', '#f3efe6', '#7a4fa3', '#e07a9b', '#3b3f46']
 
-function People({ city, material }: { city: City; material: Material }) {
-  const path = useMemo(() => createPath(city.route), [city])
-  useFrame((_, dt) => { CROWD.phase.value = (CROWD.phase.value + Math.min(dt, 0.05) * 6.2) % (Math.PI * 200) })
-  return (['man', 'woman'] as const).map((kind, i) => <Crowd key={kind} city={city} material={material} path={path} kind={kind} seed={i + 3} />)
+function People({ city, walks, material, plain }: { city: City; walks: Walk[]; material: Material; plain: number }) {
+  const path = useMemo(() => createPath(city.route), [city]), camera = useThree((s) => s.camera)
+  // Only the player's own view sees walkers. In a reflection they would stand frozen until the next picture.
+  useEffect(() => { camera.layers.enable(WALKING) }, [camera])
+  return WALKERS.map((kind, i) => <Crowd key={kind} beyond={plain} city={city} material={material} path={path} walks={walks} kind={kind} seed={i + 3} />)
 }
 
-function Crowd({ city, material, path, kind, seed }: { city: City; material: Material; path: ReturnType<typeof createPath>; kind: 'man' | 'woman'; seed: number }) {
-  const count = 26
-  const ref = useRef<InstancedMesh>(null)
-  const { geometry, walkers } = useMemo(() => {
-    const r = seeded(seed, 7)
-    const walkers = Array.from({ length: count }, () => ({
-      d: r() * path.length, side: (r() > 0.5 ? 1 : -1) * (6.5 + r() * 0.9), speed: (r() > 0.5 ? 1 : -1) * (1.15 + r() * 0.35), size: (kind === 'man' ? 0.98 : 0.92) + r() * 0.08,
-    }))
-    return { geometry: personGeometry(kind), walkers }
-  }, [path, kind, seed])
-  const m = useMemo(() => new Matrix4(), [])
-  useEffect(() => {
-    walkers.forEach((_, i) => ref.current?.setColorAt(i, new Color(SHIRTS[(i * 3 + seed) % SHIRTS.length])))
-    if (ref.current?.instanceColor) ref.current.instanceColor.needsUpdate = true
-  }, [walkers, seed])
-  useFrame((_, raw) => {
-    const mesh = ref.current
-    if (!mesh) return
-    walkers.forEach((w, i) => {
-      w.d += w.speed * Math.min(raw, 0.05)
-      const at = path.sample(w.d), way = Math.sign(w.speed)
-      const x = at.x - at.dz * w.side, z = at.z + at.dx * w.side
-      const hidden = city.collider.solidAt(x, 0, z)
-      mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + PAVEMENT, z, at.dx * way, at.dz * way, hidden ? 0.0001 : w.size))
+/** The layer walkers are drawn on. */
+const WALKING = 1
+/** Metres within which walkers mind what stands in their way. Further off nobody can tell. */
+const MINDS = 75
+/** Metres beyond which walkers are not drawn at all. */
+const GONE = 190
+/** What stands along each side of each way, shared by everyone on it. */
+const lanes = new WeakMap<Path, Map<number, Lane>>()
+function laneOf(city: City, path: Path, middle: number) {
+  const sides = lanes.get(path) ?? new Map<number, Lane>(), { fits, version } = boundsOf(city), had = sides.get(middle) ?? createLane(path, middle, fits, version)
+  lanes.set(path, sides.set(middle, had))
+  return had
+}
+/** Worked out once for each side of each way, and shared by everyone on it. */
+const roads = new WeakMap<Path, Map<number, Crossing[]>>()
+function roadsOn(city: City, path: Path, side: number) {
+  const sides = roads.get(path) ?? new Map<number, Crossing[]>(), had = sides.get(side) ?? crossingsOn(city, path, side)
+  roads.set(path, sides.set(side, had))
+  return had
+}
+/** Stops someone at the kerb until the green man shows. With the robots dark they look, wait for a gap and go. */
+function mayGo(w: { d: number; way: number; back: number; waited: number; pace: number; roads: Crossing[]; path: Path; x: number; z: number }, dt: number) {
+  const kerb = w.roads.length ? kerbAhead(w.roads, w.path.length, w.d, w.way, w.back) : null
+  if (!kerb || kerb.room > 0.12) { w.waited = 0; return true }
+  w.waited += dt
+  const go = robotClock.on ? !untilWalk(kerb.street, robotClock.seconds, Math.min(MOST, kerb.long / Math.max(1.5, w.pace))) : w.waited > 1 + w.back && (w.waited > 12 || !traffic(w.x, w.z).some((c) => c.speed > 1.5))
+  // Past the edge, so they aren't stopped at it again.
+  if (go) { w.d += (kerb.room + OFF) * w.way; w.waited = 0 }
+  return go
+}
+
+/** People with somewhere to be. Everyone has their own pace, line and stride, and steps aside for the player. */
+function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** Metres beyond which walkers are drawn simply. */ beyond: number; city: City; material: Material; path: Path; walks: Walk[]; kind: PersonKind; seed: number }) {
+  const street = city.away ? 0 : 7, count = street + walks.reduce((n, w) => n + w.each, 0)
+  const whole = useRef<InstancedMesh>(null), plain = useRef<InstancedMesh>(null)
+  const { levels, walkers, gaze } = useMemo(() => {
+    const r = seeded(seed, 7), man = kind === 'man' || kind === 'jacket' || kind === 'elder' || kind === 'runner'
+    // Long Street's pavements are measured from the middle of the road. The other walks are lines to follow as they are.
+    const lines = [...Array.from({ length: street }, () => ({ path: long, wide: 0.5, pace: 1 })), ...walks.flatMap((w) => Array.from({ length: w.each }, () => ({ path: w.path, wide: w.wide ?? 0.5, pace: kind === 'runner' ? w.run ?? 1 : 1 })))]
+    const walkers = lines.map(({ path, wide, pace }) => {
+      const from = r() * path.length, side = path === long ? (r() > 0.5 ? 1 : -1) * (6.6 + r() * 0.7) : (r() - 0.5) * wide
+      return { path, rest: 0, from, d: from, side, way: r() > 0.5 ? 1 : -1, pace: (1.1 + r() * 0.45) * pace, speed: 1.2, size: (man ? 0.98 : 0.92) + r() * 0.08,
+      phase: r() * 6, drift: r() * 9, dodge: 0, x: NaN, z: 0, dx: 1, dz: 0,
+      /** The roads with robots on their way, how far from the kerb they wait, how long they have, and how much their legs are swinging. */
+      roads: roadsOn(city, path, path === long ? Math.sign(side) * 7 : 0), back: 0.4 + r() * 1.5, waited: 0, swing: 1, lane: laneOf(city, path, path === long ? Math.sign(side) * 7 : 0), weaver: null as Weaver | null, stroll: { t: 0, d: from, walking: true } as Stroll }
     })
-    mesh.instanceMatrix.needsUpdate = true
+    const levels = [false, true].map((far) => {
+      const geometry = personGeometry(kind, true, undefined, far)
+      const gait = new InstancedBufferAttribute(new Float32Array(count * 4), 4)
+      gait.setUsage(DynamicDrawUsage)
+      geometry.setAttribute('gait', gait)
+      return { geometry, gait }
+    })
+    return { levels, walkers, gaze: new Vector3() }
+  }, [city, long, walks, street, count, kind, seed])
+  const bounds = useMemo(() => boundsOf(city), [city])
+  const m = useMemo(() => new Matrix4(), []), shirts = useMemo(() => walkers.map((_, i) => new Color(SHIRTS[(i * 3 + seed) % SHIRTS.length])), [walkers, seed])
+  useEffect(() => () => levels.forEach((l) => l.geometry.dispose()), [levels])
+  useFrame(({ camera }, raw) => {
+    const meshes = [whole.current, plain.current], used = [0, 0]
+    if (!meshes[0] || !meshes[1]) return
+    camera.getWorldDirection(gaze)
+    const dt = Math.min(raw, 0.05)
+    if (kind === WALKERS[0]) afoot.length = 0
+    walkers.forEach((w, i) => {
+      const { path } = w
+      let going = true
+      // On a shared street everyone passes the same people, so where they are depends only on its clock.
+      if (shared.now) {
+        if (shared.seconds < w.stroll.t) w.stroll = { t: 0, d: w.from, walking: true }
+        const { d, walking } = strollTo(w.stroll, shared.seconds, w.roads, path.length, w.way, w.pace, w.back)
+        w.d = d
+        going = walking
+      } else going = mayGo(w, dt)
+      // Nobody can see them, so don't work out every step.
+      if (w.rest-- > 0) { if (!shared.now && going) w.d += w.speed * w.way * dt; return }
+      const at = onWay(path, w.d), px = player.x - w.x, pz = player.z - w.z, near = Math.hypot(px, pz), ahead = px * w.dx + pz * w.dz
+      // Someone in the way: slow down and pass on the other side of them.
+      const meet = near < 3 && ahead > -0.3 && !view.ride, right = px * -w.dz + pz * w.dx
+      const over = w.roads.length > 0 && robotClock.on ? crossingAt(w.roads, w.d, path.length) : undefined
+      // Caught halfway by the flashing man, they get a move on.
+      const pace = !going ? 0 : over && manFor(over.street, robotClock.seconds) !== 'walk' ? Math.max(1.6, w.pace) : w.pace
+      w.speed += ((meet && near < 1.3 ? pace * 0.5 : pace) - w.speed) * Math.min(1, dt * (going ? 3 : 9))
+      w.swing += ((going ? 1 : 0) - w.swing) * Math.min(1, dt * 7)
+      w.dodge += ((meet ? (right > 0 ? -0.75 : 0.75) * w.way : 0) - w.dodge) * Math.min(1, dt * 2.2)
+      if (!shared.now && going) w.d += w.speed * w.way * dt
+      const wish = w.side + Math.sin(w.d * 0.09 + w.drift) * 0.3 + w.dodge, minds = Math.hypot(w.x - camera.position.x, w.z - camera.position.z) < MINDS
+      if (!minds) w.weaver = null
+      else if (!w.weaver) { const off = w.lane.near(w.d, wish); w.weaver = { off, aim: off, cell: -1 } }
+      // Making room for the player can't wait for the next step.
+      if (w.weaver && meet) w.weaver.cell = -1
+      const line = w.weaver ? weave(w.weaver, w.lane, w.d, w.way, wish, (going ? Math.max(w.speed, 0.8) : 0) * dt * (meet ? 1.6 : 1)) : wish
+      const [ax, az] = [at.x - at.dz * line, at.z + at.dx * line], spot = minds ? clearOf(ax, az, bounds.fits, bounds.beside) : null
+      const [x, z] = minds ? reachable(w, spot ?? [ax, az], Math.max(w.speed, 1) * dt * 2.5 * (meet ? 1.5 : 1)) : [ax, az], step = Math.hypot(x - w.x, z - w.z)
+      if (step < 1) {
+        // Face the way the feet are really going, turning a little at a time.
+        if (step > 1e-4) {
+          const k = Math.min(1, dt * 6), tx = w.dx + ((x - w.x) / step - w.dx) * k, tz = w.dz + ((z - w.z) / step - w.dz) * k, len = Math.hypot(tx, tz) || 1
+          w.dx = tx / len; w.dz = tz / len
+        }
+        w.phase = (w.phase + strideTurn(step / w.size, w.speed)) % (Math.PI * 2)
+      } else { w.dx = at.dx * w.way; w.dz = at.dz * w.way }
+      w.x = x; w.z = z
+      if (w.roads.length && crossingAt(w.roads, w.d, path.length)) afoot.push([x, z])
+      // Only people who can be seen are drawn: not those far away, behind the camera or passing through a wall.
+      const cx = x - camera.position.x, cz = z - camera.position.z, away = Math.hypot(cx, cz)
+      if (away > GONE * 1.4) w.rest = 30
+      if (away > GONE || cx * gaze.x + cz * gaze.z < -3 || (minds ? !spot : city.collider.solidAt(x, 0, z))) return
+      const k = away > beyond ? 1 : 0, slot = used[k]++
+      levels[k].gait.setXYZW(slot, w.phase, w.swing, Math.max(0.6, w.speed), i)
+      meshes[k]!.setMatrixAt(slot, place(m, x, city.ground.heightAt(x, z) + PAVEMENT, z, w.dx, w.dz, w.size))
+      meshes[k]!.setColorAt(slot, shirts[i])
+    })
+    levels.forEach(({ gait }, k) => {
+      const mesh = meshes[k]!
+      mesh.count = used[k]
+      gait.needsUpdate = mesh.instanceMatrix.needsUpdate = true
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    })
   })
-  return <><instancedMesh ref={ref} args={[geometry, material, count]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Patches of={ref} count={count} size={[1, 0.9]} /></>
+  return [whole, plain].map((ref, k) => <Fragment key={k}><instancedMesh ref={ref} layers={WALKING} args={[levels[k].geometry, material, count]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Patches of={ref} count={count} size={[1, 0.9]} /></Fragment>)
 }
 
 /** The player's own body. */
-function Body({ city, material }: { city: City; material: Material }) {
+function Body({ material }: { material: Material }) {
   const ref = useRef<InstancedMesh>(null)
-  const bare = useGame((s) => s.bare)
-  const geometry = useMemo(() => personGeometry('player'), [])
+  const bare = useGame((s) => s.bare || s.hidden)
+  const outfit = useDressed(), geometry = useMemo(() => personGeometry('player', true, outfit), [outfit])
+  useEffect(() => () => geometry.dispose(), [geometry])
   const m = useMemo(() => new Matrix4(), [])
-  useEffect(() => { ref.current?.setColorAt(0, new Color('#d8a02c')) }, [])
+  const { over, shift, axis } = useMemo(() => ({ over: new Matrix4(), shift: new Matrix4(), axis: new Vector3() }), [])
   useFrame(() => {
     if (!ref.current) return
-    ref.current.setMatrixAt(0, place(m, player.x, city.ground.heightAt(player.x, player.z) + player.step, player.z, Math.sin(player.facing), -Math.cos(player.facing)))
+    const s = view.stand, { now } = fall, y = player.y + player.step
+    if (s) place(m, ...s.at, ...s.face)
+    else place(m, player.x, y, player.z, Math.sin(player.facing), -Math.cos(player.facing))
+    if (!s && now) {
+      // Tips over at the feet, the way they were thrown, and lies on the road rather than halfway into it.
+      const { lean } = tumble(now.t, now.hard)
+      over.makeRotationAxis(axis.set(now.dz, 0, -now.dx), lean).premultiply(shift.makeTranslation(player.x, y + 0.13 * Math.sin(lean), player.z)).multiply(shift.makeTranslation(-player.x, -y, -player.z))
+      m.premultiply(over)
+    }
+    ref.current.setMatrixAt(0, m)
     ref.current.instanceMatrix.needsUpdate = true
   })
-  return <group visible={!bare}><instancedMesh ref={ref} args={[geometry, material, 1]} frustumCulled={false} /><Patches of={ref} count={1} size={[1, 0.9]} /></group>
+  return <group visible={!bare}><instancedMesh ref={ref} args={[undefined, material, 1]} geometry={geometry} frustumCulled={false} /><Patches of={ref} count={1} size={[1, 0.9]} /></group>
 }
 
 /** The cloud that lies on Table Mountain when the south-easter blows, spilling over the front edge. */
@@ -348,30 +476,36 @@ function Tablecloth({ city }: { city: City }) {
   const ref = useRef<InstancedMesh>(null)
   const { geometry, material, puffs } = useMemo(() => {
     const r = seeded(11, 5)
-    const puffs = plateauRim(city.mountain).flatMap((p) => Array.from({ length: 5 }, (_, i) => ({
-      x: p.x + (r() - 0.5) * 150, y: p.y + (i > 3 ? -20 - r() * 35 : 12 + r() * 28), z: p.z + (i > 3 ? -30 - r() * 25 : r() * 380),
-      w: 190 + r() * 170, h: 45 + r() * 45, seed: r() * 50,
+    const puffs = plateauRim(city.mountain).flatMap((p) => Array.from({ length: 10 }, (_, i) => ({
+      x: p.x + (r() - 0.5) * 150, y: p.y + (i === 4 ? -20 - r() * 35 : 12 + r() * 28), z: p.z + (i === 4 ? -30 - r() * 25 : i > 4 ? 0 : r() * 380),
+      w: 190 + r() * 170, h: 45 + r() * 45, seed: r() * 50, spill: i > 4 ? 1 : 0,
     })))
     const geometry = new PlaneGeometry(1, 1)
     geometry.setAttribute('seed', new InstancedBufferAttribute(new Float32Array(puffs.map((p) => p.seed)), 1))
+    geometry.setAttribute('spill', new InstancedBufferAttribute(new Float32Array(puffs.map((p) => p.spill)), 1))
     const material = new ShaderMaterial({
-      transparent: true, depthWrite: false, fog: false, uniforms: { time: { value: 0 }, haze: { value: new Color(HAZE) } },
-      vertexShader: `attribute float seed; varying vec2 at; varying float s;
+      transparent: true, depthWrite: false, fog: false, uniforms: { time: { value: 0 }, wind: WIND.strength, amount: WIND.cloud, haze: SKY.haze, tint: SKY.tint },
+      vertexShader: `attribute float seed, spill; uniform float time, amount; varying vec2 at; varying float s, part;
         void main() {
           at = uv; s = seed;
-          vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-          c.xy += position.xy * vec2(length(instanceMatrix[0]), length(instanceMatrix[1]));
+          // In a south-easter the cloth thickens, pours over the edge and melts away as it falls.
+          float fall = fract(time * 0.014 + seed * 7.31), blow = smoothstep(0.95, 1.5, amount), pour = spill * blow;
+          part = smoothstep(0.0, 0.7, amount * 1.2 - fract(seed * 3.17) * 0.5) * mix(1.0 - spill, smoothstep(0.0, 0.12, fall) * (1.0 - smoothstep(0.35, 1.0, fall)), pour) * (1.0 + 0.5 * blow);
+          vec4 c = modelViewMatrix * (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0) + vec4(0.0, 35.0 - 260.0 * fall * fall, 40.0 - 190.0 * fall, 0.0) * pour);
+          // Drawn a little nearer, so the rock it lies against doesn't slice it.
+          c.xyz *= 1.0 - 220.0 * blow / max(length(c.xyz), 400.0);
+          c.xy += position.xy * vec2(length(instanceMatrix[0]), length(instanceMatrix[1]) * (1.0 + 0.7 * blow));
           gl_Position = projectionMatrix * c;
         }`,
-      fragmentShader: `uniform float time; uniform vec3 haze; varying vec2 at; varying float s;
+      fragmentShader: `uniform float time; uniform vec3 haze, tint; varying vec2 at; varying float s, part;
         float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
         void main() {
           vec2 p = at - 0.5, q = at * vec2(5.0, 2.4) + s + vec2(time * 0.05, time * 0.02);
           float n = noise(q) * 0.5 + noise(q * 2.3) * 0.3 + noise(q * 5.1) * 0.2;
-          float a = smoothstep(0.5, 0.1, length(p) + (n - 0.5) * 0.45) * 0.75;
+          float a = (1.0 - smoothstep(0.1, 0.5, length(p) + (n - 0.5) * 0.45)) * 0.75;
           vec3 c = mix(vec3(0.5, 0.57, 0.68), vec3(1.0, 0.98, 0.94), smoothstep(-0.35, 0.3, p.y + (n - 0.5) * 0.6));
-          gl_FragColor = vec4(mix(c, haze, 0.22), a);
+          gl_FragColor = vec4(mix(c * max(tint, vec3(0.03, 0.035, 0.05)), haze, 0.22), a * min(1.0, part));
         }`,
     })
     return { geometry, material, puffs }
@@ -381,6 +515,7 @@ function Tablecloth({ city }: { city: City }) {
     puffs.forEach((c, i) => ref.current?.setMatrixAt(i, m.compose(new Vector3(c.x, c.y, c.z), new Quaternion(), new Vector3(c.w, c.h, 1))))
     if (ref.current) ref.current.instanceMatrix.needsUpdate = true
   }, [puffs])
-  useFrame(({ clock }) => { material.uniforms.time.value = clock.elapsedTime })
+  // Faster in a gale, without jumping when the wind changes.
+  useFrame((_, dt) => { material.uniforms.time.value += Math.min(dt, 0.05) * (0.6 + 1.6 * WIND.strength.value); if (ref.current) ref.current.visible = WIND.cloud.value > 0.02 })
   return <instancedMesh ref={ref} args={[geometry, material, puffs.length]} frustumCulled={false} />
 }

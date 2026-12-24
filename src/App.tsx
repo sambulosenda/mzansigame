@@ -4,12 +4,16 @@ import { loadAssets } from './city/assets'
 import type { Assets } from './city/assets'
 import { loadCity } from './city/data'
 import type { City } from './city/data'
+import type { SeaPoint } from './seapoint/load'
+import type { Promenade } from './seapoint/Promenade'
+import { landed, lost, move, useLife, world } from './life/store'
 import { Scene } from './city/Scene'
 import { useKeyboard, useLook } from './player/controls'
 import { Player } from './player/Player'
+import { Trial } from './player/Trial'
 import { distance, nearestOnSegment } from './shared/geometry'
 import { toWorld } from './shared/projection'
-import { input, player, stats, useGame } from './store'
+import { daytime, input, player, stats, useGame } from './store'
 import { Hud } from './ui/Hud'
 import { Intro } from './ui/Intro'
 import { START, VIEWPOINTS } from './viewpoints'
@@ -26,6 +30,13 @@ export function goTo(city: City, v: Viewpoint) {
 }
 
 const LIMIT = Number(new URLSearchParams(location.search).get('frames'))
+
+/** ?time=20.5 lights the street for half past eight in the evening, for screenshots. */
+const HOUR = parseFloat(new URLSearchParams(location.search).get('time') ?? '')
+if (Number.isFinite(HOUR)) daytime.minutes = HOUR * 60
+/** ?day=2 shows that day's wind and load-shedding. */
+const DAY = Number(new URLSearchParams(location.search).get('day'))
+if (Number.isInteger(DAY) && DAY > 0) daytime.day = DAY
 
 /** #view-3 opens the third viewpoint with no controls, for screenshots. */
 function openHash(city: City) {
@@ -46,6 +57,18 @@ function openHash(city: City) {
   return true
 }
 
+type Shore = { place: SeaPoint; Promenade: typeof Promenade }
+/** Lets the player see a place once it has really been drawn, after the slow first frames. */
+function Landing() {
+  const frames = useRef(0), up = useLife((s) => !!s.journey?.up)
+  useEffect(() => { frames.current = 0 }, [up])
+  useFrame(() => { if (up && ++frames.current === 4) landed() })
+  return null
+}
+
+/** #sea:-2950,-800,320,0 stands anywhere at Sea Point, for screenshots. */
+const SEA = /^#sea:([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)$/
+
 /** Counts frames, and drops the resolution on phones that can't keep up. */
 function Meter() {
   const { gl, setDpr, setFrameloop } = useThree()
@@ -54,7 +77,7 @@ function Meter() {
     const s = state.current
     s.frames++
     // ?frames=20 stops after that many frames, for screenshots on machines with no graphics card.
-    if (LIMIT && ++s.total >= LIMIT) { setFrameloop('never'); document.title = 'still' }
+    if (LIMIT && !useLife.getState().journey && ++s.total >= LIMIT) { setFrameloop('never'); document.title = 'still' }
     const now = performance.now(), gone = now - s.since
     if (gone < 1000) return
     stats.fps = Math.round((s.frames * 1000) / gone)
@@ -75,8 +98,21 @@ export function App() {
   const [city, setCity] = useState<City | null>(null)
   const [error, setError] = useState('')
   const [assets, setAssets] = useState<Assets | null>(null), [progress, setProgress] = useState(0)
-  const started = useGame((s) => s.started), bare = useGame((s) => s.bare)
+  const started = useGame((s) => s.started), bare = useGame((s) => s.bare), testing = useGame((s) => s.testing)
   const stage = useRef<HTMLDivElement>(null)
+  // Other parts of the city are fetched when someone goes there, and Long Street stays up until they are.
+  const area = useLife((s) => s.area), journey = useLife((s) => s.journey), [shore, setShore] = useState<Shore | null>(null), to = journey?.to, [dark, setDark] = useState(false)
+  const at = dark && to && (to === 'town' || shore) ? to : area
+  // The screen goes black first, because putting up the other place keeps the browser busy for a moment.
+  useEffect(() => {
+    if (!to) return setDark(false)
+    const wait = setTimeout(() => setDark(true), 80)
+    return () => clearTimeout(wait)
+  }, [to])
+  useEffect(() => {
+    if (to !== 'seapoint' || shore) return
+    import('./seapoint').then(async (part) => setShore({ place: await part.loadSeaPoint(), Promenade: part.Promenade })).catch(lost)
+  }, [to, shore])
   useKeyboard()
   useLook(stage)
 
@@ -85,6 +121,13 @@ export function App() {
     Promise.all([loadCity(), loadAssets(setProgress)]).then(([c, a]) => {
       goTo(c, START)
       openHash(c)
+      const spot = SEA.exec(location.hash)?.slice(1).map(Number)
+      if (spot) move('seapoint', '', () => {
+        Object.assign(player, { x: spot[0], z: spot[1], facing: (spot[2] * Math.PI) / 180 })
+        input.yaw = player.facing
+        input.pitch = spot[3]
+        useGame.getState().set({ started: true, bare: true })
+      })
       setAssets(a)
       setCity(c)
     }).catch((e: Error) => setError(e.message))
@@ -99,20 +142,23 @@ export function App() {
 
   return (
     <div className="relative h-full font-sans text-ink">
-      <div ref={stage} className="absolute inset-0 touch-none">
+      <div ref={stage} className="absolute inset-0 isolate touch-none">
         {city && assets && (
           <Canvas
             shadows="percentage" dpr={[1, assets.phone ? 1.5 : 2]} flat
             camera={{ fov: 62, near: 0.25, far: 20000 }} gl={{ antialias: false, powerPreference: 'high-performance' }}
           >
-            <Scene city={city} assets={assets} />
-            <Player city={city} />
+            {at === 'seapoint' && shore ? <shore.Promenade place={shore.place} assets={assets} /> : <Scene city={city} assets={assets} />}
+            <Player key={at} city={at === 'seapoint' && shore ? shore.place.city : city} />
+            {testing && at === 'town' && <Trial city={city} />}
+            <Landing />
             <Meter />
           </Canvas>
         )}
       </div>
-      {started && !bare && city && <Hud goTo={(v) => goTo(city, v)} />}
+      {started && !bare && city && <Hud goTo={(v) => move('town', '', () => goTo(city, v))} lookAtSea={() => move('seapoint', 'Sea Point', () => world.go('town'))} />}
       {!started && <Intro ready={!!city} progress={progress} error={error} retry={load} />}
+      {journey && <div className="absolute inset-0 z-50 flex items-center justify-center bg-black text-3xl font-bold text-white" role="status">{journey.text}</div>}
       {bare && (
         <button
           className="absolute inset-0 opacity-0" aria-label="Show the controls again"

@@ -1,9 +1,9 @@
 /** Shape of the files the pipeline writes and the game reads. Lengths are decimetres unless noted. */
-export const KINDS = ['shop', 'victorian', 'deco', 'office', 'tower', 'bokaap', 'house', 'civic', 'plain'] as const
+export const KINDS = ['shop', 'victorian', 'deco', 'office', 'tower', 'bokaap', 'house', 'civic', 'plain', 'flats'] as const
 export type Kind = (typeof KINDS)[number]
 
 export const HEROES = [
-  'baths', 'palmMosque', 'townHouse', 'methodist', 'sendinggestig', 'lutheran', 'stGeorges', 'mutual', 'auwal', 'standardBank', 'grooteKerk',
+  'baths', 'palmMosque', 'townHouse', 'methodist', 'sendinggestig', 'lutheran', 'stGeorges', 'mutual', 'auwal', 'standardBank', 'grooteKerk', 'shafee',
 ] as const
 export type Hero = (typeof HEROES)[number]
 
@@ -79,6 +79,32 @@ export type GroundFile = {
 }
 
 export type MountainFile = { v: number[]; f: number[] }
+
+/** The sea's edge at Sea Point. Rings and lines are packed like everything else; angles are in degrees. */
+export type ShoreFile = {
+  /** Top of the sea wall, with the sea on the left. */
+  wall: number[]
+  /** The middle of the promenade. */
+  promenade: number[]
+  beaches: number[][]
+  /** Where people can walk, and the edge of it behind the first buildings. */
+  zone: number[]; limit: number[]
+  /** The patterned walk over the Pavilion's changing rooms, and its pools. */
+  terrace: number[]; pools: number[][]
+  /** Kiosks and toilets beside the promenade, and car parks. */
+  huts: number[][]; lots: number[][]
+  /** x, z, angle. */
+  cars: number[]; seats: number[]
+  pines: number[]; bushes: number[]
+  /** x, z, and hundredths of the way the arm reaches. */
+  lamps: number[]
+  /** Flights down to the sand: the opening in the wall, the way the wall runs there, and which way along it they go down. */
+  steps: { x: number; z: number; dx: number; dz: number; way: 1 | -1 }[]
+  /** Beach Road's two halves, the way traffic runs. */
+  out: number[]; back: number[]
+  /** Heights of beach, rocks and sea bed in centimetres, in runs along each row, with a digit for how sandy each spot is. */
+  grid: { x: number; z: number; step: number; cols: number; rows: { c: number; y: number[]; sand: string }[][] }
+}
 
 export function packRing(ring: [number, number][]) {
   const out: number[] = []

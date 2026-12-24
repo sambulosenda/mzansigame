@@ -1,17 +1,28 @@
 /** Stacks the photo-scanned surfaces, plus a few painted ones, into two texture arrays. */
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three'
 import { LOOKS, LOOK_NAMES, TINT_LEVEL } from '../shared/looks'
+import type { Texture } from 'three'
 import type { Look, LookName } from '../shared/looks'
 import { paintPlates } from './plates'
 
 const PAINTED = ['signsA', 'signsB', 'plates', 'stripes'] as const
 type Painted = (typeof PAINTED)[number]
-/** Surfaces made in the shader, with no picture behind them. */
-const SHADED = { plain: 40, gloss: 41, metal: 42, glass: 43, shopGlass: 44, sashRow: 45, officeRow: 46, curtainRow: 47, shopRow: 48 } as const
+/** Surfaces made in the shader, with no scan behind them. `person` reads the sheet of faces and clothes. `glow` is flat by day and shines after dark. */
+const SHADED = { person: 39, plain: 40, gloss: 41, metal: 42, glass: 43, shopGlass: 44, sashRow: 45, officeRow: 46, curtainRow: 47, shopRow: 48, glow: 49 } as const
+
+/** What people are made of. `person` is skin and shoes as pictured. From `cotton` on it is cloth, woven or printed by the shader in `cloth.ts`; the last few let each walker pick their own. */
+const BODY = [
+  'skin', 'eye', 'hair', 'coils', 'braid',
+  'cotton', 'knit', 'denim', 'canvas', 'breton', 'check', 'pinstripe', 'hoops', 'wax', 'shweshwe', 'floral', 'graphic', 'corduroy', 'fleece',
+  'anyTee', 'anyShirt', 'anyKnit', 'anyJacket', 'anySkirt', 'anyDoek', 'anyTrousers', 'anyVest',
+] as const
+/** The first of them. */
+export const BODY_FROM = 60
 
 export const LAYER = {
   ...Object.fromEntries([...LOOK_NAMES, ...PAINTED].map((name, i) => [name, i])) as Record<LookName | Painted, number>,
   ...SHADED,
+  ...Object.fromEntries(BODY.map((name, i) => [name, BODY_FROM + i])) as Record<(typeof BODY)[number], number>,
 }
 const COUNT = LOOK_NAMES.length + PAINTED.length
 
@@ -43,9 +54,10 @@ function paintSigns(c: CanvasRenderingContext2D, size: number, from: number) {
   }
 }
 
-export type Surfaces = { colour: DataArrayTexture; detail: DataArrayTexture }
+/** `people` is the sheet of faces, hair and clothes: only light and dark, coloured by whoever wears it. */
+export type Surfaces = { colour: DataArrayTexture; detail: DataArrayTexture; people: Texture }
 
-export async function loadSurfaces(size: number, progress: (done: number) => void): Promise<Surfaces> {
+export async function loadSurfaces(size: number, file: (name: string) => string, progress: (done: number) => void): Promise<Omit<Surfaces, 'people'>> {
   const layer = size * size * 4
   const colour = new Uint8Array(layer * COUNT), detail = new Uint8Array(layer * COUNT)
   const canvas = document.createElement('canvas')
@@ -56,9 +68,9 @@ export async function loadSurfaces(size: number, progress: (done: number) => voi
   const store = (into: Uint8Array, at: number) => into.set(c.getImageData(0, 0, size, size).data, at * layer)
 
   let done = 0
-  await Promise.all(LOOK_NAMES.flatMap((name, i) => [[colour, name], [detail, `${name}-n`]].map(async ([into, file]) => {
-    const res = await fetch(`./looks/${file}.jpg`)
-    if (!res.ok) throw new Error(`Could not load ${file} (${res.status})`)
+  await Promise.all(LOOK_NAMES.flatMap((name, i) => [[colour, name], [detail, `${name}-n`]].map(async ([into, name]) => {
+    const res = await fetch(file(name as string))
+    if (!res.ok) throw new Error(`Could not load ${name} (${res.status})`)
     const image = await createImageBitmap(await res.blob())
     c.drawImage(image, 0, 0, size, size)
     image.close()

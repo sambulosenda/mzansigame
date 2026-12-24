@@ -1,6 +1,6 @@
 # Cape Town life game (working title)
 
-Milestone 1 of the PRD: a walkable Long Street in the browser, built from real map data at true scale.
+Milestones 1 and 2 of the PRD: a walkable Long Street in the browser, built from real map data at true scale, and a week of life on it: a job, food, rent and a taxi ride.
 
 ## Run it
 
@@ -11,8 +11,98 @@ npm test
 npm run build    # static files in dist/, works from any folder
 ```
 
-WASD or arrows to walk, Shift to run, drag to look. On a phone, use the thumb joystick.
+WASD or arrows to walk, Shift to run, drag to look. On a phone, use the thumb joystick and the Run button.
 `#view-1` to `#view-10` open the fixed viewpoints with no controls, for screenshots and the recognition test (`src/viewpoints.ts`).
+
+## A week on Long Street
+
+Two real seconds are one game minute while you walk. A week runs Monday to Sunday, and R1100 rent is due on Sunday night.
+
+| Part | Where |
+| --- | --- |
+| Rules: time, needs, money, rent, sleep | `src/life/rules.ts`, pure functions so a server can run them later |
+| Bargaining at the stall | `src/life/haggle.ts` |
+| Orders and tips at the coffee cart | `src/life/coffee.ts` |
+| Taxi loop up Long Street and down Loop Street, with seven stops | `src/life/route.ts`, `src/life/taxis.ts` |
+| Adderley Street: the second loop of traffic, the walks, sellers and customers | `buildPassing` in `src/life/route.ts`, `src/city/walks.ts`, `src/city/Bystanders.tsx` |
+| How passers-by go round poles, trees and stalls | `src/city/weave.ts` |
+| Crossing the road: the green man, people waiting for him, near misses, falls and the clinic | `src/city/robots.ts`, `src/city/kerbs.ts`, `src/player/road.ts`, `src/life/knocks.ts` |
+| Three small tasks a day, and First Thursdays on Church Street | `src/life/tasks.ts`, `src/life/nights.ts`, `src/life/FirstThursday.tsx` |
+| Room, stall, café and stops on the map | `src/life/places.ts` |
+| What the 3D scene adds | `src/life/World.tsx`, `src/life/room.ts` |
+| Clothes and furniture: what they cost and do | `src/life/things.ts` |
+| Screens | `src/ui/LifeHud.tsx`, `src/ui/LifePanel.tsx` |
+
+Progress is saved in the browser's local storage under `long-street-life`. `tests/life.test.ts` plays 200 simulated weeks per playing style to keep the week fair: bargaining well once a day or working two shifts makes rent, and losing the room is never a dead end.
+
+Prices, wages, the wording and the taxi route are guesses. The PRD asks for paid Capetonian reviewers before release.
+
+Everything you hear is worked out in code (`src/sound`), so there are no recordings to credit or download. The tunes are original.
+
+Mama Zola's, on the corner of Long and Church Street, is a restaurant you can walk into (11:00 to 22:00). `src/city/venue.ts` holds its walls and tables, `src/life/diner.ts` its inside, and `src/life/Restaurant.tsx` the people in it.
+
+## Sea Point
+
+The Sea Point Promenade is a second place, reached by the Sea Point taxi at Long and Castle (R12, 25 game minutes) or from the menu when just looking around. Nothing of it is in the first download: `App.tsx` fetches `src/seapoint` and `public/seapoint` (about 190 KB) when someone goes there, and one place is drawn at a time.
+
+| What | Where |
+| --- | --- |
+| Layout: wall, beaches, pools, lawns, flats, sea bed | `pipeline/seapoint.ts`, run with `PLACE=seapoint npx tsx pipeline/seapoint.ts` |
+| Ground, steps, where people can walk | `src/seapoint/load.ts` |
+| Paving, sea wall, kiosks, pines, barriers | `src/seapoint/build.ts` |
+| Sea, sand, rocks, pool water, Robben Island | `src/seapoint/sea.ts` |
+| Blocks of flats | `src/city/flats.ts` |
+| Traffic, walkers, gulls, the clock while there | `src/seapoint/Promenade.tsx`, `Sound.tsx` |
+| Going there and back, saves made there | `move`, `arrived`, `landed`, `rideTo` in `src/life/store.ts` |
+
+`#sea:-2995,-745,15,0.06` stands at a point (x, z, compass bearing, tilt) with no controls, for screenshots.
+
+## Photos
+
+The camera button turns the view round to the player. The picture is drawn sharper than the screen, cropped, and given the street's name (`src/ui/Photo.tsx`, `src/ui/picture.ts`). On the game's own website a phone can hand the picture and the play link to WhatsApp together. Inside another page, as on claude.ai, browsers forbid that, so players save or copy the picture and WhatsApp opens with the link written. For such a build, say where people can play:
+
+```sh
+VITE_PLAY_LINK=https://your-game.example npx vite build
+```
+
+## Testing a phone
+
+"Test my phone" in the menu runs up Long Street for 30 seconds and times every frame (`src/player/Trial.tsx`). It shows a plain result and asks three questions (`src/ui/PhoneTest.tsx`), then writes a message the player can send on WhatsApp or copy (`src/ui/verdict.ts`). Nothing is stored or sent by the game. Smooth means 45 frames a second or more with hardly any late ones; okay means 25 or more.
+
+## Playing with friends
+
+Up to eight people on one street with a private link. They see each other walk, run, wave and use ready-made phrases, with the same time, weather, taxis and passers-by. They can take the taxi to Sea Point together: it stands at Long and Castle, waits a minute for others (`WAITS` in `src/friends/protocol.ts`), and leaves sooner if everyone is in or someone taps Go now. They can work at the coffee cart side by side (`src/ui/Cart.tsx`), each with their own customers, and the list of who is here shows what everyone earned that day. The server runs those shifts (`cart` in `server/street.ts`): it picks the orders and works out the tips, and what each person earned that day is only for comparing, never saved. There is no typing, no real or saved money and no accounts. It is off unless the build is told where its server is, so the one-player game doesn't change.
+
+```sh
+npm run friends:server                       # the server, on port 2567
+npm run friends:build                        # the game with friends switched on, in dist-friends/
+npx vite preview --outDir dist-friends       # open it, choose Play with friends
+npx tsx server/pretend.ts <street code> 7    # seven pretend players for that street
+```
+
+| Part | Where |
+| --- | --- |
+| What is sent, the phrases and names, the shared clock | `src/friends/protocol.ts` |
+| The street the server runs: places, traffic, checks on what players send | `server/street.ts` |
+| Connections and reconnecting (Colyseus) | `server/room.ts`, `server/index.ts` |
+| Smooth movement from ten updates a second | `src/friends/motion.ts` |
+| Friends' bodies and screens | `src/friends/Friends.tsx`, `src/ui/FriendsHud.tsx`, `src/ui/FriendsStart.tsx` |
+
+The server refuses anyone moving faster than a run, and any name, phrase or garment that isn't on the lists. It doesn't yet check walls, the minibuses that drive round Long Street can't be ridden, and the cars on Adderley Street and Beach Road are each player's own.
+
+Raise `VERSION` in `src/friends/protocol.ts` when the messages change, so a page from before is asked to refresh.
+
+### Putting it online
+
+`npm run online:build` then `npm run online:start` serves the game and its shared streets from one web address, on `PORT`. The game connects back to wherever it was loaded from, so there is no address to set. Only pages from `SITES` (or `RENDER_EXTERNAL_URL`, which Render sets by itself) may open a street.
+
+`render.yaml` sets this up on [Render](https://render.com/deploy?repo=https://github.com/sambulosenda/mzansigame/tree/claude/project-thread-hkreg0): free plan, Frankfurt. It follows the branch named in that file, so pushing there changes what players see and ends any game with friends in progress. `/health` says how many streets and players are on, so push when it says none. Things to know about the free plan:
+
+- It sleeps after 15 minutes with nobody on it, and the next visitor waits about a minute.
+- It has 5 GB of traffic a month. A phone downloads about 4.6 MB the first time, and playing with friends uses about 5 MB an hour each.
+- Four full streets (32 pretend players) used about 5% of one processor core and 140 MB of memory on a development machine. Render's free processor is a tenth of a core, so `STREETS` is 4.
+
+To keep the game and the server apart instead, build with `VITE_FRIENDS_SERVER=https://your-server.example` and set `SITES` on the server to the game's address.
 
 ## How the city is made
 
@@ -25,7 +115,9 @@ The area is set in `pipeline/area.ts`. Behind a proxy, run fetch with `NODE_USE_
 
 `pipeline/buildings.ts` is the only file that knows where building shapes and heights come from. Shapes are OpenStreetMap's. Heights are the City of Cape Town's 2023 laser survey; commercial use of that data is **not confirmed**, so set `USE_CITY_HEIGHTS` to `false` and rebuild to run on open sources only.
 
-`pipeline/looks.ts` packs the scanned surfaces, sky and satellite picture into `public/looks`.
+`pipeline/looks.ts` packs the scanned surfaces, sky and satellite picture into `public/looks`. `npm run city:phone` makes the smaller copies phones download, in `public/looks/phone`.
+
+`pipeline/people.py` makes the people in `public/people`: bodies, faces, hair and clothes from [MakeHuman](https://static.makehumancommunity.org), posed for the walk in `src/city/gait.ts` and packed into one small file and one picture. It needs MakeHuman's data folder, for example from Ubuntu's `makehuman-data` package (not committed), and Python with numpy, scipy, pillow and fast-simplification: `python3 pipeline/people.py path/to/makehuman/data`. Hats, braids, locs and natural hair are shaped in that file too. The weave and print of cloth, and curls, are drawn by the shader in `src/city/cloth.ts`, so they cost no download.
 
 ## How accurate it is
 
@@ -45,5 +137,6 @@ Files in `public/city` are data, not code, and carry their sources' terms.
 | `ground.json`, `mountain.json` | Copernicus GLO-30, © DLR e.V. and Airbus Defence and Space GmbH, provided under COPERNICUS by the EU and ESA | Copernicus DEM licence |
 | `public/looks/aerial.jpg` | Contains modified Copernicus Sentinel data 2026 | Free with attribution |
 | Everything else in `public/looks` | [Poly Haven](https://polyhaven.com) | CC0 |
+| `public/people` | [MakeHuman](https://static.makehumancommunity.org) base mesh, faces, clothes and hair | CC0, by MakeHuman's current licence. The Debian package of version 1.1.1 describes it differently, so this is on the list for the legal check |
 
 The credits screen is in the game's menu and must stay reachable.
