@@ -20,7 +20,7 @@ const ffmpeg = (args: string[], input?: Buffer) => execFileSync('ffmpeg', ['-v',
 async function original(take: Take) {
   const file = decodeURIComponent(take.page.split('File:')[1]).replaceAll('_', ' '), path = `${RAW}/${file.replaceAll('/', '-')}`
   for (let tries = 1; !existsSync(path); tries++) {
-    const res = await fetch(`https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}`, { headers: { 'User-Agent': 'StreetGameSoundFetch/1.0 (one-off, sequential)' } })
+    const res = await fetch(`https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}`, { headers: { 'User-Agent': 'MzansiGameSoundFetch/1.0 (https://github.com/sambulosenda/mzansigame)' } })
     if (res.ok) writeFileSync(path, Buffer.from(await res.arrayBuffer()))
     else if (tries > 12 || res.status !== 429) throw new Error(`${file}: ${res.status}`)
     await wait(res.ok ? 2 : Math.max(5, Number(res.headers.get('retry-after')) || 0) + tries * 2)
