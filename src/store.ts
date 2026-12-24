@@ -1,5 +1,8 @@
 import { create } from 'zustand'
 
+/** Where the player looks from in a taxi: their seat, beside the driver, or behind it. */
+export type RideView = 'seat' | 'front' | 'outside'
+
 type State = {
   started: boolean
   menu: boolean
@@ -17,11 +20,12 @@ type State = {
   fine: boolean
   /** Shows the street just after rain, in the high-quality look. */
   rain: boolean
+  ride: RideView
   set: (patch: Partial<Omit<State, 'set'>>) => void
 }
 
 export const useGame = create<State>((set) => ({
-  started: false, menu: false, stats: false, bare: false, hidden: false, photo: false, testing: false, fine: false, rain: false, street: '',
+  started: false, menu: false, stats: false, bare: false, hidden: false, photo: false, testing: false, fine: false, rain: false, ride: 'seat', street: '',
   set,
 }))
 

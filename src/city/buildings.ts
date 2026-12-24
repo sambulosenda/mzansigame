@@ -8,7 +8,7 @@ import type { Pt } from '../shared/geometry'
 import type { Building, City } from './data'
 import { addFlats } from './flats'
 import { addHero } from './heroes'
-import { Face, awning, canopy, cornice, edgeOf, fascia, parapet, quoins, shopBay, sign, veranda, windowBay } from './kit'
+import { Face, awning, canopy, cornice, edgeOf, fascia, oriel, parapet, quoins, shopBay, sign, veranda, windowBay } from './kit'
 import type { GableStyle, Iron, ShopStyle, Skin, WindowStyle } from './kit'
 import { addHouse, isHouse, paintHouses } from './bokaap'
 import { footings } from './footing'
@@ -109,6 +109,8 @@ type Ctx = {
 export type Look = {
   /** Shopfront paint, where it differs from the window frames. */
   shopFrame?: Rgb
+  /** Street-level walls covered in small tiles. */
+  tiled?: boolean
   skin: Skin; upper: WindowStyle; shop: ShopStyle; gable: GableStyle
   balconies: number; grand: boolean; canopy: boolean; awning: number; iron: Rgb; ironRoof: Rgb; sign: number
   /** How the balcony differs from the usual iron-lace veranda. */
@@ -214,13 +216,14 @@ function addBuilding(ctx: Ctx, b: Building) {
         const door = kind === 'bokaap' && k === Math.floor(bays / 2)
         windowBay(f, s0, s1, level, first, door ? 'doors' : look.upper, skin, seed + k * 13)
       } else if (open) shopBay(f, s0, s1, level, first, look.shop, skin, faces === WALL.longStreet && k === DOOR_BAY ? 1 : 0, 0, false, true)
-      else shopBay(f, s0, s1, level, first, look.shop, look.shopFrame ? { ...skin, frame: look.shopFrame } : skin, k + (seed % 3), seed + k * 13, look.shop !== 'lobby' && (seed + k * 5) % 9 === 0)
+      else shopBay(f, s0, s1, level, first, look.shop, { ...skin, frame: look.shopFrame ?? skin.frame, ...(look.tiled && { colour: [1, 1, 1] as Rgb, layer: LAYER.mosaic }) }, k + (seed % 3), seed + k * 13, look.shop !== 'lobby' && (seed + k * 5) % 9 === 0)
       for (let s = 0; s < storeys; s++) {
         if (top - first < 1.6) { f.panel(s0, s1, first, top, 0, colour, skin.layer); break }
         const style = kind === 'victorian' && s < balconied ? 'doors' : look.upper
         windowBay(f, s0, s1, first + s * high, first + (s + 1) * high, style, skin, seed + k * 17 + s * 31)
       }
     }
+    if (portrait?.oriels && L === longest) for (const at of portrait.oriels.at) oriel(f, at * L, portrait.oriels.wide, first + portrait.oriels.from * high, high, portrait.oriels.storeys, skin, seed + Math.round(at * 100))
     if (homes) {
       if (kind === 'bokaap') {
         parapet(f, top, 0.5, skin, look.grand && L > 5 ? 'curved' : 'none')

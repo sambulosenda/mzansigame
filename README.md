@@ -24,6 +24,8 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | Bargaining at the stall | `src/life/haggle.ts` |
 | Orders and tips at the coffee cart | `src/life/coffee.ts` |
 | Taxi loop up Long Street and down Loop Street, with seven stops | `src/life/route.ts`, `src/life/taxis.ts` |
+| The ride seen from inside the taxi: the cabin, the driver, the passengers and the glide forward | `src/city/kombi.ts`, `src/life/Kombi.tsx`, and `src/friends/Mate.tsx` for friends in the seats |
+| The Sea Point taxi: where it stands, how it pulls out and in | `src/life/bay.ts`, `src/life/FarTaxi.tsx` |
 | Adderley Street: the second loop of traffic, the walks, sellers and customers | `buildPassing` in `src/life/route.ts`, `src/city/walks.ts`, `src/city/Bystanders.tsx` |
 | How passers-by go round poles, trees and stalls | `src/city/weave.ts` |
 | Crossing the road: the green man, people waiting for him, near misses, falls and the clinic | `src/city/robots.ts`, `src/city/kerbs.ts`, `src/player/road.ts`, `src/life/knocks.ts` |
@@ -33,11 +35,13 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | Clothes and furniture: what they cost and do | `src/life/things.ts` |
 | Screens | `src/ui/LifeHud.tsx`, `src/ui/LifePanel.tsx` |
 
+Getting into a taxi starts you on the back seat, and the view glides forward to just behind the driver. The round button (or V) changes to the seat beside the driver, then to the street outside. Drag to look around. The Sea Point taxi stands at its sign. It drives off with you in it, the screen goes dark while the other place loads, and you drive the last stretch to the sign there. Either part can be skipped. Friends who ride together sit in the same taxi, and your seat is further back so you can see them.
+
 Progress is saved in the browser's local storage under `long-street-life`. `tests/life.test.ts` plays 200 simulated weeks per playing style to keep the week fair: bargaining well once a day or working two shifts makes rent, and losing the room is never a dead end.
 
 Prices, wages, the wording and the taxi route are guesses. The PRD asks for paid Capetonian reviewers before release.
 
-Everything you hear is worked out in code (`src/sound`), so there are no recordings to credit or download. The tunes are original.
+Traffic, engines, hooters, crowds, birds, wind and the sea are real recordings from Wikimedia Commons. `src/sound/recordings.ts` lists each one with its author and licence, and `npm run city:sound` cuts them into `public/sound` (needs ffmpeg). Only public domain, CC0 and CC BY recordings are used, and the game's menu credits them. The tunes, footsteps and other small sounds are worked out in code (`src/sound/synth.ts`), which also stands in for any recording that fails to download. The big loops download when they are first heard, and not at all with the sound off.
 
 Mama Zola's, on the corner of Long and Church Street, is a restaurant you can walk into (11:00 to 22:00). `src/city/venue.ts` holds its walls and tables, `src/life/diner.ts` its inside, and `src/life/Restaurant.tsx` the people in it.
 

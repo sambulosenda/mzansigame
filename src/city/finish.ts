@@ -21,7 +21,7 @@ export type FineParts = {
   water: (shader: WebGLProgramParametersWithUniforms) => void
   /** Rounder cars and taxis. */
   car: (shape: CarShape, moving: boolean) => BufferGeometry
-  taxi: () => BufferGeometry
+  taxi: (empty: boolean) => BufferGeometry
   taxiDoor: () => BufferGeometry
   /** How far back a rounded corner is, `z` out from the middle of a car of half width `wide`. */
   corner: (z: number, wide: number) => number

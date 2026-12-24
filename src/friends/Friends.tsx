@@ -50,7 +50,7 @@ function Clock({ city, rank, cart }: Props) {
     // Friends don't stand inside each other: everyone moves themselves out of the way.
     const { slot, near, byCart } = useFriends.getState(), area = here(), gap = point(taxiWay, rank), far = cart ? point(cartWay, cart) : Infinity
     if (gap < REACH !== near || far < REACH !== byCart) useFriends.setState({ near: gap < REACH, byCart: far < REACH })
-    for (const w of shared.now.walkers) {
+    if (!useLife.getState().far) for (const w of shared.now.walkers) {
       const dx = player.x - w.x, dz = player.z - w.z, gap = Math.hypot(dx, dz)
       if (w.slot === slot || w.area !== area || gap >= APART) continue
       const by = Math.min(APART - gap, SHUFFLE * Math.min(raw, 0.05)), [ux, uz] = gap > 0.01 ? [dx / gap, dz / gap] : [Math.cos(slot), Math.sin(slot)]
@@ -60,15 +60,16 @@ function Clock({ city, rank, cart }: Props) {
   return null
 }
 
-/** The name over the taxi's sign or the coffee cart, until the player is there. */
+/** The name over the taxi's sign or the coffee cart, until the player is there. Hidden from inside a taxi. */
 function Sign({ city, spot: { at, label }, seen }: Props & { spot: Spot; seen: (s: ReturnType<typeof useFriends.getState>) => boolean }) {
   const working = useLife((s) => s.panel === 'coffee')
-  return !useFriends(seen) || working ? null : <Html position={[at[0], city.ground.heightAt(...at) + 2.9, at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}><p className="rounded bg-ink/80 px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-white">{label}</p></Html>
+  const riding = useLife((s) => !!s.far)
+  return !useFriends(seen) || working || riding ? null : <Html position={[at[0], city.ground.heightAt(...at) + 2.9, at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}><p className="rounded bg-ink/80 px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-white">{label}</p></Html>
 }
 
 const WAVING = 2.4
 /** Says whether to be waving. Starts when the last thing they said was a wave. */
-function useWave(slot: number) {
+export function useWave(slot: number) {
   const said = useFriends((s) => s.said[slot]), left = useRef(0)
   useEffect(() => { if (said?.what === WAVE) left.current = left.current > 0.4 ? WAVING - 0.3 : WAVING }, [said])
   // By the clock rather than the frame, so a slow phone doesn't wave in slow motion.
@@ -91,7 +92,9 @@ function Friend({ city, material, person }: Props & { person: Person }) {
   useEffect(() => () => geometry.dispose(), [geometry])
   const wave = useWave(person.slot)
   useFrame((_, raw) => {
-    const w = shared.now?.walkers.find((o) => o.slot === person.slot && o.area === here()), mesh = ref.current, dt = Math.min(raw, 0.05)
+    // Whoever is in the taxi isn't on the pavement. Those who rode along with the player get out when the player does.
+    const inside = person.aboard || useLife.getState().far?.mates?.some((p) => p.slot === person.slot)
+    const w = inside ? undefined : shared.now?.walkers.find((o) => o.slot === person.slot && o.area === here()), mesh = ref.current, dt = Math.min(raw, 0.05)
     if (!mesh || !tag.current) return
     mesh.visible = tag.current.visible = !!w
     if (!w) return
@@ -127,7 +130,7 @@ function Friend({ city, material, person }: Props & { person: Person }) {
 
 const onRoad = (city: City, p: Pt) => city.streets.some((s) => s.kind !== 'foot' && s.line.some((q, i) => i > 0 && distance(p, nearestOnSegment(p, s.line[i - 1], q)) < s.width / 2))
 
-function Words({ slot }: { slot: number }) {
+export function Words({ slot }: { slot: number }) {
   const said = useFriends((s) => s.said[slot])
   if (!said || said.what === WAVE || !PHRASES[said.what]) return null
   return <Html key={said.id} center zIndexRange={[1900, 1000]} style={{ pointerEvents: 'none' }}><p className="words rounded-2xl bg-white px-3.5 py-1.5 font-semibold whitespace-nowrap text-ink shadow-md">{PHRASES[said.what]}</p></Html>

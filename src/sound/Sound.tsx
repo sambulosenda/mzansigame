@@ -8,8 +8,9 @@ import { BAND, mallAt } from '../life/mall'
 import { gathering } from '../life/nights'
 import { fullness } from '../life/Restaurant'
 import { useFriends } from '../friends/shared'
-import { inRoom, say, useLife } from '../life/store'
+import { aboard, inRoom, say, useLife } from '../life/store'
 import type { Panel } from '../life/store'
+import { farTaxi } from '../life/FarTaxi'
 import { fleet } from '../life/taxis'
 import { fright } from '../player/road'
 import { toWorld } from '../shared/projection'
@@ -67,7 +68,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
       // The tip is counted just after the machine stops, as a change of its own.
       const tips = s.life.bar?.tips ?? []
       if (tips.length > (was.life.bar?.tips.length ?? 0) && tips[tips.length - 1] > 0) tip = window.setTimeout(() => play('coins', { gain: 0.35, indoors: true }), 350)
-      if ((s.riding >= 0) !== (was.riding >= 0)) play('slide', { gain: 0.7, indoors: true })
+      if (aboard(s) !== aboard(was)) play('slide', { gain: 0.7, indoors: true })
       if (s.taxiHere && !was.taxiHere) play('slide', { gain: 0.6, at: above(player.x, player.z, 1) })
       if (s.life.week === was.life.week && s.life.day === was.life.day && gunBetween(s.life.day, was.life.time, s.life.time)) {
         play('gun', { at: GUN, near: 900, fade: 1, indoors: true })
@@ -99,7 +100,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     const home = indoors(panel)
     const yaw = view.shot ? Math.atan2(view.shot.look[0] - view.shot.eye[0], view.shot.eye[2] - view.shot.look[2]) : input.yaw
     listen(d, { x: player.x, y: player.y + EARS, z: player.z }, yaw)
-    muffle(d, !started ? 0 : home ? 0.45 : dining ? 0.55 : riding >= 0 && !view.shot ? 0.6 : 1)
+    muffle(d, !started ? 0 : home ? 0.45 : dining ? 0.55 : aboard() && !view.shot ? 0.6 : 1)
     if (!started) { all.forEach((v) => v.stop()); all.clear(); return }
 
     /** Keeps a repeating sound going at this loudness. Starts it when first heard. */
@@ -127,8 +128,10 @@ export function Sound({ city, places }: { city: City; places: Places }) {
 
     // Inside the restaurant its music and talk are all around you.
     keep('song', 'goema', dining && !home && full ? 0.2 : 0, { indoors: true })
-    keep('talk', 'chatter', dining && !home ? 0.5 * full : 0, { indoors: true, rate: 0.97 })
+    keep('talk', 'diners', dining && !home ? 0.5 * full : 0, { indoors: true })
 
+    keep('far', 'engine', useLife.getState().far ? 0.7 : 0, { at: above(farTaxi.x, farTaxi.z, 0.8), near: 5, fade: 1.5, rate: 0.8 })?.rate(0.8 + farTaxi.speed * 0.085)
+    all.get('far')?.move(above(farTaxi.x, farTaxi.z, 0.8))
     let nearest = -1
     fleet.forEach((taxi, i) => {
       const mine = i === riding, gap = far(taxi)
@@ -151,7 +154,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     const taxi = fleet[nearest]
     c.toot -= gone
     c.stuck = taxi?.blocked && !view.shot ? c.stuck + gone : 0
-    if (taxi && riding < 0 && !view.shot) {
+    if (taxi && !aboard() && !view.shot) {
       const at = above(taxi.x, taxi.z, 1), rate = 0.92 + (nearest % 4) * 0.06, gap = far(taxi)
       if (c.stuck > 1.2) { play('hoot', { at, near: 9, gain: 0.55, rate }); c.stuck = -3; c.toot = 8 }
       else if (c.toot < 0 && gap < (waiting >= 0 ? 60 : 38) && taxi.speed > 1) {

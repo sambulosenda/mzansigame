@@ -207,9 +207,9 @@ export const DOORWAY = { front: 0.35, back: -0.7, slide: 1.08, out: 0.075 }
 /** Height of the taxi's floor and where its passengers sit, nearest the doorway first. */
 export const TAXI_FLOOR = 0.4, TAXI_SEATS: Pt[] = [[-0.62, 0.05], [-0.62, 0.55], [-1.42, -0.2]]
 
-/** Minibus taxi: long white 16-seater with a yellow stripe, facing +x, without its wheels and sliding door. */
-export function taxiGeometry() {
-  if (finish.parts) return finish.parts.taxi()
+/** Minibus taxi: long white 16-seater with a yellow stripe, facing +x, without its wheels and sliding door. Taxis that can be ridden keep what is inside them apart. */
+export function taxiGeometry(empty = false) {
+  if (finish.parts) return finish.parts.taxi(empty)
   const m = new Mesher(), side = taxiSide, { front, back } = DOORWAY
   const stations: Station[] = [
     [2.68, 0.76, 0.42, 0.86, 0.92, 0.6], [2.6, 0.86, 0.33, 0.98, 1.06, 0.7], [2.25, 0.92, 0.3, 1.12, 1.24, 0.76], [1.5, 0.94, 0.3, 1.2, 2.02, 0.76], side(1.4), side(0.45), side(front), side(back), side(-0.8), side(-1.8), side(-1.9), side(-2.45),
@@ -230,6 +230,12 @@ export function taxiGeometry() {
   m.box([-1.35, 0.95, -0.94], AXIS, [1.1, 0.03, 0.02], hex(0x9a9ea1), 'fbt')
   for (const z of [-1, 1]) m.box([0.62, 0.98, 0.945 * z], AXIS, [0.2, 0.035, 0.035], BLACK, 'fbt')
   for (const s of [-1, 1]) m.box([2.0, 1.2, 1.05 * s], AXIS, [0.1, 0.28, 0.2], BLACK, 'fblrt', LAYER.gloss)
+  if (!empty) cabin(m)
+  return m.build()
+}
+/** What a taxi shows through its door, by itself. */
+export function cabinGeometry() {
+  const m = new Mesher()
   cabin(m)
   return m.build()
 }
@@ -319,7 +325,7 @@ const CLOTH: Partial<Record<Cut['style'], number>> = { tee: LAYER.cotton, jersey
 const HAIR: Record<string, number> = { fade: LAYER.coils, coils: LAYER.coils, afro: LAYER.coils, braids: LAYER.braid, locs: LAYER.braid, cornrows: LAYER.braid, under: LAYER.braid }
 
 /** A walker facing +x, about 1.76 m tall. `far` gives the light copy for people a street away. */
-export function personGeometry(kind: PersonKind, bag = true, wear?: Dressed, far = false) {
+export function personGeometry(kind: PersonKind, bag = true, wear?: Dressed, far = false, sitting = false) {
   const m = new Mesher(), look: Look = kind === 'player' ? { shape: 'man', face: 'A', skin: 1, hair: 'coils', top: 'tee', legs: 'long' } : LOOKS[kind]
   const shape = wear?.shape ?? look.shape, own = wear && MINE[shape][wear.skin], face = own?.face ?? look.face
   const skin = hex(TONES[wear?.skin ?? look.skin]), top = wear?.top.style ?? look.top, legs = wear?.legs.style ?? look.legs, shirt: Rgb = wear ? hex(wear.top.colour) : WHITE, trousers = wear ? hex(wear.legs.colour) : BLACK
@@ -338,7 +344,7 @@ export function personGeometry(kind: PersonKind, bag = true, wear?: Dressed, far
   if (top === 'jacket') { put('jacket', shirt, cloth('jacket', LAYER.anyJacket)); put('vest', hex(wear?.top.print?.[0] ?? 0xe9e4d8), wear ? LAYER.cotton : LAYER.anyVest) }
   else if (top === 'hoodie' || top === 'sweater') put('sweater', shirt, wear ? LAYER.fleece : LAYER.anyKnit)
   else if (top === 'shirt') put('shirt', shirt, cloth('shirt', LAYER.anyShirt))
-  else { put('tee', shirt, cloth(top, LAYER.anyTee)); put('arms', skin, SKIN) }
+  else { put('tee', shirt, cloth(top, LAYER.anyTee)); put('arms', skin, SKIN); worn[worn.length - 1].tuck = sitting }
   if (legs === 'long') { put('jeans', trousers, below); put('ankles', hex(0x8d8a84), LAYER.cotton) }
   else { put('legs', skin, SKIN); if (legs === 'shorts') put('shorts', trousers, wear ? LAYER.canvas : LAYER.anyTrousers); else skirt(m, trousers, cloth('skirt', LAYER.anySkirt)) }
   put('shoes', hex(wear?.shoes.colour ?? look.shoes ?? 0x2e2925))
