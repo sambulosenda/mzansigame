@@ -2,10 +2,11 @@
 import type { BufferGeometry } from 'three'
 import type { City } from '../city/data'
 import { seeded } from '../city/buildings'
+import { HEROES } from '../shared/format'
 import { Mesher, hex } from '../city/mesher'
 import { LAYER } from '../city/surfaces'
 import { boundsOf } from '../player/bounds'
-import { distance, inside } from '../shared/geometry'
+import { distance, inside, nearestOnSegment } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import { Body } from './solver'
 import type { Shape, V3 } from './solver'
@@ -131,12 +132,16 @@ export type Home = { kind: KindName; x: number; z: number; /** Metres above the 
 
 /** Streets where things are left lying about. Not the ones round the mosques. */
 const BUSY = ['Long Street', 'Church Street', 'Longmarket Street', 'Shortmarket Street', 'Castle Street', 'Hout Street', 'Greenmarket Square', 'Saint George’s Mall', "Saint George's Mall", 'Burg Street', 'Loop Street']
+/** No rubbish within this many metres of a mosque. */
+const CLEAN = 15, MOSQUES = ['palmMosque', 'auwal', 'shafee', 'noor']
+export const byMosque = (city: City, p: Pt) => city.near.some(({ hero, ring }) => hero !== undefined && MOSQUES.includes(HEROES[hero]) && ring.some((a, i) => distance(p, nearestOnSegment(p, a, ring[(i + 1) % ring.length])) < CLEAN))
 const MOST = 170, SIZE: Record<KindName, number> = { crate: 0.3, carton: 0.27, cone: 0.26, bin: 0.42, ball: 0.12, can: 0.06, bottle: 0.08 }
 
 /** The same places for everyone, whatever they have seen of the street so far. */
 export function scatter(city: City): Home[] {
   const out: Home[] = [], r = seeded(61, 17), { fits } = boundsOf(city)
   const put = (kind: KindName, x: number, z: number, up = 0, turn = r() * Math.PI * 2) => {
+    if (!city.away && byMosque(city, [x, z])) return false
     if (out.length >= MOST || (!up && (!fits(x, z, SIZE[kind]) || out.some((o) => distance([o.x, o.z], [x, z]) < SIZE[o.kind] + SIZE[kind] + 0.05)))) return false
     out.push({ kind, x, z, up, turn })
     return true

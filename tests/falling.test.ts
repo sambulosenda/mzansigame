@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { POSED, REST, moved, pose, readMotion } from '../src/city/skeleton'
+import { Fall } from '../src/physics/fall'
 import { Ragdoll, newMoment } from '../src/physics/ragdoll'
 import { advance, STEP, type Mover, type World } from '../src/physics/solver'
 
@@ -29,15 +30,13 @@ describe('being hit by a car', () => {
   })
   it('throws further the faster it is, the way it was going', () => {
     const thrown = [3.5, 6, 9, 12].map((v) => hit(v).doll.x)
-    console.log(thrown)
     for (let i = 1; i < thrown.length; i++) expect(thrown[i]).toBeGreaterThan(thrown[i - 1])
     expect(thrown[0]).toBeGreaterThan(0.2)
     expect(thrown[3]).toBeLessThan(13)
   })
   it('ends lying on the road, whole, whichever way they faced', () => {
     for (const v of [4, 7, 10]) for (const way of [0, 1.6, 3.1, 4.7]) {
-      const { doll, low, t, apart, car } = hit(v, way)
-      console.log(v, way, 't', t.toFixed(2), 'x', doll.x.toFixed(2), 'z', doll.z.toFixed(2), 'car', car.x.toFixed(1), 'ys', doll.bodies.map((b) => b.y.toFixed(2)).join(' '), 'up', doll.up, apart.toFixed(2))
+      const { doll, low, t, apart } = hit(v, way)
       expect(t).toBeLessThan(5)
       expect(low).toBeGreaterThan(-0.05)
       expect(apart).toBeLessThan(0.85)
@@ -52,5 +51,33 @@ describe('being hit by a car', () => {
       expect(turn).toBeGreaterThan(j.low[2] - 0.35)
       expect(turn).toBeLessThan(j.high[2] + 0.35)
     }
+  })
+})
+
+describe('a whole fall', () => {
+  it.each([[4, 0], [0, 4.5], [-5, -2], [7, 1]])('ends on both feet, thrown at %d, %d', (vx, vz) => {
+    const fall = new Fall(standing(), { x: 0, y: 0, z: 0, facing: 0 }, vx, vz, false), out = new Float32Array(POSED), head = () => {
+      pose(out, { rest: 'wait0', time: 1, walk: 0, phase: 0, swing: 0, speed: 1, limp: fall.limp, slack: fall.slack, act: fall.act })
+      const h = moved(out, 3, [0.02, 1.64, 0]), s = Math.sin(fall.at.facing), c = Math.cos(fall.at.facing)
+      return [fall.at.x + h[0] * s + h[2] * c, h[1], fall.at.z - h[0] * c + h[2] * s]
+    }
+    let was = head(), low = 9, jump = 0, rising = 0, t = 0
+    for (; t < 12 && !fall.done; t += STEP) {
+      if (fall.doll) { const { doll } = fall; doll.brace(STEP); advance({ bodies: [...doll.bodies], joints: doll.joints, movers: [], floor: () => 0, near: () => [], wind: () => [0, 0] }) }
+      fall.update(STEP, (x, z) => [x, z], () => 0)
+      const now = head()
+      const far = Math.hypot(now[0] - was[0], now[1] - was[1], now[2] - was[2])
+      if (fall.doll) jump = Math.max(jump, far); else rising = Math.max(rising, far)
+      low = Math.min(low, now[1]); was = now
+    }
+    expect(fall.done).toBe(true)
+    expect(t).toBeGreaterThan(2)
+    expect(t).toBeLessThan(8)
+    expect(low, 'they really went down').toBeLessThan(0.5)
+    expect(was[1], 'and stand again').toBeGreaterThan(1.5)
+    // Nothing snaps, not even where the recording of getting up takes over.
+    expect(jump).toBeLessThan(Math.hypot(vx, vz) * STEP + 0.09)
+    expect(rising).toBeLessThan(0.07)
+    expect(Math.hypot(fall.x, fall.z)).toBeLessThan(9)
   })
 })
