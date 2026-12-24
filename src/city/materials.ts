@@ -5,6 +5,7 @@ import { FOLLOW, poses } from './poses'
 import { LAYER, LAYER_GAIN, LAYER_SCALE } from './surfaces'
 import type { Surfaces } from './surfaces'
 import { LIT, SKY, WIND } from './daylight'
+import { KOMBI, KOMBI_LIGHT } from './kombi'
 import { finish } from './finish'
 
 const N = LAYER_SCALE.length
@@ -172,12 +173,14 @@ const SURFACE = /* glsl */ `
 /** For people: they move with their bones. The player also gets a soft light beside the camera, for photos. */
 export type Walk = { fill?: { value: number } }
 
-/** The one material for buildings, streets and furniture: each corner says which surface it is made of. */
-export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null }, options: MeshStandardMaterialParameters = {}, walk?: Walk) {
+/** The one material for buildings, streets and furniture: each corner says which surface it is made of. `kombi` lights it as the inside of the taxi the player rides in. */
+export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null }, options: MeshStandardMaterialParameters = {}, walk?: Walk, kombi = false) {
   const material = new MeshStandardMaterial({ vertexColors: true, ...(walk && { side: DoubleSide }), ...options })
   // The high-quality look for computers adds its own code here. On phones there is none.
   const { parts } = finish
+  if (kombi) material.defines = { ...material.defines, KOMBI: '' }
   material.onBeforeCompile = (shader) => {
+    if (kombi) Object.assign(shader.uniforms, { kombi: KOMBI.in, kombiOpen: KOMBI.open })
     Object.assign(shader.uniforms, parts?.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, mains: SKY.mains, windTime: WIND.time, wind: WIND.strength, lit: SKY.lit, roomAt: SKY.roomAt, roomSize: SKY.roomSize, ...(walk && { people: { value: surfaces.people }, poses: { value: poses } }), ...(walk?.fill && { fill: walk.fill }) })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float layer;\nuniform float windTime, wind;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (parts?.vertex.head ?? '') + (walk ? `\n#define WHO int(gait.y + 0.5)\n${FOLLOW}\n${CLOTH_VERTEX.head}` : ''))
@@ -205,7 +208,7 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
           gl_Position = projectionMatrix * mvPosition;
         }`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `${HELPERS}\n${parts?.fragment.head ?? ''}\n${walk ? `uniform sampler2D people;\n${walk.fill ? 'uniform float fill;' : ''}\n${CLOTH_FRAGMENT.head}` : ''}\nvoid main() {`)
+      .replace('void main() {', `${HELPERS}\n${kombi ? KOMBI_LIGHT.head : ''}${parts?.fragment.head ?? ''}\n${walk ? `uniform sampler2D people;\n${walk.fill ? 'uniform float fill;' : ''}\n${CLOTH_FRAGMENT.head}` : ''}\nvoid main() {`)
       .replace('#include <color_fragment>', SURFACE + (walk ? CLOTH_FRAGMENT.main : '') + (parts?.fragment.surface ?? ''))
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${parts?.fragment.ambient ?? ''}`)
       .replace('#include <opaque_fragment>', `${parts?.fragment.end ?? ''}\n#include <opaque_fragment>`)
@@ -261,9 +264,9 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
           reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, min(seen, 6.0) * bounce_, mirror);
           glow *= 1.0 - bounce_;
         }
-        totalEmissiveRadiance += glow;`)
+        totalEmissiveRadiance += glow;${kombi ? KOMBI_LIGHT.end : ''}`)
   }
-  material.customProgramCacheKey = () => (walk ? (walk.fill ? 'walker' : 'walkers') : 'city')
+  material.customProgramCacheKey = () => (walk ? (walk.fill ? 'walker' : 'walkers') : 'city') + (kombi ? ' in kombi' : '')
   return material
 }
 

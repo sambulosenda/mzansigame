@@ -207,9 +207,9 @@ export const DOORWAY = { front: 0.35, back: -0.7, slide: 1.08, out: 0.075 }
 /** Height of the taxi's floor and where its passengers sit, nearest the doorway first. */
 export const TAXI_FLOOR = 0.4, TAXI_SEATS: Pt[] = [[-0.62, 0.05], [-0.62, 0.55], [-1.42, -0.2]]
 
-/** Minibus taxi: long white 16-seater with a yellow stripe, facing +x, without its wheels and sliding door. */
-export function taxiGeometry() {
-  if (finish.parts) return finish.parts.taxi()
+/** Minibus taxi: long white 16-seater with a yellow stripe, facing +x, without its wheels and sliding door. Taxis that can be ridden keep what is inside them apart. */
+export function taxiGeometry(empty = false) {
+  if (finish.parts) return finish.parts.taxi(empty)
   const m = new Mesher(), side = taxiSide, { front, back } = DOORWAY
   const stations: Station[] = [
     [2.68, 0.76, 0.42, 0.86, 0.92, 0.6], [2.6, 0.86, 0.33, 0.98, 1.06, 0.7], [2.25, 0.92, 0.3, 1.12, 1.24, 0.76], [1.5, 0.94, 0.3, 1.2, 2.02, 0.76], side(1.4), side(0.45), side(front), side(back), side(-0.8), side(-1.8), side(-1.9), side(-2.45),
@@ -230,6 +230,12 @@ export function taxiGeometry() {
   m.box([-1.35, 0.95, -0.94], AXIS, [1.1, 0.03, 0.02], hex(0x9a9ea1), 'fbt')
   for (const z of [-1, 1]) m.box([0.62, 0.98, 0.945 * z], AXIS, [0.2, 0.035, 0.035], BLACK, 'fbt')
   for (const s of [-1, 1]) m.box([2.0, 1.2, 1.05 * s], AXIS, [0.1, 0.28, 0.2], BLACK, 'fblrt', LAYER.gloss)
+  if (!empty) cabin(m)
+  return m.build()
+}
+/** What a taxi shows through its door, by itself. */
+export function cabinGeometry() {
+  const m = new Mesher()
   cabin(m)
   return m.build()
 }

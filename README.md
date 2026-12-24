@@ -24,6 +24,7 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | Bargaining at the stall | `src/life/haggle.ts` |
 | Orders and tips at the coffee cart | `src/life/coffee.ts` |
 | Taxi loop up Long Street and down Loop Street, with seven stops | `src/life/route.ts`, `src/life/taxis.ts` |
+| The ride seen from inside the taxi: the cabin, the driver, the passengers and the glide forward | `src/city/kombi.ts`, `src/life/Kombi.tsx` |
 | Adderley Street: the second loop of traffic, the walks, sellers and customers | `buildPassing` in `src/life/route.ts`, `src/city/walks.ts`, `src/city/Bystanders.tsx` |
 | How passers-by go round poles, trees and stalls | `src/city/weave.ts` |
 | Crossing the road: the green man, people waiting for him, near misses, falls and the clinic | `src/city/robots.ts`, `src/city/kerbs.ts`, `src/player/road.ts`, `src/life/knocks.ts` |
@@ -32,6 +33,8 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | What the 3D scene adds | `src/life/World.tsx`, `src/life/room.ts` |
 | Clothes and furniture: what they cost and do | `src/life/things.ts` |
 | Screens | `src/ui/LifeHud.tsx`, `src/ui/LifePanel.tsx` |
+
+Getting into a taxi starts you on the back seat, and the view glides forward to just behind the driver. The round button (or V) changes to the seat beside the driver, then to the street outside. Drag to look around. The Sea Point taxi has no inside view yet: the screen goes dark for the trip.
 
 Progress is saved in the browser's local storage under `long-street-life`. `tests/life.test.ts` plays 200 simulated weeks per playing style to keep the week fair: bargaining well once a day or working two shifts makes rent, and losing the room is never a dead end.
 

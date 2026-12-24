@@ -8,6 +8,7 @@ import { traffic } from '../city/vehicles'
 import { SKY, WIND } from '../city/daylight'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { HIGH } from '../city/venue'
+import { cab, sit } from '../life/Kombi'
 import { paused, useLife } from '../life/store'
 import { STRIDE, input, lens, player, useGame, view } from '../store'
 import { boundsOf } from './bounds'
@@ -24,8 +25,8 @@ const PHOTO_FOV = 46
 const FILL = 0.55
 
 /** A fixed shot shares the screen with a panel, along the bottom on phones and on the right otherwise, so its middle moves into the free part. */
-function frame(camera: PerspectiveCamera, shot: boolean, width: number, height: number, photo: boolean) {
-  const tall = height > width, fov = photo ? PHOTO_FOV : shot && tall ? 80 : FOV, up = shot && tall ? Math.round(height * 0.18) : 0, left = shot && !tall ? Math.round(width * 0.14) : 0
+function frame(camera: PerspectiveCamera, shot: boolean, width: number, height: number, photo: boolean, inside: boolean) {
+  const tall = height > width, fov = inside ? (tall ? (shot ? 78 : 64) : 56) : photo ? PHOTO_FOV : shot && tall ? 80 : FOV, up = shot && tall ? Math.round(height * 0.18) : 0, left = shot && !tall ? Math.round(width * 0.14) : 0
   if (camera.fov === fov && (camera.view?.enabled ? camera.view.offsetY : 0) === up && (camera.view?.enabled ? camera.view.offsetX : 0) === left && (!shot || camera.view?.fullWidth === width)) return
   camera.fov = fov
   if (shot) camera.setViewOffset(width, height, left, up, width, height)
@@ -116,7 +117,7 @@ export function Player({ city }: { city: City }) {
     dir.set(-Math.sin(input.yaw) * Math.cos(input.pitch), Math.sin(input.pitch), Math.cos(input.yaw) * Math.cos(input.pitch))
     const y = player.y + HEAD + (view.ride ? 1 : 0) + Math.max(0, player.step - PAVEMENT), reach = view.ride ? DISTANCE + 4 : indoors ? DISTANCE - 1.8 : DISTANCE
     // While fares are being counted the panel hides part of the road, so frame it the same way.
-    frame(camera as PerspectiveCamera, !!view.shot || (view.ride && useLife.getState().panel === 'taxi'), size.width, size.height, photo)
+    frame(camera as PerspectiveCamera, !!view.shot || (view.ride && useLife.getState().panel === 'taxi'), size.width, size.height, photo, cab.on)
     if (view.shot) {
       camera.position.set(...view.shot.eye)
       camera.lookAt(...view.shot.look)
@@ -135,7 +136,8 @@ export function Player({ city }: { city: City }) {
     }
     STRIDE.fill.value = 0
     if (!friends) STRIDE.wave.value = false
-    if (bare) {
+    if (cab.on) sit(camera as PerspectiveCamera, dt)
+    else if (bare) {
       // Viewpoint shots are taken from eye level, like a person holding a camera.
       camera.position.set(player.x, y, player.z)
     } else {
@@ -147,8 +149,7 @@ export function Player({ city }: { city: City }) {
       if (city.venue?.holds(camera.position.x, camera.position.z)) camera.position.y = Math.min(camera.position.y, city.venue.floor + HIGH - 1.45)
       camera.position.y = Math.max(camera.position.y, city.ground.heightAt(camera.position.x, camera.position.z) + 0.4)
     }
-    eye.copy(camera.position).sub(dir)
-    camera.lookAt(eye)
+    if (!cab.on) camera.lookAt(eye.copy(camera.position).sub(dir))
 
     labelIn.current -= dt
     if (labelIn.current < 0) {

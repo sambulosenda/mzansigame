@@ -19,6 +19,7 @@ import { seated as countSeated } from './gaatjie'
 import { stopAt } from './places'
 import type { Places } from './places'
 import { boarded, crowd, useLife } from './store'
+import { cab } from './Kombi'
 import { hull } from './taxis'
 
 const SHIRTS = ['#d9483b', '#f0b429', '#2f8f83', '#4a6fb5', '#f3efe6', '#7a4fa3', '#e07a9b', '#3b3f46']
@@ -203,7 +204,7 @@ function Seated({ material }: { material: Material }) {
   useEffect(() => () => kit.shapes.forEach((g) => g.geometry.dispose()), [kit])
   useEffect(() => refs.current.forEach((mesh, i) => { mesh?.setColorAt(0, new Color(SHIRTS[(i * 3 + 1) % 8])) }), [])
   useFrame(() => {
-    const { life, riding } = useLife.getState(), n = life?.trip && riding >= 0 && hull.mesh ? countSeated(life.trip) : 0
+    const { life, riding } = useLife.getState(), n = life?.trip && riding >= 0 && hull.mesh && !cab.on ? countSeated(life.trip) : 0
     refs.current.forEach((mesh, i) => {
       if (!mesh) return
       // The first few people fill the seats nearest the door.
