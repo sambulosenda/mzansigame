@@ -101,7 +101,8 @@ export function FriendsHud({ touch }: { touch: boolean }) {
         </div> : <button className={`${ROUND} bg-sun`} aria-label={`Get in the taxi to ${other}`} onClick={() => taxi('in')}>Get in</button>)}
         {mine && !talking && <button className={`${ROUND} bg-white`} onClick={() => inTaxi('leave')}>Don’t wait for the taxi</button>}
         {by && !mine && !talking && !me?.aboard && !far && <button className={`${ROUND} bg-sun`} onClick={() => (by === 'cart' ? atCart('start') : by === 'stall' ? atStall('start') : inTaxi('join'))}>{by === 'crew' && host ? `Work with ${nameOf(host.nick)}` : WORK[by].button}</button>}
-        <div className="flex flex-wrap justify-end gap-3">
+        {/* One row, even on a narrow phone: Hands.tsx puts its button just above the two rows here. */}
+        <div className="flex justify-end gap-3">
           <button className={`${ROUND} bg-white`} onClick={(e) => { e.currentTarget.blur(); void say(WAVE) }}>Wave{!touch && <Key name="G" />}</button>
           <button className={`${ROUND} bg-sun`} aria-expanded={talking} onClick={(e) => { e.currentTarget.blur(); setTalking(!talking) }}>{talking ? 'Close' : 'Say'}{!touch && <Key name="T" />}</button>
         </div>
