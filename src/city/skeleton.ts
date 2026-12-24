@@ -30,15 +30,15 @@ export function readMotion({ clips: list, data }: MotionFile) {
 }
 
 /** One moment: 16 turns of 4 numbers, then the hips and both ankles. */
-const HIPS = BONES * 4, MOMENT = HIPS + 9
+export const HIPS = BONES * 4, MOMENT = HIPS + 9
 const moment = () => new Float32Array(MOMENT)
 const [now, step, dash, held] = [moment(), moment(), moment(), moment()]
 
-/** Fills `out` with a clip at `at`, from 0 to 1 through it. */
-function sample(out: Float32Array, name: string, at: number) {
+/** Fills `out` with a clip at `at`, from 0 to 1 through it. One that is done `once` stops on its last picture instead of going round. */
+function sample(out: Float32Array, name: string, at: number, once = false) {
   const clip = clips.get(name)
   if (!clip || !numbers) throw new Error(`No such movement: ${name}`)
-  const f = (at - Math.floor(at)) * clip.count, i = Math.floor(f) % clip.count, k = f - Math.floor(f)
+  const f = once ? Math.min(clip.count - 1.001, Math.max(0, at * clip.count)) : (at - Math.floor(at)) * clip.count, i = Math.floor(f) % clip.count, k = f - Math.floor(f)
   const a = clip.from + i * EACH, b = clip.from + ((i + 1) % clip.count) * EACH
   for (let n = 0; n < BONES; n++) {
     const p = a + n * 3, q = b + n * 3, ax = numbers[p] / 32767, ay = numbers[p + 1] / 32767, az = numbers[p + 2] / 32767, bx = numbers[q] / 32767, by = numbers[q + 1] / 32767, bz = numbers[q + 2] / 32767
@@ -55,8 +55,12 @@ function mixTurn(out: Float32Array, o: number, ax: number, ay: number, az: numbe
   out[o] = x * l; out[o + 1] = y * l; out[o + 2] = z * l; out[o + 3] = w * l
 }
 
+/** How somebody is `seconds` into something that is done once, such as getting up. */
+export function momentIn(name: string, seconds: number, out = moment()) { sample(out, name, seconds / clips.get(name)!.seconds, true); return out }
+export const lasts = (name: string) => clips.get(name)!.seconds
+
 /** Moves `a` towards `b` by `k`. */
-function towards(a: Float32Array, b: Float32Array, k: number) {
+export function towards(a: Float32Array, b: Float32Array, k: number) {
   for (let o = 0; o < HIPS; o += 4) mixTurn(a, o, a[o], a[o + 1], a[o + 2], a[o + 3], b[o], b[o + 1], b[o + 2], b[o + 3], k)
   for (let o = HIPS; o < MOMENT; o++) a[o] += (b[o] - a[o]) * k
 }
@@ -99,6 +103,14 @@ export type Doing = {
   sink?: number
   /** Radians the head is turned to the right. */
   look?: number
+  /** Something done once from start to end, such as getting up: how many seconds in, and how much of it shows. `arms` leaves the legs to walk. */
+  act?: { name: string; at: number; much: number; arms?: boolean } | null
+  /** Where a fall has thrown every limb, and how much of that shows. */
+  limp?: Float32Array | null; slack?: number
+  /** Radians the whole body leans forwards and to the right, from the ankles. */
+  lean?: number; bank?: number
+  /** Metres the ground under the left and the right foot is higher than under the middle. */
+  left?: number; under?: number
 }
 export const WALKS = 6
 
@@ -134,7 +146,7 @@ export const running = (speed: number) => { const k = Math.min(1, Math.max(0, (s
 export const POSED = BONES * 12
 
 /** Works out where every bone is and writes it to `out`. A point p of the resting body goes to `row · (p, 1)`. */
-export function pose(out: Float32Array, { rest, time, was, fade = 1, walk, phase, swing, speed, arms, much = 0, right, sink = 0, look = 0 }: Doing) {
+export function pose(out: Float32Array, { rest, time, was, fade = 1, walk, phase, swing, speed, arms, much = 0, right, sink = 0, look = 0, act, limp, slack = 0, lean = 0, bank = 0, left = 0, under = 0 }: Doing) {
   const clip = clips.get(rest), go = Math.min(1, Math.max(0, swing))
   if (go < 0.999 || !clip) sample(now, rest, clip ? time / clip.seconds : 0)
   if (was && fade < 1 && go < 0.999) { sample(held, was, time / clips.get(was)!.seconds); towards(now, held, 1 - fade * fade * (3 - 2 * fade)) }
@@ -148,6 +160,10 @@ export function pose(out: Float32Array, { rest, time, was, fade = 1, walk, phase
       if (run < 0.999) towards(step, dash, run); else step.set(dash)
     }
     if (go < 0.999) towards(now, step, go); else now.set(step)
+  }
+  if (act && act.much > 0.001) {
+    sample(held, act.name, act.at / clips.get(act.name)!.seconds, true)
+    if (act.arms) takeArms(now, held, LEFT_ARM, RIGHT_ARM + 2, act.much); else towards(now, held, act.much)
   }
   if (arms && much > 0.001) {
     sample(held, arms, time / clips.get(arms)!.seconds)
@@ -167,6 +183,22 @@ export function pose(out: Float32Array, { rest, time, was, fade = 1, walk, phase
       now.set(Q, o)
     }
   }
+
+  if (lean || bank) {
+    // The feet stay where they are, and everything above tips over them.
+    for (let b = 0; b < LEFT_LEG; b++) {
+      const o = b * 4, k = b === HEAD ? 0.3 : 0.5, z = Math.sin(-lean * k), x = Math.sin(bank * k)
+      times(x, 0, z, Math.sqrt(1 - x * x - z * z), now[o], now[o + 1], now[o + 2], now[o + 3])
+      now.set(Q, o)
+    }
+    now[HIPS] += lean * 0.55; now[HIPS + 2] += bank * 0.55; now[HIPS + 1] -= (lean * lean + bank * bank) * 0.25
+  }
+  if (left || under) {
+    // One foot up on the kerb: the hips stay between the two, and lower to let the bottom one reach.
+    now[HIPS + 1] += (left + under) * 0.5
+    now[HIPS + 4] += left; now[HIPS + 7] += under
+  }
+  if (limp && slack > 0.001) towards(now, limp, slack)
 
   at[0] = now[HIPS]; at[1] = now[HIPS + 1]; at[2] = now[HIPS + 2]
   rows(now, 0)

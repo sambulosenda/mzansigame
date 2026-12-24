@@ -240,6 +240,18 @@ def loop(name, start, end, least, sit=None, hands=False, down=4):
     return dict(clip=level(c, down), stride=0, seconds=n / RATE)
 
 
+def once(name, start, end, quick=1.0, yaw=None):
+    """Something done once from start to end, such as getting up. It ends facing forwards over the middle, or with `yaw` turned by that much."""
+    t = Take(name)
+    n = round((end - start) / quick * RATE) + 1
+    c = t.cut(start + np.arange(n) / RATE * quick)
+    c = c.faced(heading(matrix(c.q[-1:, [0, CHEST]])) if yaw is None else yaw, c.ankle[-1].mean(0) * [1, 0, 1])
+    # Nobody's feet end in the air.
+    c.ankle[..., 1] += np.linspace(0, 1, n)[:, None] * (0.1 - c.ankle[-1, :, 1])
+    print(f'{name:8} once, {n / RATE:.2f} s')
+    return dict(clip=c, stride=0, seconds=n / RATE)
+
+
 def arms_of(body, other, much=1.0, head=0.0):
     """`body` with the arms of another clip, held the same way against the chest."""
     n = len(body['clip'])
@@ -309,6 +321,8 @@ CLIPS = {
     'pay': loop('80_06', 1.5, 7, 4), 'serve': loop('80_31', 1.6, 11.5, 8, down=12), 'stir': loop('80_16', 1.8, 9.4, 5, down=16), 'drum': loop('79_18', 1.2, 5.6, 2, down=14),
     'wave': loop('111_37', 0.1, 2.4, 0.8, hands=True), 'carry': loop('111_36', 1, 11, 1.2, hands=True),
     'sit': sit, 'ride': loop('113_15', 2.7, 4.6, 1.5, sit=SEAT), 'eat': over_table(arms_of(sit, eat, 1, 0.5)), 'chat': over_table(dict(sit, clip=Clip(sit['clip'].q.copy(), sit['clip'].hip, sit['clip'].ankle))),
+    # Getting up from the front and from the back, picking something up and throwing it.
+    'upfront': once('140_01', 1.8, 4.7, 1.35), 'upback': once('140_09', 1.0, 4.7, 1.6), 'pickup': once('137_27', 5.2, 6.8, 1.3, np.radians(-50)), 'throw': once('113_24', 2.0, 3.5, 1.25, 0),
 }
 
 if __name__ == '__main__':
