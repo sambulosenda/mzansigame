@@ -33,7 +33,7 @@ const CLOSE = 0.56, SORRY = ['Haibo! Watch where you’re going!', 'Eish, slow d
 
 /** A fixed shot shares the screen with a panel, along the bottom on phones and on the right otherwise, so its middle moves into the free part. */
 function frame(camera: PerspectiveCamera, shot: boolean, width: number, height: number, photo: boolean, inside: boolean) {
-  const tall = height > width, fov = inside ? (tall ? (shot ? 78 : 64) : 56) : photo ? PHOTO_FOV : shot && tall ? 80 : FOV, up = shot && tall ? Math.round(height * 0.18) : 0, left = shot && !tall ? Math.round(width * 0.14) : 0
+  const tall = height > width, fov = inside ? (tall ? (shot ? 78 : 64) : 56) : photo ? PHOTO_FOV : shot && tall ? 80 : FOV, up = shot && tall ? Math.round(height * 0.18) : 0, left = shot && !tall ? Math.round(width * (height < 500 ? 0.26 : 0.14)) : 0
   if (camera.fov === fov && (camera.view?.enabled ? camera.view.offsetY : 0) === up && (camera.view?.enabled ? camera.view.offsetX : 0) === left && (!shot || camera.view?.fullWidth === width)) return
   camera.fov = fov
   if (shot) camera.setViewOffset(width, height, left, up, width, height)
@@ -152,6 +152,8 @@ export function Player({ city }: { city: City }) {
     if (view.shot) {
       camera.position.set(...view.shot.eye)
       camera.lookAt(...view.shot.look)
+      // Enough light to see your own face by while dressing.
+      STRIDE.fill.value = view.stand ? FILL / SKY.exposure.value : 0
       return
     }
     if (photo) {

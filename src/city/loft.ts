@@ -6,7 +6,7 @@ import type { Rgb, V3 } from './mesher'
 import { dress } from './people'
 import type { Worn } from './people'
 import { TONES } from '../life/things'
-import type { Cut, Dressed } from '../life/things'
+import type { Cut, Dressed, Shape } from '../life/things'
 import { LAYER } from './surfaces'
 import { finish } from './finish'
 
@@ -288,7 +288,6 @@ export function taxiDoorGeometry() {
   return m.build()
 }
 
-type Shape = 'man' | 'woman'
 type Face = 'A' | 'B' | 'C' | 'D'
 type Look = { shape: Shape; /** Face C is an older person. */ face: Face; skin: number; hair: string; grey?: boolean; top: Cut['style'] | 'sweater'; legs: 'long' | 'shorts' | 'skirt'; hat?: Cut; bag?: number; shoes?: number }
 
@@ -307,11 +306,8 @@ export type PersonKind = keyof typeof LOOKS | 'player'
 /** Everyone who can be met in the street. */
 export const WALKERS = Object.keys(LOOKS) as (keyof typeof LOOKS)[]
 
-/** What the player looks like: a face and hair to go with each skin tone. */
-const MINE: Record<Shape, { face: Face; hair: string }[]> = {
-  man: [{ face: 'A', hair: 'fade' }, { face: 'A', hair: 'locs' }, { face: 'B', hair: 'coils' }, { face: 'D', hair: 'short02' }],
-  woman: [{ face: 'A', hair: 'cornrows' }, { face: 'A', hair: 'braids' }, { face: 'B', hair: 'afro' }, { face: 'D', hair: 'long01' }],
-}
+/** The player's face, by skin tone. */
+const MINE: Face[] = ['A', 'A', 'B', 'D']
 
 function skirt(m: Mesher, colour: Rgb, layer: number) {
   const rows: [number, number, number, number][] = [[0.47, 0.015, 0.2, 0.225], [0.48, 0.015, 0.199, 0.224], [0.66, 0.0, 0.175, 0.21], [0.82, -0.01, 0.152, 0.196], [0.94, 0.0, 0.122, 0.166], [1.0, 0.008, 0.1, 0.14]], round = 54
@@ -327,15 +323,15 @@ const HAIR: Record<string, number> = { fade: LAYER.coils, coils: LAYER.coils, af
 /** A walker facing +x, about 1.76 m tall. `far` gives the light copy for people a street away. */
 export function personGeometry(kind: PersonKind, bag = true, wear?: Dressed, far = false, sitting = false) {
   const m = new Mesher(), look: Look = kind === 'player' ? { shape: 'man', face: 'A', skin: 1, hair: 'coils', top: 'tee', legs: 'long' } : LOOKS[kind]
-  const shape = wear?.shape ?? look.shape, own = wear && MINE[shape][wear.skin], face = own?.face ?? look.face
+  const shape = wear?.shape ?? look.shape, face = wear ? MINE[wear.skin] : look.face
   const skin = hex(TONES[wear?.skin ?? look.skin]), top = wear?.top.style ?? look.top, legs = wear?.legs.style ?? look.legs, shirt: Rgb = wear ? hex(wear.top.colour) : WHITE, trousers = wear ? hex(wear.legs.colour) : BLACK
   const hat = wear ? wear.hat : look.hat, covered = hat && hat.style !== 'none', { skin: SKIN } = LAYER
   // What the player bought is always the same cloth. Everyone else brings their own.
-  const cloth = (style: Cut['style'], any: number) => (wear ? CLOTH[style] ?? LAYER.cotton : any)
-  const denim = !wear || wear.legs.colour === 0xa58a61 ? LAYER.canvas : LAYER.denim, below = wear ? denim : LAYER.anyTrousers
-  let hair = own?.hair ?? look.hair
+  const cloth = (style: Cut['style'], any: number, cut?: Cut) => (wear ? (cut?.plain ? LAYER.cotton : CLOTH[style] ?? LAYER.cotton) : any)
+  const denim = !wear || wear.legs.plain || wear.legs.colour === 0xa58a61 ? LAYER.canvas : LAYER.denim, below = wear ? denim : LAYER.anyTrousers
+  let hair = wear?.hair ?? look.hair
   // Big hair is cut close or tied down under a hat.
-  if (covered) hair = hat.style === 'doek' ? 'none' : shape === 'man' ? 'fade' : 'under'
+  if (covered && hair !== 'none' && hair !== 'fade') hair = hat.style === 'doek' ? 'none' : shape === 'man' ? 'fade' : 'under'
   const worn: Worn[] = [], put = (piece: string, colour: Rgb, layer?: number) => { worn.push({ piece: `${shape}.${piece}`, colour, layer }) }
   put(`head${face}`, skin, SKIN); put(`neck${face}`, skin, SKIN); put(`eyes${face}`, hex(0xe9e4dc), LAYER.eye); put('hands', skin, SKIN)
   if (hair !== 'none') put(hair, look.grey && !wear ? hex(0x6d6964) : hex(HAIR[hair] ? 0x231c18 : 0x1f1712), HAIR[hair] ?? LAYER.hair)
@@ -343,10 +339,10 @@ export function personGeometry(kind: PersonKind, bag = true, wear?: Dressed, far
   if (covered) put(hat.style, hex(hat.colour), hat.style === 'doek' ? cloth('doek', LAYER.anyDoek) : CLOTH[hat.style])
   if (top === 'jacket') { put('jacket', shirt, cloth('jacket', LAYER.anyJacket)); put('vest', hex(wear?.top.print?.[0] ?? 0xe9e4d8), wear ? LAYER.cotton : LAYER.anyVest) }
   else if (top === 'hoodie' || top === 'sweater') put('sweater', shirt, wear ? LAYER.fleece : LAYER.anyKnit)
-  else if (top === 'shirt') put('shirt', shirt, cloth('shirt', LAYER.anyShirt))
+  else if (top === 'shirt') put('shirt', shirt, cloth('shirt', LAYER.anyShirt, wear?.top))
   else { put('tee', shirt, cloth(top, LAYER.anyTee)); put('arms', skin, SKIN); worn[worn.length - 1].tuck = sitting }
   if (legs === 'long') { put('jeans', trousers, below); put('ankles', hex(0x8d8a84), LAYER.cotton) }
-  else { put('legs', skin, SKIN); if (legs === 'shorts') put('shorts', trousers, wear ? LAYER.canvas : LAYER.anyTrousers); else skirt(m, trousers, cloth('skirt', LAYER.anySkirt)) }
+  else { put('legs', skin, SKIN); if (legs === 'shorts') put('shorts', trousers, wear ? LAYER.canvas : LAYER.anyTrousers); else skirt(m, trousers, cloth('skirt', LAYER.anySkirt, wear?.legs)) }
   put('shoes', hex(wear?.shoes.colour ?? look.shoes ?? 0x2e2925))
   const still: [number, number] = [0, 0]
   if (top === 'hoodie') tube(m, [[-0.1, 1.4, 0, 0.02, 0.05], [-0.115, 1.44, 0, 0.05, 0.1], [-0.095, 1.5, 0, 0.066, 0.115], [-0.07, 1.55, 0, 0.05, 0.095], [-0.06, 1.57, 0, 0.02, 0.05]], shirt, LAYER.fleece, 18, still)

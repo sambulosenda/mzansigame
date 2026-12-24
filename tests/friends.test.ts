@@ -51,7 +51,7 @@ it('stops anyone moving faster than a person can run, or leaving the map', () =>
 
 it('takes nothing from a player that is not on the lists', () => {
   const odd = readAsk({ nick: [99, 'x'], outfit: { top: '<img>', legs: 'shorts' }, self: { shape: 'dragon', skin: 77 } } as never)
-  expect(odd).toEqual({ nick: [0, 0], outfit: { top: 'tee', legs: 'shorts', shoes: 'sneakers', hat: 'none' }, self: { shape: 'man', skin: 1 } })
+  expect(odd).toEqual({ nick: [0, 0], outfit: { top: 'tee', legs: 'shorts', shoes: 'sneakers', hat: 'none' }, self: { shape: 'man', skin: 1, hair: 'locs' } })
   expect(readAsk(undefined).nick).toEqual([0, 0])
   const s = open()
   s.enter({})

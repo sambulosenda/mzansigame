@@ -2,9 +2,8 @@
 import { Client } from '@colyseus/sdk'
 import type { Room } from '@colyseus/sdk'
 import { stopAt } from '../life/places'
-import { alight, boarded, calledText, changeText, crowd, haggleText, leave as leaveLife, move, say as note, shoutFor, stopText, useLife, world } from '../life/store'
+import { alight, boarded, calledText, changeText, crowd, haggleText, leave as leaveLife, lookOf, move, say as note, shoutFor, stopText, useLife, world } from '../life/store'
 import { answer } from '../life/coffee'
-import { FIRST_OUTFIT, FIRST_SELF } from '../life/things'
 import { STRIDE, daytime, input, player, useGame, view } from '../store'
 import { createMotion } from './motion'
 import { createBodies } from './bodies'
@@ -24,7 +23,7 @@ export async function join(code: string, nick: Nick) {
   if (get().phase === 'joining' || room) return
   if (!CODE.test(code)) return set({ error: WORDS[4105] })
   set({ phase: 'joining', code, error: '', people: [], said: {} })
-  const { saved } = useLife.getState(), ask: JoinAsk = { version: VERSION, code, nick, outfit: saved?.life.outfit ?? FIRST_OUTFIT, self: saved?.life.self ?? FIRST_SELF }
+  const { outfit, self } = lookOf(), ask: JoinAsk = { version: VERSION, code, nick, outfit, self }
   try {
     room = await new Client(SERVER).joinOrCreate(ROOM, ask)
   } catch (e) {

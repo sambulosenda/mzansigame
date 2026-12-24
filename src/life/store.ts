@@ -10,8 +10,8 @@ import type { Cup } from './coffee'
 import { changeFor, tripPay } from './gaatjie'
 import type { Change, Trip } from './gaatjie'
 import type { Answer } from './haggle'
-import { thing } from './things'
-import type { RoomSlot, Self } from './things'
+import { FIRST_OUTFIT, FIRST_SELF, changed, thing, tidy } from './things'
+import type { Look, RoomSlot, Self } from './things'
 import { stopAt } from './places'
 import type { SpotId } from './places'
 import * as rules from './rules'
@@ -32,6 +32,17 @@ function readSave(): Save | null {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null'), life = rules.readLife(JSON.stringify(raw?.life ?? null))
     return life && { life, at: Array.isArray(raw.at) && raw.at.length === 2 && raw.at.every(Number.isFinite) ? raw.at : [0, 0], ...(raw.area === 'seapoint' ? { area: raw.area } : {}) }
+  } catch { return null }
+}
+
+/** The character made in this browser, for before there is a week to keep it in, and for playing with friends without one. */
+const ME = 'long-street-me'
+function readMe(): Look | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ME) ?? 'null')
+    if (!raw?.self) return null
+    const { self, outfit } = tidy([], raw.outfit, raw.self, null)
+    return { self, outfit }
   } catch { return null }
 }
 
@@ -62,6 +73,9 @@ type State = {
   /** The taxi round being worked with friends, and who else is in it. A round worked alone is part of the life. */
   joint: { trip: Trip; mates: Person[] } | null
   saved: Save | null
+  /** The character made here, if any, and the one being made now. */
+  me: Look | null
+  making: Look | null
   /** False when the browser refuses to store anything. */
   canSave: boolean
   /** The week was opened in another tab, so this one stopped. */
@@ -107,9 +121,15 @@ type State = {
 }
 
 export const useLife = create<State>(() => ({
-  ready: false, area: 'town', journey: null, far: null, life: null, joint: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, won: null,
+  ready: false, area: 'town', journey: null, far: null, life: null, joint: null, saved: readSave(), me: readMe(), making: null, canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, won: null,
 }))
 const get = useLife.getState, set = useLife.setState
+
+const FIRST_LOOK: Look = { self: FIRST_SELF, outfit: FIRST_OUTFIT }
+/** How the player looks now. A week keeps its own look, because clothes are bought in it. */
+export const lookOf = (s = get()): Look => s.making ?? s.life ?? s.saved?.life ?? s.me ?? FIRST_LOOK
+/** This browser has a character already. */
+export const known = (s = get()) => !!(s.saved ?? s.me)
 
 let ids = 0
 /** Shows a message, and forgets it once it has faded, so it can't come back when the screen is redrawn. */
@@ -259,6 +279,21 @@ export function skipRide() {
   else if (leg === 'on') getOff()
 }
 
+/** Opens the character screen. It is in the player's room, which is on Long Street. */
+export const make = (look: Look) => move('town', 'Long Street', () => set({ making: look }))
+/** Keeps the character. A saved week gets the new look too, unless it is about to be replaced. */
+export function made(look: Look, fresh: boolean) {
+  try { localStorage.setItem(ME, JSON.stringify(look)) } catch { /* It lasts until the page closes. */ }
+  set({ me: look, making: null })
+  if (fresh || !get().saved) return
+  try {
+    // Read again, and still signed by the tab that wrote it, so a week being played in another tab isn't disturbed.
+    const by = owner(), saved = readSave() ?? get().saved!, record = { ...saved, life: { ...saved.life, ...look } }
+    set({ saved: record })
+    localStorage.setItem(KEY, JSON.stringify({ ...record, by }))
+  } catch { set({ canSave: false }) }
+}
+
 export function begin(fresh: boolean) {
   const { saved } = get(), area = (!fresh && saved?.area) || 'town'
   // A week saved by the sea carries on there. If that can't be loaded, it carries on from the taxi stop in town.
@@ -272,7 +307,7 @@ export function begin(fresh: boolean) {
   mine = false
   set({ elsewhere: false })
   if (fresh || !saved) {
-    set({ life: rules.newLife(Date.now()) })
+    set({ life: { ...rules.newLife(Date.now()), ...(get().me ?? FIRST_LOOK) } })
     world.arrive()
     say(`Your room is up the road. The rent, ${rules.rand(rules.RENT)}, is due on Sunday night.`)
   } else {
@@ -587,7 +622,7 @@ export function buyThing(id: string) {
   say(thing(id)!.kind === 'clothes' ? 'It suits you. You’re wearing it now.' : id.startsWith('art') ? 'Sold! It’s hanging over your bed.' : 'Sold. It’s waiting in your room.')
 }
 export const putAway = (id: string) => { const { life } = get(); if (life) apply(rules.putAway(life, id)) }
-export const setSelf = (self: Partial<Self>) => { const { life } = get(); if (life) apply({ ...life, self: { ...life.self, ...self } }) }
+export const setSelf = (self: Partial<Self>) => { const { life } = get(); if (life) apply({ ...life, self: changed(life.self, self) }) }
 export function cook(meal: Meal) {
   const { life } = get()
   if (life && rules.canMake(life, meal)) buy(meal)

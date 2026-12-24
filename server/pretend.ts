@@ -11,7 +11,7 @@ import { PHRASES, ROOM, VERSION, WAVE, newCode, packMe, unpack } from '../src/fr
 import type { Company, Put, RoundNews, Sold, Welcome } from '../src/friends/protocol'
 import { changeFor } from '../src/life/gaatjie'
 import { findPlaces } from '../src/life/places'
-import { THINGS } from '../src/life/things'
+import { HAIR, THINGS } from '../src/life/things'
 
 const [code = newCode(), many = '7', seconds = '60'] = process.argv.slice(2)
 const read = (name: string) => JSON.parse(readFileSync(fileURLToPath(new URL(`../public/city/${name}.json`, import.meta.url)), 'utf8'))
@@ -22,7 +22,8 @@ const wear = (slot: string) => pick(THINGS.filter((t) => t.slot === slot)).id
 const tally = { frames: 0, bytes: 0, sentBack: 0, said: 0, dropped: 0, returned: 0, ended: 0, driven: 0, rounds: 0, shifts: 0, latest: 0 }
 
 async function pretend(i: number) {
-  const ask = { version: VERSION, code, nick: [(i * 5) % 12, (i * 7 + 2) % 12], outfit: { top: wear('top'), legs: wear('legs'), shoes: wear('shoes'), hat: wear('hat') }, self: { shape: pick(['man', 'woman']), skin: i % 4 } }
+  const shape = pick(['man', 'woman'] as const)
+  const ask = { version: VERSION, code, nick: [(i * 5) % 12, (i * 7 + 2) % 12], outfit: { top: wear('top'), legs: wear('legs'), shoes: wear('shoes'), hat: wear('hat') }, self: { shape, skin: i % 4, hair: pick(HAIR[shape]).id } }
   const room = await new Client(process.env.SERVER ?? 'http://localhost:2567').joinOrCreate(ROOM, ask)
   Object.assign(room.reconnection, { minUptime: 0, maxEnqueuedMessages: 0 })
   let me: { x: number; z: number; facing: number } | null = null, area = 0, d = 0, off = 0, way = i % 2 ? 1 : -1, last = 0

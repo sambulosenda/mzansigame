@@ -510,14 +510,14 @@ export function Pointer({ city, find }: { city: City; find: () => Spot | null })
 const POSTS = [0.15, 0.82, -0.52, 1.45, -1.2]
 /** Fixed camera positions for the room, the clothes shop and the stall. */
 function Camera({ city, places, material }: { city: City; places: Places; material: Material }) {
-  const panel = useLife((s) => s.panel), focus = useLife((s) => s.focus)
+  const panel = useLife((s) => s.panel), focus = useLife((s) => s.focus), making = useLife((s) => !!s.making)
   const gl = useThree((s) => s.gl), phone = useThree((s) => s.size.height > s.size.width)
   const decor = useLife((s) => s.life?.decor) ?? FIRST_DECOR, trying = useLife((s) => s.trying)
-  const atHome = inRoom(panel), atWork = panel === 'stall', dressing = panel === 'wardrobe', atShop = panel === 'clothes'
+  const atHome = inRoom(panel) || making, atWork = panel === 'stall', dressing = panel === 'wardrobe' || making, atShop = panel === 'clothes'
   // Only built while someone is in it.
   const room = useMemo(() => (atHome ? buildRoom(city, places.spot('home').at, furnished(decor, trying)) : null), [atHome, city, places, decor, trying])
   useEffect(() => { gl.shadowMap.needsUpdate = true; return () => room?.geometry.dispose() }, [room, gl])
-  const aim = useRef<[number, number, number] | null>(null)
+  const aim = useRef<[number, number, number] | null>(null), front = useRef(0)
   if (room) aim.current = dressing ? room[phone ? 'tall' : 'stand'].look : panel === 'cooker' ? room.spots.cooker : (panel === 'decor' || panel === 'furniture') && focus ? room.spots[focus] : room.look
   const now = useRef(room)
   now.current = room
@@ -525,6 +525,9 @@ function Camera({ city, places, material }: { city: City; places: Places; materi
   useFrame((_, raw) => {
     if (!atHome || !view.shot || !aim.current) return
     const k = 1 - Math.exp(-Math.min(raw, 0.1) * 6)
+    // Dragging turns the player round, to see their hair and clothes from behind.
+    const stand = now.current?.[phone ? 'tall' : 'stand']
+    if (view.stand && stand) { const a = input.yaw - front.current, [x, z] = stand.face; view.stand.face = [x * Math.cos(a) - z * Math.sin(a), x * Math.sin(a) + z * Math.cos(a)] }
     view.shot.look.forEach((v, i) => { view.shot!.look[i] = v + (aim.current![i] - v) * k })
   }, -1.2)
   useEffect(() => {
@@ -532,9 +535,12 @@ function Camera({ city, places, material }: { city: City; places: Places; materi
     if (atHome && r) {
       useGame.getState().set({ hidden: !dressing })
       const stand = r[phone ? 'tall' : 'stand']
-      view.shot = dressing ? { eye: stand.eye, look: [...stand.look] } : { eye: r.eye, look: [...(aim.current ?? r.look)] }
+      // A phone has room for a closer look while choosing a face and hair.
+      const near = making && phone ? 0.22 : 0, eye = stand.eye.map((v, i) => v + (stand.look[i] - v) * near) as typeof stand.eye
+      view.shot = dressing ? { eye, look: [...stand.look] } : { eye: r.eye, look: [...(aim.current ?? r.look)] }
       view.stand = dressing ? { at: stand.at, face: stand.face } : null
       view.lamp = r.lamp
+      front.current = input.yaw
     } else if (atWork) {
       const { work } = places, y = city.ground.heightAt(...work.at(0, 0)), eye = work.at(2.5, 3.5), look = work.at(-0.1, 0.55)
       world.put(freePost(POSTS.map((s) => work.at(s, -0.5))), work.out, true)
@@ -554,7 +560,7 @@ function Camera({ city, places, material }: { city: City; places: Places; materi
       useGame.getState().set({ hidden: useLife.getState().riding >= 0 })
       gl.shadowMap.needsUpdate = true
     }
-  }, [atHome, dressing, atWork, atShop, phone, places, city, gl])
+  }, [atHome, dressing, making, atWork, atShop, phone, places, city, gl])
   const hung = furnished(decor, trying).print
   return room && <><mesh geometry={room.geometry} material={material} castShadow receiveShadow />{isPicture(hung) && <Hung id={hung} at={room.frame} />}</>
 }

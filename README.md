@@ -34,7 +34,8 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | Three small tasks a day, and First Thursdays on Church Street | `src/life/tasks.ts`, `src/life/nights.ts`, `src/life/FirstThursday.tsx` |
 | Room, stall, café and stops on the map | `src/life/places.ts` |
 | What the 3D scene adds | `src/life/World.tsx`, `src/life/room.ts` |
-| Clothes and furniture: what they cost and do | `src/life/things.ts` |
+| Clothes and furniture: what they cost and do; haircuts, skin tones and starting outfits | `src/life/things.ts` |
+| Creating a character before the first week or before joining friends | `src/ui/Creator.tsx`, `make` and `made` in `src/life/store.ts` |
 | Screens | `src/ui/LifeHud.tsx`, `src/ui/LifePanel.tsx` |
 
 Getting into a taxi starts you on the back seat, and the view glides forward to just behind the driver. The round button (or V) changes to the seat beside the driver, then to the street outside. Drag to look around. The Sea Point taxi stands at its sign. It drives off with you in it, the screen goes dark while the other place loads, and you drive the last stretch to the sign there. Either part can be skipped. Friends who ride together sit in the same taxi, and your seat is further back so you can see them.

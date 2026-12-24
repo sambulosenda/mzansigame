@@ -6,10 +6,11 @@ import { shareOf, tripOver, tripPay } from '../life/gaatjie'
 import type { Trip } from '../life/gaatjie'
 import { DAYS, DORM, MENUS, RENT, canMake, canSleep, clock, has, napGain, rand, shiftOver, shiftPay } from '../life/rules'
 import type { Meal, Shift } from '../life/rules'
-import { THINGS, TONES, canPutAway, lift, thing } from '../life/things'
+import { THINGS, canPutAway, lift, thing } from '../life/things'
 import type { Piece, Thing } from '../life/things'
 import { bed, buyThing, callOut, cook, look, open, putAway, setSelf, closePanel, doneReading, finishShift, finishTrip, handBack, nap, order, phone, pullOff, rent, serve, shop, useLife } from '../life/store'
 import { Cart } from './Cart'
+import { BodyChoices } from './Creator'
 import { RoundDone, Working } from './Fares'
 import { Selling, StallDone } from './Selling'
 import { BUTTON } from './LifeHud'
@@ -149,12 +150,7 @@ function Things({ title, kind, shop = false }: { title: string; kind: Thing['kin
   return (
     <Sheet title={title} close={closePanel} closeLabel={shop ? 'Leave' : 'Back'} low>
       <p className="mt-1 text-sm text-slate-600">{shop ? (kind === 'clothes' ? 'Tap something to try it on.' : 'Tap something to see it in your room.') : kind === 'clothes' ? 'Tap to change. You can buy more at Langstraat Vintage.' : 'Tap to put something out or away. You can buy more at Second Time Around.'}</p>
-      {!shop && kind === 'clothes' && (
-        <div className="mt-3 flex items-center gap-1.5" role="group" aria-label="Your body">
-          {(['man', 'woman'] as const).map((shape) => <button key={shape} aria-pressed={life.self.shape === shape} className={`h-11 rounded-full px-4 font-bold ${life.self.shape === shape ? 'bg-ink text-white' : 'bg-slate-200'}`} onClick={() => setSelf({ shape })}>{shape === 'man' ? 'Man' : 'Woman'}</button>)}
-          {TONES.map((tone, skin) => <button key={tone} aria-label={`Skin tone ${skin + 1} of ${TONES.length}`} aria-pressed={life.self.skin === skin} className={`size-11 min-w-0 rounded-full border-4 ${life.self.skin === skin ? 'border-ink' : 'border-white'}`} style={{ background: swatch(tone) }} onClick={() => setSelf({ skin })} />)}
-        </div>
-      )}
+      {!shop && kind === 'clothes' && <BodyChoices self={life.self} change={setSelf} />}
       {slots.map((slot) => (
         <section key={slot} aria-label={SLOTS[slot]}>
           <h3 className="mt-3 text-sm font-bold text-slate-600">{SLOTS[slot]}</h3>

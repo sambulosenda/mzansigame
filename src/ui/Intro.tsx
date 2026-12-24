@@ -1,17 +1,26 @@
 import { useState } from 'react'
 import { DAYS, rand } from '../life/rules'
-import { begin, useLife } from '../life/store'
+import { begin, known, lookOf, make, useLife } from '../life/store'
+import { anyLook } from '../life/things'
 import { SERVER, invited, useFriends } from '../friends/shared'
 import { useGame } from '../store'
-import { FriendsStart } from './FriendsStart'
+import { nameOf } from '../friends/protocol'
+import { readNick } from '../friends/shared'
+import { Creator } from './Creator'
+import { FriendsStart, useJoin } from './FriendsStart'
 
 export function Intro({ ready: loaded, progress, error, retry }: { ready: boolean; progress: number; error: string; retry: () => void }) {
   const touch = matchMedia('(pointer: coarse)').matches
   const ready = useLife((s) => s.ready) && loaded
   const saved = useLife((s) => s.saved), canSave = useLife((s) => s.canSave), elsewhere = useLife((s) => s.elsewhere)
   const [sure, setSure] = useState(false), [friends, setFriends] = useState(() => !!invited() || !!useFriends.getState().error)
+  const making = useLife((s) => s.making), have = useLife(known), nick = have ? readNick() : null, joining = useJoin()
+  // What the character screen was opened for: a new week, going straight to friends, or only a change of look.
+  const [aim, setAim] = useState<'week' | 'join' | 'change'>('week')
+  const create = (to: typeof aim) => { setAim(to); make(have ? lookOf() : anyLook()) }
   const main = 'mt-6 h-14 w-fit rounded-full bg-sun px-10 text-lg font-bold text-ink disabled:opacity-60'
   const other = 'h-12 rounded-full bg-white/20 px-6 font-semibold text-white'
+  if (making) return <Creator look={making} fresh={aim === 'week'} button={aim === 'week' ? 'Start your week' : aim === 'change' ? 'Done' : joining.link ? 'Join them' : 'Open a street'} done={(name) => { if (aim === 'week') begin(true); else if (aim === 'join') void joining.go(name) }} />
   return (
     <div className="absolute inset-0 z-40 flex flex-col justify-end bg-gradient-to-t from-ink/90 via-ink/45 to-transparent p-6 pb-10 text-white sm:p-12">
       <h1 className="text-5xl leading-none font-extrabold tracking-tight sm:text-7xl">Long Street</h1>
@@ -23,18 +32,18 @@ export function Intro({ ready: loaded, progress, error, retry }: { ready: boolea
         </div>
       ) : !ready ? (
         <button className={main} disabled>{progress < 1 ? `Loading ${Math.round(progress * 100)}%` : 'Building the street…'}</button>
-      ) : SERVER && friends ? <FriendsStart back={() => setFriends(false)} /> : sure ? (
+      ) : SERVER && friends ? <FriendsStart joining={joining} have={have} create={() => create(have ? 'change' : 'join')} back={() => setFriends(false)} /> : sure ? (
         <div className="mt-6">
-          <p className="font-semibold">Starting again deletes your saved week.</p>
+          <p className="font-semibold">Starting again replaces your saved week.</p>
           <div className="mt-3 flex flex-wrap gap-3">
             <button className={other} onClick={() => setSure(false)}>Keep it</button>
-            <button className={other} onClick={() => begin(true)}>Delete and start again</button>
+            <button className={other} onClick={() => { setSure(false); create('week') }}>Start again</button>
           </div>
         </div>
       ) : (
         <>
-          <button className={main} onClick={() => begin(!saved)}>{saved ? 'Continue' : 'Start your week'}</button>
-          {saved && <p className="mt-2 text-white/85">Week {saved.life.week}, {DAYS[saved.life.day - 1]}, {rand(saved.life.cash)}</p>}
+          <button className={main} onClick={() => (saved ? begin(false) : create('week'))}>{saved ? 'Continue' : 'Create your character'}</button>
+          {saved && <p className="mt-2 text-white/85">{nick && `${nameOf(nick)}. `}Week {saved.life.week}, {DAYS[saved.life.day - 1]}, {rand(saved.life.cash)}</p>}
           {saved && !canSave && <p className="mt-1 text-white/85">This browser won’t save your progress. Keep this page open to carry on.</p>}
           {elsewhere && <p className="mt-1 text-white/85">You opened your week in another tab, so it stopped here.</p>}
           <div className="mt-4 flex flex-wrap gap-3">
