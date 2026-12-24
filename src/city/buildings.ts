@@ -8,7 +8,7 @@ import type { Pt } from '../shared/geometry'
 import type { Building, City } from './data'
 import { addFlats } from './flats'
 import { addHero } from './heroes'
-import { Face, awning, canopy, cornice, edgeOf, fascia, oriel, parapet, quoins, shopBay, sign, veranda, windowBay } from './kit'
+import { Face, awning, canopy, cornice, edgeOf, fascia, oriel, giantArch, parapet, quoins, shopBay, shutters, sign, veranda, windowBay } from './kit'
 import type { GableStyle, Iron, ShopStyle, Skin, WindowStyle } from './kit'
 import { addHouse, isHouse, paintHouses } from './bokaap'
 import { footings } from './footing'
@@ -114,7 +114,7 @@ export type Look = {
   skin: Skin; upper: WindowStyle; shop: ShopStyle; gable: GableStyle
   balconies: number; grand: boolean; canopy: boolean; awning: number; iron: Rgb; ironRoof: Rgb; sign: number
   /** How the balcony differs from the usual iron-lace veranda. */
-  porch?: Pick<Iron, 'rail' | 'open' | 'columns' | 'board'>
+  porch?: Pick<Iron, 'rail' | 'open' | 'columns' | 'pillars' | 'board'>
 }
 
 /** Decides once per building how it is dressed, so all its fronts match. */
@@ -181,7 +181,7 @@ function addBuilding(ctx: Ctx, b: Building) {
     const front = faces >= WALL.street
     const first = Math.min(level + streetStorey, top - 0.3)
     const storeys = portrait?.storeys ?? Math.max(1, Math.round((top - first) / storey)), high = (top - first) / storeys
-    const bays = Math.max(1, Math.round(L / bay)), wide = L / bays
+    const bays = (L === longest && portrait?.bays) || Math.max(1, Math.round(L / bay)), wide = L / bays
     if (!front || !detail) {
       const rows = Math.max(1, Math.round((top - level) / storey))
       f.panel(0, L, bottom, level, 0, colour, skin.layer, undefined, 0.75)
@@ -217,10 +217,16 @@ function addBuilding(ctx: Ctx, b: Building) {
         windowBay(f, s0, s1, level, first, door ? 'doors' : look.upper, skin, seed + k * 13)
       } else if (open) shopBay(f, s0, s1, level, first, look.shop, skin, faces === WALL.longStreet && k === DOOR_BAY ? 1 : 0, 0, false, true)
       else shopBay(f, s0, s1, level, first, look.shop, { ...skin, frame: look.shopFrame ?? skin.frame, ...(look.tiled && { colour: [1, 1, 1] as Rgb, layer: LAYER.mosaic }) }, k + (seed % 3), seed + k * 13, look.shop !== 'lobby' && (seed + k * 5) % 9 === 0)
+      if (portrait?.arches && L === longest) { giantArch(f, s0, s1, first, top, skin, seed + k * 17); continue }
       for (let s = 0; s < storeys; s++) {
         if (top - first < 1.6) { f.panel(s0, s1, first, top, 0, colour, skin.layer); break }
         const style = kind === 'victorian' && s < balconied ? 'doors' : look.upper
         windowBay(f, s0, s1, first + s * high, first + (s + 1) * high, style, skin, seed + k * 17 + s * 31)
+        if (portrait?.shutters && style === 'sash') shutters(f, s0, s1, first + s * high, first + (s + 1) * high, portrait.shutters)
+        if (portrait?.stripes && s === storeys - 1) {
+          const c = (s0 + s1) / 2, half = Math.min(1.15, wide * 0.46) * 1.05, y = first + s * high
+          for (let t = 0.12; t < 0.95; t += 0.2) for (const [a, b] of [[s0, c - half], [c + half, s1]]) f.block(a, b, y + t * high, y + (t + 0.1) * high, 0, 0.03, portrait.stripes, 'ftu', LAYER.stucco)
+        }
       }
     }
     if (portrait?.oriels && L === longest) for (const at of portrait.oriels.at) oriel(f, at * L, portrait.oriels.wide, first + portrait.oriels.from * high, high, portrait.oriels.storeys, skin, seed + Math.round(at * 100))

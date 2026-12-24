@@ -1,11 +1,14 @@
 /** What the shared street's server and the players' browsers say to each other. Both sides import this file. */
 import type { Bar, Cup, Made } from '../life/coffee'
+import type { Change, Trip } from '../life/gaatjie'
+import type { Answer, Customer } from '../life/haggle'
+import type { Shift } from '../life/rules'
 import type { Outfit, Self } from '../life/things'
 import { CARS, TAXIS } from '../life/taxis'
 
 export const ROOM = 'street', MOST = 8
 /** Goes up whenever a page from before could no longer follow what the server says. Such a page is asked to refresh. */
-export const VERSION = 3
+export const VERSION = 4
 /** The parts of the city a shared street reaches, in the order they are numbered in what is sent. */
 export const AREAS = ['town', 'seapoint'] as const
 /** A taxi to the other part leaves this long after the first person gets in, or this soon once everyone is in or someone says go. In milliseconds. */
@@ -46,17 +49,54 @@ export const PHRASES = [
 /** Sent in place of a phrase. */
 export const WAVE = -1
 
-export type Person = { slot: number; nick: Nick; outfit: Outfit; self: Self; /** Their connection dropped and may come back. */ away: boolean; /** Which part of the city, as a number in `AREAS`. */ area: number; /** Sitting in the taxi to the other part. */ aboard: boolean; /** Making coffee at the cart. */ working: boolean; /** Rand made on the street's day so far, tips of a shift still going included. Only for comparing: it is never saved. */ earned: number }
+export type Person = { slot: number; nick: Nick; outfit: Outfit; self: Self; /** Their connection dropped and may come back. */ away: boolean; /** Which part of the city, as a number in `AREAS`. */ area: number; /** Sitting in the taxi to the other part. */ aboard: boolean; /** What they are working at, if anything. */ job: Job | null; /** Rand made on the street's day so far, a shift still going included. Only for comparing: it is never saved. */ earned: number }
 export type JoinAsk = { version: number; code: string; nick: Nick; outfit: Outfit; self: Self }
-/** Everyone on the street, and when each part's taxi leaves by the street's clock, or 0 while it is empty. */
-export type Company = { people: Person[]; leaves: number[] }
+export type Job = 'cart' | 'stall' | 'taxi'
+/** Everyone on the street, when each part's taxi leaves by the street's clock, or 0 while it is empty, and the taxis with friends working in them. */
+export type Company = { people: Person[]; leaves: number[]; rounds: Round[] }
 /** Where a player now stands: when they join, come back or step out of the taxi. */
 export type Put = { area: number; at: [number, number]; facing: number }
-export type Welcome = Put & Company & { slot: number; bar: Bar | null }
+export type Welcome = Put & Company & { slot: number; bar: Bar | null; shift: Selling | null }
 /** What a player asks at the coffee cart: to begin, to stop early and keep the tips, or to hand over a cup with the dial stopped at `at`. */
 export type AtCart = 'start' | 'stop' | { cup: Cup; at: number }
 /** The answer, to that player only. `bar` is null once the shift is over, and `pay` is then what it came to. */
 export type Served = { bar: Bar | null; made?: Made; tip?: number; pay?: number }
+
+/** A shift at the market stall, without how far the customer would really go. */
+export type Selling = Omit<Shift, 'customer'> & { customer: Omit<Customer, 'most' | 'patience'> }
+/** What a player asks at the stall: to begin, to stop early and keep their cut so far, or their answer to the customer. */
+export type AtStall = 'start' | 'stop' | { say: Answer }
+/** The answer, to that player only. `shift` is null once it is over, and `pay` is then what it came to. */
+export type Sold = { shift: Selling | null; /** What the customer did: paid this much, offered this much, or left. */ sold?: number; offer?: number; left?: boolean; pay?: number }
+
+/** One taxi with friends working in it. Everyone in the crew earns the same share, less any extra change they gave out themselves. */
+export type Round = {
+  /** Which of the taxis, by its place in the frame. */
+  taxi: number
+  /** Null while it is still on its way to pick the crew up. */
+  trip: Trip | null
+  /** Who works it, in the order they joined, and what each gave away. */
+  crew: { slot: number; lost: number }[]
+  /** At a stop, when the driver goes on without being told, by the street's clock in milliseconds. */
+  until: number
+}
+/** What a player asks about a round: to join or leave the crew, to call for passengers, to tell the driver to go, or to hand over change. */
+export type AtTaxi = 'join' | 'leave' | 'call' | 'go' | { change: number }
+/** Something that happened in one taxi, told to the whole street, so that everyone sees the same people getting in and out. */
+export type RoundNews = {
+  taxi: number
+  /** How things now stand, or null once the round is over. */
+  round: Round | null
+  did: 'join' | 'leave' | 'open' | 'call' | 'go' | 'change' | 'stop' | 'over'
+  /** Who did it, or -1 for the driver. */
+  by: number
+  /** Groups who came when called, people who climbed out, people who got off, and people who gave up waiting. */
+  came?: number[]; left?: number; off?: number; gone?: number
+  /** What the passenger made of the change, how much was owed and how much too much they got. */
+  change?: Change; owed?: number; extra?: number
+  /** Those who got off here with their money, and where they now stand. */
+  paid?: (Put & { slot: number; pay: number; carried: number })[]
+}
 export type Said = { slot: number; what: number }
 
 /** One moment on the street. */

@@ -83,19 +83,20 @@ Computers get a richer picture on Long Street and the streets around it: light t
 
 ## Playing with friends
 
-Up to eight people on one street with a private link. They see each other walk, run, wave and use ready-made phrases, with the same time, weather, taxis and passers-by. They can take the taxi to Sea Point together: it stands at Long and Castle, waits a minute for others (`WAITS` in `src/friends/protocol.ts`), and leaves sooner if everyone is in or someone taps Go now. They can work at the coffee cart side by side (`src/ui/Cart.tsx`), each with their own customers, and the list of who is here shows what everyone earned that day. The server runs those shifts (`cart` in `server/street.ts`): it picks the orders and works out the tips, and what each person earned that day is only for comparing, never saved. There is no typing, no real or saved money and no accounts. It is off unless the build is told where its server is, so the one-player game doesn't change.
+Up to eight people on one street with a private link. They see each other walk, run, wave and use ready-made phrases, with the same time, weather, taxis and passers-by. They can take the taxi to Sea Point together: it stands at Long and Castle, waits a minute for others (`WAITS` in `src/friends/protocol.ts`), and leaves sooner if everyone is in or someone taps Go now. They can work at the coffee cart side by side (`src/ui/Cart.tsx`), each with their own customers, and the list of who is here shows what everyone earned that day. They can sell at Auntie Joy's stall the same way (`src/ui/Selling.tsx`), and up to four can work one taxi round together (`src/ui/Fares.tsx`): anyone calls for passengers or tells the driver to go, the fares are shared out between them, and everyone earns the same share, less any extra change they gave out. The driver goes on by himself if a crew stands at a stop too long, so the taxis behind aren't stuck. The server runs all of this (`cart` and `stall` in `server/street.ts`, and `server/rounds.ts`): it makes up the customers and works out the pay. What each person earned that day is only for comparing, never saved. There is no typing, no real or saved money and no accounts. It is off unless the build is told where its server is, so the one-player game doesn't change.
 
 ```sh
 npm run friends:server                       # the server, on port 2567
 npm run friends:build                        # the game with friends switched on, in dist-friends/
 npx vite preview --outDir dist-friends       # open it, choose Play with friends
-npx tsx server/pretend.ts <street code> 7    # seven pretend players for that street
+npx tsx server/pretend.ts <street code> 7    # seven pretend players for that street (WORK=crew or WORK=stall puts them to work)
 ```
 
 | Part | Where |
 | --- | --- |
 | What is sent, the phrases and names, the shared clock | `src/friends/protocol.ts` |
 | The street the server runs: places, traffic, checks on what players send | `server/street.ts` |
+| Rounds in a taxi: who is in the crew, the stops, the fares and the pay | `server/rounds.ts` |
 | Connections and reconnecting (Colyseus) | `server/room.ts`, `server/index.ts` |
 | Smooth movement from ten updates a second | `src/friends/motion.ts` |
 | Friends' bodies and screens | `src/friends/Friends.tsx`, `src/ui/FriendsHud.tsx`, `src/ui/FriendsStart.tsx` |

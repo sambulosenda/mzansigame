@@ -1,18 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { paintPicture } from '../life/art'
 import { GALLERIES, PRINT, VISIT } from '../life/nights'
 import { BONUS, LIFT, isDone, progress, tasksFor } from '../life/tasks'
-import { compass } from '../life/compass'
-import { FARE, MONEY, PATIENCE, ROUND, SEATS, canCall, changeFor, seated, shareOf, tripOver, tripPay, waiting } from '../life/gaatjie'
-import { GOODS, middle } from '../life/haggle'
-import { DAYS, DORM, MENUS, RENT, STALL, canMake, canSleep, clock, has, napGain, rand, shiftOver, shiftPay } from '../life/rules'
-import type { Meal } from '../life/rules'
+import { shareOf, tripOver, tripPay } from '../life/gaatjie'
+import type { Trip } from '../life/gaatjie'
+import { DAYS, DORM, MENUS, RENT, canMake, canSleep, clock, has, napGain, rand, shiftOver, shiftPay } from '../life/rules'
+import type { Meal, Shift } from '../life/rules'
 import { THINGS, TONES, canPutAway, lift, thing } from '../life/things'
 import type { Piece, Thing } from '../life/things'
-import { stopAt } from '../life/places'
-import { STOPS } from '../life/route'
 import { bed, buyThing, callOut, cook, look, open, putAway, setSelf, closePanel, doneReading, finishShift, finishTrip, handBack, nap, order, phone, pullOff, rent, serve, shop, useLife } from '../life/store'
 import { Cart } from './Cart'
+import { RoundDone, Working } from './Fares'
+import { Selling, StallDone } from './Selling'
 import { BUTTON } from './LifeHud'
 import { Sheet } from './Sheet'
 
@@ -32,8 +31,8 @@ export function LifePanel() {
   if (panel === 'wardrobe') return <Things title="Get dressed" kind="clothes" />
   if (panel === 'decor') return <Things title="Your furniture" kind="room" />
   if (panel === 'cooker') return <Sheet title="Cook something" close={closePanel} closeLabel="Back"><Menu meals={MENUS.cooker} choose={cook} /></Sheet>
-  if (panel === 'taxi' && life.trip) return <Round />
-  if (panel === 'stall' && life.shift) return <Stall />
+  if (panel === 'taxi' && life.trip) return <Round trip={life.trip} />
+  if (panel === 'stall' && life.shift) return <Stall shift={life.shift} />
   if (panel === 'coffee' && life.bar) return <Cart />
   return null
 }
@@ -187,114 +186,15 @@ function Things({ title, kind, shop = false }: { title: string; kind: Thing['kin
   )
 }
 
-function Stall() {
-  const life = useLife((s) => s.life)!, reply = useLife((s) => s.reply), shift = life.shift!
-  if (shiftOver(shift)) {
-    return (
-      <Sheet title="Shift done">
-        <dl className="mt-3 grid grid-cols-[1fr_auto] gap-y-1.5 text-lg">
-          <dt>Pay for the shift</dt><dd className="text-right tabular-nums">{rand(STALL.basePay)}</dd>
-          <dt>Your cut of {shift.sales.length} {shift.sales.length === 1 ? 'sale' : 'sales'}</dt><dd className="text-right tabular-nums">{rand(shiftPay(shift) - STALL.basePay)}</dd>
-          <dt className="font-extrabold">You earned</dt><dd className="text-right font-extrabold tabular-nums">{rand(shiftPay(shift))}</dd>
-        </dl>
-        {reply && <p className="mt-3 text-slate-600">Last customer: {reply}</p>}
-        <button className={`${BUTTON} mt-4 w-full`} onClick={finishShift}>Take your pay</button>
-      </Sheet>
-    )
-  }
-  const c = shift.customer, good = GOODS[c.good], half = middle(c), first = c.ask === good.tag
-  const choice = 'min-h-14 flex-1 rounded-xl px-2 py-2 font-bold leading-tight'
-  return (
-    <Sheet title={`Customer ${shift.served + 1} of ${STALL.customers}`}>
-      <p className="mt-1 min-h-6 text-sm text-slate-600">{reply || 'You keep half of whatever you sell above cost.'}</p>
-      <p className="mt-2 text-lg leading-snug">“{c.line}”</p>
-      <p className="mt-2 leading-snug">They want the <b>{good.name}</b>. {first ? `The ticket says ${rand(good.tag)}` : `You asked ${rand(c.ask)}`}, and the stall paid {rand(good.cost)} for it. They offer <b>{rand(c.offer)}</b>.</p>
-      <div className="mt-4 flex gap-2">
-        <button className={`${choice} bg-slate-200`} onClick={() => serve('take')}>Take {rand(c.offer)}</button>
-        {half > c.offer && half < c.ask && <button className={`${choice} bg-sun`} onClick={() => serve('middle')}>Ask {rand(half)}</button>}
-        {c.ask > c.offer && <button className={`${choice} bg-slate-200`} onClick={() => serve('hold')}>Stay at {rand(c.ask)}</button>}
-      </div>
-    </Sheet>
-  )
+function Stall({ shift }: { shift: Shift }) {
+  if (shiftOver(shift)) return <StallDone pay={shiftPay(shift)} from={shift.sales.length} done={finishShift} button="Take your pay" />
+  return <Selling shift={shift} say={serve} />
 }
 
-const NOTES: Record<number, string> = { 100: 'bg-[#2f6db0] text-white', 50: 'bg-[#a8323a] text-white', 20: 'bg-[#8a5a34] text-white', 10: 'bg-[#2e7d4f] text-white' }
-const NUMBERS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six']
-
-/** Work as the gaatjie: fares and change on the move, calling people in at the stops. */
-function Round() {
-  const trip = useLife((s) => s.life!.trip!), reply = useLife((s) => s.reply), boarding = useLife((s) => s.boarding)
-  const next = STOPS[stopAt(trip.stop + 1)].name, here = STOPS[stopAt(trip.stop)].name, left = waiting(trip)
-  if (tripOver(trip) && !trip.hands.length) {
-    return (
-      <Sheet title="Round done">
-        <dl className="mt-3 grid grid-cols-[1fr_auto] gap-y-1.5 text-lg">
-          <dt>{trip.carried} passengers at {rand(FARE)}</dt><dd className="text-right tabular-nums">{rand(trip.takings)}</dd>
-          <dt>Your share</dt><dd className="text-right tabular-nums">{rand(shareOf(trip))}</dd>
-          {trip.lost > 0 && <><dt>Extra change you gave</dt><dd className="text-right tabular-nums">−{rand(trip.lost)}</dd></>}
-          <dt className="font-extrabold">You earned</dt><dd className="text-right font-extrabold tabular-nums">{rand(tripPay(trip))}</dd>
-        </dl>
-        <button className={`${BUTTON} mt-4 w-full`} onClick={finishTrip}>Take your pay</button>
-      </Sheet>
-    )
-  }
-  const title = trip.moving ? 'On the road' : `Stop ${trip.stop + 1} of ${ROUND}: ${here}`
-  return (
-    <Sheet title={trip.hands.length ? 'Collect the fares' : title}>
-      <p className="mt-1 flex justify-between gap-3 text-sm font-semibold text-slate-600 tabular-nums">
-        <span>{seated(trip)} of {SEATS} seats taken</span>
-        {trip.moving ? <span>{next}, <Gap /></span> : <span>{rand(trip.takings)} collected</span>}
-      </p>
-      {trip.hands.length > 0 ? <Fares key={`${trip.stop}-${trip.hands.length}`} /> : trip.moving ? (
-        <p role="status" className="mt-3 text-lg leading-snug">{reply || 'All the fares are in.'} Get ready to call at {next}.</p>
-      ) : (
-        <>
-          <p role="status" className="mt-2 min-h-6 leading-snug text-slate-700">{reply || 'Shout for passengers, then tell Uncle Faiez to go.'}</p>
-          <p className="mt-1 leading-snug">
-            {seated(trip) >= SEATS ? 'The taxi is full.' : left ? <><b>{left}</b> {left === 1 ? 'person is' : 'people are'} still at the stop.</> : 'Nobody is left at the stop.'}
-            {left > 0 && trip.calls >= PATIENCE && seated(trip) > 0 && ' The people inside want to go. Call again and someone may climb out.'}
-          </p>
-          <div className="mt-4 flex gap-2">
-            <button className="min-h-14 flex-1 rounded-xl bg-sun px-2 py-2 leading-tight font-bold disabled:opacity-45" disabled={boarding || !canCall(trip)} onClick={callOut}>“Kaap! Kaap! Kaap!”</button>
-            <button className="min-h-14 flex-1 rounded-xl bg-slate-200 px-2 py-2 leading-tight font-bold disabled:opacity-45" disabled={boarding} onClick={pullOff}>“Sharp, let’s go!”</button>
-          </div>
-        </>
-      )}
-    </Sheet>
-  )
-}
-
-/** Metres to the next stop, kept up to date without redrawing the panel. */
-function Gap() {
-  const ref = useRef<HTMLSpanElement>(null)
-  useEffect(() => {
-    const show = () => { if (ref.current) ref.current.textContent = `${Math.round(compass.gap / 10) * 10} m` }
-    // Not straight away: the taxi has only just been told where to go.
-    const t = setInterval(show, 250)
-    return () => clearInterval(t)
-  }, [])
-  return <span ref={ref} />
-}
-
-function Fares() {
-  const trip = useLife((s) => s.life!.trip!), reply = useLife((s) => s.reply), hand = trip.hands[0]
-  const [given, setGiven] = useState<number[]>([]), sum = given.reduce((a, b) => a + b, 0)
-  return (
-    <>
-      <p role="status" className="mt-2 min-h-6 text-sm leading-snug text-slate-600">{!trip.moving && !hand.short ? 'Uncle Faiez is waiting. Finish the fares before anyone gets in.' : reply || `The fare is ${rand(FARE)} each. Tap the change, then hand it over.`}</p>
-      <p className="mt-2 text-lg leading-snug">“{NUMBERS[hand.people]}, from <b>{rand(hand.given)}</b>.”</p>
-      <div className="mt-3 grid grid-cols-7 gap-1">
-        {MONEY.map((v) => (
-          <button key={v} aria-label={`Add ${rand(v)}`} disabled={sum + v > 200} onClick={() => setGiven([...given, v])}
-            className={`h-12 text-sm font-extrabold shadow-sm disabled:opacity-40 ${v >= 10 ? `rounded-md ${NOTES[v]}` : 'mx-auto w-12 max-w-full rounded-full border-2 border-[#a98d45] bg-[#e4d9b4] text-ink'}`}>{rand(v)}</button>
-        ))}
-      </div>
-      <div className="mt-3 flex gap-2">
-        <button className="min-h-12 rounded-xl bg-slate-200 px-4 font-bold disabled:opacity-45" disabled={!given.length} onClick={() => setGiven(given.slice(0, -1))}>Take back</button>
-        <button className="min-h-12 flex-1 rounded-xl bg-sun px-2 font-bold tabular-nums disabled:opacity-45" disabled={!sum && changeFor(hand) > 0} onClick={() => { handBack(sum); setGiven([]) }}>Hand over {rand(sum)}</button>
-      </div>
-    </>
-  )
+/** Work as the gaatjie, on your own. */
+function Round({ trip }: { trip: Trip }) {
+  if (tripOver(trip) && !trip.hands.length) return <RoundDone pay={tripPay(trip)} carried={trip.carried} detail={{ takings: trip.takings, share: shareOf(trip), lost: trip.lost }} done={finishTrip} button="Take your pay" />
+  return <Working trip={trip} call={callOut} go={pullOff} give={handBack} />
 }
 
 function Report() {

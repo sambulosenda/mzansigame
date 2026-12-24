@@ -2,16 +2,19 @@
 import { create } from 'zustand'
 import type { Motion } from './motion'
 import type { Bar } from '../life/coffee'
-import type { Frame, Nick, Person, Served } from './protocol'
+import type { Pt } from '../shared/geometry'
+import type { Frame, Job, Nick, Person, Round, Selling, Served } from './protocol'
 
 /** Changes every frame, so it lives outside React. `now` is the moment being drawn. */
-export const shared: { motion: Motion | null; now: Frame | null; /** The street's clock in seconds, for anything that keeps time. */ seconds: number; /** Metres round the taxis' loop and the cars', set by the 3D world. */ lengths: [number, number] } = { motion: null, now: null, seconds: 0, lengths: [0, 0] }
+export const shared: { motion: Motion | null; now: Frame | null; /** The street's clock in seconds, for anything that keeps time. */ seconds: number; /** Metres round the taxis' loop and the cars', set by the 3D world. */ lengths: [number, number]; /** Where people wait at each taxi stop, set there too. */ waits: Pt[] } = { motion: null, now: null, seconds: 0, lengths: [0, 0], waits: [] }
 
 /** Distance and direction of the taxi to the other part of the city. Changes every frame too. */
 export const taxiWay = { gap: 0, bearing: 0 }
 
-/** The same for the coffee cart on Long Street. */
-export const cartWay = { gap: 0, bearing: 0 }
+/** Where there is work: the coffee cart, the market stall, and Uncle Faiez, who is looking for a gaatjie. */
+export type Work = 'cart' | 'stall' | 'crew'
+/** The same for each of those. */
+export const workWay: Record<Work, typeof taxiWay> = { cart: { gap: 0, bearing: 0 }, stall: { gap: 0, bearing: 0 }, crew: { gap: 0, bearing: 0 } }
 
 type State = {
   phase: 'off' | 'joining' | 'on' | 'lost'
@@ -22,16 +25,22 @@ type State = {
   leaves: number[]
   /** Standing beside the taxi to the other part. */
   near: boolean
-  /** Close enough to the coffee cart to work there. */
-  byCart: boolean
+  /** Close enough to start work there. */
+  by: Work | null
   /** This player's shift at the coffee cart, and what came of the last thing they did there. The server decides both. */
   bar: Bar | null
   served: (Served & { id: number }) | null
-  /** The last thing each person said, by their slot. */
-  said: Record<number, { what: number; id: number }>
+  /** This player's shift at the market stall, as the server tells it. */
+  shift: Selling | null
+  /** The taxis with friends working in them. */
+  rounds: Round[]
+  /** What the last shift at the stall or round in the taxi came to, until the player has read it. `whole` is false if they stopped early. */
+  done: { job: Job; pay: number; whole: boolean; carried?: number } | null
+  /** The last thing each person said, by their slot. `text` is what a gaatjie shouts. */
+  said: Record<number, { what: number; text?: string; id: number }>
   error: string
 }
-export const useFriends = create<State>(() => ({ phase: 'off', code: '', slot: -1, people: [], leaves: [0, 0], near: false, byCart: false, bar: null, served: null, said: {}, error: '' }))
+export const useFriends = create<State>(() => ({ phase: 'off', code: '', slot: -1, people: [], leaves: [0, 0], near: false, by: null, bar: null, served: null, shift: null, rounds: [], done: null, said: {}, error: '' }))
 
 /** Where the server is. Empty, as in the one-player build, leaves the whole feature out. `/` means the address the game itself came from. */
 const SET: string = import.meta.env.VITE_FRIENDS_SERVER ?? ''
@@ -48,3 +57,23 @@ export function readNick(): Nick | null {
   } catch { return null }
 }
 export function keepNick(nick: Nick) { try { localStorage.setItem(KEY, JSON.stringify(nick)) } catch { /* Only a convenience. */ } }
+
+/** A friend's shift, as others see it: only their earnings are known, and each time those go up another customer has been served. */
+export function onlooker(job: Job, customers: number) {
+  const seen = { people: null as unknown, slot: -1, earned: 0, served: 0 }
+  return () => {
+    const { people } = useFriends.getState()
+    if (people !== seen.people) {
+      const p = people.find((o) => o.job === job && o.slot === seen.slot) ?? people.find((o) => o.job === job)
+      if (p?.slot !== seen.slot) Object.assign(seen, { slot: p?.slot ?? -1, served: 0 })
+      else if (p && p.earned > seen.earned) seen.served = Math.min(customers - 1, seen.served + 1)
+      Object.assign(seen, { people, earned: p?.earned ?? 0 })
+    }
+    return seen.slot < 0 ? null : seen
+  }
+}
+/** The first of these places nobody else is standing at. Friends may work side by side. */
+export const freePost = (posts: Pt[]) => {
+  const { slot } = useFriends.getState(), others = shared.now?.walkers.filter((w) => w.slot !== slot && !w.area) ?? []
+  return posts.find(([x, z]) => others.every((w) => Math.hypot(w.x - x, w.z - z) > 0.55)) ?? posts[0]
+}

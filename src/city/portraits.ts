@@ -49,6 +49,14 @@ export type Portrait = {
   turret?: Rgb
   /** Slant-sided bay windows on the longest street front: where along it (0 to 1), how wide, from which upper floor, and over how many. */
   oriels?: { at: number[]; wide: number; from: number; storeys: number }
+  /** Windows in a row along the longest street front, where the rules would pick another number. */
+  bays?: number
+  /** Louvred shutters in this colour beside the upper windows. */
+  shutters?: Rgb
+  /** Painted bands in this colour across the top floor. */
+  stripes?: Rgb
+  /** Tall arches, each through two floors, fill the longest street front in place of rows of windows. */
+  arches?: boolean
   /** Glass pyramid standing on the roof. */
   pyramid?: Rgb
 }
@@ -79,6 +87,26 @@ const PORTRAITS: Portrait[] = [
   { // Old YMCA, 44 Long Street, in the dark paint of 2018.
     at: [133, -164], height: 16.4, storeys: 3, pilasters: true, band: WHITE,
     look: { ...PLAIN, sign: 0, skin: skin(0x7b8286, 0xf3efe6), grand: true, ironRoof: hex(0x9aa09e) },
+  },
+  { // 38 Long Street: dark pillars with white caps, beside the mission church.
+    at: [156, -200], wraps: true,
+    look: { ...PLAIN, sign: 7, skin: skin(0xb4b9bd, 0x2a2622), iron: hex(0x51484a), ironRoof: hex(0x70757a), shopFrame: hex(0x2f2827), porch: { pillars: WHITE, board: hex(0x8f979e) } },
+  },
+  { // 55 Long Street: blue-grey, with three arches through two floors.
+    at: [176, -160], height: 15, storeys: 2, bays: 3, arches: true,
+    look: { ...PLAIN, sign: 2, skin: skin(0x9fb0b4, 0xf0eee6), iron: hex(0xa9b4b6), porch: { open: true, rail: 'bars', pillars: weathered(hex(0xb9c3c4)), board: weathered(hex(0xb9c3c4)) } },
+  },
+  { // Pale blue front with dark blue bands, beside it.
+    at: [164.4, -153], height: 15.6, storeys: 3, bays: 5, band: hex(0x35689c),
+    look: { ...PLAIN, sign: 4, skin: skin(0xb4dbe6, 0x2f3a40, hex(0xc3e2ea)), iron: hex(0xa7cdd8), porch: { open: true, rail: 'none', columns: true, board: hex(0xb4d4dc) } },
+  },
+  { // Hout Street corner: shutters, a striped top floor and a red-roofed balcony.
+    at: [154.8, -142.3], height: 17, storeys: 4, bays: 3, shutters: hex(0x4a2d26), stripes: hex(0xb08f7c),
+    look: { ...PLAIN, sign: 0, skin: skin(0xecd2be, 0x3a2a24, hex(0xf0e2d4)), iron: hex(0xeee6da), ironRoof: weathered(hex(0x9c3a34)), shopFrame: hex(0x5a2a24), porch: { rail: 'solid', columns: true, board: weathered(hex(0x9a3530)) } },
+  },
+  { // Tall grey block of flats across Hout Street.
+    at: [138, -120], height: 31, storeys: 8,
+    look: { ...PLAIN, skin: skin(0xb9bdba, 0x33383a, hex(0xd6d8d3)), upper: 'casement', shop: 'modern', balconies: 0, canopy: true },
   },
   { // Cameraland corner, 68 Long Street.
     at: [84, -108], height: 13, storeys: 2, wraps: true, gables: 3, corner: 'lantern',

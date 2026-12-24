@@ -5,8 +5,11 @@ import { CARS, TAXIS, inRoad, moveCars, moveTaxis, startCars, startTaxis } from 
 import { powerOn } from '../src/life/weather'
 import { BASES, TOPS, barOver, barPay, hand, nextOrder, tipFor } from '../src/life/coffee'
 import type { Bar, Cup } from '../src/life/coffee'
+import { openShift, sell, shiftOver, shiftPay } from '../src/life/rules'
+import type { Shift } from '../src/life/rules'
 import { FIRST, GOES, LAST, MOST, PHRASES, REACH, WAITS, WAVE, pack, timeOn } from '../src/friends/protocol'
-import type { AtCart, Company, JoinAsk, Person, Served } from '../src/friends/protocol'
+import type { AtCart, AtStall, Company, JoinAsk, Person, Selling, Served, Sold } from '../src/friends/protocol'
+import { createRounds } from './rounds'
 import { THINGS, tidy } from '../src/life/things'
 import type { Pt } from '../src/shared/geometry'
 
@@ -14,10 +17,10 @@ import type { Pt } from '../src/shared/geometry'
 const FASTEST = 6.6, SAVED = 20 * FASTEST
 /** Milliseconds between two phrases or waves. */
 const QUIET = 700, STEP = 50
-/** Tips come from a contented face, the same for everyone. Nobody makes a cup faster than this, in milliseconds. */
-const MOOD = 60, QUICKEST = 1500
+/** Customers see a contented face, the same for everyone. Nobody makes a cup faster than this, or answers a customer, in milliseconds. */
+const MOOD = 60, QUICKEST = 1500, READS = 400
 
-type Player = Omit<Person, 'working' | 'earned'> & { bar: Bar | null; /** Paid out so far today. */ paid: number; handed: number; x: number; z: number; facing: number; speed: number; /** Metres they may still move. */ room: number; spoke: number }
+type Player = Omit<Person, 'job' | 'earned'> & { bar: Bar | null; shift: Shift | null; /** Paid out so far today. */ paid: number; handed: number; x: number; z: number; facing: number; speed: number; /** Metres they may still move. */ room: number; spoke: number }
 type Bounds = { x0: number; x1: number; z0: number; z1: number }
 /** A part of the city: its edges, and where the taxi to the other part stands. */
 export type Part = Bounds & { rank: { at: Pt; face: Pt } }
@@ -32,6 +35,9 @@ function readCup(what: unknown): { cup: Cup; at: number } | null {
   return cup && has(BASES, cup.base) && has(TOPS, cup.top) && inside(cup.sugar, [0, 1, 2]) && Number.isFinite(at) ? { cup: { base: cup.base!, top: cup.top!, sugar: cup.sugar! }, at: at! } : null
 }
 
+/** A shift as its player may see it. How far the customer would go stays here. */
+export const selling = ({ customer: { good, line, offer, ask }, ...shift }: Shift): Selling => ({ ...shift, customer: { good, line, offer, ask } })
+
 /** Checks what a newcomer says about themselves, and drops anything that isn't on our lists. */
 export function readAsk(ask: Partial<JoinAsk> | undefined): Pick<Person, 'nick' | 'outfit' | 'self'> {
   const nick = Array.isArray(ask?.nick) && inside(ask.nick[0], FIRST) && inside(ask.nick[1], LAST) ? [ask.nick[0], ask.nick[1]] as Person['nick'] : [0, 0] as Person['nick']
@@ -43,6 +49,7 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
   const taxis = startTaxis(loop), cars = startCars(loop), players = new Map<number, Player>()
   const lengths: [number, number] = [loop.path.length, loop.cars.path.length]
   let ms = 0, owed = 0, changed = true
+  const rounds = createRounds({ loop, spot }, taxis, players, () => ms, random)
   /** When each part's taxi leaves, or 0. */
   const leaves = parts.map(() => 0)
   const stuck = { taxis: new Array<boolean>(TAXIS).fill(false), cars: new Array<boolean>(CARS).fill(false) }
@@ -56,12 +63,16 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
     // Shared by every street in this process, so set it again each time.
     robotClock.on = powerOn(Math.ceil(day / 7), ((day - 1) % 7) + 1, minutes)
     // Only people on Long Street can stand in front of its traffic.
-    const here = [...players.values()].filter((p) => p.area === 0), blocked = (lane: typeof loop | typeof loop.cars, d: number, nose: number) => here.some((p) => inRoad(lane, d, nose, p.x, p.z))
-    moveTaxis(loop, taxis, dt, { waiting: -1, riding: -1, off: -1, blocked: (i) => (stuck.taxis[i] = blocked(loop, taxis[i].d, 2.7)) }, seconds)
+    const here = [...players.values()].filter((p) => p.area === 0 && !rounds.riding(p.slot)), blocked = (lane: typeof loop | typeof loop.cars, d: number, nose: number) => here.some((p) => inRoad(lane, d, nose, p.x, p.z))
+    moveTaxis(loop, taxis, dt, { waiting: -1, riding: -1, off: -1, rounds: rounds.heading, blocked: (i) => (stuck.taxis[i] = blocked(loop, taxis[i].d, 2.7)) }, seconds)
     moveCars(loop.cars, cars, dt, (i) => (stuck.cars[i] = blocked(loop.cars, cars[i].d, 2.1)), seconds)
+    rounds.step()
     for (const p of players.values()) p.room = Math.min(SAVED, p.room + FASTEST * dt)
   }
 
+  const add = (all: number[] = []) => all.reduce((a, b) => a + b, 0)
+  /** Has their hands free, and stands where that work is. */
+  const free = (p: Player, at: 'cart' | 'stall') => { const [x, z] = spot(at).at; return !p.bar && !p.shift && !p.aboard && p.area === 0 && !rounds.riding(p.slot) && Math.hypot(p.x - x, p.z - z) <= REACH + 1 }
   const riders = (area: number) => [...players.values()].filter((p) => p.area === area && p.aboard)
   /** Works out again when a part's taxi leaves, after someone got in or out, came or went. */
   const plan = (area: number) => {
@@ -88,9 +99,13 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
     lengths,
     get ms() { return ms },
     get size() { return players.size },
-    company: (): Company => ({ people: [...players.values()].map(({ slot, nick, outfit, self, away, area, aboard, bar, paid }) => ({ slot, nick, outfit, self, away, area, aboard, working: !!bar, earned: paid + (bar?.tips.reduce((a, b) => a + b, 0) ?? 0) })), leaves: [...leaves] }),
+    company: (): Company => ({ people: [...players.values()].map(({ slot, nick, outfit, self, away, area, aboard, bar, shift, paid }) => ({
+      slot, nick, outfit, self, away, area, aboard, job: bar ? 'cart' : shift ? 'stall' : rounds.riding(slot) ? 'taxi' : null, earned: paid + add(bar?.tips) + add(shift?.sales) + rounds.earned(slot),
+    })), leaves: [...leaves], rounds: rounds.all() }),
     /** True once after anything in `company` has changed. */
     news() { const was = changed; changed = false; return was },
+    /** What has happened in the taxis friends are working since this was last asked. */
+    heard() { const all = rounds.news(); if (all.length) changed = true; return all },
     get: (slot: number) => players.get(slot),
 
     /** Lets someone in, side by side on the pavement at Long and Longmarket. Null when the street is full. */
@@ -100,7 +115,7 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
       if (slot >= MOST) return null
       const stop = loop.stops[1], at = loop.path.sample(stop.d), along = (slot - (MOST - 1) / 2) * 1.1 - 2
       const p: Player = {
-        ...readAsk(ask), slot, away: false, area: 0, aboard: false, bar: null, paid: 0, handed: -Infinity, x: stop.wait[0] + at.dx * along, z: stop.wait[1] + at.dz * along,
+        ...readAsk(ask), slot, away: false, area: 0, aboard: false, bar: null, shift: null, paid: 0, handed: -Infinity, x: stop.wait[0] + at.dx * along, z: stop.wait[1] + at.dz * along,
         // Looking up the street, towards the mountain.
         facing: Math.atan2(at.dx, -at.dz), speed: 0, room: 4, spoke: -Infinity,
       }
@@ -110,6 +125,7 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
     },
     leave(slot: number) {
       const p = players.get(slot)
+      rounds.leave(slot, true)
       if (players.delete(slot) && p) plan(p.area)
     },
     /** Their connection dropped, or came back. */
@@ -121,7 +137,7 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
     /** Gets in or out of the taxi. */
     board(slot: number, inside: boolean) {
       const p = players.get(slot)
-      if (!p || p.bar || p.aboard === inside || (inside && Math.hypot(p.x - parts[p.area].rank.at[0], p.z - parts[p.area].rank.at[1]) > REACH + 1)) return
+      if (!p || p.bar || p.shift || rounds.riding(slot) || p.aboard === inside || (inside && Math.hypot(p.x - parts[p.area].rank.at[0], p.z - parts[p.area].rank.at[1]) > REACH + 1)) return
       p.aboard = inside
       plan(p.area)
     },
@@ -130,14 +146,13 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
       const p = players.get(slot)
       if (!p) return null
       if (what === 'start') {
-        const [x, z] = spot('cart').at
-        if (!p.bar && (p.area !== 0 || p.aboard || Math.hypot(p.x - x, p.z - z) > REACH + 1)) return null
+        if (!p.bar && !free(p, 'cart')) return null
         if (!p.bar) { p.bar = { served: 0, order: nextOrder(random, 0), tips: [], lost: 0 }; changed = true }
         return { bar: p.bar }
       }
       const { bar } = p
       if (!bar) return null
-      const tips = bar.tips.reduce((a, b) => a + b, 0)
+      const tips = add(bar.tips)
       if (what === 'stop') { p.bar = null; p.paid += tips; changed = true; return { bar: null, pay: tips } }
       const ask = readCup(what)
       if (!ask || ms - p.handed < QUICKEST) return null
@@ -153,6 +168,34 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
       p.paid += pay
       return { bar: null, made, tip, pay }
     },
+    /** A shift at the market stall. The customers are made up here, and how much they would pay never leaves. Null when there is nothing to answer. */
+    stall(slot: number, what: AtStall | unknown): Sold | null {
+      const p = players.get(slot)
+      if (!p) return null
+      if (what === 'start') {
+        if (!p.shift && !free(p, 'stall')) return null
+        if (!p.shift) { p.shift = openShift(random, MOOD); changed = true }
+        return { shift: selling(p.shift) }
+      }
+      const { shift } = p
+      if (!shift) return null
+      const end = (pay: number) => { p.shift = null; p.paid += pay; changed = true; return { shift: null, pay } }
+      if (what === 'stop') return end(add(shift.sales))
+      const say = (what as { say?: unknown } | null)?.say
+      if ((say !== 'take' && say !== 'middle' && say !== 'hold') || ms - p.handed < READS) return null
+      p.handed = ms
+      const { shift: next, result } = sell(shift, say, random, MOOD)!
+      const news = 'sold' in result ? { sold: result.sold } : 'left' in result ? { left: true } : { offer: result.customer.offer }
+      if (shiftOver(next)) return { ...news, ...end(shiftPay(next)) }
+      p.shift = next
+      changed ||= !('customer' in result)
+      return { shift: selling(next), ...news }
+    },
+    /** Working as a gaatjie. What comes of it is in `heard`. */
+    crew(slot: number, what: unknown) {
+      if (what === 'join' || what === 'leave' || what === 'call' || what === 'go') rounds[what](slot)
+      else if (what && typeof what === 'object') rounds.change(slot, (what as { change?: unknown }).change)
+    },
     /** Someone in the taxi doesn't want to wait any longer. */
     go(slot: number) {
       const p = players.get(slot)
@@ -167,6 +210,8 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
       if (!p) return false
       // Sent before they knew the taxi had taken them somewhere else. Nothing to put right.
       if (to.area !== p.area) return true
+      // The taxi takes them along.
+      if (rounds.riding(slot)) return true
       const bounds = parts[p.area], { rank } = bounds
       const far = Math.hypot(to.x - p.x, to.z - p.z)
       if (far > p.room || to.x < bounds.x0 || to.x > bounds.x1 || to.z < bounds.z0 || to.z > bounds.z1) return false
