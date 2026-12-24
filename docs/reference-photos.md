@@ -56,6 +56,7 @@ All are on Wikimedia Commons. The first table is the Long Street, Cape Town cate
 | [Noor El Hamedia Mosque corner of Long and Dorp Street.jpg](https://commons.wikimedia.org/wiki/File:Noor_El_Hamedia_Mosque_corner_of_Long_and_Dorp_Street.jpg) | Marushka2025 | CC BY-SA 4.0 | 2026-03-28 |
 | [Exterior of Clarke's Bookshop June 2026.jpg](https://commons.wikimedia.org/wiki/File:Exterior_of_Clarke%27s_Bookshop_June_2026.jpg) | Nick-D | CC BY-SA 4.0 | 2026-06-08 |
 | [Purple Turtle 2.jpg](https://commons.wikimedia.org/wiki/File:Purple_Turtle_2.jpg) | HelenOnline | CC BY-SA 3.0 | 2014-04-23 |
+| [Cape Town in July 2018 - 241.jpg](https://commons.wikimedia.org/wiki/File:Cape_Town_in_July_2018_-_241.jpg) | Jnanaranjan sahu | CC BY-SA 4.0 | 2018-07-21 |
 
 ## Greenmarket Square photos
 
@@ -113,6 +114,8 @@ Found by searching Commons on 23 December 2026. Licences are as Commons listed t
 | 138 Long | Noor El Hamedia Mosque | Sure of the place. Only its left end is in the photo |
 | Clarke's, 199 Long | Exterior of Clarke's Bookshop June 2026 | Sure of the shopfront and the red front beside it. The upper floor is invented |
 | Imperial Hotel, 29 Shortmarket, corner of Long (`imperial.ts`) | Purple Turtle 2 | Sure: address on the photo's page. The photo shows the corner and the bays next to it; the rest of both fronts repeats them. Purple is the paint of 2014 |
+| 55 Long, the pale blue front and the shuttered Hout Street corner beside it, and the grey flats across Hout Street | Cape Town in July 2018 - 241 | Likely: the camera position, the number 55 and the order of the fronts all fit. Heights are judged from the photo. The flats' stepped-back top floors are left out |
+| 38 Long, Castle Street corner | Cape Town in July 2018 - 241 | Sure of the dark pillars with white caps. The floors above are not in the photo and are invented |
 | Palm Tree Mosque, 185 Long (`heroes.ts`) | Palm Tree Mosque, 1988 and 2012 | Sure |
 
 Murals, lettering and shop names are not copied. Heights come from photographs where the measured height is wrong for the street front.
@@ -265,7 +268,7 @@ The wall, beaches, steps, pools, kiosks, car park, lawns, trees, benches and out
 
 These stretches are still dressed by the rules for the street. Real fronts cover about a third of the Long Street frontage above Strand Street.
 
-- Sea end down to Hout Street, except three fronts above Strand Street, the museum and the old YMCA.
+- Sea end down to Hout Street, except three fronts above Strand Street, 38 Long, the museum, the old YMCA, and 55 Long to the Hout Street corner.
 - Both sides from Longmarket Street to Wale Street.
 - East side from Wale Street to Dorp Street, and from there to the Palm Tree Mosque.
 - West side from the Blue Lodge to the top of the street.

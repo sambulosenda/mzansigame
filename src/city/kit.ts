@@ -285,6 +285,42 @@ function gableOn(f: Face, c: number, w: number, base: number, { colour, layer, t
   f.m.column(f.at(c, base + top + 0.34, -0.1), 0.17, 0.02, 0.24, trim, 8, false, LAYER.stucco)
 }
 
+/** Louvred shutters folded back either side of a sash window drawn by windowBay. */
+export function shutters(f: Face, s0: number, s1: number, y0: number, y1: number, colour: Rgb) {
+  const wide = Math.min(1.15, (s1 - s0) * 0.46), c = (s0 + s1) / 2, tall = y1 - y0, [b, t] = [y0 + tall * 0.24, y0 + tall * 0.82]
+  for (const side of [-1, 1]) {
+    const m = c + side * wide * 0.76
+    f.block(m - wide * 0.25, m + wide * 0.25, b, t, 0, 0.09, colour, 'flrtu', LAYER.gloss)
+    for (let y = b + 0.12; y < t - 0.1; y += 0.14) f.panel(m - wide * 0.19, m + wide * 0.19, y, y + 0.04, 0.094, shade(colour, 0.5), LAYER.gloss)
+  }
+}
+
+/** Tall round-headed recess running through two floors: a window in each, with a white panel between them. */
+export function giantArch(f: Face, s0: number, s1: number, y0: number, y1: number, skin: Skin, seed: number) {
+  const c = (s0 + s1) / 2, w = Math.min(1.05, (s1 - s0) * 0.32), tall = y1 - y0, { trim, frame } = skin
+  const h: Hole = { l: c - w, r: c + w, b: y0 + 0.5, t: y0 + tall * 0.74, deep: 0.22, arch: true }, spring = h.t - w * 0.9, o = -h.deep + 0.02
+  pierced(f, s0, s1, y0, y1, h, skin)
+  // Blind head, upper window, panel, lower window.
+  for (let k = 0; k < 8; k++) {
+    const at = (i: number) => { const a = (i / 8) * Math.PI; return f.at(c + Math.cos(a) * w, spring + Math.sin(a) * w * 0.9, o) }
+    f.m.face(f.at(c, spring, o), at(k), at(k + 1), skin.colour, skin.layer)
+  }
+  const mid = h.b + (spring - h.b) * 0.38, up = mid + (spring - h.b) * 0.24
+  f.panel(h.l, h.r, mid, up, o, trim, LAYER.stucco)
+  for (const [b, t, i] of [[h.b, mid, 0], [up, spring, 1]]) {
+    const g: Hole = { l: h.l, r: h.r, b, t, deep: h.deep }
+    pane(f, g, o, [s0, y0, s1 - s0, tall / 2, seed % 97, i])
+    bars(f, g, o + 0.035, 4, 3, 0.045, frame)
+  }
+  for (let k = 0; k < 10; k++) {
+    const at = (i: number, r: number, out: number) => { const a = (i / 10) * Math.PI; return f.at(c + Math.cos(a) * (w + r), spring + Math.sin(a) * (w * 0.9 + r), out) }
+    f.m.quad(at(k, 0, 0.09), at(k, 0.2, 0.09), at(k + 1, 0.2, 0.09), at(k + 1, 0, 0.09), trim, LAYER.stucco)
+    f.m.quad(at(k, 0.2, 0.09), at(k, 0.2, 0), at(k + 1, 0.2, 0), at(k + 1, 0.2, 0.09), trim, LAYER.stucco)
+  }
+  for (const s of [h.l - 0.1, h.r + 0.1]) f.block(s - 0.1, s + 0.1, h.b, spring, 0, 0.09, trim, 'flr', LAYER.stucco)
+  f.block(c - 0.13, c + 0.13, h.t - 0.02, h.t + 0.32, 0, 0.15, trim, 'flrtu', LAYER.stucco)
+}
+
 /** Row of upright bars or small stone posts. */
 export function balusters(f: Face, s0: number, s1: number, y0: number, y1: number, o: number, colour: Rgb, gap: number, thick: number) {
   const n = Math.max(1, Math.round((s1 - s0) / gap))
@@ -299,13 +335,15 @@ export type Iron = {
   open?: boolean
   /** Round masonry columns at street level in place of slim iron posts. */
   columns?: boolean
+  /** Square masonry pillars at street level, with caps and plinth lines in this colour. */
+  pillars?: Rgb
   /** Colour of the painted board along each deck, and of a solid balcony wall. */
   board?: Rgb
 }
 
 /** Iron veranda over the pavement: the thing people remember about Long Street. `grow` widens its outer edge at the left and right ends. */
 export function veranda(f: Face, lace: Mesher, street: number, storey: number, iron: Iron, groundAt: (p: V3) => number, grow: [number, number] = [0, 0]) {
-  const { posts, roof, tiers, deep, rail = 'lace', open = false, columns = false, board } = iron, L = f.len, { m } = f
+  const { posts, roof, tiers, deep, rail = 'lace', open = false, columns = false, pillars, board } = iron, L = f.len, { m } = f
   // Where it carries on round a corner, each end spreads so the two outer edges meet.
   const l = (o: number) => (-grow[0] * o) / deep, r = (o: number) => L + (grow[1] * o) / deep, l1 = l(deep), r1 = r(deep), wide = r1 - l1
   const bays = Math.max(1, Math.round(wide / 3.1)), top = street + storey * tiers - 0.35
@@ -314,7 +352,14 @@ export function veranda(f: Face, lace: Mesher, street: number, storey: number, i
   for (let i = 0; i <= bays; i++) {
     const s = Math.min(r1 - (grow[1] ? 0 : 0.12), Math.max(l1 + (grow[0] ? 0 : 0.12), l1 + (i * wide) / bays)), o = deep - 0.12
     const foot = f.at(s, 0, o), y = groundAt(foot) + 0.16
-    if (columns) {
+    if (pillars) {
+      const stand = (up: number, wide: number, high: number, colour: Rgb) => m.box([foot[0], up, foot[2]], f.along, [wide, high, wide], colour, 'fblrtu', LAYER.stucco)
+      stand(y, 0.56, 0.75, posts)
+      stand(y + 0.75, 0.62, 0.1, pillars)
+      stand(y + 0.85, 0.42, street - y - 1.6, posts)
+      stand(street - 0.75, 0.52, 0.12, pillars)
+      stand(street - 0.63, 0.64, 0.16, pillars)
+    } else if (columns) {
       m.column([foot[0], y, foot[2]], 0.21, 0.21, 0.35, posts, 8, true, LAYER.stucco)
       m.column([foot[0], y + 0.35, foot[2]], 0.15, 0.125, street - y - 0.75, posts, 8, false, LAYER.stucco)
       m.column([foot[0], street - 0.4, foot[2]], 0.13, 0.22, 0.2, posts, 8, false, LAYER.stucco)
