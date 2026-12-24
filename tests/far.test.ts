@@ -32,12 +32,11 @@ function outline(bay: Bay, d: number) {
 
 describe.each(ends)('the far taxi at %s', (_, city, bay) => {
   it('pulls in and out without touching a parked car or going up the kerb', () => {
-    const { cars } = city.away ?? parkedCars(city)
+    const spot = bay.lane.path.sample(bay.d), cars = (city.away ?? parkedCars(city)).cars.filter((c) => Math.hypot(c.x - spot.x, c.z - spot.z) < 40)
+    expect(cars.length).toBeGreaterThan(0)
     for (let s = -20; s < 20; s += 0.5) for (const [x, z] of outline(bay, bay.d + s)) {
-      for (const c of cars) {
-        const u = (x - c.x) * c.dx + (z - c.z) * c.dz, v = (x - c.x) * c.dz - (z - c.z) * c.dx
-        expect(Math.abs(u) < 2.05 && Math.abs(v) < 0.86, `${s} m past the bay hits a car`).toBe(false)
-      }
+      const hit = cars.some((c) => Math.abs((x - c.x) * c.dx + (z - c.z) * c.dz) < 2.05 && Math.abs((x - c.x) * c.dz - (z - c.z) * c.dx) < 0.86)
+      expect(hit, `${s} m past the bay hits a car`).toBe(false)
       const on = onRoad(city, [x, z], (r) => r.kind === 'road')!
       expect(Math.hypot(on.at[0] - x, on.at[1] - z), `${s} m past the bay`).toBeLessThan(on.street.width / 2 + 0.35)
     }
