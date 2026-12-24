@@ -3,14 +3,17 @@ import type { FineParts } from '../city/finish'
 import { finish } from '../city/finish'
 import { SKY } from '../city/daylight'
 import { useFrame } from '@react-three/fiber'
+import { useMemo } from 'react'
 import { Color } from 'three'
 import { useGame } from '../store'
 import { corner, fineCar, fineTaxi, fineTaxiDoor } from './cars'
 import { Finish } from './Finish'
-import { Glow } from './Glow'
+import { Glow, tonesOf } from './Glow'
+import { Grass } from './Grass'
 import { Pace } from './Pace'
 import { Box } from './Box'
 import { FRAGMENT, VERTEX, joinShadows, plain } from './shaders'
+import { shore, water } from './shore'
 import { FINE } from './state'
 import { Suns } from './Suns'
 
@@ -25,10 +28,11 @@ const tone = new Color()
 const Look: FineParts['Look'] = ({ city, assets, near, ground, fixtures, street }) => {
   const rain = useGame((s) => s.rain)
   FINE.wet.value = rain ? 1 : 0
-  return <><Sky /><Suns /><Glow city={city} assets={assets} near={near} ground={ground} fixtures={fixtures} /><Box city={city} street={street} /><Finish /><Pace /></>
+  const tones = useMemo(() => tonesOf(assets), [assets])
+  return <><Sky /><Grass ground={ground} tones={tones} /><Suns /><Glow city={city} assets={assets} near={near} ground={ground} fixtures={fixtures} /><Box city={city} street={street} /><Finish /><Pace /></>
 }
 
 export function prepare() {
   joinShadows()
-  finish.parts = { uniforms: FINE, vertex: VERTEX, fragment: FRAGMENT, plain, car: fineCar, taxi: fineTaxi, taxiDoor: fineTaxiDoor, corner, Look }
+  finish.parts = { uniforms: FINE, vertex: VERTEX, fragment: FRAGMENT, plain, shore, water, car: fineCar, taxi: fineTaxi, taxiDoor: fineTaxiDoor, corner, Look }
 }

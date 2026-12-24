@@ -5,7 +5,7 @@ import {
   BackSide, Color, CubeCamera, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedMesh, LinearMipmapLinearFilter,
   Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, Vector3, WebGLCubeRenderTarget,
 } from 'three'
-import type { Group, Material, Texture } from 'three'
+import type { BufferGeometry, Group, Material, Texture } from 'three'
 import { STRIDE, daytime, player, useGame, view } from '../store'
 import type { Pt } from '../shared/geometry'
 import type { Assets } from './assets'
@@ -50,8 +50,12 @@ import { PAVEMENT, ROAD, buildGround, buildStreets } from './streets'
 
 const HAZE = '#b4cbe0'
 
+/** Ground and solid things a place draws itself. */
+export type Own = { ground: BufferGeometry[]; fixtures: { solid: BufferGeometry; leaves: BufferGeometry | null }[] }
+const NONE: Own = { ground: [], fixtures: [] }
+
 /** A part of the city: its ground, buildings, light, weather and people. What is particular to one place goes in `children`. */
-export function Stage({ city, assets, walks, children }: { city: City; assets: Assets; /** Where people walk, other than along Long Street. */ walks: Walk[]; children: (mats: Mats) => ReactNode }) {
+export function Stage({ city, assets, walks, own = NONE, children }: { city: City; assets: Assets; /** Where people walk, other than along Long Street. */ walks: Walk[]; /** What only this place has, for light to bounce off. */ own?: Own; children: (mats: Mats) => ReactNode }) {
   const meshes = useMemo(() => ({ ...buildBuildings(city), streets: city.away ? buildStreets(city.away.land, LAWN) : buildStreets(city), mountain: buildMountain(city.mountain), fixtures: buildFixtures(city) }), [city])
   /** What windows and paintwork reflect. Shared by every material, so it can be swapped in one place. */
   const street = useMemo<{ value: Texture | null }>(() => ({ value: null }), [])
@@ -59,8 +63,9 @@ export function Stage({ city, assets, walks, children }: { city: City; assets: A
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats])
   useFrame((_, dt) => openPoses(Math.min(dt, 0.05)), -10)
   const all = useRef<Group>(null)
-  // Computers can have more light and finer shadows. Long Street only, for now.
-  const fine = useGame((s) => s.fine) && !city.away && extras.parts
+  // Computers can have more light and finer shadows.
+  const fine = useGame((s) => s.fine) && extras.parts
+  const lit = useMemo(() => ({ ground: [...meshes.streets.base, ...meshes.streets.top, ...own.ground], fixtures: [...meshes.fixtures, ...own.fixtures] }), [meshes, own])
   // Hands the graphics memory back when the player leaves for another part of the city.
   useLayoutEffect(() => { const g = all.current; return () => g?.traverse((o) => { if ('geometry' in o) (o as Mesh).geometry.dispose() }) }, [])
 
@@ -83,7 +88,7 @@ export function Stage({ city, assets, walks, children }: { city: City; assets: A
       <Body material={mats.player} />
       <RobotLights city={city} lamps={SKY.lamps} />
       <Mirror street={street} size={assets.phone ? 128 : fine ? 512 : 256} />
-      {fine ? <fine.Look city={city} assets={assets} near={meshes.near} ground={[...meshes.streets.base, ...meshes.streets.top]} fixtures={meshes.fixtures} street={street} /> : <Post phone={assets.phone} />}
+      {fine ? <fine.Look city={city} assets={assets} near={meshes.near} ground={lit.ground} fixtures={lit.fixtures} street={street} /> : <Post phone={assets.phone} />}
     </group>
   )
 }

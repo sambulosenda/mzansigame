@@ -9,6 +9,7 @@ import { footings } from '../city/footing'
 import { Mesher, hex } from '../city/mesher'
 import { robotClock } from '../city/robots'
 import { Stage } from '../city/Scene'
+import type { Own } from '../city/Scene'
 import { PAVEMENT } from '../city/streets'
 import { LAYER } from '../city/surfaces'
 import { compass } from '../life/compass'
@@ -38,6 +39,7 @@ export function Promenade({ place, assets }: { place: SeaPoint; assets: Assets }
     boundsOf(city).add('promenade', made.footings)
     return { ...made, shore: shoreGeometry(shore), sea: buildSea(shore), ground: shoreMaterial(assets.surfaces), island: robbenIsland(), pool: poolMaterial(), sign: taxiSign(place, spot) }
   }, [place, city, shore, assets, spot])
+  const own = useMemo<Own>(() => ({ ground: [built.base, ...built.tiles.flatMap((t) => t.top ?? [])], fixtures: built.tiles.flatMap((t) => (t.solid ? [{ solid: t.solid, leaves: t.leaves ?? null }] : [])) }), [built])
   useEffect(() => () => { built.sea.dispose(); built.ground.dispose(); built.pool.dispose() }, [built])
 
   useEffect(() => {
@@ -55,7 +57,7 @@ export function Promenade({ place, assets }: { place: SeaPoint; assets: Assets }
   const playing = useLife((s) => !!s.life)
 
   return (
-    <Stage city={city} assets={assets} walks={walks}>
+    <Stage city={city} assets={assets} walks={walks} own={own}>
       {(mats) => (
         <>
           {SERVER && <Friends city={city} material={mats.crowd} rank={spot} />}

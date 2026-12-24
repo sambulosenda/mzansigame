@@ -1,9 +1,11 @@
 import type { City } from '../city/data'
 import type { Pt } from '../shared/geometry'
 
-/** The way Long Street runs. */
-export function longStreet(city: City): Pt {
-  const line = city.streets.filter((s) => s.name === 'Long Street').flatMap((s) => s.line)
+/** The way a place's main street runs: Long Street in town, the longest street anywhere else. */
+export function mainWay(city: City): Pt {
+  const long = city.streets.filter((s) => s.name === 'Long Street').flatMap((s) => s.line)
+  const size = (line: Pt[]) => Math.hypot(line[line.length - 1][0] - line[0][0], line[line.length - 1][1] - line[0][1])
+  const line = long.length ? long : city.streets.reduce((p, q) => (size(q.line) > size(p.line) ? q : p)).line
   const a = line.reduce((p, q) => (q[1] < p[1] ? q : p)), b = line.reduce((p, q) => (q[1] > p[1] ? q : p)), len = Math.hypot(b[0] - a[0], b[1] - a[1])
   return [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
 }

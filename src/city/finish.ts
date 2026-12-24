@@ -16,6 +16,9 @@ export type FineParts = {
   fragment: { head: string; surface: string; ambient: string; mirror: string; end: string }
   /** Bounced light for railings and leaves. */
   plain: (shader: WebGLProgramParametersWithUniforms) => void
+  /** The beach, and the sea and pools. */
+  shore: (shader: WebGLProgramParametersWithUniforms) => void
+  water: (shader: WebGLProgramParametersWithUniforms) => void
   /** Rounder cars and taxis. */
   car: (shape: CarShape, moving: boolean) => BufferGeometry
   taxi: () => BufferGeometry

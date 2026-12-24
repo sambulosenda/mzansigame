@@ -71,7 +71,7 @@ Computers get a richer picture on Long Street and the streets around it: light t
 
 - **Menu**: "High-quality look" and "Street just after rain" on computers. `?look=plain` starts without it, `?rain` starts wet.
 - **Slow computers**: `src/fine/Pace.tsx` lowers the resolution after four slow seconds in a row, then leaves out the lit air and on-screen reflections, then goes back to the ordinary look.
-- **Where**: every part of town except Sea Point, which keeps the ordinary look for now.
+- **Where**: all of town and Sea Point. There the lawns grow blades of grass within 15 metres of the player (`src/fine/Grass.tsx`), and `src/fine/shore.ts` adds footprints and grains to the sand, broken foam, and reflections of what is on screen to the water.
 
 ## Testing a phone
 
