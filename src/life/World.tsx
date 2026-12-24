@@ -46,7 +46,9 @@ import { aboard, arrived, board, did, hire, inRoom, rank, reachStop, save, say, 
 import { Sound } from '../sound/Sound'
 import { TOWN, bayAt } from './bay'
 import { TAXI_AXLES as AXLES, carry, driving, facing, steer } from './steer'
-import { CARS, TAXIS, fleet, hull, inRoad, moveCars, moveTaxis, start, startTaxis } from './taxis'
+import { obstacles } from '../physics/obstacles'
+import { me } from '../player/me'
+import { CARS, TAXIS, fleet, hull, inRoad, lookOut, moveCars, moveTaxis, start, startTaxis } from './taxis'
 
 const usable = (s: Spot) => {
   const { life } = useLife.getState()
@@ -189,6 +191,7 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
       blocked: (i) => {
         return (stuck[i] = inTheWay(loop, taxis[i].d, 2.7))
       },
+      room: (i, dt) => lookOut(loop, taxis[i], 2.7, people(), obstacles, dt),
     }, robotClock.seconds)
     taxis.forEach((t, i) => {
       steer(units[i], loop, t, city, AXLES)
@@ -256,6 +259,11 @@ function inTheWay(lane: Lane, d: number, nose: number) {
   return (!view.shot && !view.ride && inRoad(lane, d, nose, player.x, player.z)) || afoot.some(([x, z]) => inRoad(lane, d, nose, x, z))
 }
 
+/** Everyone drivers should slow down for: where they are, and where the player is about to be. */
+function people(): [number, number][] {
+  return view.shot || view.ride ? afoot : [[player.x, player.z], [player.x + me.vx * 0.7, player.z + me.vz * 0.7], ...afoot]
+}
+
 const PAINTS = ['#c9ccd0', '#7d1f1c', '#22364f', '#e9e7e1', '#4b4f54', '#8d9aa3', '#1b1c1f', '#a5342a']
 /** Metres beyond which moving cars are not drawn. */
 const SEEN = 230
@@ -300,7 +308,10 @@ export function Traffic({ city, lane, count, shapes, material, together }: { cit
   useFrame(({ camera }, raw) => {
     camera.getWorldDirection(gaze)
     if (together && shared.now) shared.now.cars.forEach((t, i) => Object.assign(cars[i], { d: t.d, speed: t.speed }))
-    else moveCars(lane, cars, Math.min(raw, 0.05), (i) => inTheWay(lane, cars[i].d, shapes[i % shapes.length] === 'taxi' ? 2.8 : 2.1), robotClock.seconds)
+    else {
+      const nose = (i: number) => (shapes[i % shapes.length] === 'taxi' ? 2.8 : 2.1), all = people()
+      moveCars(lane, cars, Math.min(raw, 0.05), (i) => inTheWay(lane, cars[i].d, nose(i)), robotClock.seconds, (i, dt) => lookOut(lane, cars[i], nose(i), all, obstacles, dt))
+    }
     for (const k of kinds) k.mine.forEach((i, n) => {
       const at = lane.path.sample(cars[i].d), u = k.units[n]
       const x = at.x - camera.position.x, z = at.z - camera.position.z
