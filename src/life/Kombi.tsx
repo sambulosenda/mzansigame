@@ -15,7 +15,7 @@ import { Mate } from '../friends/Mate'
 import { useFriends } from '../friends/shared'
 import { input, useGame, view } from '../store'
 import { seated } from './gaatjie'
-import { aboard, useLife } from './store'
+import { aboard, matesOf, tripOf, useLife } from './store'
 
 /** Only the player's own view shows the inside. Pictures taken for reflections look through the outside. */
 const INSIDE = 4
@@ -34,7 +34,7 @@ export function sit(camera: PerspectiveCamera, dt: number) {
   const { ride } = useGame.getState(), e = eyes, m = KOMBI.in.value
   if (ride === 'outside') return
   // With friends in, the player stays behind them, so they are in view all the way.
-  const far = ride === 'seat' && useLife.getState().far?.mates?.length ? AMONG : 1
+  const far = ride === 'seat' && matesOf()?.length ? AMONG : 1
   if (ride === 'seat' && cab.since < LASTS && !calm()) {
     const k = cab.since / LASTS, [x, y, z, turn] = wayIn(far * k * k * (3 - 2 * k))
     e.at.set(x, y, z)
@@ -89,16 +89,23 @@ const glass = () => new ShaderMaterial({
 
 /** How high a sitting body is put. */
 const SEATED = TAXI_FLOOR + 0.48 - (0.92 - DROP) + 0.08
+/** The seats of those working the taxi with the player, near the door and the driver, as numbers in `MATES`. The first is where the passengers' last place is. */
+const CREWS = [0, 1, 3]
+/** Passengers' places in the order they fill up, leaving out those the crew has taken. */
+function placesLeft(crew: number) {
+  const taken = CREWS.slice(0, crew).map((n) => MATES[n])
+  return PLACES.map((_, i) => i).filter((i) => !taken.some(([x, z]) => Math.hypot(PLACES[i][0] - x, PLACES[i][1] - z) < 0.2))
+}
 /** Friends keep the same seat for as long as they are in, whoever else comes and goes. */
 function Mates({ material }: { material: Material }) {
-  const mates = useLife((s) => s.far?.mates), slot = useFriends((s) => s.slot), ride = useGame((s) => s.ride)
+  const mates = useLife(matesOf), working = useLife((s) => !!s.joint), slot = useFriends((s) => s.slot), ride = useGame((s) => s.ride)
   if (!mates || ride === 'outside') return null
-  return mates.map((p) => { const n = p.slot < slot ? p.slot : p.slot - 1; return <Mate key={p.slot} person={p} place={!n && ride === 'front' ? SPARE : MATES[n]} high={SEATED} layer={INSIDE} material={material} /> })
+  return mates.map((p, i) => { const n = working ? CREWS[i] : p.slot < slot ? p.slot : p.slot - 1; return <Mate key={p.slot} person={p} place={!n && ride === 'front' ? SPARE : MATES[n]} high={SEATED} layer={INSIDE} material={material} /> })
 }
 
 export function Kombi({ solid, crowd }: { solid: Material; crowd: Material }) {
   // Made while the player waits at the stop, so getting in doesn't stutter.
-  const soon = useLife((s) => aboard(s) || s.waiting >= 0 || !!s.life?.trip || s.near === 'seapoint' || s.near === 'town'), near = useFriends((s) => s.near)
+  const soon = useLife((s) => aboard(s) || s.waiting >= 0 || !!tripOf(s) || s.near === 'seapoint' || s.near === 'town'), near = useFriends((s) => s.near)
   return (soon || near) && <Cab solid={solid} crowd={crowd} />
 }
 
@@ -121,7 +128,7 @@ function Cab({ solid, crowd }: { solid: Material; crowd: Material }) {
     if (!all.current || !wheel.current || !door.current) return
     all.current.visible = cab.on
     if (!cab.on) return
-    const { m, part } = kit, dt = Math.min(raw, 0.05), { life, far } = useLife.getState(), { ride } = useGame.getState(), { unit } = cab
+    const { m, part } = kit, dt = Math.min(raw, 0.05), { far, joint } = useLife.getState(), trip = tripOf(), { ride } = useGame.getState(), { unit } = cab
     all.current.matrix.copy(world)
     all.current.matrixWorldNeedsUpdate = true
     if (unit) {
@@ -132,12 +139,12 @@ function Cab({ solid, crowd }: { solid: Material; crowd: Material }) {
     wheel.current.matrix.makeTranslation(...WHEEL.at).multiply(part.makeRotationZ(WHEEL.tip)).multiply(part.makeRotationY(-kit.steer))
     const k = cab.door * cab.door * (3 - 2 * cab.door)
     door.current.matrix.makeTranslation(-DOORWAY.slide * k, 0, -DOORWAY.out * Math.min(1, cab.door * 5))
-    const full = far?.mates ? 0 : life?.trip ? seated(life.trip) : RIDERS.length
+    const full = far?.mates ? 0 : trip ? seated(trip) : RIDERS.length, left = placesLeft(joint?.mates.length ?? 0).slice(0, full)
     kit.people.forEach((p, i) => {
       const mesh = people.current[i]
       if (!mesh) return
       // Whoever sits beside the driver gives up the seat when the player looks from there.
-      mesh.visible = i <= full && !(i === RIDERS.length && ride === 'front')
+      mesh.visible = (!i || left.includes(i - 1)) && !(i === RIDERS.length && ride === 'front')
       if (!mesh.visible) return
       if (!i) p.figure.hands('carry')
       p.figure.doing.look = i ? 0.55 * Math.sin(clock.elapsedTime * 0.23 + i * 2.4) ** 3 : 0.16 * Math.sin(clock.elapsedTime * 0.7)

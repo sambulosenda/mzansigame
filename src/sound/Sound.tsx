@@ -7,8 +7,8 @@ import type { Places } from '../life/places'
 import { BAND, mallAt } from '../life/mall'
 import { gathering } from '../life/nights'
 import { fullness } from '../life/Restaurant'
-import { useFriends } from '../friends/shared'
-import { aboard, inRoom, say, useLife } from '../life/store'
+import { shared, useFriends } from '../friends/shared'
+import { aboard, inRoom, say, tripOf, useLife } from '../life/store'
 import type { Panel } from '../life/store'
 import { farTaxi } from '../life/FarTaxi'
 import { fleet } from '../life/taxis'
@@ -53,18 +53,18 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     let tip = 0
     const stop = useLife.subscribe((s, was) => {
       if (was.brewing && !s.brewing && s.panel === 'coffee') play('plate', { gain: 0.4, indoors: true })
+      const went = tripOf(s), before = tripOf(was)
+      if (s.shout && s.shout !== was.shout) play('whistle', { gain: 0.45, at: above(player.x, player.z, 1.6), rate: 0.95 + Math.random() * 0.1 })
+      if (went && before && went.moving !== before.moving) {
+        play('slide', { gain: 0.6, indoors: true })
+        if (went.moving) setTimeout(() => { if (tripOf()) play('toot', { gain: 0.35, indoors: true }) }, 700)
+      }
+      if (went && before && went.hands.length < before.hands.length) play('coins', { gain: 0.4, indoors: true })
       if (!s.life || !was.life) return clearTimeout(tip)
       const got = s.life.cash - was.life.cash
       if (got) play(got > 0 ? 'coins' : 'pay', { gain: 0.5, indoors: true })
       if (s.panel !== was.panel && indoors(s.panel) !== indoors(was.panel)) play('door', { gain: 0.6, indoors: true })
       if (s.order?.stage === 'eating' && was.order?.stage === 'cooking') play('plate', { gain: 0.5, indoors: true })
-      const went = s.life.trip, before = was.life.trip
-      if (s.shout && s.shout !== was.shout) play('whistle', { gain: 0.45, at: above(player.x, player.z, 1.6), rate: 0.95 + Math.random() * 0.1 })
-      if (went && before && went.moving !== before.moving) {
-        play('slide', { gain: 0.6, indoors: true })
-        if (went.moving) setTimeout(() => { if (useLife.getState().life?.trip) play('toot', { gain: 0.35, indoors: true }) }, 700)
-      }
-      if (went && before && went.hands.length < before.hands.length) play('coins', { gain: 0.4, indoors: true })
       // The tip is counted just after the machine stops, as a change of its own.
       const tips = s.life.bar?.tips ?? []
       if (tips.length > (was.life.bar?.tips.length ?? 0) && tips[tips.length - 1] > 0) tip = window.setTimeout(() => play('coins', { gain: 0.35, indoors: true }), 350)
@@ -76,7 +76,13 @@ export function Sound({ city, places }: { city: City; places: Places }) {
       }
     })
     // With friends, tips come from the street rather than a life.
-    const off = useFriends.subscribe((s, was) => { if (s.served !== was.served && s.served?.tip) tip = window.setTimeout(() => play('coins', { gain: 0.35, indoors: true }), 350) })
+    const off = useFriends.subscribe((s, was) => {
+      if (s.served !== was.served && s.served?.tip) tip = window.setTimeout(() => play('coins', { gain: 0.35, indoors: true }), 350)
+      if (s.shift && was.shift && s.shift.sales.length > was.shift.sales.length) play('coins', { gain: 0.45, indoors: true })
+      if (s.said === was.said) return
+      // Another gaatjie calling.
+      for (const w of shared.now?.walkers ?? []) if (!w.area && s.said[w.slot]?.text && s.said[w.slot] !== was.said[w.slot]) play('whistle', { gain: 0.45, at: above(w.x, w.z, 1.6), near: 8 })
+    })
     return () => { clearTimeout(tip); stop(); off() }
   }, [city])
 

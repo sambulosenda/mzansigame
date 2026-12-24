@@ -12,16 +12,17 @@ import { Patches, place } from '../city/moving'
 import { Figure, manned } from '../city/poses'
 import { PAVEMENT, ROAD } from '../city/streets'
 import type { Spot } from '../life/places'
-import { useLife } from '../life/store'
+import { aboard, useLife } from '../life/store'
 import { dressed } from '../life/things'
 import { distance, nearestOnSegment } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import { STRIDE, daytime, player } from '../store'
 import { AREAS, PHRASES, REACH, WAVE, nameOf, timeOn } from './protocol'
 import type { Person } from './protocol'
-import { cartWay, shared, taxiWay, useFriends } from './shared'
+import { shared, taxiWay, useFriends, workWay } from './shared'
+import type { Work } from './shared'
 
-type Props = { city: City; /** What people are drawn with. */ material: Material; /** Where the taxi to the other part of the city stands. */ rank: Spot; /** Where to stand to work at the coffee cart, in the part that has one. */ cart?: Spot }
+type Props = { city: City; /** What people are drawn with. */ material: Material; /** Where the taxi to the other part of the city stands. */ rank: Spot; /** Where to stand to start work, in the part that has any. */ work?: Record<Work, Spot> }
 /** This part of the city, as the server numbers it. */
 const here = () => AREAS.indexOf(useLife.getState().area)
 
@@ -29,9 +30,10 @@ export function Friends(props: Props) {
   const people = useFriends((s) => s.people), slot = useFriends((s) => s.slot), on = useFriends((s) => s.phase === 'on' || s.phase === 'lost')
   const area = useLife((s) => AREAS.indexOf(s.area))
   if (!on) return null
-  return <><Clock {...props} /><Sign {...props} spot={props.rank} seen={(s) => !s.near} />{props.cart && <Sign {...props} spot={props.cart} seen={(s) => !s.byCart} />}{people.filter((p) => p.area === area || p.slot === slot).map((p) => (p.slot === slot ? <Me key="me" person={p} /> : <Friend key={p.slot} person={p} {...props} />))}</>
+  return <><Clock {...props} /><Sign {...props} spot={props.rank} seen={(s) => !s.near} />{props.work && WORK.map((w) => <Sign key={w} {...props} spot={props.work![w]} seen={(s) => s.by !== w} />)}{people.filter((p) => p.area === area || p.slot === slot).map((p) => (p.slot === slot ? <Me key="me" person={p} /> : <Friend key={p.slot} person={p} {...props} />))}</>
 }
 
+const WORK: Work[] = ['cart', 'stall', 'crew']
 /** Metres kept between two people, and how fast they shuffle apart. */
 const APART = 0.62, SHUFFLE = 1.4
 /** Keeps an arrow and its metres up to date. */
@@ -40,7 +42,7 @@ function point(way: typeof taxiWay, { at }: Spot) {
   return (way.gap = distance(at, [player.x, player.z]))
 }
 /** Works out the moment being shown, before anything moves. */
-function Clock({ city, rank, cart }: Props) {
+function Clock({ city, rank, work }: Props) {
   useFrame((_, raw) => {
     const { motion } = shared
     shared.now = motion?.at(performance.now()) ?? null
@@ -48,9 +50,9 @@ function Clock({ city, rank, cart }: Props) {
     shared.seconds = shared.now.ms / 1000
     Object.assign(daytime, timeOn(shared.now.ms))
     // Friends don't stand inside each other: everyone moves themselves out of the way.
-    const { slot, near, byCart } = useFriends.getState(), area = here(), gap = point(taxiWay, rank), far = cart ? point(cartWay, cart) : Infinity
-    if (gap < REACH !== near || far < REACH !== byCart) useFriends.setState({ near: gap < REACH, byCart: far < REACH })
-    if (!useLife.getState().far) for (const w of shared.now.walkers) {
+    const { slot, near, by } = useFriends.getState(), area = here(), gap = point(taxiWay, rank), at = (work && WORK.filter((w) => point(workWay[w], work[w]) < REACH)[0]) ?? null
+    if (gap < REACH !== near || at !== by) useFriends.setState({ near: gap < REACH, by: at })
+    if (!aboard()) for (const w of shared.now.walkers) {
       const dx = player.x - w.x, dz = player.z - w.z, gap = Math.hypot(dx, dz)
       if (w.slot === slot || w.area !== area || gap >= APART) continue
       const by = Math.min(APART - gap, SHUFFLE * Math.min(raw, 0.05)), [ux, uz] = gap > 0.01 ? [dx / gap, dz / gap] : [Math.cos(slot), Math.sin(slot)]
@@ -60,11 +62,10 @@ function Clock({ city, rank, cart }: Props) {
   return null
 }
 
-/** The name over the taxi's sign or the coffee cart, until the player is there. Hidden from inside a taxi. */
+/** The name over the taxi's sign or a place to work, until the player is there. Hidden from inside a taxi. */
 function Sign({ city, spot: { at, label }, seen }: Props & { spot: Spot; seen: (s: ReturnType<typeof useFriends.getState>) => boolean }) {
-  const working = useLife((s) => s.panel === 'coffee')
-  const riding = useLife((s) => !!s.far)
-  return !useFriends(seen) || working || riding ? null : <Html position={[at[0], city.ground.heightAt(...at) + 2.9, at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}><p className="rounded bg-ink/80 px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-white">{label}</p></Html>
+  const busy = useLife((s) => !!s.panel || aboard(s))
+  return !useFriends(seen) || busy ? null : <Html position={[at[0], city.ground.heightAt(...at) + 2.9, at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}><p className="rounded bg-ink/80 px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-white">{label}</p></Html>
 }
 
 const WAVING = 2.4
@@ -84,6 +85,10 @@ function Me({ person }: { person: Person }) {
   return <group ref={ref}><Words slot={person.slot} /></group>
 }
 
+const AT_WORK = { cart: 'serve', stall: 'talk2', taxi: 'talk1' } as const
+/** Between stops, whoever works in a taxi is in it. */
+const inTaxi = (slot: number) => !!useFriends.getState().rounds.find((r) => r.crew.some((c) => c.slot === slot))?.trip?.moving
+
 function Friend({ city, material, person }: Props & { person: Person }) {
   const ref = useRef<InstancedMesh>(null), tag = useRef<Group>(null)
   const { figure, m, at } = useMemo(() => ({ figure: new Figure(person.slot * 5 + 1, 'wait0'), m: new Matrix4(), at: { x: NaN, z: 0, up: PAVEMENT, wait: 0, aim: PAVEMENT } }), [person.slot])
@@ -93,7 +98,7 @@ function Friend({ city, material, person }: Props & { person: Person }) {
   const wave = useWave(person.slot)
   useFrame((_, raw) => {
     // Whoever is in the taxi isn't on the pavement. Those who rode along with the player get out when the player does.
-    const inside = person.aboard || useLife.getState().far?.mates?.some((p) => p.slot === person.slot)
+    const inside = person.aboard || (person.job === 'taxi' && inTaxi(person.slot)) || useLife.getState().far?.mates?.some((p) => p.slot === person.slot)
     const w = inside ? undefined : shared.now?.walkers.find((o) => o.slot === person.slot && o.area === here()), mesh = ref.current, dt = Math.min(raw, 0.05)
     if (!mesh || !tag.current) return
     mesh.visible = tag.current.visible = !!w
@@ -102,7 +107,7 @@ function Friend({ city, material, person }: Props & { person: Person }) {
     const step = Math.hypot(w.x - at.x, w.z - at.z), moving = step < 3 ? step : 0
     const { doing } = figure, speed = doing.speed + (w.speed - doing.speed) * Math.min(1, dt * 10)
     figure.stride((doing.phase + strideTurn(moving, speed)) % (Math.PI * 2), doing.swing + (Math.min(1, w.speed) - doing.swing) * Math.min(1, dt * 8), speed)
-    figure.rest(person.working ? 'serve' : 'wait0')
+    figure.rest(person.job ? AT_WORK[person.job] : 'wait0')
     figure.hands(wave(raw) ? 'wave' : undefined, true)
     figure.draw(gait, 0)
     at.x = w.x
@@ -132,6 +137,7 @@ const onRoad = (city: City, p: Pt) => city.streets.some((s) => s.kind !== 'foot'
 
 export function Words({ slot }: { slot: number }) {
   const said = useFriends((s) => s.said[slot])
-  if (!said || said.what === WAVE || !PHRASES[said.what]) return null
-  return <Html key={said.id} center zIndexRange={[1900, 1000]} style={{ pointerEvents: 'none' }}><p className="words rounded-2xl bg-white px-3.5 py-1.5 font-semibold whitespace-nowrap text-ink shadow-md">{PHRASES[said.what]}</p></Html>
+  const text = said?.text ?? PHRASES[said?.what]
+  if (!said || !text) return null
+  return <Html key={said.id} center zIndexRange={[1900, 1000]} style={{ pointerEvents: 'none' }}><p className="words rounded-2xl bg-white px-3.5 py-1.5 font-semibold whitespace-nowrap text-ink shadow-md">{text}</p></Html>
 }

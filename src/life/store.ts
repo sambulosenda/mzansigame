@@ -8,6 +8,7 @@ import type { Person } from '../friends/protocol'
 import { answer, barPay } from './coffee'
 import type { Cup } from './coffee'
 import { changeFor, tripPay } from './gaatjie'
+import type { Change, Trip } from './gaatjie'
 import type { Answer } from './haggle'
 import { thing } from './things'
 import type { RoomSlot, Self } from './things'
@@ -58,6 +59,8 @@ type State = {
   far: Far | null
   /** Null while looking around without playing. */
   life: Life | null
+  /** The taxi round being worked with friends, and who else is in it. A round worked alone is part of the life. */
+  joint: { trip: Trip; mates: Person[] } | null
   saved: Save | null
   /** False when the browser refuses to store anything. */
   canSave: boolean
@@ -104,7 +107,7 @@ type State = {
 }
 
 export const useLife = create<State>(() => ({
-  ready: false, area: 'town', journey: null, far: null, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, won: null,
+  ready: false, area: 'town', journey: null, far: null, life: null, joint: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, won: null,
 }))
 const get = useLife.getState, set = useLife.setState
 
@@ -214,6 +217,10 @@ function rideTo(to: Area) {
   } }, near: null })
 }
 
+/** The round the player is working as a gaatjie, alone or with friends. */
+export const tripOf = (s = get()) => s.life?.trip ?? s.joint?.trip ?? null
+/** The friends in the taxi with the player, on either kind of ride, or null when there are none to expect. */
+export const matesOf = (s = get()) => s.far?.mates ?? s.joint?.mates ?? null
 /** The player is in a taxi, on either kind of ride. */
 export const aboard = (s = get()) => s.riding >= 0 || !!s.far
 /** Back to walking, wherever they now stand. */
@@ -292,7 +299,7 @@ function close() {
   view.shot = null
   view.ride = false
   daytime.reset()
-  set({ life: null, panel: null, seat: -1, order: null, waiting: -1, hired: false, riding: -1, off: -1, taxiHere: false, near: null, shout: null, boarding: false, made: null, brewing: false, reply: '', trying: null })
+  set({ life: null, joint: null, panel: null, seat: -1, order: null, waiting: -1, hired: false, riding: -1, off: -1, taxiHere: false, near: null, shout: null, boarding: false, made: null, brewing: false, reply: '', trying: null })
   useGame.getState().set({ started: false, menu: false, photo: false, hidden: false })
 }
 
@@ -443,14 +450,15 @@ export function finishMeal() {
 
 const SOLD = ['Sharp, I’ll take it.', 'Deal. Thank you!', 'Lovely. Can you wrap it for me?']
 const BETTER = ['Hmm. What about', 'Too much for me. I can do', 'Come on, help me out:']
+/** What the customer says back. `served` is how many came before them. */
+export const haggleText = (result: { sold?: number; offer?: number }, good: number, served: number) =>
+  result.sold !== undefined ? `“${SOLD[served % 3]}” Sold for ${rules.rand(result.sold)}. Your cut: ${rules.rand(rules.cut(good, result.sold))}.`
+    : result.offer !== undefined ? `“${BETTER[served % 3]} ${rules.rand(result.offer)}?”` : 'They shake their head and walk on.'
 export function serve(a: Answer) {
   const { life } = get(), out = life && rules.serve(life, a)
   if (!life || !out) return
-  const k = life.shift!.served % 3, { result } = out
-  set({
-    reply: 'sold' in result ? `“${SOLD[k]}” Sold for ${rules.rand(result.sold)}. Your cut: ${rules.rand(rules.cut(life.shift!.customer.good, result.sold))}.`
-      : 'left' in result ? 'They shake their head and walk on.' : `“${BETTER[k]} ${rules.rand(result.customer.offer)}?”`,
-  })
+  const { result } = out, { customer, served } = life.shift!
+  set({ reply: haggleText('customer' in result ? { offer: result.customer.offer } : 'sold' in result ? result : {}, customer.good, served) })
   apply(out.life)
 }
 export function finishShift() {
@@ -498,12 +506,16 @@ export function hire(taxi: number) {
 
 const people = (n: number) => (n === 1 ? 'One person' : `${['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen'][n] ?? n} people`)
 const SHOUTS = ['Kaap! Kaap! Kaap!', 'Kaap toe! Kaap toe!', 'Come, come, still space!', 'Last ones, let’s go!']
+/** What a gaatjie shouts, after this many calls at the same stop. */
+export const shoutFor = (calls: number) => SHOUTS[Math.min(calls, SHOUTS.length - 1)]
+export const calledText = (came: number[], left: number) => `${came.length ? `${people(came.reduce((a, b) => a + b, 0))} came over.` : 'Nobody came.'}${left ? ` ${people(left)} got tired of waiting and climbed out.` : ''}`
+export const changeText = (result: Change, owed: number, extra: number) =>
+  result === 'short' ? `“Hey, my change is short!” It should be ${rules.rand(owed)}.` : result === 'over' ? `You gave ${rules.rand(extra)} too much. It comes out of your share.` : '“Shot, thanks.” That’s right.'
+export const stopText = (off: number, gone: number, who = 'you') => [off ? `${people(off)} got off.` : '', gone ? `${people(gone)} gave up waiting while ${who} did the fares.` : ''].filter(Boolean).join(' ')
 export function callOut() {
   const { life, boarding } = get(), out = life && !boarding && rules.callOut(life)
   if (!life?.trip || !out) return
-  const came = out.came.reduce((a, b) => a + b, 0)
-  const bits = [came ? `${people(came)} came over.` : 'Nobody came.', ...(out.left ? [`${people(out.left)} got tired of waiting and climbed out.`] : [])]
-  set({ shout: { text: SHOUTS[Math.min(life.trip.calls, SHOUTS.length - 1)], id: ++ids }, reply: bits.join(' '), boarding: came > 0 })
+  set({ shout: { text: shoutFor(life.trip.calls), id: ++ids }, reply: calledText(out.came, out.left), boarding: out.came.length > 0 })
   if (out.left) crowd.out(out.left)
   crowd.come(out.came)
   apply(out.life)
@@ -523,10 +535,7 @@ export function handBack(amount: number) {
   const { life } = get(), hand = life?.trip?.hands[0], out = life && rules.handBack(life, amount)
   if (!life || !hand || !out) return
   const owed = changeFor(hand)
-  set({
-    reply: out.result === 'short' ? `“Hey, my change is short!” It should be ${rules.rand(owed)}.`
-      : out.result === 'over' ? `You gave ${rules.rand(amount - owed)} too much. It comes out of your share.` : '“Shot, thanks.” That’s right.',
-  })
+  set({ reply: changeText(out.result, owed, amount - owed) })
   apply(out.life)
 }
 
@@ -534,7 +543,7 @@ export function handBack(amount: number) {
 export function reachStop() {
   const { life } = get(), out = life && rules.reachStop(life)
   if (!out) return
-  set({ reply: [out.off ? `${people(out.off)} got off.` : '', out.gone ? `${people(out.gone)} gave up waiting while you did the fares.` : ''].filter(Boolean).join(' ') })
+  set({ reply: stopText(out.off, out.gone) })
   apply(out.life)
   crowd.out(out.off)
   if (out.gone) crowd.leave(out.gone)

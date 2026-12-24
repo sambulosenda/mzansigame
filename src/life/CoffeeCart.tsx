@@ -15,7 +15,7 @@ import type { PersonKind } from '../city/loft'
 import { Patches, place } from '../city/moving'
 import { Figure, manned, waits } from '../city/poses'
 import { player, useGame, view } from '../store'
-import { shared, useFriends } from '../friends/shared'
+import { freePost, onlooker, useFriends } from '../friends/shared'
 import { CUSTOMERS, barOver } from './coffee'
 import { useLife, world } from './store'
 
@@ -31,7 +31,7 @@ const LOOKS = { coffee: { none: '#2a150a', water: '#1e0f08', milk: '#b98a5e', fo
 /** The player's own shift, alone or on a street with friends. */
 const myBar = () => useLife.getState().life?.bar ?? useFriends.getState().bar
 /** Someone is behind the counter, whether the player or a friend. */
-const staffed = () => useLife.getState().panel === 'coffee' || useFriends.getState().people.some((p) => p.working)
+const staffed = () => useLife.getState().panel === 'coffee' || useFriends.getState().people.some((p) => p.job === 'cart')
 
 export function Coffee({ city, solid, crowd }: { city: City; solid: Material; crowd: Material }) {
   const cart = useMemo(() => cartGeometry(city.ground), [city])
@@ -49,7 +49,7 @@ export function Coffee({ city, solid, crowd }: { city: City; solid: Material; cr
 
 /** Lindiwe, who owns the cart. She takes a break beside it while you work. */
 function Boss({ city, material }: { city: City; material: Material }) {
-  const mine = useLife((s) => s.panel === 'coffee'), working = useFriends((s) => s.people.some((p) => p.working)) || mine, ref = useRef<InstancedMesh>(null)
+  const mine = useLife((s) => s.panel === 'coffee'), working = useFriends((s) => s.people.some((p) => p.job === 'cart')) || mine, ref = useRef<InstancedMesh>(null)
   const { geometry, gait } = useMemo(() => manned(personGeometry('woman', false), 1), []), figure = useMemo(() => new Figure(4, 'serve'), [])
   useFrame(() => { if (Math.hypot(player.x - LINE[0], player.z - LINE[1]) < 120) { figure.rest(working ? 'wait0' : 'serve'); figure.draw(gait, 0) } }, -0.5)
   useEffect(() => {
@@ -64,31 +64,19 @@ function Boss({ city, material }: { city: City; material: Material }) {
   return <><instancedMesh ref={ref} args={[geometry, material, 1]} frustumCulled={false} /><Patches of={ref} count={1} size={[1, 0.9]} /></>
 }
 
-/** A friend's shift, as others see it: only their earnings are known, and each time those go up another customer has been served. */
-function watched(seen: { people: unknown; slot: number; earned: number; served: number }) {
-  const { people } = useFriends.getState()
-  if (people !== seen.people) {
-    const p = people.find((o) => o.working && o.slot === seen.slot) ?? people.find((o) => o.working)
-    if (p?.slot !== seen.slot) Object.assign(seen, { slot: p?.slot ?? -1, served: 0 })
-    else if (p && p.earned > seen.earned) seen.served = Math.min(CUSTOMERS - 1, seen.served + 1)
-    Object.assign(seen, { people, earned: p?.earned ?? 0 })
-  }
-  return seen.slot < 0 ? null : seen
-}
-
 type Person = { figure: Figure; s: number; t: number; dx: number; dz: number; phase: number; speed: number; swing: number; gone: boolean; here: boolean }
 /** Everyone who comes for coffee during a shift: they walk up, move along the line, and leave with their cup. */
 function Queue({ city, material }: { city: City; material: Material }) {
   const refs = useRef<(InstancedMesh | null)[]>([])
   const kit = useMemo(() => ({
-    m: new Matrix4(), seen: { people: null as unknown, slot: -1, earned: 0, served: 0 },
+    m: new Matrix4(), watched: onlooker('cart', CUSTOMERS),
     shapes: KINDS.map((kind) => manned(personGeometry(kind), EACH)),
     people: Array.from({ length: CUSTOMERS }, (_, i): Person => ({ figure: new Figure(i + 3, 'wait0'), s: 0, t: 0, dx: 1, dz: 0, phase: i, speed: 0, swing: 0, gone: false, here: false })),
   }), [])
   useEffect(() => () => kit.shapes.forEach((s) => s.geometry.dispose()), [kit])
   useEffect(() => { for (let i = 0; i < CUSTOMERS; i++) refs.current[i % KINDS.length]?.setColorAt(Math.floor(i / KINDS.length), new Color(SHIRTS[i])) }, [])
   useFrame((_, raw) => {
-    const bar = useLife.getState().panel === 'coffee' ? myBar() : watched(kit.seen), dt = Math.min(raw, 0.05), { people, shapes, m } = kit
+    const bar = useLife.getState().panel === 'coffee' ? myBar() : kit.watched(), dt = Math.min(raw, 0.05), { people, shapes, m } = kit
     const near = !!bar || people.some((p) => p.here)
     refs.current.forEach((mesh) => { if (mesh) mesh.visible = near })
     if (!near) return
@@ -174,10 +162,6 @@ function Counter({ city, material }: { city: City; material: Material }) {
 
 /** Where baristas stand along the counter, best first, and how far behind it. Friends may work at the same time. */
 const POSTS = [0.12, 0.85, -0.65, 1.5, -1.35], BEHIND = -0.85
-function freePost() {
-  const { slot } = useFriends.getState(), others = shared.now?.walkers.filter((w) => w.slot !== slot && !w.area) ?? []
-  return cartAt(POSTS.find((s) => { const [x, z] = cartAt(s, BEHIND); return others.every((w) => Math.hypot(w.x - x, w.z - z) > 0.55) }) ?? POSTS[0], BEHIND)
-}
 
 /** Puts the player behind the machine and the camera at the front of the cart, off to one side. */
 function Shot({ city }: { city: City }) {
@@ -185,7 +169,7 @@ function Shot({ city }: { city: City }) {
   useEffect(() => {
     if (!on) return
     const y = cartFloor(city.ground), eye = cartAt(tall ? 3 : 2.5, tall ? 3.6 : 2.9), look = cartAt(-0.15, 0.25)
-    world.put(freePost(), OUT, true)
+    world.put(freePost(POSTS.map((s) => cartAt(s, BEHIND))), OUT, true)
     view.shot = { eye: [eye[0], y + 1.95, eye[1]], look: [look[0], y + 1.2, look[1]] }
     gl.shadowMap.needsUpdate = true
     return () => {

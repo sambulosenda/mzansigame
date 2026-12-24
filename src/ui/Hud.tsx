@@ -8,7 +8,7 @@ import type { RideView } from '../store'
 import { VIEWPOINTS } from '../viewpoints'
 import type { Viewpoint } from '../viewpoints'
 import { BEDTIME, FARE, RENT, STALL, clock, rand } from '../life/rules'
-import { aboard, leave, useLife } from '../life/store'
+import { aboard, leave, tripOf, useLife } from '../life/store'
 import { SERVER, useFriends } from '../friends/shared'
 import { FriendsHud } from './FriendsHud'
 import { Joystick } from './Joystick'
@@ -23,7 +23,7 @@ export function Hud({ goTo, lookAtSea }: Goes) {
   const { street, menu, photo, testing, stats: showStats, set } = useGame()
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
   const playing = useLife((s) => !!s.life), still = useLife((s) => !!s.panel || aboard(s) || !!s.life?.report)
-  const friends = useFriends((s) => !!SERVER && s.phase !== 'off'), riding = useLife((s) => aboard(s) && (!s.life?.trip || s.life.trip.moving))
+  const friends = useFriends((s) => !!SERVER && s.phase !== 'off'), riding = useLife((s) => aboard(s) && tripOf(s)?.moving !== false)
   if (testing) return <PhoneTest />
   if (photo) return <Photo friends={friends} />
   return (

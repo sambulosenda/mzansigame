@@ -26,7 +26,7 @@ import { LifeWorld } from '../life/World'
 import { shared } from '../friends/shared'
 import { boundsOf } from '../player/bounds'
 import { strideTurn } from './gait'
-import { useLife } from '../life/store'
+import { tripOf, useLife } from '../life/store'
 import { Figure, manned, openPoses, waits } from './poses'
 import { axlesOf, carGeometry, WALKERS, personGeometry } from './loft'
 import type { PersonKind } from './loft'
@@ -457,8 +457,8 @@ function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** 
 
 /** What the player's hands and weight are doing while they stand. */
 function doing() {
-  const { panel, life } = useLife.getState()
-  return panel === 'coffee' ? 'serve' : panel === 'stall' ? 'talk2' : panel === 'taxi' && life?.trip && !life.trip.moving ? 'talk1' : 'wait0'
+  const { panel } = useLife.getState()
+  return panel === 'coffee' ? 'serve' : panel === 'stall' ? 'talk2' : panel === 'taxi' && tripOf()?.moving === false ? 'talk1' : 'wait0'
 }
 
 /** The player's own body. */

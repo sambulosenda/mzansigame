@@ -28,6 +28,8 @@ export type Demand = {
   /** Taxi the player is in, or -1, and the stop where they asked to get off, or -1. */
   riding: number
   off: number
+  /** On a street with friends: taxis with gaatjies in them, and the stop each is heading for. */
+  rounds?: ReadonlyMap<number, number>
   /** True when someone is standing in the road in front of this taxi. */
   blocked: (i: number) => boolean
 }
@@ -79,7 +81,7 @@ export function drive(lane: Lane, all: Taxi[], i: number, room: number, cruise: 
 export function moveTaxis(loop: Loop, taxis: Taxi[], dt: number, want: Demand, seconds = 0) {
   taxis.forEach((t, i) => {
     if (t.halt > 0) { t.halt -= dt; t.speed = 0; return }
-    const mine = i === want.riding, stop = mine ? want.off : want.riding < 0 ? want.waiting : -1
+    const due = want.rounds?.get(i), mine = i === want.riding || due !== undefined, stop = due ?? (mine ? want.off : want.riding < 0 ? want.waiting : -1)
     let room = robotRoom(loop, t, seconds, dt)
     if (stop >= 0 && stop !== t.last) {
       const left = ahead(loop, t.d, loop.stops[stop].d)

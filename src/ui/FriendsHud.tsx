@@ -1,26 +1,35 @@
 /** Everything on screen while playing with friends: who is here, the link, the time, and things to say. */
 import { useEffect, useState } from 'react'
 import { AREAS, PHRASES, WAVE, nameOf } from '../friends/protocol'
-import type { AtCart, Person } from '../friends/protocol'
-import { cartWay, inviteLink, shared, taxiWay, useFriends } from '../friends/shared'
+import type { AtCart, AtStall, AtTaxi, Job, Person } from '../friends/protocol'
+import { inviteLink, shared, taxiWay, useFriends, workWay } from '../friends/shared'
+import type { Work } from '../friends/shared'
+import { CREW, shareOf } from '../life/gaatjie'
 import { DAYS, clock, rand } from '../life/rules'
 import { skipRide, useLife } from '../life/store'
 import { daytime, useGame } from '../store'
 import { Making, Paid } from './Cart'
 import { useCompass } from './compass'
+import { RoundDone, Working } from './Fares'
+import { Selling, StallDone } from './Selling'
 
 const say = (what: number) => import('../friends/link').then((l) => l.say(what))
 const taxi = (what: 'in' | 'out' | 'go') => void import('../friends/link').then((l) => l.taxi(what))
 const atCart = (what: AtCart) => void import('../friends/link').then((l) => l.cart(what))
+const atStall = (what: AtStall) => void import('../friends/link').then((l) => l.stall(what))
+const inTaxi = (what: AtTaxi) => void import('../friends/link').then((l) => l.crew(what))
 const paid = () => void import('../friends/link').then((l) => l.paid())
 /** The parts of the city, as people say them. */
 const NAMES = ['Long Street', 'Sea Point']
+/** What people are at, in the list of who is here, and what each place to work offers. */
+const AT: Record<Job, string> = { cart: ', at the coffee cart', stall: ', at the market stall', taxi: ', working in a taxi' }
+const WORK: Record<Work, { way: string; button: string }> = { cart: { way: 'Work at the coffee cart', button: 'Make coffee' }, stall: { way: 'Sell at Auntie Joy’s stall', button: 'Sell at the stall' }, crew: { way: 'Be the gaatjie', button: 'Be the gaatjie' } }
 /** How long the way to the taxi stays up after arriving somewhere. */
 const SHOWN = 9000
 const ROUND = 'pointer-events-auto min-h-12 rounded-full px-5 font-bold shadow-md'
 
 export function FriendsHud({ touch }: { touch: boolean }) {
-  const { people, slot, phase, code, leaves, near, byCart, bar, served } = useFriends(), working = useLife((s) => s.panel === 'coffee'), note = useLife((s) => s.note), [listed, setListed] = useState(() => !touch), menu = useGame((s) => s.menu), street = useGame((s) => s.street)
+  const { people, slot, phase, code, leaves, near, by, bar, served, shift, rounds, done } = useFriends(), panel = useLife((s) => s.panel), joint = useLife((s) => s.joint), working = !!panel, note = useLife((s) => s.note), [listed, setListed] = useState(() => !touch), menu = useGame((s) => s.menu), street = useGame((s) => s.street)
   const [talking, setTalking] = useState(false), [copied, setCopied] = useState<'' | 'yes' | 'no'>(''), [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
   useEffect(() => { if (copied !== 'yes') return; const t = setTimeout(() => setCopied(''), 2500); return () => clearTimeout(t) }, [copied])
@@ -42,6 +51,9 @@ export function FriendsHud({ touch }: { touch: boolean }) {
   const riders = people.filter((p) => p.area === area && p.aboard), left = Math.max(1, Math.ceil(((leaves[area] ?? 0) - (shared.now?.ms ?? 0)) / 1000))
   // Worth walking to the taxi for: someone is in it, or everyone else is where it goes.
   const call = me?.aboard ? `Leaves for ${other} in ${left} s` : near ? `Taxi to ${other}${riders.length ? `, ${riders.length} in` : ''}` : riders.length ? `${nameOf(riders[0].nick)} is in the taxi to ${other}` : people.length > 1 && people.every((p) => p.slot === slot || p.area !== area) ? `Your friends are at ${other}. Taxi:` : listed || fresh ? `Taxi to ${other}` : ''
+  const mine = rounds.find((r) => r.crew.some((c) => c.slot === slot))
+  // A friend whose taxi is still at the first stop, or on its way there, has room for more.
+  const open = rounds.find((r) => r.crew.length < CREW && (!r.trip || (!r.trip.stop && !r.trip.moving))), host = open && people.find((p) => p.slot === open.crew[0].slot)
   const link = inviteLink(code), day = DAYS[(daytime.day + 6) % 7]
   // Phones open their own share sheet, with WhatsApp in it. Closing it is not a failure.
   const sendable = touch && !!navigator.share
@@ -56,9 +68,9 @@ export function FriendsHud({ touch }: { touch: boolean }) {
             <button className={`pointer-events-auto ${small ? 'min-h-11' : '-my-3 min-h-12'} text-sm font-semibold underline underline-offset-4`} aria-expanded={listed} onClick={(e) => { e.currentTarget.blur(); setListed(!listed) }}>{people.length} of 8 here</button>
           </p>
           {listed && <ul className="mt-1 text-sm">
-            {people.map((p) => <li key={p.slot} className={p.away ? 'text-white/60' : ''}>{nameOf(p.nick)}{p.slot === slot ? ' (you)' : p.away ? ' (reconnecting)' : ''}{p.area !== area ? `, at ${NAMES[p.area]}` : p.aboard ? ', in the taxi' : p.working ? ', at the coffee cart' : ''}{p.earned > 0 && <b className="ml-2 font-extrabold tabular-nums">{rand(p.earned)}</b>}</li>)}
+            {people.map((p) => <li key={p.slot} className={p.away ? 'text-white/60' : ''}>{nameOf(p.nick)}{p.slot === slot ? ' (you)' : p.away ? ' (reconnecting)' : ''}{p.area !== area ? `, at ${NAMES[p.area]}` : p.aboard ? ', in the taxi' : p.job ? AT[p.job] : ''}{p.earned > 0 && <b className="ml-2 font-extrabold tabular-nums">{rand(p.earned)}</b>}</li>)}
           </ul>}
-          {listed && !area && !working && <CartWay />}
+          {listed && !area && !working && (Object.keys(WORK) as Work[]).map((w) => <WorkWay key={w} at={w} />)}
           {(!small || people.length < 2) && <button className={`pointer-events-auto w-full rounded-full bg-sun px-5 ${small ? 'mb-2 min-h-11 text-sm' : 'mt-2 min-h-12'} font-bold text-ink`} onClick={sendable ? send : copy}>{copied === 'yes' ? 'Link copied' : sendable ? 'Invite friends' : 'Copy link for friends'}</button>}
           {copied === 'no' && <input readOnly aria-label="Link for friends" value={link} className="pointer-events-auto mt-2 h-12 w-full rounded bg-white px-2 text-sm text-ink select-text" onFocus={(e) => e.target.select()} />}
         </div>
@@ -67,8 +79,15 @@ export function FriendsHud({ touch }: { touch: boolean }) {
         {street && !working && <p key={touch ? street : ''} style={touch ? { animationDuration: '3.5s' } : undefined} className={`${touch ? 'note' : ''} mt-2 w-fit rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 text-sm font-bold text-white shadow`}>{street}</p>}
       </div>
       {phase === 'lost' && <p role="status" className={`absolute inset-x-4 z-20 mx-auto w-fit rounded-lg bg-white font-semibold shadow-lg ${touch ? 'top-28 px-3 py-1.5 text-sm' : 'top-1/3 px-4 py-2.5'}`}>Connection lost. Trying to get you back…</p>}
-      {working && bar && <Making bar={bar} first={!me?.earned} hand={(at) => { const { made } = useLife.getState(); if (made) atCart({ cup: made, at }) }} stop={() => atCart('stop')} />}
-      {working && !bar && served?.pay !== undefined && <Paid pay={served.pay} done={paid} button="Back to the street"><Today people={people} slot={slot} /></Paid>}
+      {panel === 'coffee' && bar && <Making bar={bar} first={!me?.earned} hand={(at) => { const { made } = useLife.getState(); if (made) atCart({ cup: made, at }) }} stop={() => atCart('stop')} />}
+      {panel === 'coffee' && !bar && served?.pay !== undefined && <Paid pay={served.pay} done={paid} button="Back to the street"><Today people={people} slot={slot} /></Paid>}
+      {panel === 'stall' && shift && <Selling shift={shift} say={(say) => atStall({ say })} stop={() => atStall('stop')} />}
+      {panel === 'stall' && !shift && done?.job === 'stall' && <StallDone pay={done.pay} done={paid} button="Back to the street"><Today people={people} slot={slot} /></StallDone>}
+      {panel === 'taxi' && joint && mine && <Working trip={joint.trip} call={() => inTaxi('call')} go={() => inTaxi('go')} give={(change) => inTaxi({ change })} crew={{
+        slot, names: joint.mates.map((p) => nameOf(p.nick)), busy: joint.mates.filter((p) => joint.trip.hands.some((h) => h.by === p.slot)).map((p) => nameOf(p.nick)),
+        made: Math.max(0, shareOf(joint.trip) - (mine.crew.find((c) => c.slot === slot)?.lost ?? 0)), left: Math.max(0, Math.ceil((mine.until - (shared.now?.ms ?? 0)) / 1000)), stop: () => inTaxi('leave'),
+      }} />}
+      {panel === 'taxi' && !joint && done?.job === 'taxi' && <RoundDone pay={done.pay} carried={done.carried ?? 0} done={paid} button="Back to the street"><Today people={people} slot={slot} /></RoundDone>}
       {!working && <div className={`pointer-events-none absolute right-5 bottom-[max(2rem,env(safe-area-inset-bottom))] z-10 flex flex-col items-end gap-3 ${touch ? 'max-w-[calc(100%-12.5rem)]' : 'max-w-sm'}`}>
         {talking && (
           <div role="group" aria-label="Things to say" className="pointer-events-auto flex max-h-[46vh] flex-wrap justify-end gap-2 overflow-y-auto">
@@ -80,7 +99,8 @@ export function FriendsHud({ touch }: { touch: boolean }) {
           <button className={`${ROUND} bg-white`} onClick={() => taxi('out')}>Get out</button>
           <button className={`${ROUND} bg-sun`} onClick={() => taxi('go')}>Go now</button>
         </div> : <button className={`${ROUND} bg-sun`} aria-label={`Get in the taxi to ${other}`} onClick={() => taxi('in')}>Get in</button>)}
-        {byCart && !talking && !me?.aboard && !far && <button className={`${ROUND} bg-sun`} onClick={() => atCart('start')}>Make coffee</button>}
+        {mine && !talking && <button className={`${ROUND} bg-white`} onClick={() => inTaxi('leave')}>Don’t wait for the taxi</button>}
+        {by && !mine && !talking && !me?.aboard && !far && <button className={`${ROUND} bg-sun`} onClick={() => (by === 'cart' ? atCart('start') : by === 'stall' ? atStall('start') : inTaxi('join'))}>{by === 'crew' && host ? `Work with ${nameOf(host.nick)}` : WORK[by].button}</button>}
         <div className="flex flex-wrap justify-end gap-3">
           <button className={`${ROUND} bg-white`} onClick={(e) => { e.currentTarget.blur(); void say(WAVE) }}>Wave{!touch && <Key name="G" />}</button>
           <button className={`${ROUND} bg-sun`} aria-expanded={talking} onClick={(e) => { e.currentTarget.blur(); setTalking(!talking) }}>{talking ? 'Close' : 'Say'}{!touch && <Key name="T" />}</button>
@@ -111,8 +131,8 @@ function Today({ people, slot }: { people: Person[]; slot: number }) {
   )
 }
 /** Where to earn money, under the list of who is here. */
-function CartWay() {
-  const { arrow, gap } = useCompass(cartWay)
-  return <p className="mt-2 flex items-center gap-1.5 text-sm"><svg ref={arrow} viewBox="0 0 24 24" className="size-4 shrink-0" aria-hidden="true"><path d="M12 2l7 19-7-4.5L5 21z" fill="currentColor" /></svg>Work at the coffee cart <span ref={gap} className="whitespace-nowrap tabular-nums" /></p>
+function WorkWay({ at }: { at: Work }) {
+  const { arrow, gap } = useCompass(workWay[at])
+  return <p className="mt-2 flex items-center gap-1.5 text-sm"><svg ref={arrow} viewBox="0 0 24 24" className="size-4 shrink-0" aria-hidden="true"><path d="M12 2l7 19-7-4.5L5 21z" fill="currentColor" /></svg>{WORK[at].way} <span ref={gap} className="whitespace-nowrap tabular-nums" /></p>
 }
 const Key = ({ name }: { name: string }) => <kbd className="ml-3 rounded border border-ink/40 px-1.5 font-sans text-sm">{name}</kbd>
