@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { inRoad, lookOut, moveCars, roomTo, start } from '../src/life/taxis'
+import { inRoad, lookOut, moveCars, roomTo, start, waitFor } from '../src/life/taxis'
 import type { Lane } from '../src/life/route'
 import { robotClock } from '../src/city/robots'
 
@@ -53,4 +53,14 @@ it('waits a moment behind a crate, then nudges it aside', () => {
   expect(later.stopped).toBeGreaterThan(3)
   expect(later.stopped).toBeLessThan(6)
   expect(later.d).toBeGreaterThan(50)
+})
+
+it('waits beside someone lying next to the road, and stops for them without a jerk', () => {
+  const [car] = start(lane, 1), lies = spot(30, 2.5), dt = 1 / 60
+  Object.assign(car, { d: 15, speed: 9 })
+  let was = car.speed
+  for (let t = 0; t < 6; t += dt) { moveCars(lane, [car], dt, () => false, 0, () => waitFor(lane, car, [lies])); expect(was - car.speed).toBeLessThan(7.6 * dt); was = car.speed }
+  expect(car.speed).toBeLessThan(0.05)
+  for (let t = 0; t < 3; t += dt) moveCars(lane, [car], dt, () => false, 0, () => waitFor(lane, car, []))
+  expect(car.speed).toBeGreaterThan(3)
 })

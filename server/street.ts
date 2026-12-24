@@ -1,7 +1,7 @@
 /** One shared street: who is on it, where they are, and the traffic they all see. Knows nothing about connections. */
 import { robotClock } from '../src/city/robots'
 import type { Places } from '../src/life/places'
-import { CARS, TAXIS, inRoad, lookOut, moveCars, moveTaxis, startCars, startTaxis } from '../src/life/taxis'
+import { CARS, TAXIS, inRoad, lookOut, moveCars, moveTaxis, startCars, startTaxis, waitFor } from '../src/life/taxis'
 import { powerOn } from '../src/life/weather'
 import { BASES, TOPS, barOver, barPay, hand, nextOrder, tipFor } from '../src/life/coffee'
 import type { Bar, Cup } from '../src/life/coffee'
@@ -67,9 +67,9 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
     // Only people on Long Street can stand in front of its traffic.
     const here = [...players.values()].filter((p) => p.area === 0 && !rounds.riding(p.slot)), blocked = (lane: typeof loop | typeof loop.cars, d: number, nose: number) => here.some((p) => inRoad(lane, d, nose, p.x, p.z))
     // Drivers also see where people are about to be, and what lies in the road.
-    const seen = here.flatMap((p): [number, number][] => [[p.x, p.z], [p.x + Math.sin(p.facing) * p.speed * 0.7, p.z - Math.cos(p.facing) * p.speed * 0.7]]), things = left.big()
-    moveTaxis(loop, taxis, dt, { waiting: -1, riding: -1, off: -1, rounds: rounds.heading, blocked: (i) => (stuck.taxis[i] = blocked(loop, taxis[i].d, 2.7)), room: (i, dt) => lookOut(loop, taxis[i], 2.7, seen, things, dt) }, seconds)
-    moveCars(loop.cars, cars, dt, (i) => (stuck.cars[i] = blocked(loop.cars, cars[i].d, 2.1)), seconds, (i, dt) => lookOut(loop.cars, cars[i], 2.1, seen, things, dt))
+    const seen = here.flatMap((p): [number, number][] => [[p.x, p.z], [p.x + Math.sin(p.facing) * p.speed * 0.7, p.z - Math.cos(p.facing) * p.speed * 0.7]]), things = left.big(), fallen = left.fallen(ms)
+    moveTaxis(loop, taxis, dt, { waiting: -1, riding: -1, off: -1, rounds: rounds.heading, blocked: (i) => (stuck.taxis[i] = blocked(loop, taxis[i].d, 2.7)), room: (i, dt) => Math.min(waitFor(loop, taxis[i], fallen), lookOut(loop, taxis[i], 2.7, seen, things, dt)) }, seconds)
+    moveCars(loop.cars, cars, dt, (i) => (stuck.cars[i] = blocked(loop.cars, cars[i].d, 2.1)), seconds, (i, dt) => Math.min(waitFor(loop.cars, cars[i], fallen), lookOut(loop.cars, cars[i], 2.1, seen, things, dt)))
     rounds.step()
     if (ms - tidied > 1000) { tidied = ms; left.tidy() }
     for (const p of players.values()) p.room = Math.min(SAVED, p.room + FASTEST * dt)
@@ -114,7 +114,7 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
     get: (slot: number) => players.get(slot),
     /** What a player says about loose things and their own fall, checked, for the others in that part of the city. */
     things: (slot: number, bytes: unknown) => left.tell(slot, bytes, ms),
-    body: (slot: number, bytes: unknown) => left.body(slot, bytes),
+    body: (slot: number, bytes: unknown) => left.body(slot, bytes, ms),
     /** Where loose things were left, for someone who has just arrived. */
     left: (area: number) => left.all(area),
 

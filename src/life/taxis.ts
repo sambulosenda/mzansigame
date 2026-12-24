@@ -100,6 +100,13 @@ function stamp(lane: Lane, all: Taxi[], i: number, dt: number) {
   t.d = (t.d + Math.min(t.speed * dt, room)) % lane.path.length
 }
 
+/** Nobody drives on while somebody lies beside their car. Leaves just enough room to stop in. */
+export function waitFor(lane: Pick<Lane, 'path'>, t: Taxi, fallen: Iterable<Spot>) {
+  const at = lane.path.sample(t.d)
+  for (const [x, z] of fallen) if (Math.hypot(x - at.x, z - at.z) < 9) return (t.speed * t.speed) / 10
+  return Infinity
+}
+
 /** Whether only standing on the brakes will do. A driver who saw it coming pulls up gently instead. */
 const tooLate = (t: Taxi, room: number | undefined) => room === undefined || t.speed * t.speed > 2 * STAMP * room + 0.01
 

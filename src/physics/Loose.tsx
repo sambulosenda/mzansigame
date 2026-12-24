@@ -76,7 +76,7 @@ export function Loose({ city, material }: { city: City; material: Material }) {
       // Running into something heavy nearly takes your feet away.
       if (into > 3.4 && stop > 0.35 && me.reel <= 0) shove(nx * 0.6, nz * 0.6, 0.5)
     }
-    hands.near = now || out || hands.thing ? null : loose.reach()
+    hands.near = now || out || hands.thing || useLife.getState().panel ? null : loose.reach()
 
     // Sounds of whatever was knocked, loudest when it was hit hardest.
     if ((kit.quiet -= dt) < 0) for (const t of loose.things) {

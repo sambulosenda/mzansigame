@@ -29,6 +29,8 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | Adderley Street: the second loop of traffic, the walks, sellers and customers | `buildPassing` in `src/life/route.ts`, `src/city/walks.ts`, `src/city/Bystanders.tsx` |
 | How passers-by go round poles, trees and stalls | `src/city/weave.ts` |
 | Crossing the road: the green man, people waiting for him, near misses, falls and the clinic | `src/city/robots.ts`, `src/city/kerbs.ts`, `src/player/road.ts`, `src/life/knocks.ts` |
+| Loose things to kick, carry and throw, body falls, wind and waves: see [Physics](#physics) | `src/physics/`, `src/player/me.ts`, `src/player/walking.ts` |
+| Drivers looking ahead for people and crates | `lookOut` in `src/life/taxis.ts` |
 | Three small tasks a day, and First Thursdays on Church Street | `src/life/tasks.ts`, `src/life/nights.ts`, `src/life/FirstThursday.tsx` |
 | Room, stall, café and stops on the map | `src/life/places.ts` |
 | What the 3D scene adds | `src/life/World.tsx`, `src/life/room.ts` |
@@ -98,6 +100,7 @@ npx tsx server/pretend.ts <street code> 7    # seven pretend players for that st
 | The street the server runs: places, traffic, checks on what players send | `server/street.ts` |
 | Connections and reconnecting (Colyseus) | `server/room.ts`, `server/index.ts` |
 | Smooth movement from ten updates a second | `src/friends/motion.ts` |
+| Falls, busy hands and loose things, and who looks after each thing | `src/friends/pieces.ts`, `src/friends/bodies.ts`, `src/physics/friends.ts`, `server/loose.ts` |
 | Friends' bodies and screens | `src/friends/Friends.tsx`, `src/ui/FriendsHud.tsx`, `src/ui/FriendsStart.tsx` |
 
 The server refuses anyone moving faster than a run, and any name, phrase or garment that isn't on the lists. It doesn't yet check walls, the minibuses that drive round Long Street can't be ridden, and the cars on Adderley Street and Beach Road are each player's own.
@@ -130,6 +133,26 @@ The area is set in `pipeline/area.ts`. Behind a proxy, run fetch with `NODE_USE_
 `pipeline/looks.ts` packs the scanned surfaces, sky and satellite picture into `public/looks`. `npm run city:phone` makes the smaller copies phones download, in `public/looks/phone`.
 
 `pipeline/people.py` makes the people in `public/people`: bodies, faces, hair and clothes from [MakeHuman](https://static.makehumancommunity.org), posed for the walk in `src/city/gait.ts` and packed into one small file and one picture. It needs MakeHuman's data folder, for example from Ubuntu's `makehuman-data` package (not committed), and Python with numpy, scipy, pillow and fast-simplification: `python3 pipeline/people.py path/to/makehuman/data`. Hats, braids, locs and natural hair are shaped in that file too. The weave and print of cloth, and curls, are drawn by the shader in `src/city/cloth.ts`, so they cost no download.
+
+### Physics
+
+A small engine of our own, instead of a physics library: it needs no extra download type and runs in well under a millisecond a frame. It works in steps of a sixtieth of a second, each cut into eight, and only on things within 48 metres that aren't lying still.
+
+| Part | Where |
+| --- | --- |
+| Boxes, balls, cones and limbs, joints, friction, wind and water | `src/physics/solver.ts` |
+| What lies about, what it weighs, and where it stands each morning (never by a mosque) | `src/physics/things.ts` |
+| What moves things: feet, cars, wind, the sea, friends | `src/physics/street.ts` |
+| Drawing, sounds, splashes and skid marks | `src/physics/Loose.tsx` |
+| A person who loses their footing: eleven limbs, joints that bend like people's, muscles that brace | `src/physics/ragdoll.ts` |
+| A whole fall, up to standing again with recorded motion | `src/physics/fall.ts` |
+| Building up speed, hills, the south-easter and wading | `src/player/walking.ts` |
+| Picking up, carrying and throwing, and its buttons | `src/player/me.ts`, `src/ui/Hands.tsx` |
+| The height and pull of the sea, matching the water's shader | `src/seapoint/waves.ts` |
+
+A car slower than `TRIPS` in `src/player/road.ts` only shoves; a faster one throws you. Falls are bloodless and everyone gets up. To add a thing, give it a weight, a shape and a `build` in `KINDS`, and place it in `scatter`. Everyone's list has to be the same and shorter than 255, because friends call things by their number in it; raise `VERSION` when it changes.
+
+With friends, whoever is nearest to a thing works out how it moves and tells the others ten times a second. The server only checks and remembers.
 
 ### How people move
 

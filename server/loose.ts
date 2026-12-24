@@ -14,7 +14,11 @@ type Left = Piece & { by: number; at: number }
 export function createLeft(players: ReadonlyMap<number, Someone>) {
   const parts: Map<number, Left>[] = [new Map(), new Map()]
   const far = (p: Someone | undefined, t: { x: number; z: number }) => (p ? Math.hypot(p.x - t.x, p.z - t.z) : Infinity)
+  /** When each player was last seen falling or getting up. */
+  const fell = new Map<number, number>()
   return {
+    /** Who is on the ground now, for drivers. */
+    fallen: (ms: number) => [...fell].flatMap(([slot, at]): [number, number][] => { const p = players.get(slot); return p && !p.area && ms - at < STALE ? [[p.x, p.z]] : [] }),
     /** Takes in what a player says about things near them, and gives what the others should hear, or null. */
     tell(slot: number, bytes: unknown, ms: number): Uint8Array | null {
       const p = players.get(slot), said = unpackPieces(bytes)
@@ -30,9 +34,10 @@ export function createLeft(players: ReadonlyMap<number, Someone>) {
       return fresh.length ? packPieces(slot, p.area, fresh) : null
     },
     /** Checks a moment of somebody's fall. Null if the others shouldn't see it. */
-    body(slot: number, bytes: unknown): Uint8Array | null {
+    body(slot: number, bytes: unknown, ms: number): Uint8Array | null {
       const p = players.get(slot), b = unpackBody(bytes)
       if (!p || !b || b.area !== p.area || far(p, b) > LIES) return null
+      if (b.part > 1) fell.set(slot, b.last ? -Infinity : ms)
       const out = Uint8Array.from(bytes as Uint8Array)
       out[0] = slot
       return out

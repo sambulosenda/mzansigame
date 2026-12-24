@@ -66,7 +66,7 @@ export function Player({ city }: { city: City }) {
     const dt = Math.min(rawDelta, 0.05)
     // Standing still while the clock does: no strolling off with a menu open.
     const { photo } = useGame.getState(), held = photo || (!!useLife.getState().life && paused())
-    const out = !!view.shot || view.ride
+    const out = !!view.shot || view.ride, { panel, riding } = useLife.getState(), working = !!panel || riding >= 0
     if (held || out) { me.vx = me.vz = me.reel = 0 }
     if (out) { if (fall.now) fall.now = null; if (hands.thing) letGo() }
     const push = held || fall.now || out || busy() ? 0 : Math.min(1, Math.hypot(input.x, input.y))
@@ -85,7 +85,7 @@ export function Player({ city }: { city: City }) {
       if (push > 0.05) w.drift = 0
       const hx = Math.sin(heading), hz = -Math.cos(heading), climb = (ground.heightAt(player.x + hx * 0.6, player.z + hz * 0.6) - ground.heightAt(player.x - hx * 0.6, player.z - hz * 0.6)) / 1.2
       const aim = (indoors ? STROLL : input.run || input.shift ? (load ? RUN * 0.8 : RUN) : WALK) * push
-      const moved = momentum(me, { dt, aim, hx, hz, climb, facing: player.facing, blow, way: WIND.way, idle: w.drift < 0.8, sea, deep: me.deep })
+      const moved = momentum(me, { dt, aim, hx, hz, climb, facing: player.facing, blow, way: WIND.way, idle: w.drift < 0.8 && !working, sea, deep: me.deep })
       // In short steps, so nobody runs through a thin wall between two frames.
       const far = Math.hypot(...moved), steps = Math.max(1, Math.ceil(far / 0.12)), [fromX, fromZ] = [player.x, player.z]
       if (far > 1e-5) {
@@ -118,7 +118,8 @@ export function Player({ city }: { city: City }) {
     // Taxis and cars are solid too, moving or not, and a moving one can knock you down.
     if (!held && !out && !fall.now) {
       const cars = traffic(player.x, player.z)
-      if (!useGame.getState().testing) {
+      // Nobody is knocked down over a coffee machine, or while they serve someone. With friends the street doesn't stop for that.
+      if (!useGame.getState().testing && !working) {
         const hit = watchRoad(watch.current, player.x, player.z, cars, dt)
         if (hit) {
           const { bump, car } = hit, { speed: fast = 0 } = car

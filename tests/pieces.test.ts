@@ -65,11 +65,15 @@ it('keeps what was moved for newcomers, until everyone has gone', () => {
   expect(left.all(0)).toEqual([])
 })
 
-it('passes on a fall only from where the player is', () => {
+it('passes on a fall only from where the player is, and tells drivers to wait', () => {
   const left = createLeft(people([0, 0], [50, 0]))
-  expect(unpackBody(left.body(1, packBody(body({ slot: 0, x: 51 }))))!.slot).toBe(1)
-  expect(left.body(0, packBody(body({ x: 51 })))).toBeNull()
-  expect(left.body(0, packBody(body({ area: 1 })))).toBeNull()
+  expect(unpackBody(left.body(1, packBody(body({ slot: 0, x: 51 })), 0))!.slot).toBe(1)
+  expect(left.body(0, packBody(body({ x: 51 })), 0)).toBeNull()
+  expect(left.body(0, packBody(body({ area: 1 })), 0)).toBeNull()
+  expect(left.fallen(100)).toEqual([[50, 0]])
+  expect(left.fallen(1000)).toEqual([])
+  left.body(1, packBody(body({ x: 50, last: true })), 1000)
+  expect(left.fallen(1001)).toEqual([])
 })
 
 it('plays a fall back smoothly and hands over to walking at both ends', () => {
