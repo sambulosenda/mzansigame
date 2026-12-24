@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { finish } from '../city/finish'
 import { setSound, soundOn } from '../sound/mixer'
 import { stats, useGame } from '../store'
 import { VIEWPOINTS } from '../viewpoints'
@@ -60,7 +61,7 @@ function Speed() {
 }
 
 function Menu({ goTo, lookAtSea }: Goes) {
-  const { stats: showStats, set } = useGame()
+  const { stats: showStats, fine, rain, set } = useGame(), town = useLife((s) => s.area) !== 'seapoint'
   const playing = useLife((s) => !!s.life), friends = useFriends((s) => !!SERVER && s.phase !== 'off')
   const [sound, setHeard] = useState(soundOn)
   const close = () => set({ menu: false })
@@ -81,6 +82,16 @@ function Menu({ goTo, lookAtSea }: Goes) {
           <input type="checkbox" className="size-5 accent-sea" checked={showStats} onChange={(e) => set({ stats: e.target.checked })} />
           Show frame rate
         </label>
+        {finish.parts && town && <>
+          <label className="flex h-12 items-center gap-3">
+            <input type="checkbox" className="size-5 accent-sea" checked={fine} onChange={(e) => set({ fine: e.target.checked })} />
+            High-quality look
+          </label>
+          {fine && <label className="flex h-12 items-center gap-3">
+            <input type="checkbox" className="size-5 accent-sea" checked={rain} onChange={(e) => set({ rain: e.target.checked })} />
+            Street just after rain
+          </label>}
+        </>}
 
         <button className={`${option} mt-4 w-full bg-slate-200`} onClick={friends ? () => void import('../friends/link').then((l) => l.leave()) : leave}>{friends ? 'Leave this street' : playing ? 'Save and go to the start screen' : 'Back to the start screen'}</button>
 

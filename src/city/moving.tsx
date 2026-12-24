@@ -4,15 +4,17 @@ import { useFrame } from '@react-three/fiber'
 import type { RefObject } from 'react'
 import { BufferAttribute, Matrix4, PlaneGeometry, Quaternion, ShaderMaterial, Vector3 } from 'three'
 import type { InstancedMesh } from 'three'
+import { PATCH } from './finish'
 import type { Ground } from './ground'
 
 const UP = new Vector3(0, 1, 0)
 
 /** Soft dark patch under things that move, since the sun's own shadows are only redrawn now and then. */
 const patch = new ShaderMaterial({
+  uniforms: { dark: PATCH },
   transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12,
   vertexShader: 'varying vec2 at; void main() { at = uv - 0.5; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'varying vec2 at; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(0.12, 0.5, length(at))) * 0.62); }',
+  fragmentShader: 'uniform float dark; varying vec2 at; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(0.12, 0.5, length(at))) * dark); }',
 })
 export function Patches({ of, count, size }: { of: RefObject<InstancedMesh | null>; count: number; size: [number, number] }) {
   const ref = useRef<InstancedMesh>(null)

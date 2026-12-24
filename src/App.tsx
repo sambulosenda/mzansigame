@@ -73,6 +73,13 @@ const SEA = /^#sea:([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)$/
 function Meter() {
   const { gl, setDpr, setFrameloop } = useThree()
   const state = useRef({ frames: 0, since: performance.now(), slow: 0, total: 0 })
+  // A new viewpoint starts the count again.
+  useEffect(() => {
+    if (!LIMIT) return
+    const again = () => { state.current.total = 0; document.title = ''; setFrameloop('always') }
+    addEventListener('hashchange', again)
+    return () => removeEventListener('hashchange', again)
+  }, [setFrameloop])
   useFrame(() => {
     const s = state.current
     s.frames++
@@ -118,7 +125,10 @@ export function App() {
 
   const load = useCallback(() => {
     setError('')
-    Promise.all([loadCity(), loadAssets(setProgress)]).then(([c, a]) => {
+    // Computers get the high-quality look unless asked not to. Phones don't even download it.
+    const search = new URLSearchParams(location.search), look = search.get('look'), rich = !matchMedia('(pointer: coarse)').matches
+    const fine = rich ? import('./fine').then((f) => { f.prepare(); useGame.getState().set({ fine: look !== 'plain', rain: search.has('rain') }) }).catch(() => {}) : null
+    Promise.all([loadCity(), loadAssets(setProgress), fine]).then(([c, a]) => {
       goTo(c, START)
       openHash(c)
       const spot = SEA.exec(location.hash)?.slice(1).map(Number)

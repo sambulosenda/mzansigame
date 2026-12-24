@@ -352,7 +352,9 @@ export function buildBuildings(city: City) {
   const near = tiles(city.near, NEAR_TILE).map((list) => {
     const away = tile(list, false).solid
     const { center, radius } = away.boundingSphere!
-    return { away, close: () => tile(list, true), x: center.x, z: center.z, radius }
+    /** `shown` and `lace` are what is drawn now: plain walls, or the full shapes once the player is near. */
+    const now: { shown: BufferGeometry; lace: BufferGeometry | null } = { shown: away, lace: null }
+    return { away, now, close: () => tile(list, true), x: center.x, z: center.z, radius }
   })
   const far: BufferGeometry[] = tiles(city.far, 700).map((list) => {
     const m = new Mesher()
@@ -361,3 +363,5 @@ export function buildBuildings(city: City) {
   })
   return { near, far }
 }
+
+export type NearTile = ReturnType<typeof buildBuildings>['near'][number]
