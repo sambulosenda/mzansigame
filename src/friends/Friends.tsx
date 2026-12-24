@@ -60,10 +60,11 @@ function Clock({ city, rank, cart }: Props) {
   return null
 }
 
-/** The name over the taxi's sign or the coffee cart, until the player is there. */
+/** The name over the taxi's sign or the coffee cart, until the player is there. Hidden from inside a taxi. */
 function Sign({ city, spot: { at, label }, seen }: Props & { spot: Spot; seen: (s: ReturnType<typeof useFriends.getState>) => boolean }) {
   const working = useLife((s) => s.panel === 'coffee')
-  return !useFriends(seen) || working ? null : <Html position={[at[0], city.ground.heightAt(...at) + 2.9, at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}><p className="rounded bg-ink/80 px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-white">{label}</p></Html>
+  const riding = useLife((s) => !!s.far)
+  return !useFriends(seen) || working || riding ? null : <Html position={[at[0], city.ground.heightAt(...at) + 2.9, at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}><p className="rounded bg-ink/80 px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-white">{label}</p></Html>
 }
 
 const WAVING = 2.4
