@@ -97,7 +97,9 @@ export function Player({ city }: { city: City }) {
         speed = went / dt
         if (push < 0.05 && me.reel <= 0) w.drift += went
       }
-      if (push > 0.05) player.facing += (((heading - player.facing + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 12)
+      // They turn to where they look to throw, whichever way they were walking.
+      const throwing = !!hands.thing && hands.stage === 'throw', to = throwing ? input.yaw : heading
+      if (push > 0.05 || throwing) player.facing += (((to - player.facing + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * (throwing ? 16 : 12))
       // People are solid too. Running into someone sends both of you staggering.
       w.sorry -= dt
       for (const p of passers) {

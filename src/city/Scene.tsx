@@ -47,6 +47,7 @@ import type { Passer } from './vehicles'
 import { clearOf, createLane, onWay, reachable, weave } from './weave'
 import type { Lane, Weaver } from './weave'
 import { fall } from '../player/road'
+import { KINDS } from '../physics/things'
 import { hands, me } from '../player/me'
 import { floorOf } from '../physics/floor'
 import { Loose } from '../physics/Loose'
@@ -497,7 +498,7 @@ function Body({ city, material }: { city: City; material: Material }) {
     if (!ref.current) return
     figure.rest(doing())
     const s = view.stand, now = s ? null : fall.now, y = player.y + player.step, pose = figure.doing, dt = Math.min(raw, 0.05)
-    if (hands.thing && hands.stage === 'hold') figure.hands('carry')
+    if (hands.thing && (hands.stage === 'hold' || (hands.stage === 'throw' && !KINDS[hands.thing.kind].palm))) figure.hands('carry')
     else figure.hands(STRIDE.wave.value ? 'wave' : undefined, true)
     figure.stride(STRIDE.phase.value, now ? 0 : STRIDE.swing.value, STRIDE.speed.value)
     pose.sink = now ? 0 : STRIDE.sink.value

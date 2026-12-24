@@ -52,7 +52,7 @@ export function createLoose(city: City) {
     const person = (x: number, z: number, vx: number, vz: number, dx: number, dz: number): Mover => ({ kind: 'person', x, z, y: floor(x, z), dx, dz, long: 0.3, wide: 0.3, vx, vz, backX: 0, backZ: 0, mass: HEFT, took: 0 })
     const out: [Mover, Passer | null][] = []
     // From where they were to where they are now, so nothing is skipped over.
-    if (me.solid) out.push([person(from.x, from.z, (player.x - from.x) / dt, (player.z - from.z) / dt, Math.sin(player.facing), -Math.cos(player.facing)), null])
+    if (me.solid) out.push([{ ...person(from.x, from.z, (player.x - from.x) / dt, (player.z - from.z) / dt, Math.sin(player.facing), -Math.cos(player.facing)), own: true }, null])
     for (const p of passers) if (Math.hypot(p.x - player.x, p.z - player.z) < 26) out.push([person(p.x, p.z, p.dx * p.speed, p.dz * p.speed, p.dx, p.dz), p])
     return out
   }
@@ -93,6 +93,7 @@ export function createLoose(city: City) {
         const { body: b, home } = t
         if (!b.asleep && !b.held) { t.moved ||= Math.hypot(b.x - home.x, b.z - home.z) > 0.05; if (me.solid && Math.hypot(b.x - player.x, b.z - player.z) < b.reach + 0.45) t.mine = 2 }
         t.mine = Math.max(0, t.mine - steps * STEP)
+        b.pass = Math.max(0, b.pass - steps * STEP)
       }
       return back
     },

@@ -1,9 +1,11 @@
 /** What the player's body is up to between pictures: how fast it really goes, how it leans, and what it holds. Changes every frame, so it lives outside React. */
 import type { Doing } from '../city/skeleton'
-import { lasts } from '../city/skeleton'
+import { lasts, moved } from '../city/skeleton'
 import { inHands } from '../physics/street'
 import type { Loose, Thing } from '../physics/street'
-import type { Quat } from '../physics/solver'
+import { rotate } from '../physics/solver'
+import type { Quat, V3 } from '../physics/solver'
+import { KINDS } from '../physics/things'
 import { input, player } from '../store'
 
 export const me = {
@@ -40,6 +42,10 @@ export function letGo() {
 /** How fast something leaves the hand: heavy things don't go far. */
 export const throwSpeed = (mass: number) => Math.min(11.5, 13.5 / Math.sqrt(mass + 0.75))
 
+/** The right hand, and the middle of what it holds, on a body that stands at rest. */
+const HAND = 9, PALM = [0.05, 0.79, 0.19]
+const G: V3 = [0, 0, 0]
+
 export function useHands(loose: Loose, dt: number, y: number) {
   const { thing } = hands
   loose.holding.thing = thing
@@ -48,7 +54,9 @@ export function useHands(loose: Loose, dt: number, y: number) {
     if (hands.act) { hands.act.at += dt * 1.1; hands.act.much = Math.min(hands.act.much, (lasts('throw') - hands.act.at) / 0.25); if (hands.act.much <= 0) hands.act = null }
     return
   }
-  const { body: b, kind } = thing, turn = (Math.PI / 2 - player.facing) / 2, upright: Quat = [0, Math.sin(turn), 0, Math.cos(turn)], [hx, hy, hz] = inHands(kind, player.x, y, player.z, player.facing)
+  const { body: b, kind } = thing, turn = (Math.PI / 2 - player.facing) / 2, upright: Quat = [0, Math.sin(turn), 0, Math.cos(turn)], { palm } = KINDS[kind]
+  let [hx, hy, hz] = inHands(kind, player.x, y, player.z, player.facing)
+  if (palm && me.posed) { const [px, py, pz] = moved(me.posed, HAND, PALM); rotate(upright, px, py, pz, G); hx = player.x + G[0]; hy = y + G[1]; hz = player.z + G[2] }
   const carry = (k: number) => {
     b.held = true; b.asleep = false
     b.x += (hx - b.x) * k; b.y += (hy - b.y) * k; b.z += (hz - b.z) * k
@@ -72,23 +80,23 @@ export function useHands(loose: Loose, dt: number, y: number) {
     // Down to the ground as the back bends.
     const k = Math.min(1, Math.max(0, (hands.t - CLOSES) / (lasts('pickup') - CLOSES)))
     carry(1)
-    b.y = y + 0.2 + (hy - y - 0.2) * k * k * (3 - 2 * k)
+    if (!palm) b.y = y + 0.2 + (hy - y - 0.2) * k * k * (3 - 2 * k)
     if (hands.t <= CLOSES) { letGo(); b.vx = b.vz = 0 }
   } else {
     hands.t += dt * 1.1
-    hands.act = { name: 'throw', at: hands.t, much: Math.min(1, (hands.t - WINDUP) / 0.08), arms: true }
+    if (palm) hands.act = { name: 'throw', at: hands.t, much: Math.min(1, (hands.t - WINDUP) / 0.08), arms: true }
     carry(1)
-    // Up beside the ear before it goes.
-    const k = Math.min(1, (hands.t - WINDUP) / (OPENS - WINDUP)), side = 0.24 * k, back = 0.35 * Math.sin(k * Math.PI) * -1
-    b.x += Math.cos(player.facing) * side + Math.sin(player.facing) * back; b.z += Math.sin(player.facing) * side - Math.cos(player.facing) * back; b.y += 0.42 * k
+    // Bigger things are heaved from the chest with both hands: down and back a little, then out.
+    if (!palm) { const k = Math.min(1, (hands.t - WINDUP) / (OPENS - WINDUP)), out = 0.3 * k * k - 0.1 * Math.sin(k * Math.PI); b.x += Math.sin(player.facing) * out; b.z -= Math.cos(player.facing) * out; b.y += 0.3 * k * k - 0.12 * Math.sin(k * Math.PI) }
     if (hands.t >= OPENS) {
       const v = throwSpeed(b.mass), up = Math.min(1.1, Math.max(-0.2, 0.42 - input.pitch * 0.75)), flat = v * Math.cos(up)
       letGo()
       b.vx = me.vx * 0.8 + Math.sin(input.yaw) * flat; b.vz = me.vz * 0.8 - Math.cos(input.yaw) * flat; b.vy = v * Math.sin(up)
       // It leaves the hand turning over.
       b.ox = -Math.cos(input.yaw) * 4; b.oz = -Math.sin(input.yaw) * 4; b.oy = 0.8
+      b.pass = 0.6
       thing.mine = 6
-      hands.act = { name: 'throw', at: OPENS, much: 1, arms: true }
+      if (palm) hands.act = { name: 'throw', at: OPENS, much: 1, arms: true }
     }
   }
 }

@@ -16,6 +16,7 @@ export type Kind = {
   /** Square metres that catch the wind, and litres of water it pushes aside. */ sail: number; bulk: number
   /** What it is called on the button, or nothing if it is too heavy to lift. */ name?: string
   /** How far in front of the chest it is carried, and how high its middle is then. */ hold: [number, number]
+  /** Goes in one hand, and is thrown with it. */ palm?: boolean
   /** The sound it makes when it hits something. */ sound: string
   build: (m: Mesher) => void
 }
@@ -96,8 +97,8 @@ export const KINDS: Record<KindName, Kind> = {
   cone: { mass: 2.4, shape: { kind: 'round', h: 0.35, r0: 0.15, r1: 0.03, up: CONE_UP }, grip: 0.7, bounce: 0.2, sail: 0.05, bulk: 4, name: 'cone', hold: [0.36, 0.95], sound: 'carton', build: cone },
   bin: { mass: 15, shape: box(0.31, 0.48, 0.27), grip: 0.4, bounce: 0.1, sail: 0.25, bulk: 60, hold: [0, 0], sound: 'bin', build: bin },
   ball: { mass: 0.43, shape: { kind: 'ball', r: 0.11 }, grip: 0.6, bounce: 0.68, sail: 0.022, bulk: 5.5, name: 'ball', hold: [0.34, 1.02], sound: 'ball', build: ball },
-  can: { mass: 0.09, shape: { kind: 'round', h: 0.06, r0: 0.033, r1: 0.033 }, grip: 0.35, bounce: 0.35, sail: 0.008, bulk: 0.35, name: 'can', hold: [0.3, 1.05], sound: 'can', build: can },
-  bottle: { mass: 0.1, shape: { kind: 'round', h: 0.147, r0: 0.05, r1: 0.022 }, grip: 0.35, bounce: 0.3, sail: 0.025, bulk: 1.9, name: 'bottle', hold: [0.3, 1.05], sound: 'carton', build: bottle },
+  can: { mass: 0.09, shape: { kind: 'round', h: 0.06, r0: 0.033, r1: 0.033 }, grip: 0.35, bounce: 0.35, sail: 0.008, bulk: 0.35, name: 'can', hold: [0.3, 1.05], palm: true, sound: 'can', build: can },
+  bottle: { mass: 0.1, shape: { kind: 'round', h: 0.147, r0: 0.05, r1: 0.022 }, grip: 0.35, bounce: 0.3, sail: 0.025, bulk: 1.9, name: 'bottle', hold: [0.3, 1.05], palm: true, sound: 'carton', build: bottle },
 }
 export const NAMES = Object.keys(KINDS) as KindName[]
 export const shapeOf = (kind: KindName): BufferGeometry => { const m = new Mesher(); KINDS[kind].build(m); return m.build() }

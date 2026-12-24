@@ -42,6 +42,7 @@ export class Body {
   /** Bodies with the same tag pass through each other. */
   tag: object = this
   /** What it may touch this step. */
+  /** Seconds in which it can't touch the hands and body that just threw it. */ pass = 0
   solids: Solid[] = []; others: Body[] = []; movers: Mover[] = []
   slope: V3 = [0, 1, 0]
   sea: readonly [number, number, number] | null = null
@@ -71,6 +72,7 @@ export class Body {
 
 /** Something that moves by itself and isn't pushed back: a car, or someone walking. */
 export type Mover = {
+  /** The player this screen belongs to. */ own?: boolean
   kind: 'car' | 'person'; x: number; z: number; /** The road under it. */ y: number
   /** The way a car points. */ dx: number; dz: number; long: number; wide: number
   vx: number; vz: number
@@ -327,7 +329,7 @@ function look(world: World) {
   const { bodies, movers } = world
   for (const b of bodies) {
     const near = b.reach + 0.25
-    b.movers = movers.filter((m) => Math.hypot(m.x - b.x, m.z - b.z) < near + Math.hypot(m.long, m.wide) && (Math.abs(m.vx) + Math.abs(m.vz) > 0.02 || !b.asleep))
+    b.movers = movers.filter((m) => !(m.own && b.pass > 0) && Math.hypot(m.x - b.x, m.z - b.z) < near + Math.hypot(m.long, m.wide) && (Math.abs(m.vx) + Math.abs(m.vz) > 0.02 || !b.asleep))
     // Only a touch wakes it, not somebody passing by.
     if (b.asleep && !b.held && b.movers.some((m) => (m.kind === 'person' ? Math.hypot(m.x - b.x, m.z - b.z) < b.reach + PERSON + 0.03 : Math.abs((b.x - m.x) * m.dx + (b.z - m.z) * m.dz) < m.long + b.reach && Math.abs((b.z - m.z) * m.dx - (b.x - m.x) * m.dz) < m.wide + b.reach))) b.wake()
   }
