@@ -1,4 +1,5 @@
 /** Turns the time of day into light: sun or moon, lamps, headlights. */
+import { finish } from './finish'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
@@ -83,7 +84,7 @@ export function Light({ city, assets }: { city: City; assets: Assets }) {
   return (
     <>
       <directionalLight
-        ref={light} castShadow shadow-mapSize={[map, map]} shadow-bias={-0.0003} shadow-normalBias={0.05} shadow-radius={2}
+        ref={light} name="sun" castShadow shadow-mapSize={[map, map]} shadow-bias={-0.0003} shadow-normalBias={0.05} shadow-radius={2}
         shadow-camera-left={-reach} shadow-camera-right={reach} shadow-camera-top={reach} shadow-camera-bottom={-reach}
         shadow-camera-near={20} shadow-camera-far={600}
       />
@@ -124,6 +125,12 @@ export function Headlights({ of, units, nose, tail, high = 0.83, back: low = 1.1
       // Two boxes in one shape, so each vehicle stays one instance.
       const boxes = [-z, z].map((k) => new BoxGeometry(0.02, 0.12, 0.2).translate(x, y, k).toNonIndexed()), g = new BufferGeometry()
       g.setAttribute('position', new BufferAttribute(new Float32Array(boxes.flatMap((b) => [...b.attributes.position.array])), 3))
+      const at = g.attributes.position
+      // Rounder cars have wider back lamps, on corners that curve away.
+      if (finish.parts) for (let i = 0; i < at.count; i++) {
+        if (x < 0) at.setZ(i, at.getZ(i) + Math.sign(at.getZ(i)) * 0.11)
+        at.setX(i, at.getX(i) - Math.sign(x) * finish.parts.corner(at.getZ(i), nose > 2.4 ? 0.945 : 0.86))
+      }
       return g
     }
     const pool = new BufferGeometry(), s = nose + 0.3, far = 13

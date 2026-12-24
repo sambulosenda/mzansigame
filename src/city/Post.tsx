@@ -7,10 +7,10 @@ import { SKY } from './daylight'
 import { lens } from '../store'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 
-const VERTEX = 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
+export const VERTEX = 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
 
 /** Soft contact shadow in corners, under sills and beneath cars, worked out from the depth picture. */
-const CREASES = /* glsl */ `
+export const CREASES = /* glsl */ `
   uniform sampler2D depth; uniform mat4 back; uniform vec2 pixel; uniform float reach; varying vec2 at;
   vec3 place(vec2 p) { vec4 v = back * vec4(vec3(p, texture2D(depth, p).r) * 2.0 - 1.0, 1.0); return v.xyz / v.w; }
   void main() {
@@ -79,7 +79,7 @@ const FINISH = /* glsl */ `
   }`
 
 /** The most dots in a photo. More could be too much for a cheap phone's memory. */
-const PHOTO = { phone: 1.5e6, computer: 3.2e6 }
+export const PHOTO = { phone: 1.5e6, computer: 3.2e6 }
 
 /** Draws the scene, then adds contact shadow, glow from bright spots and film-like contrast. */
 export function Post({ phone }: { phone: boolean }) {

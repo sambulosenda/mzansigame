@@ -8,6 +8,7 @@ import type { Worn } from './people'
 import { TONES } from '../life/things'
 import type { Cut, Dressed } from '../life/things'
 import { LAYER } from './surfaces'
+import { finish } from './finish'
 
 export type Paint = { colour: Rgb; layer?: number; uv?: [number, number] } | null
 
@@ -94,7 +95,7 @@ function body(m: Mesher, stations: Station[], axles: Axles, paint: (i: number, j
 }
 
 /** The dark hollow a wheel sits in, part of the body. `z` is where the wheel's face is. */
-function arch(m: Mesher, x: number, z: number, r: number) {
+export function arch(m: Mesher, x: number, z: number, r: number) {
   const side = Math.sign(z), wide = r + CLEAR, inner = z - 0.34 * side, outer = z + 0.02 * side, n = 12
   const at = (i: number, d: number): V3 => { const a = (i / n) * Math.PI; return [x + Math.cos(a) * wide, r + Math.sin(a) * wide, d] }
   const floor = (px: number, d: number): V3 => [px, r - 0.1, d]
@@ -107,7 +108,7 @@ function arch(m: Mesher, x: number, z: number, r: number) {
 }
 
 /** `blurred` smears the spokes into a soft disc, the way they look at speed. */
-function wheel(m: Mesher, x: number, z: number, r: number, blurred = false) {
+export function wheel(m: Mesher, x: number, z: number, r: number, blurred = false) {
   const side = Math.sign(z), n = 18
   const ring = (rad: number, out: number): V3[] => Array.from({ length: n }, (_, i): V3 => {
     const a = (i / n) * Math.PI * 2 * side
@@ -171,6 +172,7 @@ export type CarShape = 'hatch' | 'sedan' | 'suv'
 
 /** Car facing +x. White parts take each copy's own colour. Leave the wheels off a moving car, so they can turn. */
 export function carGeometry(shape: CarShape, moving = false) {
+  if (finish.parts) return finish.parts.car(shape, moving)
   const m = new Mesher(), up = shape === 'suv' ? 0.2 : 0
   const cabin: Station[] = shape === 'sedan'
     ? [[0.25, 0.86, 0.22, 0.91, 1.4, 0.6], [-0.5, 0.86, 0.22, 0.92, 1.45, 0.62], [-0.6, 0.86, 0.22, 0.92, 1.45, 0.62], [-1.15, 0.86, 0.22, 0.93, 1.38, 0.59], [-1.75, 0.84, 0.23, 0.95, 1.0, 0.66], [-2.15, 0.8, 0.26, 0.93, 0.97, 0.64], [-2.25, 0.72, 0.34, 0.8, 0.84, 0.6]]
@@ -207,6 +209,7 @@ export const TAXI_FLOOR = 0.4, TAXI_SEATS: Pt[] = [[-0.62, 0.05], [-0.62, 0.55],
 
 /** Minibus taxi: long white 16-seater with a yellow stripe, facing +x, without its wheels and sliding door. */
 export function taxiGeometry() {
+  if (finish.parts) return finish.parts.taxi()
   const m = new Mesher(), side = taxiSide, { front, back } = DOORWAY
   const stations: Station[] = [
     [2.68, 0.76, 0.42, 0.86, 0.92, 0.6], [2.6, 0.86, 0.33, 0.98, 1.06, 0.7], [2.25, 0.92, 0.3, 1.12, 1.24, 0.76], [1.5, 0.94, 0.3, 1.2, 2.02, 0.76], side(1.4), side(0.45), side(front), side(back), side(-0.8), side(-1.8), side(-1.9), side(-2.45),
@@ -232,7 +235,7 @@ export function taxiGeometry() {
 }
 
 /** What shows through the open door: floor, lining, a step, and rows of seats. */
-function cabin(m: Mesher) {
+export function cabin(m: Mesher) {
   const LINING = hex(0x6f7072), FLOOR = hex(0x2b2c2e), CLOTH = hex(0x37415a), y = TAXI_FLOOR, x0 = -2.4, x1 = 1.0, wide = 0.86, top = 2.02, sill = 1.22, mid = (x0 + x1) / 2, long = x1 - x0
   m.box([mid, y - 0.04, 0], AXIS, [long, 0.04, wide * 2 + 0.06], FLOOR, 't')
   m.quad([x0, top, -0.78], [x1, top, -0.78], [x1, top, 0.78], [x0, top, 0.78], hex(0x8f8f8c))
@@ -261,6 +264,7 @@ function cabin(m: Mesher) {
 
 /** The sliding door, where it sits when shut. */
 export function taxiDoorGeometry() {
+  if (finish.parts) return finish.parts.taxiDoor()
   const m = new Mesher(), { front, back } = DOORWAY, rings = [outlineOf(taxiSide(front - 0.008)), outlineOf(taxiSide(back + 0.008))], last = rings[0].length - 2
   loft(m, rings, (_, k) => {
     const j = last - k
