@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { finish } from '../city/finish'
 import { setSound, soundOn } from '../sound/mixer'
 import { stats, useGame } from '../store'
+import type { RideView } from '../store'
 import { VIEWPOINTS } from '../viewpoints'
 import type { Viewpoint } from '../viewpoints'
 import { BEDTIME, FARE, RENT, STALL, clock, rand } from '../life/rules'
@@ -20,7 +21,7 @@ export function Hud({ goTo, lookAtSea }: Goes) {
   const { street, menu, photo, testing, stats: showStats, set } = useGame()
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
   const playing = useLife((s) => !!s.life), still = useLife((s) => !!s.panel || s.riding >= 0 || !!s.life?.report)
-  const friends = useFriends((s) => !!SERVER && s.phase !== 'off')
+  const friends = useFriends((s) => !!SERVER && s.phase !== 'off'), riding = useLife((s) => s.riding >= 0 && (!s.life?.trip || s.life.trip.moving))
   if (testing) return <PhoneTest />
   if (photo) return <Photo friends={friends} />
   return (
@@ -35,6 +36,7 @@ export function Hud({ goTo, lookAtSea }: Goes) {
           {touch
             ? <button className={`${ROUND} size-11`} aria-label="Menu" onClick={() => set({ menu: true })}><svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
             : <button className="pointer-events-auto h-12 rounded-full bg-white px-5 font-bold shadow-md" onClick={() => set({ menu: true })}>Menu</button>}
+          {riding && !menu && <ViewButton touch={touch} />}
           {!still && !menu && <button className={`${ROUND} ${touch ? 'size-11' : 'size-12'}`} aria-label="Take a photo" title="Take a photo" onClick={startPhoto}>
             <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z" /><circle cx="12" cy="13" r="3.6" /></svg>
           </button>}
@@ -44,6 +46,24 @@ export function Hud({ goTo, lookAtSea }: Goes) {
       {touch && !still && <Joystick />}
       {menu && <Menu goTo={goTo} lookAtSea={lookAtSea} />}
     </>
+  )
+}
+
+const VIEWS: Record<RideView, { next: RideView; says: string }> = {
+  seat: { next: 'front', says: 'Sit beside the driver' }, front: { next: 'outside', says: 'Look from outside' }, outside: { next: 'seat', says: 'Look from your seat' },
+}
+/** Goes round the ways of watching a taxi ride. V does the same. */
+function ViewButton({ touch }: { touch: boolean }) {
+  const ride = useGame((s) => s.ride), { next, says } = VIEWS[ride], turn = () => useGame.getState().set({ ride: next })
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => { if (e.code === 'KeyV' && !e.repeat) turn() }
+    addEventListener('keydown', press)
+    return () => removeEventListener('keydown', press)
+  }, [next])
+  return (
+    <button className={`${ROUND} ${touch ? 'size-11' : 'size-12'}`} aria-label={says} title={touch ? says : `${says} (V)`} onClick={(e) => { e.currentTarget.blur(); turn() }}>
+      <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M3 17V8q0-2 2-2h10l5 5q1 1 1 3v3z" /><path d="M3 11h17M10 6v5" /><circle cx="7.5" cy="17.5" r="2" fill="#fff" /><circle cx="16.5" cy="17.5" r="2" fill="#fff" /></svg>
+    </button>
   )
 }
 

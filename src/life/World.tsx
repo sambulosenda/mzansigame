@@ -10,7 +10,7 @@ import type { RefObject } from 'react'
 import type { Assets } from '../city/assets'
 import type { City } from '../city/data'
 import { strideTurn } from '../city/gait'
-import { axlesOf, carGeometry, DOORWAY, personGeometry, taxiDoorGeometry, taxiGeometry } from '../city/loft'
+import { axlesOf, cabinGeometry, carGeometry, DOORWAY, personGeometry, taxiDoorGeometry, taxiGeometry } from '../city/loft'
 import type { Axles } from '../city/loft'
 
 import { Mesher, hex } from '../city/mesher'
@@ -30,6 +30,7 @@ import { SERVER, shared } from '../friends/shared'
 import { Coffee } from './CoffeeCart'
 import { compass } from './compass'
 import { createGuide } from './guide'
+import { Kombi, boardCab, cab } from './Kombi'
 import { Round } from './Round'
 import { findPlaces, nearestSpot, stopAt } from './places'
 import type { Places, Spot } from './places'
@@ -54,7 +55,7 @@ const usable = (s: Spot) => {
   return s.id.startsWith('table') ? !dining.busy[Number(s.id.slice(5))] : s.id !== 'dorm' || life?.lodging === 'dorm'
 }
 
-export function LifeWorld({ city, assets, solid, crowd }: { city: City; assets: Assets; solid: Material; crowd: Material }) {
+export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city: City; assets: Assets; solid: Material; crowd: Material; /** The same two, lit for the inside of a taxi. */ kombi: Material; riders: Material }) {
   // Worked out while the street loads, not when someone presses start.
   const places = useMemo(() => findPlaces(city), [city]), guide = useMemo(() => createGuide(city), [city])
   const playing = useLife((s) => !!s.life)
@@ -81,6 +82,7 @@ export function LifeWorld({ city, assets, solid, crowd }: { city: City; assets: 
       {SERVER && <Friends city={city} material={crowd} rank={places.spot('seapoint')} cart={places.spot('cart')} />}
       <Sound city={city} places={places} />
       <Taxis city={city} places={places} material={solid} />
+      <Kombi solid={kombi} crowd={riders} />
       <Cars city={city} places={places} material={solid} />
       <Signs city={city} places={places} material={solid} />
       <Sellers city={city} places={places} material={crowd} />
@@ -144,8 +146,8 @@ function targetOf(places: Places) {
 function Taxis({ city, places, material }: { city: City; places: Places; material: Material }) {
   const { loop } = places
   const { stops, path } = loop
-  const ref = useRef<InstancedMesh>(null), doors = useRef<InstancedMesh>(null)
-  const { geometry, door, open, m, part, taxis, units } = useMemo(() => ({ geometry: taxiGeometry(), door: taxiDoorGeometry(), open: new Float32Array(TAXIS), m: new Matrix4(), part: new Matrix4(), taxis: startTaxis(loop), units: Array.from({ length: TAXIS }, newUnit) }), [loop])
+  const ref = useRef<InstancedMesh>(null), doors = useRef<InstancedMesh>(null), cabins = useRef<InstancedMesh>(null)
+  const { geometry, cabin, door, open, m, part, taxis, units } = useMemo(() => ({ geometry: taxiGeometry(true), cabin: cabinGeometry(), door: taxiDoorGeometry(), open: new Float32Array(TAXIS), m: new Matrix4(), part: new Matrix4(), taxis: startTaxis(loop), units: Array.from({ length: TAXIS }, newUnit) }), [loop])
   const last = useRef(0)
   useFrame((_, raw) => {
     // Opening the menu holds a ride where it is, like the clock.
@@ -186,7 +188,7 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
       if (i !== s.riding) return
       if (trip && !trip.moving) { last.current = Math.atan2(u.front.x - u.back.x, -(u.front.z - u.back.z)); return }
       const facing = Math.atan2(u.front.x - u.back.x, -(u.front.z - u.back.z))
-      if (!view.ride) { view.ride = true; input.yaw = facing; input.pitch = 0.16; useGame.getState().set({ hidden: true }) }
+      if (!view.ride) { view.ride = true; input.yaw = facing; input.pitch = useGame.getState().ride === 'outside' ? 0.16 : 0.08; useGame.getState().set({ hidden: true }) }
       else input.yaw += Math.atan2(Math.sin(facing - last.current), Math.cos(facing - last.current))
       last.current = facing
       Object.assign(player, { x, z, facing })
@@ -207,15 +209,20 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
   }, -2)
   // The sliding doors, once each taxi is in place.
   useFrame((_, raw) => {
-    if (!ref.current || !doors.current) return
-    const dt = Math.min(raw, 0.05)
+    if (!ref.current || !doors.current || !cabins.current) return
+    const dt = Math.min(raw, 0.05), { riding } = useLife.getState()
     taxis.forEach((t, i) => {
       open[i] = Math.min(1, Math.max(0, open[i] + (t.halt > 0.9 && t.speed === 0 ? dt : -dt) / 0.75))
       const k = open[i] * open[i] * (3 - 2 * open[i])
+      if (i === riding) boardCab(i, units[i], last.current, k, dt)
       ref.current!.getMatrixAt(i, m)
+      // From inside, the player sees the finer seats and door in Kombi.tsx instead.
+      if (i === riding && cab.on) m.multiply(part.makeScale(0, 0, 0))
+      cabins.current!.setMatrixAt(i, m)
       doors.current!.setMatrixAt(i, m.multiply(part.makeTranslation(-DOORWAY.slide * k, 0, -DOORWAY.out * Math.min(1, open[i] * 5))))
     })
-    doors.current.instanceMatrix.needsUpdate = true
+    if (riding < 0) boardCab(-1, null, 0, 0, dt)
+    cabins.current.instanceMatrix.needsUpdate = doors.current.instanceMatrix.needsUpdate = true
   }, -1.4)
   useEffect(() => {
     hull.mesh = ref.current
@@ -236,7 +243,7 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
     }
     return () => { hull.mesh = null }
   }, [taxis, loop])
-  return <><Vehicles units={units} geometry={geometry} axles={AXLES} material={material} body={ref} shadow={[5.4, 1.84]} /><instancedMesh ref={doors} args={[door, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Headlights of={ref} units={units} nose={2.71} tail={-2.71} high={0.755} back={0.88} out={0.55} apart={0.09} /></>
+  return <><Vehicles units={units} geometry={geometry} axles={AXLES} material={material} body={ref} shadow={[5.4, 1.84]} /><instancedMesh ref={cabins} args={[cabin, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><instancedMesh ref={doors} args={[door, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Headlights of={ref} units={units} nose={2.71} tail={-2.71} high={0.755} back={0.88} out={0.55} apart={0.09} /></>
 }
 
 const AXLES = axlesOf('taxi')

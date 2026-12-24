@@ -99,7 +99,7 @@ const LAWN: [number, number, number] = [0.62, 1.3, 0.7]
 export type Mats = ReturnType<typeof materials>
 function materials(assets: Assets, street: { value: Texture | null }, seaSide: boolean) {
   const layered = (n: number) => cityMaterial(assets.surfaces, street, { polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 2 })
-  return { city: cityMaterial(assets.surfaces, street), kerb: layered(1), road: layered(2), paint: layered(3), lace: laceMaterial(), leaves: leafMaterial(), crowd: cityMaterial(assets.surfaces, street, {}, {}), player: cityMaterial(assets.surfaces, street, {}, { fill: STRIDE.fill }), rock: mountainMaterial(assets.aerial, assets.surfaces, seaSide) }
+  return { kombi: cityMaterial(assets.surfaces, street, {}, undefined, true), riders: cityMaterial(assets.surfaces, street, {}, {}, true), city: cityMaterial(assets.surfaces, street), kerb: layered(1), road: layered(2), paint: layered(3), lace: laceMaterial(), leaves: leafMaterial(), crowd: cityMaterial(assets.surfaces, street, {}, {}), player: cityMaterial(assets.surfaces, street, {}, { fill: STRIDE.fill }), rock: mountainMaterial(assets.aerial, assets.surfaces, seaSide) }
 }
 
 /** Long Street and the streets around it. */
@@ -114,7 +114,7 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
             <meshStandardMaterial color="#1d4a63" roughness={0.25} />
           </mesh>
           <mesh geometry={ground} material={mats.city} receiveShadow />
-          <LifeWorld city={city} assets={assets} solid={mats.city} crowd={mats.crowd} />
+          <LifeWorld city={city} assets={assets} solid={mats.city} crowd={mats.crowd} kombi={mats.kombi} riders={mats.riders} />
           <Bystanders city={city} material={mats.crowd} />
           <Tablecloth city={city} />
         </>
