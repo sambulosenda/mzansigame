@@ -30,7 +30,8 @@ async function pretend(i: number) {
   room.onMessage('welcome', (w: Welcome) => {
     area = w.area
     slot = w.slot
-    if (me) return
+    // Nothing is told again to someone whose line dropped, so they look at how things stand.
+    if (me) return crew(w)
     me = { x: w.at[0], z: w.at[1], facing: w.facing }
     d = loop.stops[1].d
     const at = loop.path.sample(d)
@@ -47,7 +48,7 @@ async function pretend(i: number) {
   room.onMessage('back', ([x, z]: [number, number]) => { tally.sentBack++; if (me) { me.x = x; me.z = z } })
   room.onMessage('said', () => { tally.said++ })
   let at: 'way' | 'busy' = 'way', slot = -1
-  room.onMessage('company', ({ people, rounds }: Company) => {
+  const crew = ({ people, rounds }: Company) => {
     if (work !== 'crew' || slot < 0) return
     const r = rounds.find((r) => r.crew.some((c) => c.slot === slot)), hand = r?.trip?.hands.find((h) => h.by === slot)
     // Whoever joined first does the calling.
@@ -55,7 +56,8 @@ async function pretend(i: number) {
     if (hand) setTimeout(() => room.send('crew', { change: changeFor(hand) }), 2500 + i * 900)
     else if (r?.trip && !r.trip.moving && !r.trip.hands.length && leads) setTimeout(() => room.send('crew', r.trip!.calls < 2 ? 'call' : 'go'), r.trip.stop || r.trip.calls ? 4500 : 9000)
     if (!r && at === 'busy' && !people.find((p) => p.slot === slot)?.job) at = 'way'
-  })
+  }
+  room.onMessage('company', crew)
   room.onMessage('round', (n: RoundNews) => { tally.rounds += n.did === 'over' ? 1 : 0; const p = n.paid?.find((p) => p.slot === slot); if (p && me) me = { x: p.at[0], z: p.at[1], facing: p.facing } })
   room.onMessage('sold', (s: Sold) => { if (s.shift) setTimeout(() => room.send('stall', { say: Math.random() < 0.5 ? 'middle' : 'take' }), 3000 + i * 700); else { tally.shifts++; at = 'way' } })
   // They only know the way about on Long Street, so by the sea they stand still.
@@ -70,7 +72,12 @@ async function pretend(i: number) {
       if (at === 'busy') return
       const [x, z] = places.spot(work).at, dx = x + (i % 3) * 0.7 - me.x, dz = z + (i % 2) * 0.7 - me.z, gap = Math.hypot(dx, dz), step = Math.min(gap, 0.45)
       if (gap > 0.1) me = { x: me.x + (dx / gap) * step, z: me.z + (dz / gap) * step, facing: Math.atan2(dx, -dz) }
-      else { at = 'busy'; room.send(work, work === 'stall' ? 'start' : 'join') }
+      else {
+        at = 'busy'
+        room.send(work, work === 'stall' ? 'start' : 'join')
+        // Behind the table, where a real player's browser puts them.
+        if (work === 'stall') { const [x, z] = places.work.at([0.82, -0.52, 1.45][i % 3], -0.5), { out } = places.work; me = { x, z, facing: Math.atan2(out[0], -out[1]) } }
+      }
       return room.sendBytes('me', packMe(area, me.x, me.z, me.facing, gap > 0.1 ? 4.5 : 0))
     }
     // Stand still a third of the time, as people do.

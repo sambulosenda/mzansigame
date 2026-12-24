@@ -2,7 +2,7 @@
 import { Client } from '@colyseus/sdk'
 import type { Room } from '@colyseus/sdk'
 import { stopAt } from '../life/places'
-import { alight, calledText, changeText, crowd, haggleText, leave as leaveLife, move, say as note, shoutFor, stopText, useLife, world } from '../life/store'
+import { alight, boarded, calledText, changeText, crowd, haggleText, leave as leaveLife, move, say as note, shoutFor, stopText, useLife, world } from '../life/store'
 import { answer } from '../life/coffee'
 import { FIRST_OUTFIT, FIRST_SELF } from '../life/things'
 import { STRIDE, daytime, input, player, useGame, view } from '../store'
@@ -185,6 +185,7 @@ const near = (r: Round | undefined) => {
   return !!wait && useLife.getState().area === 'town' && Math.hypot(wait[0] - player.x, wait[1] - player.z) < 60
 }
 
+let getting = 0
 /** Something happened in a taxi that friends work in. */
 function heard(n: RoundNews) {
   const { rounds: before, slot, people } = get(), rounds = [...before.filter((r) => r.taxi !== n.taxi), ...(n.round ? [n.round] : [])]
@@ -209,11 +210,16 @@ function heard(n: RoundNews) {
     const text = shoutFor(was?.trip?.calls ?? 0), id = ++ids
     if (me) useLife.setState({ shout: { text, id } })
     else set({ said: { ...get().said, [n.by]: { what: WAVE, text, id } } })
-    if (mine) useLife.setState({ reply: calledText(came, left), boarding: came.length > 0 })
+    if (mine) {
+      useLife.setState({ reply: calledText(came, left), boarding: came.length > 0 })
+      // The others don't wait for a slow phone to show everyone getting in.
+      clearTimeout(getting)
+      getting = window.setTimeout(boarded, 9000)
+    }
   }
   if (mine) {
     if (n.did === 'open') useLife.setState({ reply: '' })
-    if (n.did === 'go') useLife.setState({ shout: null, boarding: false, reply: me ? '' : `${name} ${who ? 'told Uncle Faiez to go.' : 'couldn’t wait any longer.'}` })
+    if (n.did === 'go') useLife.setState({ shout: null, boarding: false, reply: me || n.round?.trip?.hands.some((h) => h.by === slot) ? '' : `${name} ${who ? 'told Uncle Faiez to go.' : 'couldn’t wait any longer.'}` })
     if (n.did === 'stop') useLife.setState({ reply: stopText(off, gone, was!.crew.length > 1 ? 'the crew' : 'you') })
     if (n.did === 'change' && me) useLife.setState({ reply: changeText(n.change!, n.owed!, n.extra!) })
     if (n.did === 'join' && !me) { if (useLife.getState().joint) useLife.setState({ reply: `${name} joined the crew.` }); else note(`${name} is coming along.`) }

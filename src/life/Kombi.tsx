@@ -89,18 +89,18 @@ const glass = () => new ShaderMaterial({
 
 /** How high a sitting body is put. */
 const SEATED = TAXI_FLOOR + 0.48 - (0.92 - DROP) + 0.08
-/** The seats of those working the taxi with the player, near the door and the driver, as numbers in `MATES`. The first is where the passengers' last place is. */
-const CREWS = [0, 1, 3]
+/** The seats of those working the taxi with the player, as numbers in `MATES`: beside the driver, then to the sides, so nobody blocks the view of the road. */
+const CREWS = [0, 2, 3]
 /** Passengers' places in the order they fill up, leaving out those the crew has taken. */
 function placesLeft(crew: number) {
   const taken = CREWS.slice(0, crew).map((n) => MATES[n])
   return PLACES.map((_, i) => i).filter((i) => !taken.some(([x, z]) => Math.hypot(PLACES[i][0] - x, PLACES[i][1] - z) < 0.2))
 }
-/** Friends keep the same seat for as long as they are in, whoever else comes and goes. */
+/** While a round stands at a stop they are outside, so their names aren't in here. Friends keep the same seat for as long as they are in, whoever else comes and goes. */
 function Mates({ material }: { material: Material }) {
-  const mates = useLife(matesOf), working = useLife((s) => !!s.joint), slot = useFriends((s) => s.slot), ride = useGame((s) => s.ride)
+  const mates = useLife(matesOf), working = useLife((s) => !!s.joint), out = useLife((s) => s.joint?.trip.moving === false), slot = useFriends((s) => s.slot), ride = useGame((s) => s.ride)
   if (!mates || ride === 'outside') return null
-  return mates.map((p, i) => { const n = working ? CREWS[i] : p.slot < slot ? p.slot : p.slot - 1; return <Mate key={p.slot} person={p} place={!n && ride === 'front' ? SPARE : MATES[n]} high={SEATED} layer={INSIDE} material={material} /> })
+  return mates.map((p, i) => { const n = working ? CREWS[i] : p.slot < slot ? p.slot : p.slot - 1; return <Mate key={p.slot} person={p} place={!n && ride === 'front' ? SPARE : MATES[n]} high={SEATED} layer={INSIDE} material={material} named={!out} /> })
 }
 
 export function Kombi({ solid, crowd }: { solid: Material; crowd: Material }) {
