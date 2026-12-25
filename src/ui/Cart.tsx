@@ -5,7 +5,7 @@ import { BASES, BASE_PAY, CUSTOMERS, DRINKS, FINE, PERFECT, TOPS, barOver, barPa
 import type { Bar, Base, Top } from '../life/coffee'
 import { rand } from '../life/rules'
 import { brew, finishBar, handCup, useLife } from '../life/store'
-import { useGame } from '../store'
+import { browsing, } from '../store'
 import { BUTTON } from './LifeHud'
 import { Sheet } from './Sheet'
 
@@ -80,7 +80,7 @@ function Dial({ target, seconds, hand }: { target: number; seconds: number; hand
     let frame = 0, was = performance.now()
     const move = (now: number) => {
       // By what has been shown on screen, so a slow phone is never unfair.
-      if (!useGame.getState().menu && !held.current) at.current = Math.min(100, at.current + (Math.min(100, Math.max(0, now - was)) / 10 / seconds))
+      if (!browsing() && !held.current) at.current = Math.min(100, at.current + (Math.min(100, Math.max(0, now - was)) / 10 / seconds))
       was = now
       if (needle.current) needle.current.style.left = `${at.current}%`
       if (given.current) return

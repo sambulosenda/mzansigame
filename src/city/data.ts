@@ -62,6 +62,8 @@ export type Away = {
   label: (x: number, z: number) => string
   /** The middle of it. Far walls that face away from here are never seen. */
   heart: Pt
+  /** Round all the dry land. The rest is sea. */
+  coast: Pt[]
   /** The promenade's middle line, and round each beach. */
   sands: { walk: Pt[]; beaches: Pt[][] }
   /** How high the water stands at a point, as the waves go by, and how it pulls along x and z. */

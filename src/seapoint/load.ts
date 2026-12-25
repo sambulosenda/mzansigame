@@ -103,7 +103,7 @@ export function readSeaPoint(files: Files, file: ShoreFile) {
   })
   const cars = Array.from({ length: file.cars.length / 3 }, (_, i) => { const a = (file.cars[i * 3 + 2] * Math.PI) / 180; return { x: file.cars[i * 3] / 10, z: file.cars[i * 3 + 1] / 10, dx: Math.cos(a), dz: Math.sin(a), colour: PAINTS[(i * 5 + (i >> 2)) % PAINTS.length] } })
   const away: Away = {
-    land, posts, cars, heart: [-2800, -1000], sands: { walk: promenade, beaches }, sea: (x, z, time) => (onLand(x, z) ? null : waterAt({ wall, bedAt }, x, z, time)),
+    land, posts, cars, coast: landRing, heart: [-2800, -1000], sands: { walk: promenade, beaches }, sea: (x, z, time) => (onLand(x, z) ? null : waterAt({ wall, bedAt }, x, z, time)),
     within: (x, z) => inside([x, z], zone) && (stairAt(x, z) !== null || onLand(x, z) || seaward(x, z)),
     label: (x, z) => (!onLand(x, z) && seaward(x, z) ? 'The beach' : alongside(x, z) < 90 ? 'Sea Point Promenade' : 'Sea Point'),
   }

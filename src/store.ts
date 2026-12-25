@@ -6,6 +6,8 @@ export type RideView = 'seat' | 'front' | 'outside'
 type State = {
   started: boolean
   menu: boolean
+  /** The big map is open. */
+  map: boolean
   stats: boolean
   /** Hides every control, for screenshots and the recognition test. */
   bare: boolean
@@ -27,9 +29,12 @@ type State = {
 }
 
 export const useGame = create<State>((set) => ({
-  started: false, menu: false, stats: false, bare: false, hidden: false, photo: false, testing: false, fine: false, rain: false, sharp: 1, ride: 'seat', street: '',
+  started: false, menu: false, map: false, stats: false, bare: false, hidden: false, photo: false, testing: false, fine: false, rain: false, sharp: 1, ride: 'seat', street: '',
   set,
 }))
+
+/** The menu or the big map covers the street, so whatever waits for the player waits. */
+export const browsing = (s = useGame.getState()) => s.menu || s.map
 
 /** Controls and player position change every frame, so they live outside React. */
 export const input = { x: 0, y: 0, run: false, /** Shift is held down. */ shift: false, yaw: 0, pitch: 0.12 }

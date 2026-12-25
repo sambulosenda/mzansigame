@@ -48,6 +48,19 @@ Traffic, engines, hooters, crowds, birds, wind and the sea are real recordings f
 
 Mama Zola's, on the corner of Long and Church Street, is a restaurant you can walk into (11:00 to 22:00). `src/city/venue.ts` holds its walls and tables, `src/life/diner.ts` its inside, and `src/life/Restaurant.tsx` the people in it.
 
+## The maps
+
+The small round map in the corner turns with the view, so up is straight ahead. A tap, or M, opens the big one, where picking a place makes the yellow arrow and the blue line lead there instead of to the next goal. Both are drawn from the same street and building files as the 3D city, so there is nothing more to download.
+
+| What | Where |
+| --- | --- |
+| Drawing streets, buildings and names from above | `src/map/chart.ts` |
+| Which places show, the one picked, and the switch for the small map | `src/map/atlas.ts` |
+| The way there, a few times a second | `src/map/Wayfinder.tsx`, `trail` in `src/life/guide.ts` |
+| The two maps | `src/map/MiniMap.tsx`, `src/map/BigMap.tsx` |
+
+The small map copies a picture of the streets that is only drawn again every 45 metres. With friends, purple dots show where they are.
+
 ## Sea Point
 
 The Sea Point Promenade is a second place, reached by the Sea Point taxi at Long and Castle (R12, 25 game minutes) or from the menu when just looking around. Nothing of it is in the first download: `App.tsx` fetches `src/seapoint` and `public/seapoint` (about 190 KB) when someone goes there, and one place is drawn at a time.

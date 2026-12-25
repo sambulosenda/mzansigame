@@ -3,7 +3,7 @@ import { footings, person } from '../city/footing'
 /** Everything the day in the life adds to the street: taxis, stalls' people, signs, the pointer and the room. */
 import { Html } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdditiveBlending, Color, DoubleSide, DynamicDrawUsage, Matrix4 } from 'three'
 import type { BufferGeometry, Group, InstancedMesh, Material, Mesh } from 'three'
 import type { RefObject } from 'react'
@@ -23,11 +23,13 @@ import { PAVEMENT, ROAD } from '../city/streets'
 import { LAYER } from '../city/surfaces'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
-import { STRIDE, daytime, input, player, useGame, view } from '../store'
+import { browsing, STRIDE, daytime, input, player, useGame, view } from '../store'
 import { Friends } from '../friends/Friends'
 import { SERVER, freePost, onlooker, shared, useFriends } from '../friends/shared'
 import { Coffee } from './CoffeeCart'
 import { compass } from './compass'
+import { Wayfinder } from '../map/Wayfinder'
+import { picked, useAtlas } from '../map/atlas'
 import { createGuide } from './guide'
 import { FarTaxi } from './FarTaxi'
 import { Kombi, boardCab, cab } from './Kombi'
@@ -64,7 +66,7 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
   const places = useMemo(() => findPlaces(city), [city]), guide = useMemo(() => createGuide(city), [city])
   const bay = useMemo(() => bayAt(places.loop, places.spot('seapoint').at, TOWN), [places])
   const work = useMemo(() => ({ cart: places.spot('cart'), stall: places.spot('stall'), crew: places.spot('crew') }), [places])
-  const playing = useLife((s) => !!s.life)
+  const playing = useLife((s) => !!s.life), heading = useAtlas((s) => !!s.to), next = useCallback(() => targetOf(places), [places])
 
   useEffect(() => {
     world.put = ([x, z], face, exact) => {
@@ -94,9 +96,10 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
       <Cars city={city} places={places} material={solid} />
       <Signs city={city} places={places} material={solid} />
       <Sellers city={city} places={places} material={crowd} />
-      {playing && <Clock guide={guide} places={places} />}
+      {playing && <Clock places={places} />}
+      <Wayfinder spots={places.spots} goal={next} guide={guide} />
       {playing && <Labels city={city} places={places} />}
-      {playing && <Pointer city={city} find={() => targetOf(places)} />}
+      {(playing || heading) && <Pointer city={city} find={() => picked() ?? next()} />}
       <Restaurant city={city} solid={solid} crowd={crowd} />
       <Round city={city} places={places} crowd={crowd} />
       <Coffee city={city} solid={solid} crowd={crowd} />
@@ -109,8 +112,8 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
 
 /** Game minutes in a real second. */
 export const RATE = 0.5
-/** Runs the clock. Also works out what is in reach and where the next goal is. */
-function Clock({ guide, places }: { guide: ReturnType<typeof createGuide>; places: Places }) {
+/** Runs the clock. Also works out what is in reach and what the next goal is. */
+function Clock({ places }: { places: Places }) {
   const wait = useRef(0), sinceSave = useRef(0)
   useFrame((_, raw) => {
     wait.current += Math.min(raw, 0.2)
@@ -131,11 +134,8 @@ function Clock({ guide, places }: { guide: ReturnType<typeof createGuide>; place
       useLife.setState({ waiting: -1, hired: false, taxiHere: false })
     }
     if (s.riding < 0) for (const v of places.sights) if (distance(here, v.at) < v.within) did(v.mark)
-    const target = targetOf(places)
-    const aim = target?.id ?? null
+    const aim = targetOf(places)?.id ?? null
     if (aim !== s.aim) useLife.setState({ aim })
-    // During a round the taxi keeps its own distance to the next stop here.
-    if (target && !s.life.trip) { const { at, gap } = guide(here, target.at); compass.gap = gap; compass.bearing = Math.atan2(at[0] - here[0], here[1] - at[1]) }
   })
   return null
 }
@@ -160,7 +160,7 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
   useEffect(() => { driving.set(loop, taxis); return () => { driving.delete(loop) } }, [loop, taxis])
   useFrame((_, raw) => {
     // Opening the menu holds a ride where it is, like the clock.
-    const s = useLife.getState(), still = s.riding >= 0 && useGame.getState().menu, dt = still ? 0 : Math.min(raw, 0.05), { now } = shared
+    const s = useLife.getState(), still = s.riding >= 0 && browsing(), dt = still ? 0 : Math.min(raw, 0.05), { now } = shared
     // On a shared street the server drives, so everyone sees the same traffic.
     if (now) {
       robotClock.seconds = shared.seconds

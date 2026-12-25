@@ -26,12 +26,13 @@ export function PhoneTop({ life, target, children, lesson }: { life: Life; /** W
         {short && <span className="rounded bg-[#c93a1c] px-1.5 text-sm font-bold">{short} low</span>}
         <svg viewBox="0 0 24 24" className={`size-4 shrink-0 ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7" /></svg>
       </button>
-      {open && <div className="w-full max-w-sm rounded-xl bg-ink/80 p-3 text-white">{children}</div>}
-      {!open && <div className="flex max-w-full items-center gap-1.5">
+      {open && <div className="w-[calc(100%-6.5rem)] max-w-sm rounded-xl bg-ink/80 p-3 text-white">{children}</div>}
+      {/* Beside the small map, never under it. */}
+      {!open && <div className="mr-26 flex max-w-[calc(100%-6.5rem)] flex-wrap items-center gap-1.5">
         {target && <Arrow key={target} text={target} />}
         {street && <span key={street} className="note shrink-0 rounded border border-white bg-[#0b5d3b] px-2 py-0.5 text-sm font-bold text-white" style={{ animationDuration: '3.5s' }}>{street}</span>}
       </div>}
-      {said ? <p key={said.id} role="status" className={`note max-w-[85%] rounded-lg px-3 py-1.5 text-sm leading-snug font-semibold shadow ${said === won ? 'bg-[#2e7d4f] text-white' : 'bg-white'}`} style={{ animationDuration: `${readFor(said.text)}ms` }}>{said.text}</p> : !open && lesson}
+      {said ? <p key={said.id} role="status" className={`note max-w-[calc(100%-6.5rem)] rounded-lg px-3 py-1.5 text-sm leading-snug font-semibold shadow ${said === won ? 'bg-[#2e7d4f] text-white' : 'bg-white'}`} style={{ animationDuration: `${readFor(said.text)}ms` }}>{said.text}</p> : !open && lesson}
     </div>
   )
 }

@@ -9,7 +9,7 @@ import { DOORWAY, cabinGeometry, taxiDoorGeometry, taxiGeometry } from '../city/
 import { robotClock } from '../city/robots'
 import { Vehicles, newUnit } from '../city/vehicles'
 import { shared } from '../friends/shared'
-import { player, useGame } from '../store'
+import { browsing, player, } from '../store'
 import { boundsOf } from '../player/bounds'
 import { past, swing, underTaxi } from './bay'
 import type { Bay } from './bay'
@@ -45,7 +45,7 @@ export function FarTaxi({ city, bay, material }: { city: City; bay: Bay; materia
   useFrame((_, raw) => {
     const { far, journey, waiting, life } = useLife.getState(), { t } = at, others = driving.get(bay.lane) ?? [], leg = far?.leg ?? null
     // The menu holds a ride where it is, unless friends are waiting at the other end.
-    const dt = far && useGame.getState().menu && !shared.now ? 0 : Math.min(raw, 0.05), behind = (o: Taxi) => ahead(bay.lane, o.d, t.d)
+    const dt = far && browsing() && !shared.now ? 0 : Math.min(raw, 0.05), behind = (o: Taxi) => ahead(bay.lane, o.d, t.d)
     if (leg !== at.leg) {
       Object.assign(at, { leg, since: 0, stood: 0, open: leg === 'on' ? 0 : 1 })
       Object.assign(t, { d: leg === 'on' ? bay.d - bay.from : bay.d, speed: leg === 'on' ? 9 : 0, gave: -1, waited: 0 })
