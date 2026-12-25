@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { BoxGeometry, BufferAttribute } from 'three'
 import type { BufferGeometry } from 'three'
-import { axlesOf, taxiDoorGeometry, taxiGeometry } from '../src/city/loft'
+import { axlesOf } from '../src/city/loft'
+import { taxiDoorGeometry, taxiGeometry } from '../src/city/minibus'
 import type { CarShape } from '../src/city/loft'
 import { finish } from '../src/city/finish'
-import { fineCar, fineTaxi, fineTaxiDoor } from '../src/fine/cars'
+import { fineCar } from '../src/fine/cars'
 import { wallsRound } from '../src/fine/measure'
 import { settle } from '../src/fine/tier'
 import { NX, NY, NZ, Voxels, frameAt } from '../src/fine/voxels'
@@ -28,7 +29,7 @@ describe('the high-quality look', () => {
   })
 
   it('gives taxis the same size and doorway as the ordinary ones, so passengers still fit', () => {
-    const a = box(fineTaxi()), b = box(taxiGeometry()), c = box(fineTaxiDoor()), d = box(taxiDoorGeometry())
+    const a = box(taxiGeometry(false, true)), b = box(taxiGeometry(false, false)), c = box(taxiDoorGeometry(true)), d = box(taxiDoorGeometry(false))
     for (const k of ['x', 'y'] as const) {
       expect(Math.abs(a.max[k] - b.max[k])).toBeLessThan(0.15)
       expect(Math.abs(c.max[k] - d.max[k])).toBeLessThan(0.15)

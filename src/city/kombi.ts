@@ -1,16 +1,17 @@
 /** The inside of a minibus taxi, for riding in it: walls with real openings for windows, seats, dashboard and wheel. Faces +x like the outside, driver on the right. */
 import { Matrix4 } from 'three'
 import type { Pt } from '../shared/geometry'
-import { DOORWAY, TAXI_FLOOR, loft } from './loft'
+import { DOORWAY, TAXI_FLOOR } from './cab'
+import { loft } from './loft'
 import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
 import { LAYER } from './surfaces'
 
 const AXIS: Pt = [1, 0], FLOOR = TAXI_FLOOR
-const LINING = hex(0xc4bba6), PANEL = hex(0x6d6a66), RUBBER = hex(0x141516), CLOTH = hex(0x46506b), TRIM = hex(0x3d4149), YELLOW = hex(0xd99a14), DASH = hex(0x3f4246), COVER = hex(0x51473c), STEEL = hex(0xb9bdc0)
+const LINING = hex(0xbcbdb8), PANEL = hex(0x85878a), RUBBER = hex(0x141516), CLOTH = hex(0x4a4e56), WEAVE = hex(0x6b7079), TRIM = hex(0x33363b), YELLOW = hex(0xd99a14), DASH = hex(0x4b4e52), COVER = hex(0x51473c), STEEL = hex(0xb9bdc0)
 
 /** Heights of the window openings, the roof, and how the walls lean in above `BELT`. The shader below uses the same numbers. */
-const [SILL, HEAD, ROOF, BELT, WALL, LEAN, BACK] = [1.28, 1.87, 2.05, 1.22, 0.875, 0.145, -2.46]
+const [SILL, HEAD, ROOF, BELT, WALL, LEAN, BACK] = [1.28, 1.87, 2.18, 1.22, 0.875, 0.145, -2.46]
 /** The windscreen's foot, and its slope: `RISE` up and `FALL` back for each metre along it. */
 const FOOT: Pt = [2.14, 1.3], RISE = 0.668, FALL = 0.744
 const SCREEN = { half: 0.74, low: 0.06, high: 0.94 }, REAR = { half: 0.66, low: 1.32, high: 1.8 }
@@ -82,7 +83,7 @@ function round(m: Mesher, at: Face, [a0, a1]: Pt, [b0, b1]: Pt, [A0, A1]: Pt, [B
 
 const inside = (v: number, [a, b]: Pt) => v > a && v < b
 /** From the floor up one side to the middle of the roof. */
-const HALF: [number, number | null][] = [[FLOOR, null], [0.8, null], [BELT, null], [SILL, null], [HEAD, null], [1.93, null], [1.985, 0.725], [2.02, 0.63], [2.04, 0.44], [ROOF, 0]]
+const HALF: [number, number | null][] = [[FLOOR, null], [0.8, null], [BELT, null], [SILL, null], [HEAD, null], [1.93, null], [1.985, null], [2.08, 0.7], [2.14, 0.6], [2.165, 0.42], [ROOF, 0]]
 const outline = (x: (y: number) => number, inset = 0): V3[] => {
   const half = HALF.map(([y, z]): V3 => { const w = z ?? wall(y); return [x(y), y - (y > 1.9 ? inset : 0), Math.max(0, w - inset)] })
   return [...half, ...half.slice(0, -1).reverse().map(([a, y, z]): V3 => [a, y, -z])]
@@ -90,8 +91,10 @@ const outline = (x: (y: number) => number, inset = 0): V3[] => {
 const middle = (p: V3): V3 => [0, 1.2 - p[1], -p[2]]
 const lined = ([, y]: V3) => ({ colour: y < 0.8 ? shade(PANEL, 0.7) : y < BELT ? PANEL : LINING })
 
-/** Seats: how far along each row is, and where people sit across it. */
-const ROWS: { x: number; at: number[] }[] = [{ x: -0.62, at: [0.19, 0.62] }, { x: -1.42, at: [-0.36, 0.6] }, { x: -2.08, at: [-0.6, -0.2, 0.2, 0.6] }, { x: 1.12, at: [-0.5, 0.42] }]
+/** Seats: how far along each row is, and where people sit across it. The row where the player sits is lower, so it never hides the view. */
+const ROWS: { x: number; at: number[]; low?: boolean }[] = [{ x: 0.2, at: [0.19, 0.62], low: true }, { x: -0.62, at: [0.19, 0.62] }, { x: -1.42, at: [-0.36, 0.6] }, { x: -2.08, at: [-0.6, -0.2, 0.2, 0.6] }, { x: 1.12, at: [-0.5, 0.42] }]
+/** Seats that fold out of the way to let people through to the back. */
+const FOLDED: Pt[] = [[0.2, -0.27], [-0.62, -0.25], [-1.42, 0.12]]
 export const DRIVER: Pt = [1.12, 0.42]
 /** Passengers' places, in the order they fill up. The last is beside the driver. */
 export const PLACES: Pt[] = [[-0.62, 0.62], [-1.42, 0.6], [-1.42, -0.36], [-2.08, 0.6], [-2.08, -0.6], [1.12, -0.5]]
@@ -114,16 +117,20 @@ export function wayIn(t: number) {
   return WAY_IN[0].map((_, n) => { const [a, b, c, d] = [p(i - 1)[n], p(i)[n], p(i + 1)[n], p(i + 2)[n]]; return b + 0.5 * k * (c - a + k * (2 * a - 5 * b + 4 * c - d + k * (3 * (b - c) + d - a))) })
 }
 
-function seat(m: Mesher, x: number, z: number, wide: number, high = 0.68) {
+function seat(m: Mesher, x: number, z: number, wide: number, high = 0.68, headrest = true) {
   const top = high - 0.68, y = FLOOR + top / 2
   pillow(m, [x + 0.03, FLOOR + 0.4, z], [0.5, 0.15, wide], 0.05, CLOTH)
   pillow(m, [x - 0.27, y + 0.76, z], [0.11, high, wide], 0.05, CLOTH, 0.12)
-  // Yellow piping between the padded front and the hard back.
-  pillow(m, [x - 0.292, y + 0.755, z], [0.06, high + 0.02, wide + 0.012], 0.03, YELLOW, 0.12)
+  // A paler panel down the middle of the cloth, and a hard back.
+  const half = wide * 0.29, up = high / 2 - 0.09, face = (h: number, k: number): V3 => [x - 0.27 + 0.0585 - h * 0.12, y + 0.76 + h, z + half * k]
+  m.quad(face(-up, 1), face(-up, -1), face(up, -1), face(up, 1), WEAVE)
+  m.quad([x - 0.14, FLOOR + 0.478, z + half], [x + 0.23, FLOOR + 0.478, z + half], [x + 0.23, FLOOR + 0.478, z - half], [x - 0.14, FLOOR + 0.478, z - half], WEAVE)
   pillow(m, [x - 0.312, y + 0.75, z], [0.065, high + 0.015, wide + 0.006], 0.03, TRIM, 0.12)
-  for (const k of [-0.06, 0.06]) rod(m, [x - 0.31, FLOOR + top + 1.08, z + k], [x - 0.33, FLOOR + 1.18, z + k], 0.007, STEEL)
-  pillow(m, [x - 0.33, FLOOR + 1.2, z], [0.085, 0.15, 0.25], 0.035, CLOTH, 0.12)
-  pillow(m, [x + 0.01, FLOOR + 0.17, z], [0.36, 0.34, wide - 0.14], 0.03, TRIM)
+  if (headrest) {
+    for (const k of [-0.06, 0.06]) rod(m, [x - 0.31, FLOOR + top + 1.08, z + k], [x - 0.33, FLOOR + 1.18, z + k], 0.007, STEEL)
+    pillow(m, [x - 0.33, FLOOR + 1.2, z], [0.085, 0.15, 0.25], 0.035, CLOTH, 0.12)
+  }
+  m.box([x + 0.01, FLOOR, z], AXIS, [0.36, 0.34, wide - 0.14], TRIM, 'fblr')
 }
 
 /** Everything that stays put, without the sliding door and the steering wheel. */
@@ -140,7 +147,7 @@ export function kombiGeometry(wipers: boolean) {
     gasket(m, frontFace(s), FRONT, [SILL, HEAD])
     for (const w of s > 0 ? PANES : PANES.slice(1)) gasket(m, sideFace(s), w, [SILL, HEAD])
     // A yellow line under the windows, and an armrest and winder on each front door.
-    for (const [x0, x1] of s > 0 ? [[2.0, BACK]] : [[2.0, front], [back, BACK]]) m.box([(x0 + x1) / 2, 1.185, (WALL - 0.004) * s], AXIS, [x0 - x1, 0.022, 0.012], YELLOW, 'fblrtu')
+    for (const [x0, x1] of s > 0 ? [[2.0, BACK]] : [[2.0, front], [back, BACK]]) m.box([(x0 + x1) / 2, 1.185, (WALL - 0.004) * s], AXIS, [x0 - x1, 0.03, 0.012], TRIM, 'fblrtu')
     pillow(m, [1.2, 1.0, (WALL - 0.035) * s], [0.5, 0.06, 0.08], 0.025, TRIM)
     rod(m, [1.62, 0.95, (WALL - 0.01) * s], [1.62, 0.95, (WALL - 0.05) * s], 0.02, TRIM, LAYER.plain)
     rod(m, [1.62, 0.95, (WALL - 0.045) * s], [1.52, 0.9, (WALL - 0.045) * s], 0.009, STEEL)
@@ -154,7 +161,7 @@ export function kombiGeometry(wipers: boolean) {
   m.box([(front + back) / 2, FLOOR - 0.012, -0.9], AXIS, [front - back, 0.02, 0.12], YELLOW, 'bftu')
   // Windscreen, its pillars and header, and the back wall.
   const glass: Pt = [SCREEN.low, SCREEN.high], across: Pt = [-SCREEN.half, SCREEN.half]
-  round(m, screenFace, across, glass, [-0.9, 0.9], [-0.1, 1.12], LINING)
+  round(m, screenFace, across, glass, [-0.9, 0.9], [-0.1, 1.33], LINING)
   gasket(m, screenFace, across, glass, 0.09)
   round(m, rearFace, [-REAR.half, REAR.half], [REAR.low, REAR.high], [-0.9, 0.9], [FLOOR, ROOF], LINING)
   gasket(m, rearFace, [-REAR.half, REAR.half], [REAR.low, REAR.high])
@@ -164,12 +171,30 @@ export function kombiGeometry(wipers: boolean) {
     skin(m, [cut(0.035, 0), cut(0.025, 0.014), cut(-0.025, 0.014), cut(-0.035, 0)], middle, () => ({ colour: shade(LINING, 0.82) }))
   }
   pillow(m, [-0.2, ROOF - 0.012, 0], [0.24, 0.03, 0.12], 0.012, hex(0xf4ecd8), 0, LAYER.glow)
-  rod(m, [0.3, 1.93, -0.5], [-2.2, 1.93, -0.5], 0.013, STEEL)
-  for (const x of [0.25, -0.75, -1.75]) rod(m, [x, 1.93, -0.5], [x, 2.03, -0.5], 0.01, STEEL)
+  rod(m, [0.3, 1.99, -0.5], [-2.2, 1.99, -0.5], 0.013, STEEL)
+  for (const x of [0.25, -0.75, -1.75]) rod(m, [x, 1.99, -0.5], [x, 2.15, -0.5], 0.01, STEEL)
   // Ribbed rubber floor.
   m.quad([BACK, FLOOR, 0.9], [2.1, FLOOR, 0.9], [2.1, FLOOR, -0.9], [BACK, FLOOR, -0.9], hex(0x26272a))
   for (let z = -0.8; z < 0.85; z += 0.1) m.box([-0.15, FLOOR, z], AXIS, [4.4, 0.006, 0.03], hex(0x33353a), 'fbt')
-  for (const { x, at } of ROWS) for (const z of at) seat(m, x, z, x > 0 ? 0.5 : at.length > 3 ? 0.39 : 0.43, x > 0 ? 0.54 : 0.68)
+  for (const { x, at, low } of ROWS) for (const z of at) seat(m, x, z, x > 1 ? 0.5 : at.length > 3 ? 0.39 : 0.43, x > 0 ? 0.54 : 0.68, !low)
+  // Between the driver and the front passenger sits whoever holds the money.
+  seat(m, 1.12, -0.05, 0.36, 0.42, false)
+  for (const [x, z] of FOLDED) {
+    pillow(m, [x - 0.2, FLOOR + 0.4, z], [0.09, 0.42, 0.36], 0.035, CLOTH, 0.06)
+    pillow(m, [x - 0.27, FLOOR + 0.42, z], [0.05, 0.46, 0.36], 0.02, TRIM, 0.06)
+    rod(m, [x - 0.24, FLOOR, z], [x - 0.24, FLOOR + 0.24, z], 0.016, STEEL)
+  }
+  // Frames of the sliding panes.
+  for (const [a, b, sides] of [[-0.02, -0.4, [1]], [-1.3, -1.62, [1, -1]]] as const) for (const k of sides) {
+    for (const x of [a, (a + b) / 2, b]) m.quad([x + 0.012, SILL, (wall(SILL) + 0.012) * k], [x - 0.012, SILL, (wall(SILL) + 0.012) * k], [x - 0.012, HEAD, (wall(HEAD) + 0.012) * k], [x + 0.012, HEAD, (wall(HEAD) + 0.012) * k], RUBBER)
+    if (k < 0) for (const x of [a, (a + b) / 2, b]) m.quad([x - 0.012, SILL, -wall(SILL) - 0.012], [x + 0.012, SILL, -wall(SILL) - 0.012], [x + 0.012, HEAD, -wall(HEAD) - 0.012], [x - 0.012, HEAD, -wall(HEAD) - 0.012], RUBBER)
+  }
+  // The way out through the roof, with its red handle.
+  for (const [w, d, y, colour] of [[0.62, 0.58, 0.014, shade(LINING, 0.72)], [0.54, 0.5, 0.024, shade(LINING, 0.94)]] as const) pillow(m, [-1.25, ROOF - y, 0], [w, 0.02, d], 0.009, colour)
+  pillow(m, [-1.05, ROOF - 0.05, 0], [0.03, 0.03, 0.22], 0.012, hex(0xb3202a))
+  // The back of the cardboard that tells people outside where the taxi is going.
+  const card = [[-0.28, 0.2], [-0.68, 0.2], [-0.68, 0.34], [-0.28, 0.34]].map(([a, b]) => screenFace(a, b, 0.012))
+  m.quad(card[1], card[0], card[3], card[2], hex(0xa98a5e))
 
   // Dashboard, rolled over at the top, with a cloth cover.
   const line: Pt[] = [[1.92, FLOOR], [1.86, 0.62], [1.76, 0.82], [1.7, 0.9], [1.68, 1.02], [1.7, 1.11], [1.74, 1.16], [1.82, 1.19], [1.98, 1.215], [2.2, 1.24]]
@@ -184,8 +209,8 @@ export function kombiGeometry(wipers: boolean) {
   for (const z of [-0.1, 0.1]) rod(m, [1.69, 0.985, z], [1.655, 0.985, z], 0.014, STEEL)
   for (const z of [-0.12, 0.0, 0.12, -0.74, 0.74]) { facing(1.688, 1.045, z, 0.055, 0.1, hex(0x0c0d0e)); for (const k of [0.012, 0.03]) m.box([1.678, 1.045 + k, z], AXIS, [0.012, 0.005, 0.095], hex(0x44474b), 'ltu') }
   facing(1.695, 0.915, -0.45, 0.09, 0.4, shade(DASH, 1.25)); m.box([1.68, 0.985, -0.45], AXIS, [0.012, 0.012, 0.07], STEEL, 'ltu', LAYER.metal)
-  // Gear lever, steering column, and the mirror on the windscreen.
-  rod(m, [1.6, FLOOR, 0.05], [1.45, 0.86, 0.06], 0.011, STEEL); pillow(m, [1.45, 0.88, 0.06], [0.05, 0.06, 0.05], 0.022, RUBBER)
+  // Gear lever, which grows out of the dashboard, steering column, and the mirror on the windscreen.
+  pillow(m, [1.7, 0.86, 0.17], [0.1, 0.13, 0.13], 0.03, TRIM); rod(m, [1.68, 0.88, 0.17], [1.53, 1.0, 0.17], 0.011, STEEL); pillow(m, [1.52, 1.01, 0.17], [0.05, 0.06, 0.05], 0.022, RUBBER)
   rod(m, [WHEEL.at[0], WHEEL.at[1], WHEEL.at[2]], [1.86, 0.86, WHEEL.at[2]], 0.035, TRIM, LAYER.plain)
   rod(m, [1.5, 1.93, 0], [1.44, 1.85, 0], 0.008, TRIM, LAYER.plain)
   pillow(m, [1.44, 1.835, 0], [0.03, 0.075, 0.23], 0.014, RUBBER, 0.1)
@@ -199,9 +224,9 @@ export function kombiGeometry(wipers: boolean) {
 export function kombiDoorGeometry() {
   const m = new Mesher(), { front, back } = DOORWAY, ys = [FLOOR, 0.8, BELT, SILL, HEAD, 1.985]
   // It sits a finger's width outside the wall and laps over the edges of the doorway.
-  skin(m, [front + 0.02, DOOR_PANE[1], DOOR_PANE[0], back - 0.02].map((x) => ys.map((y): V3 => [x, y, y > 1.9 ? -0.72 : -wall(y) - 0.008])), () => [0, 0, 1], (p) => (inside(p[1], [SILL, HEAD]) && inside(p[0], DOOR_PANE) ? null : lined(p)))
+  skin(m, [front + 0.02, DOOR_PANE[1], DOOR_PANE[0], back - 0.02].map((x) => ys.map((y): V3 => [x, y, -wall(y) - 0.008])), () => [0, 0, 1], (p) => (inside(p[1], [SILL, HEAD]) && inside(p[0], DOOR_PANE) ? null : lined(p)))
   gasket(m, sideFace(-1), DOOR_PANE, [SILL, HEAD])
-  m.box([(front + back) / 2, 1.185, -(WALL - 0.004)], AXIS, [front - back - 0.03, 0.022, 0.012], YELLOW, 'fblrtu')
+  m.box([(front + back) / 2, 1.185, -(WALL - 0.004)], AXIS, [front - back - 0.03, 0.03, 0.012], TRIM, 'fblrtu')
   rod(m, [front - 0.12, 1.1, -(WALL - 0.045)], [front - 0.12, 0.88, -(WALL - 0.045)], 0.014, TRIM, LAYER.plain)
   return m.build()
 }
@@ -212,7 +237,7 @@ export const WHEEL = { at: [1.56, 1.13, DRIVER[1]] as V3, tip: 0.82 }
 export function wheelGeometry() {
   const m = new Mesher(), n = 28, R = 0.195, r = 0.014
   skin(m, Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI * 2; return Array.from({ length: 8 }, (_, j): V3 => { const b = (j / 8) * Math.PI * 2, q = R + Math.cos(b) * r; return [Math.cos(a) * q, Math.sin(b) * r, Math.sin(a) * q] }) }), (p) => { const l = Math.hypot(p[0], p[2]); return [p[0] - (p[0] / l) * R, p[1], p[2] - (p[2] / l) * R] }, () => ({ colour: RUBBER }), true)
-  for (const a of [0, 2.2, -2.2]) rod(m, [0, -0.02, 0], [Math.cos(a) * R, 0, Math.sin(a) * R], 0.013, TRIM, LAYER.plain)
+  for (const a of [0.55, -0.55, 2.35, -2.35]) rod(m, [0, -0.02, 0], [Math.cos(a) * R, 0, Math.sin(a) * R], 0.013, TRIM, LAYER.plain)
   pillow(m, [0, -0.01, 0], [0.13, 0.04, 0.15], 0.018, TRIM)
   return m.build()
 }
@@ -283,6 +308,6 @@ export const KOMBI_LIGHT = {
       reflectedLight.indirectDiffuse += diffuseColor.rgb * thrown * vec3(1.0, 0.9, 0.76) * (1.0 - lamps);
     #endif
     // After dark the lamp in the roof burns low.
-    vec3 toLamp = vec3(-0.2, 1.98, 0.0) - seat;
+    vec3 toLamp = vec3(-0.2, 2.1, 0.0) - seat;
     reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.72, 0.42) * lamps * 0.17 * (0.35 + 0.65 * saturate(dot(seatFacing, normalize(toLamp)))) / (0.35 + dot(toLamp, toLamp));`,
 }

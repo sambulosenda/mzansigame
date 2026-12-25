@@ -6,6 +6,7 @@ import { LAYER, LAYER_GAIN, LAYER_SCALE } from './surfaces'
 import type { Surfaces } from './surfaces'
 import { LIT, SKY, WIND } from './daylight'
 import { KOMBI, KOMBI_LIGHT } from './kombi'
+import { OWN_BELOW, OWN_STEP } from './livery'
 import { finish } from './finish'
 
 const N = LAYER_SCALE.length
@@ -150,6 +151,7 @@ const SURFACE = /* glsl */ `
     }
     if (id == ${LAYER.slabs} || id == ${LAYER.brickPaving}) diffuseColor.rgb *= 0.78 + 0.34 * noise(vPlace.xz * 0.5);
     if (id == ${LAYER.iron}) surfaceRough = 0.55;
+    if (id == ${LAYER.stickers}) { surfaceRough = 0.3; mirror = 1.0; }
     if (id == ${LAYER.signsA} || id == ${LAYER.signsB}) glow = diffuseColor.rgb * 0.45 * lamps * mains;
   } else if (id == ${LAYER.gloss}) { surfaceRough = 0.3; mirror = 1.0; }
   else if (id == ${LAYER.metal}) { surfaceRough = 0.42; surfaceMetal = 0.7; }
@@ -183,7 +185,7 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
     if (kombi) Object.assign(shader.uniforms, { kombi: KOMBI.in, kombiOpen: KOMBI.open })
     Object.assign(shader.uniforms, parts?.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, mains: SKY.mains, windTime: WIND.time, wind: WIND.strength, lit: SKY.lit, roomAt: SKY.roomAt, roomSize: SKY.roomSize, ...(walk && { people: { value: surfaces.people }, poses: { value: poses } }), ...(walk?.fill && { fill: walk.fill }) })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float layer;\nuniform float windTime, wind;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (parts?.vertex.head ?? '') + (walk ? `\n#define WHO int(gait.y + 0.5)\n${FOLLOW}\n${CLOTH_VERTEX.head}` : ''))
+      .replace('#include <common>', `#include <common>\nattribute float layer${walk ? '' : ', livery'};\nuniform float windTime, wind;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;` + (parts?.vertex.head ?? '') + (walk ? `\n#define WHO int(gait.y + 0.5)\n${FOLLOW}\n${CLOTH_VERTEX.head}` : ''))
       // Colours are stored as square roots to keep dark tones smooth in 8 bits.
       .replace('#include <color_vertex>', `
         vColor = vec4(color.rgb * color.rgb, 1.0);
@@ -191,6 +193,8 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
           if (color.b > 0.99) vColor.rgb *= instanceColor.rgb;
         #endif
         vMetres = uv; vLayer = layer;
+        ${walk ? '' : `// Each taxi has its own row of stickers. Whatever has no \`livery\` gets the first.
+        if (int(layer + 0.5) == ${LAYER.stickers} && uv.y < ${OWN_BELOW.toFixed(4)}) vMetres.y -= livery * ${OWN_STEP.toFixed(4)};`}
         ${walk ? CLOTH_VERTEX.main : ''}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${walk ? `vec3 posed = position; follow(posed, objectNormal, limb);` : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${walk ? 'transformed = posed;' : ''}`)

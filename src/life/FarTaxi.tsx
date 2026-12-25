@@ -5,7 +5,8 @@ import { DynamicDrawUsage, Matrix4 } from 'three'
 import type { InstancedMesh, Material } from 'three'
 import type { City } from '../city/data'
 import { Headlights } from '../city/Lighting'
-import { DOORWAY, cabinGeometry, taxiDoorGeometry, taxiGeometry } from '../city/loft'
+import { DOORWAY, TAXI_LAMPS } from '../city/cab'
+import { cabinGeometry, taxiDoorGeometry, taxiGeometry } from '../city/minibus'
 import { robotClock } from '../city/robots'
 import { Vehicles, newUnit } from '../city/vehicles'
 import { shared } from '../friends/shared'
@@ -30,8 +31,9 @@ const solid = new WeakSet<City>()
 /** Where it is, for the sound of it. */
 export const farTaxi = { x: 0, z: 0, speed: 0 }
 
-export function FarTaxi({ city, bay, material }: { city: City; bay: Bay; material: Material }) {
+export function FarTaxi({ city, bay, material, signs }: { city: City; bay: Bay; material: Material; /** Its row in `LIVERIES`: where the card behind the windscreen says it is going. */ signs: number }) {
   const body = useRef<InstancedMesh>(null), cabin = useRef<InstancedMesh>(null), door = useRef<InstancedMesh>(null)
+  const going = useMemo(() => [signs], [signs])
   const kit = useMemo(() => ({ shell: taxiGeometry(true), cabin: cabinGeometry(), door: taxiDoorGeometry(), units: [newUnit()], m: new Matrix4(), part: new Matrix4() }), [])
   const at = useMemo(() => ({ t: { d: bay.d, speed: 0, halt: 0, last: -1, gave: -1, waited: 0 } as Taxi, leg: null as Far['leg'] | null, since: 0, stood: 0, open: 1, facing: 0 }), [bay])
   // Nobody walks through it while it stands there, and the camera stays out of it.
@@ -93,10 +95,10 @@ export function FarTaxi({ city, bay, material }: { city: City; bay: Bay; materia
   }, -1.4)
   return (
     <>
-      <Vehicles units={kit.units} geometry={kit.shell} axles={TAXI_AXLES} material={material} body={body} shadow={[5.4, 1.84]} />
+      <Vehicles units={kit.units} geometry={kit.shell} axles={TAXI_AXLES} material={material} body={body} shadow={[5.4, 1.84]} liveries={going} />
       <instancedMesh ref={cabin} args={[kit.cabin, material, 1]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
       <instancedMesh ref={door} args={[kit.door, material, 1]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
-      <Headlights of={body} units={kit.units} nose={2.71} tail={-2.71} high={0.755} back={0.88} out={0.55} apart={0.09} />
+      <Headlights of={body} units={kit.units} {...TAXI_LAMPS} />
     </>
   )
 }

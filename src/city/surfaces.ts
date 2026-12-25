@@ -3,9 +3,10 @@ import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace,
 import { LOOKS, LOOK_NAMES, TINT_LEVEL } from '../shared/looks'
 import type { Texture } from 'three'
 import type { Look, LookName } from '../shared/looks'
+import { paintStickers } from './livery'
 import { paintPlates } from './plates'
 
-const PAINTED = ['signsA', 'signsB', 'plates', 'stripes', 'mosaic'] as const
+const PAINTED = ['signsA', 'signsB', 'plates', 'stripes', 'mosaic', 'stickers'] as const
 type Painted = (typeof PAINTED)[number]
 /** Surfaces made in the shader, with no scan behind them. `person` reads the sheet of faces and clothes. `glow` is flat by day and shines after dark. */
 const SHADED = { person: 39, plain: 40, gloss: 41, metal: 42, glass: 43, shopGlass: 44, sashRow: 45, officeRow: 46, curtainRow: 47, shopRow: 48, glow: 49 } as const
@@ -95,6 +96,7 @@ export async function loadSurfaces(size: number, file: (name: string) => string,
         c.fillRect((i % cols) * w + w * 0.08, Math.floor(i / cols) * h + h * 0.04, w * 0.84, h * 0.92)
       }
     } else if (name === 'plates') paintPlates(c, size)
+    else if (name === 'stickers') paintStickers(c, size)
     else paintSigns(c, size, k * 4)
     store(colour, LOOK_NAMES.length + k)
     c.fillStyle = 'rgb(128,128,150)'

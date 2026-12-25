@@ -2,7 +2,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
-import { Color, DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three'
+import { Color, DynamicDrawUsage, InstancedBufferAttribute, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BufferGeometry, InstancedMesh, Material } from 'three'
 import { wheelGeometry } from './loft'
 import type { Axles } from './loft'
@@ -67,15 +67,17 @@ export function settle(u: Unit, axles: Axles, dt: number) {
   return way
 }
 
-export function Vehicles({ units, geometry, axles, material, body, shadow, spring = 1, paints }: {
-  units: Unit[]; geometry: BufferGeometry; axles: Axles; material: Material; body: RefObject<InstancedMesh | null>; shadow: [number, number]; spring?: number; /** A colour for each vehicle. */ paints?: string[]
+export function Vehicles({ units, geometry, axles, material, body, shadow, spring = 1, paints, liveries }: {
+  units: Unit[]; geometry: BufferGeometry; axles: Axles; material: Material; body: RefObject<InstancedMesh | null>; shadow: [number, number]; spring?: number; /** A colour for each vehicle. */ paints?: string[]; /** Which plate and signs each taxi has. Taxis also get a white ring on their tyres. */ liveries?: number[]
 }) {
   const wheels = useRef<InstancedMesh>(null), shades = useRef<InstancedMesh>(null), smears = useRef<InstancedMesh>(null)
-  const [wheel, smear] = useMemo(() => [wheelGeometry(axles.r), wheelGeometry(axles.r, true)], [axles.r])
+  const [wheel, smear] = useMemo(() => [wheelGeometry(axles.r, false, !!liveries), wheelGeometry(axles.r, true, !!liveries)], [axles.r, !liveries])
+  const signs = useMemo(() => liveries && new InstancedBufferAttribute(new Float32Array(liveries), 1), [liveries])
   const colours = useMemo(() => paints?.map((p) => new Color(p)), [paints])
   const under = useMemo(() => shadeGeometry(...shadow), [shadow[0], shadow[1]])
   const t = useMemo(() => ({ base: new Matrix4(), m: new Matrix4(), part: new Matrix4(), q: new Quaternion(), r: new Quaternion(), at: new Vector3(), one: new Vector3(1, 1, 1), time: 0 }), [])
   useEffect(() => { const fleet = { units, axles, long: shadow[0] / 2, wide: shadow[1] / 2 }; fleets.add(fleet); return () => { fleets.delete(fleet) } }, [units, axles, shadow[0], shadow[1]])
+  useEffect(() => { if (signs) geometry.setAttribute('livery', signs) }, [geometry, signs])
   useEffect(() => () => { wheel.dispose(); smear.dispose(); under.dispose() }, [wheel, smear, under])
   useFrame((_, raw) => {
     if (!body.current || !wheels.current || !smears.current || !shades.current) return
@@ -87,6 +89,7 @@ export function Vehicles({ units, geometry, axles, material, body, shadow, sprin
       if (u.away) { u.slot = -1; u.way = NaN; u.was = u.speed; continue }
       u.slot = ++i
       if (colours) body.current.setColorAt(i, colours[n])
+      if (signs && signs.array[i] !== liveries![n]) { signs.array[i] = liveries![n]; signs.needsUpdate = true }
       const way = settle(u, axles, dt), span = axles.front - axles.back
       // The chassis lies along the road, uphill or down, so all four wheels touch it.
       q.setFromAxisAngle(Y, way).multiply(r.setFromAxisAngle(Z, Math.asin(Math.max(-0.5, Math.min(0.5, (u.front.y - u.back.y) / span)))))

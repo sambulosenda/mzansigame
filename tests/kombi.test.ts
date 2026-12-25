@@ -1,7 +1,8 @@
 import './people'
 import { describe, expect, it } from 'vitest'
 import type { BufferGeometry } from 'three'
-import { DOORWAY, cabinGeometry, taxiGeometry } from '../src/city/loft'
+import { DOORWAY } from '../src/city/cab'
+import { cabinGeometry, taxiGeometry } from '../src/city/minibus'
 import { DRIVER, PLACES, kombiDoorGeometry, kombiGeometry, wayIn, wheelGeometry, windscreen } from '../src/city/kombi'
 
 const box = (g: BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox! }
