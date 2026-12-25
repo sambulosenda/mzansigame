@@ -12,7 +12,7 @@ import type { City } from '../city/data'
 import { strideTurn } from '../city/gait'
 import { DOORWAY, TAXI_LAMPS } from '../city/cab'
 import { ROUNDS, TO_SEA_POINT } from '../city/livery'
-import { axlesOf, carGeometry, personGeometry } from '../city/loft'
+import { axlesOf, carGeometry, farCar, personGeometry } from '../city/loft'
 import { cabinGeometry, taxiDoorGeometry, taxiGeometry } from '../city/minibus'
 
 import { Mesher, hex } from '../city/mesher'
@@ -161,6 +161,7 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
   const { stops, path } = loop
   const ref = useRef<InstancedMesh>(null), doors = useRef<InstancedMesh>(null), cabins = useRef<InstancedMesh>(null)
   const { geometry, distant, cabin, door, open, m, part, taxis, units } = useMemo(() => ({ geometry: taxiGeometry(true), distant: taxiGeometry(true, false, true), cabin: cabinGeometry(), door: taxiDoorGeometry(), open: new Float32Array(TAXIS), m: new Matrix4(), part: new Matrix4(), taxis: startTaxis(loop), units: Array.from({ length: TAXIS }, newUnit) }), [loop])
+  useEffect(() => () => { [geometry, distant, cabin, door].forEach((g) => g.dispose()) }, [geometry, distant, cabin, door])
   const last = useRef(0)
   useEffect(() => { driving.set(loop, taxis); return () => { driving.delete(loop) } }, [loop, taxis])
   useFrame((_, raw) => {
@@ -306,13 +307,13 @@ export function Traffic({ city, lane, count, shapes, material, together }: { cit
     const kinds = [...new Set(shapes)].map((shape) => {
       const mine = cars.map((_, i) => i).filter((i) => shapes[i % shapes.length] === shape), taxi = shape === 'taxi'
       return {
-        shape, mine, axles: axlesOf(shape), geometry: taxi ? taxiGeometry() : carGeometry(shape, true), distant: taxi ? taxiGeometry(true, false, true) : undefined, door: taxi ? taxiDoorGeometry() : null,
+        shape, mine, axles: axlesOf(shape), geometry: taxi ? taxiGeometry() : carGeometry(shape, true), distant: taxi ? taxiGeometry(true, false, true) : farCar(shape, true), door: taxi ? taxiDoorGeometry() : null,
         units: mine.map(newUnit), paints: taxi ? undefined : mine.map((i) => PAINTS[i % PAINTS.length]), liveries: taxi ? mine.map((_, n) => ROUNDS[(n + 3) % ROUNDS.length]) : undefined, body: { current: null as InstancedMesh | null },
       }
     })
     return { cars, kinds }
   }, [lane, count, shapes])
-  useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.door?.dispose() }), [kinds])
+  useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.distant?.dispose(); k.door?.dispose() }), [kinds])
   useEffect(() => { driving.set(lane, cars); return () => { driving.delete(lane) } }, [lane, cars])
   useFrame(({ camera }, raw) => {
     const seen = sight(camera)

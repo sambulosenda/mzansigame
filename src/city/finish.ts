@@ -21,6 +21,8 @@ export type FineParts = {
   water: (shader: WebGLProgramParametersWithUniforms) => void
   /** Rounder cars. */
   car: (shape: CarShape, moving: boolean) => BufferGeometry
+  /** The same cars drawn simply, for far away. */
+  farCar: (shape: CarShape, moving: boolean) => BufferGeometry
   /** What the scene gains: bounced light, finer shadows and the finishing passes. */
   Look: ComponentType<{ city: City; assets: Assets; near: NearTile[]; ground: BufferGeometry[]; fixtures: { solid: BufferGeometry; leaves: BufferGeometry | null }[]; street: { value: Texture | null } }>
 }

@@ -43,7 +43,7 @@ export function FarTaxi({ city, bay, material, signs }: { city: City; bay: Bay; 
     if (!solid.has(city)) city.walls.add(body)
     solid.add(city)
   }, [city, bay])
-  useEffect(() => () => { kit.shell.dispose(); kit.cabin.dispose(); kit.door.dispose(); cleared.clear() }, [kit])
+  useEffect(() => () => { kit.shell.dispose(); kit.distant.dispose(); kit.cabin.dispose(); kit.door.dispose(); cleared.clear() }, [kit])
   useFrame((_, raw) => {
     const { far, journey, waiting, life } = useLife.getState(), { t } = at, others = driving.get(bay.lane) ?? [], leg = far?.leg ?? null
     // The menu holds a ride where it is, unless friends are waiting at the other end.

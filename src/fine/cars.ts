@@ -24,7 +24,7 @@ const PLANS: Record<CarShape, Plan> = {
   suv: { nose: 2.0, tail: -1.95, wide: 0.87, low: 0.38, belt: [[2.0, 0.86], [1.5, 0.98], [0.9, 1.06], [-1.95, 1.12]], top: [[2.0, 0.95], [1.8, 1.03], [1.0, 1.12], [0.88, 1.15], [0.2, 1.62], [-0.2, 1.71], [-1.0, 1.72], [-1.6, 1.68], [-1.88, 1.18], [-1.95, 1.08]], roof: 0.64, cabin: [0.92, -1.88] },
 }
 
-function shell(shape: CarShape) {
+export function shell(shape: CarShape) {
   const plan = PLANS[shape], belt = smooth(plan.belt), top = smooth(plan.top), { nose, tail, wide } = plan
   const near = (x: number) => Math.min(nose - x, x - tail)
   /** Half the body's width at `x`. */
