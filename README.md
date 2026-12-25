@@ -64,6 +64,10 @@ The Sea Point Promenade is a second place, reached by the Sea Point taxi at Long
 
 `#sea:-2995,-745,15,0.06` stands at a point (x, z, compass bearing, tilt) with no controls, for screenshots.
 
+## The opening
+
+The start screen floats above Long Street with Table Mountain behind it: `src/player/Opening.tsx` glides the camera (`view.film`), and the player and their controls come in when someone starts. `index.html` shows a picture of the same view at once, before any of the game has loaded, and the game fades in over it. After changing the glide's first position, the kombis or anything else in that view, draw the pictures again with `npm run dev` going: `npx -p playwright node pipeline/opening.mjs`.
+
 ## Photos
 
 The camera button turns the view round to the player. The picture is drawn sharper than the screen, cropped, and given the street's name (`src/ui/Photo.tsx`, `src/ui/picture.ts`). On the game's own website a phone can hand the picture and the play link to WhatsApp together. Inside another page, as on claude.ai, browsers forbid that, so players save or copy the picture and WhatsApp opens with the link written. For such a build, say where people can play:
@@ -77,7 +81,9 @@ VITE_PLAY_LINK=https://your-game.example npx vite build
 Computers get a richer picture on Long Street and the streets around it: light that bounces off walls and road, a sharp shadow round the player, reflections of the street in glass and puddles, wear and dirt, rounder cars, and a film-like finish. It lives in `src/fine`, which phones never download, and plugs into the street through `src/city/finish.ts`. Every shader change sits behind `FINE`, so phones draw exactly what they did before.
 
 - **Menu**: "High-quality look" and "Street just after rain" on computers. `?look=plain` starts without it, `?rain` starts wet.
-- **Slow computers**: `src/fine/Pace.tsx` lowers the resolution after four slow seconds in a row, then leaves out the lit air and on-screen reflections, then goes back to the ordinary look.
+- **Slow computers**: `src/pace.ts` starts with no more than about 2.6 million dots, then lowers the sharpness until pictures take 21 milliseconds, then leaves out the lit air, grass blades and on-screen reflections, and only below about 33 frames a second goes back to the ordinary look. If drawing less changes nothing (a battery saver, say), it gives everything back. What worked is remembered in the browser for a week. Phones use the same steps for sharpness. "Show frame rate" in the menu says what is being drawn.
+- **Far things**: moving vehicles are drawn in full within 45 metres and from `coarse` copies beyond (`src/city/vehicles.tsx`), parked cars get a third, blockier copy past 130, people and vehicles outside the picture are skipped (`src/city/sight.ts`), and moving shadows are drawn from the light bodies.
+- **Work spread over pictures**: detailed tiles take 3 milliseconds a picture to build, and the block that light bounces in takes 2.
 - **Where**: all of town and Sea Point. There the lawns grow blades of grass within 15 metres of the player (`src/fine/Grass.tsx`), and `src/fine/shore.ts` adds footprints and grains to the sand, broken foam, and reflections of what is on screen to the water.
 
 ## Testing a phone

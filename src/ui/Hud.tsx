@@ -5,6 +5,7 @@ import { CREDITS, LICENCES } from '../sound/recordings'
 import type { Licence } from '../sound/recordings'
 import { stats, useGame } from '../store'
 import type { RideView } from '../store'
+import { tier } from '../pace'
 import { VIEWPOINTS } from '../viewpoints'
 import type { Viewpoint } from '../viewpoints'
 import { BEDTIME, FARE, RENT, STALL, clock, rand } from '../life/rules'
@@ -73,6 +74,7 @@ function ViewButton({ touch }: { touch: boolean }) {
 }
 
 function Speed() {
+  const sharp = useGame((s) => s.sharp), fine = useGame((s) => s.fine)
   const [, tick] = useState(0)
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 1000)
@@ -80,7 +82,7 @@ function Speed() {
   }, [])
   return (
     <p className="pointer-events-none absolute top-20 left-4 rounded-md bg-ink/80 px-3 py-2 text-sm text-white tabular-nums">
-      {stats.fps} frames a second<br />{stats.calls} draw calls<br />{stats.triangles.toLocaleString('en-ZA')} triangles
+      {stats.fps} frames a second, longest wait {stats.longest} ms<br />Drawn at {sharp} of {Math.round(devicePixelRatio * 100) / 100}, {fine ? (tier.level > 1 ? 'full high-quality look' : 'lighter high-quality look') : 'ordinary look'}<br />{stats.calls} draw calls<br />{stats.triangles.toLocaleString('en-ZA')} triangles
     </p>
   )
 }

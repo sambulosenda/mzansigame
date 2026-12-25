@@ -10,7 +10,6 @@ import { fineCar } from './cars'
 import { Finish } from './Finish'
 import { Glow, tonesOf } from './Glow'
 import { Grass } from './Grass'
-import { Pace } from './Pace'
 import { Box } from './Box'
 import { FRAGMENT, VERTEX, joinShadows, plain } from './shaders'
 import { shore, water } from './shore'
@@ -29,7 +28,7 @@ const Look: FineParts['Look'] = ({ city, assets, near, ground, fixtures, street 
   const rain = useGame((s) => s.rain)
   FINE.wet.value = rain ? 1 : 0
   const tones = useMemo(() => tonesOf(assets), [assets])
-  return <><Sky /><Grass ground={ground} tones={tones} /><Suns /><Glow city={city} assets={assets} near={near} ground={ground} fixtures={fixtures} /><Box city={city} street={street} /><Finish /><Pace /></>
+  return <><Sky /><Grass ground={ground} tones={tones} /><Suns /><Glow city={city} assets={assets} near={near} ground={ground} fixtures={fixtures} /><Box city={city} street={street} /><Finish /></>
 }
 
 export function prepare() {

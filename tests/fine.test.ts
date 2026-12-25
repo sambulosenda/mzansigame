@@ -7,7 +7,6 @@ import type { CarShape } from '../src/city/loft'
 import { finish } from '../src/city/finish'
 import { fineCar } from '../src/fine/cars'
 import { wallsRound } from '../src/fine/measure'
-import { settle } from '../src/fine/tier'
 import { NX, NY, NZ, Voxels, frameAt } from '../src/fine/voxels'
 
 const box = (g: BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox! }
@@ -70,10 +69,13 @@ describe('the high-quality look', () => {
     expect(Math.abs(right - 9)).toBeLessThanOrEqual(0.5)
   })
 
-  it('steps down only after several slow seconds in a row, not after a hiccup or a hidden tab', () => {
-    const run = (all: [number, number][]) => all.reduce((s, [fps, gone]) => settle(s, fps, gone), 0)
-    expect(run([[20, 1000], [20, 1000], [60, 1000], [20, 1000]])).toBe(1)
-    expect(run([[1, 30000]])).toBe(0)
-    expect(run([[20, 1000], [25, 1000], [30, 1000], [39, 1000]])).toBe(4)
+  it('comes out the same when the street is laid out bit by bit', () => {
+    const frame = frameAt([0, 0], [1, 0], () => 0), wall = new BoxGeometry(20, 12, 4).translate(0, 6, 20), n = wall.attributes.position.count, whole = new Voxels(), bits = new Voxels()
+    wall.setAttribute('color', new BufferAttribute(new Uint8Array(n * 3).fill(255), 3))
+    whole.add(wall, frame, () => [0.5, 0.5, 0.5])
+    for (let i = 0; i < 12; i += 5) bits.add(wall, frame, () => [0.5, 0.5, 0.5], 1, i, i + 5)
+    whole.finish(frame, () => 8, () => 0)
+    for (let z = 0; z < NZ; z += 30) bits.finish(frame, () => 8, () => 0, z, Math.min(NZ, z + 30))
+    expect(Buffer.compare(Buffer.from(whole.data), Buffer.from(bits.data))).toBe(0)
   })
 })

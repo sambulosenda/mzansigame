@@ -9,6 +9,8 @@
 
 html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #9cc6e4; overscroll-behavior: none; }
 body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#first img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#root { position: relative; background: none; }
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--color-sun); outline-offset: 2px; }
 
