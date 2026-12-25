@@ -71,12 +71,12 @@ export function settle(u: Unit, axles: Axles, dt: number) {
 }
 
 /** `body` holds the place of every vehicle, for doors, lamps and passengers to follow. It isn't drawn itself: the near ones are copied to a full shape, and the rest to a light one. */
-export function Vehicles({ units, geometry, axles, material, body, shadow, spring = 1, paints, liveries }: {
-  units: Unit[]; geometry: BufferGeometry; axles: Axles; material: Material; body: RefObject<InstancedMesh | null>; shadow: [number, number]; spring?: number; /** A colour for each vehicle. */ paints?: string[]; /** Which plate and signs each taxi has. Taxis also get a white ring on their tyres. */ liveries?: number[]
+export function Vehicles({ units, geometry, axles, material, body, shadow, spring = 1, paints, liveries, distant }: {
+  units: Unit[]; geometry: BufferGeometry; axles: Axles; material: Material; body: RefObject<InstancedMesh | null>; shadow: [number, number]; spring?: number; /** The shape for those far off. Without one, a lighter copy is worked out. */ distant?: BufferGeometry; /** A colour for each vehicle. */ paints?: string[]; /** Which plate and signs each taxi has. Taxis also get a white ring on their tyres. */ liveries?: number[]
 }) {
   const wheels = useRef<InstancedMesh>(null), shades = useRef<InstancedMesh>(null), smears = useRef<InstancedMesh>(null), near = useRef<InstancedMesh>(null), far = useRef<InstancedMesh>(null)
   const [wheel, smear] = useMemo(() => [wheelGeometry(axles.r, false, !!liveries), wheelGeometry(axles.r, true, !!liveries)], [axles.r, !liveries])
-  const light = useMemo(() => coarse(geometry, LOST), [geometry])
+  const light = useMemo(() => distant ?? coarse(geometry, LOST), [geometry, distant])
   // One list of signs for the near taxis and one for the far, which are each drawn in their own order.
   const signs = useMemo(() => liveries && [0, 1].map(() => new InstancedBufferAttribute(new Float32Array(liveries), 1)), [liveries])
   useEffect(() => () => light.dispose(), [light])

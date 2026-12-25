@@ -36,13 +36,13 @@ export type Panel = {
 }
 type Axles = { front: number; back: number; r: number }
 
-/** The painted skin. `cut` leaves out patches between the lines in `at`, for a doorway. `few` draws it with a quarter of the shapes. */
-export function skin(m: Mesher, s: Panel, { front, back, r }: Axles, few = false, at: number[] = [], cut?: (x: number, y: number, left: boolean) => boolean) {
+/** The painted skin. `cut` leaves out patches between the lines in `at`, for a doorway. `few` draws it with a quarter of the shapes, and `far` with fewer still. */
+export function skin(m: Mesher, s: Panel, { front, back, r }: Axles, few = false, at: number[] = [], cut?: (x: number, y: number, left: boolean) => boolean, far = false) {
   const { nose, tail, deep = [DEEP, DEEP] } = s.plan, wide = r + 0.05, xs = new Set(at)
   for (const k of few ? [0, 0.006, 0.1, 0.4, 1] : [0, 0.006, 0.035, 0.1, 0.235, 0.44, 0.7, 1]) { xs.add(nose - k * deep[0]); xs.add(tail + k * deep[1]) }
-  const step = few ? 0.36 : s.plan.step ?? 0.1
+  const step = far ? 1.2 : few ? 0.36 : s.plan.step ?? 0.1
   for (let x = nose - deep[0] - step * 0.8; x > tail + deep[1] + step * 0.2; x -= step) xs.add(x)
-  const bows = few ? 6 : 16
+  const bows = far ? 4 : few ? 6 : 16
   for (const at of [front, back]) for (let k = 0; k <= bows; k++) xs.add(at + Math.cos((k / bows) * Math.PI) * wide)
   // Lines nearly on top of each other are drawn once, but never the ones asked for.
   const list = [...xs].sort((a, b) => b - a).filter((x, i, all) => at.includes(x) || i === 0 || (all[i - 1] - x > 0.0015 && !(few && at.some((a) => Math.abs(a - x) < 0.05))))

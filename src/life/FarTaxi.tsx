@@ -34,7 +34,7 @@ export const farTaxi = { x: 0, z: 0, speed: 0 }
 export function FarTaxi({ city, bay, material, signs }: { city: City; bay: Bay; material: Material; /** Its row in `LIVERIES`: where the card behind the windscreen says it is going. */ signs: number }) {
   const body = useRef<InstancedMesh>(null), cabin = useRef<InstancedMesh>(null), door = useRef<InstancedMesh>(null)
   const going = useMemo(() => [signs], [signs])
-  const kit = useMemo(() => ({ shell: taxiGeometry(true), cabin: cabinGeometry(), door: taxiDoorGeometry(), units: [newUnit()], m: new Matrix4(), part: new Matrix4() }), [])
+  const kit = useMemo(() => ({ shell: taxiGeometry(true), distant: taxiGeometry(true, false, true), cabin: cabinGeometry(), door: taxiDoorGeometry(), units: [newUnit()], m: new Matrix4(), part: new Matrix4() }), [])
   const at = useMemo(() => ({ t: { d: bay.d, speed: 0, halt: 0, last: -1, gave: -1, waited: 0 } as Taxi, leg: null as Far['leg'] | null, since: 0, stood: 0, open: 1, facing: 0 }), [bay])
   // Nobody walks through it while it stands there, and the camera stays out of it.
   useEffect(() => {
@@ -95,7 +95,7 @@ export function FarTaxi({ city, bay, material, signs }: { city: City; bay: Bay; 
   }, -1.4)
   return (
     <>
-      <Vehicles units={kit.units} geometry={kit.shell} axles={TAXI_AXLES} material={material} body={body} shadow={[5.4, 1.84]} liveries={going} />
+      <Vehicles units={kit.units} geometry={kit.shell} distant={kit.distant} axles={TAXI_AXLES} material={material} body={body} shadow={[5.4, 1.84]} liveries={going} />
       <instancedMesh ref={cabin} args={[kit.cabin, material, 1]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
       <instancedMesh ref={door} args={[kit.door, material, 1]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
       <Headlights of={body} units={kit.units} {...TAXI_LAMPS} />

@@ -24,7 +24,7 @@ const PLAN = { nose: 2.69, tail: -2.69, wide: 0.94, low: 0.3, cabin: [2.2, -2.6]
 /** How sharply the corners turn, the same as for the sheets laid on them. */
 const ROUND = 4.2
 
-function shell(fine: boolean): Panel & { top: (x: number) => number } {
+function shell(fine: boolean, far = false): Panel & { top: (x: number) => number } {
   const { nose, tail, wide, low, deep } = PLAN
   const belt = smooth([[2.69, 0.88], [2.5, 1.0], [2.25, 1.12], [1.95, 1.17], [-2.69, 1.17]])
   const top = smooth([[2.69, 0.97], [2.63, 1.03], [2.34, 1.26], [2.2, 1.335], [1.36, 2.0], [1.12, 2.14], [0.8, 2.235], [0.4, 2.27], [-1.8, 2.27], [-2.4, 2.255], [-2.58, 2.22], [-2.69, 2.12]])
@@ -43,7 +43,7 @@ function shell(fine: boolean): Panel & { top: (x: number) => number } {
     const q = Math.min(1, (y - GUTTER) / (edge - GUTTER)), l = lean(x, GUTTER)
     return l - (l - upper(x)) * (1 - Math.sqrt(Math.max(0, 1 - q * q)))
   }
-  const below = fine ? [0.03, 0.069, 0.2, 0.36, 0.52, 0.68, 0.8, 0.9, 1] : [0.069, 0.4, 0.8, 1], above = fine ? [0.04, 0.22, 0.42, 0.62, 0.757, 0.84, 0.91, 0.965, 1] : [0.38, 0.757, 0.92, 1], across = fine ? [0.86, 0.62, 0.32, 0] : [0.6, 0]
+  const below = fine ? [0.03, 0.069, 0.2, 0.36, 0.52, 0.68, 0.8, 0.9, 1] : far ? [0.069, 1] : [0.069, 0.4, 0.8, 1], above = fine ? [0.04, 0.22, 0.42, 0.62, 0.757, 0.84, 0.91, 0.965, 1] : [0.38, 0.757, 0.92, 1], across = fine ? [0.86, 0.62, 0.32, 0] : [0.6, 0]
   const ring = (x: number, under: number): V3[] => {
     const b = Math.max(under + 0.05, belt(x)), edge = Math.max(b + 0.004, over(x, 1)), u = upper(x), half: [number, number][] = [[under, side(x, under) - 0.05]]
     for (const k of below) { const y = under + (b - under) * k; half.push([y, side(x, y)]) }
@@ -101,10 +101,14 @@ function slider(m: Mesher, s: Panel, k: Side, x0: number, x1: number, fine: bool
   for (const x of fine ? [x0, (x0 + x1) / 2, x1] : [x0, x1]) bar(x + 0.014, x - 0.014, SILL + 0.035, HEAD - 0.06)
 }
 
-/** The taxi without its wheels and sliding door. Taxis that can be ridden keep what is inside them apart. */
-export function taxiGeometry(empty = false, fine = !!finish.parts) {
-  const m = new Mesher(), s = shell(fine), { front, back } = DOORWAY, axles = axlesOf('taxi'), all: Side[] = [1, -1]
-  skin(m, s, axles, !fine, fine ? [front, back] : [front, back, 2.02, 2.16, 2.3], (x, y, left) => left && inDoorway(x, y))
+/**
+ * The taxi without its wheels and sliding door. Taxis that can be ridden keep what is inside them apart.
+ * `far` is for taxis down the road: the phones' shape, without what is too small to see from there.
+ */
+export function taxiGeometry(empty = false, fine = !!finish.parts, far = false) {
+  if (far) fine = false
+  const m = new Mesher(), s = shell(fine, far), { front, back } = DOORWAY, axles = axlesOf('taxi'), all: Side[] = [1, -1]
+  skin(m, s, axles, !fine, fine ? [front, back] : [front, back, 2.02, 2.16, 2.3], (x, y, left) => left && inDoorway(x, y), far)
   for (const x of [axles.front, axles.back]) for (const k of all) {
     arch(m, x, axles.out * k, axles.r)
     // The pressed lip round each wheel.
@@ -120,16 +124,17 @@ export function taxiGeometry(empty = false, fine = !!finish.parts) {
   for (const k of all) {
     pane(m, s, k, 1.86, 0.5, (x) => sill(x) - 0.01, (x) => Math.max(sill(x), roofline(x) + 0.02), 0.05, fine, RUBBER, PLAIN, 0.003)
     pane(m, s, k, 1.83, 0.525, sill, (x) => Math.max(sill(x) + 0.004, roofline(x)), 0.05, fine)
+    if (far) continue
     // The black corner the mirror stands on.
     onSides(m, s, 1.83, 1.6, sill, (x) => Math.max(sill(x) + 0.002, Math.min(roofline(x), sill(x) + 0.15)), RUBBER, PLAIN, fine ? 0.009 : 0.015, [k], fine ? 3 : 1, 1)
   }
   pane(m, s, 1, ...BAND, () => SILL, () => HEAD, 0.075, fine)
   pane(m, s, -1, ...AFTER, () => SILL, () => HEAD, 0.075, fine)
-  slider(m, s, 1, -0.02, -0.4, fine); slider(m, s, 1, -1.55, -1.95, fine); slider(m, s, -1, -1.3, -1.7, fine)
-  for (const x of fine ? [-0.66, -1.12, -2.02] : [-1.12]) gap(m, s, x, SILL + 0.01, HEAD - 0.01, x > AFTER[0] - 0.2 ? [1] : all, fine, fine ? 0.0075 : 0.0145, hex(0x32383c), 0.007)
-  sideText(m, s, 1, 0.18, -0.24 + 0.14, HEAD - 0.055, HEAD - 0.018, STICKERS.uitgang, fine ? 0.0085 : 0.0155)
-  sideText(m, s, 1, -0.7, -1.08, HEAD - 0.06, HEAD - 0.018, STICKERS.exit, fine ? 0.0085 : 0.0155)
-  sideText(m, s, -1, -0.88, -1.24, HEAD - 0.06, HEAD - 0.018, STICKERS.exit, fine ? 0.0085 : 0.0155)
+  if (!far) { slider(m, s, 1, -0.02, -0.4, fine); slider(m, s, 1, -1.55, -1.95, fine); slider(m, s, -1, -1.3, -1.7, fine) }
+  if (!far) for (const x of fine ? [-0.66, -1.12, -2.02] : [-1.12]) gap(m, s, x, SILL + 0.01, HEAD - 0.01, x > AFTER[0] - 0.2 ? [1] : all, fine, fine ? 0.0075 : 0.0145, hex(0x32383c), 0.007)
+  if (!far) sideText(m, s, 1, 0.18, -0.24 + 0.14, HEAD - 0.055, HEAD - 0.018, STICKERS.uitgang, fine ? 0.0085 : 0.0155)
+  if (!far) sideText(m, s, 1, -0.7, -1.08, HEAD - 0.06, HEAD - 0.018, STICKERS.exit, fine ? 0.0085 : 0.0155)
+  if (!far) sideText(m, s, -1, -0.88, -1.24, HEAD - 0.06, HEAD - 0.018, STICKERS.exit, fine ? 0.0085 : 0.0155)
 
   // Windscreen and back window.
   const [few, plenty]: [Pt, Pt] = [[3, 6], [7, 12]]
@@ -139,7 +144,7 @@ export function taxiGeometry(empty = false, fine = !!finish.parts) {
   const rear = edge(0.02, 0.1), glass = edge(0, 0.09), grid: Pt = [fine ? 0.05 : 0.2, fine ? 3 : 1], thin: Pt = [fine ? 0.08 : 0.25, 1]
   if (fine) onEnd(m, s, -1, -rear.w, rear.w, rear.low, rear.high, RUBBER, PLAIN, 0.004, false, grid)
   onEnd(m, s, -1, -glass.w, glass.w, glass.low, glass.high, GLASS, GLOSS, 0.008, false, grid)
-  for (const z of [0.12, -0.55]) m.box([2.06, s.over(2.06, 0) + 0.012, z], [-0.3, 0.95], [0.62, 0.016, 0.016], RUBBER, 'fblrt')
+  if (!far) for (const z of [0.12, -0.55]) m.box([2.06, s.over(2.06, 0) + 0.012, z], [-0.3, 0.95], [0.62, 0.016, 0.016], RUBBER, 'fblrt')
   if (fine) m.box([-2.706, SILL + 0.06, -0.12], [0, 1], [0.46, 0.014, 0.012], RUBBER, 'fblrtu')
 
   // Tape and ribbon, broken by the gaps round the doors and by the open doorway.
@@ -149,7 +154,7 @@ export function taxiGeometry(empty = false, fine = !!finish.parts) {
     tape(m, s, k, k > 0 ? -1.02 : back - 0.02, -2.46)
     ribbon(m, s, k, RIBBON[0], front, fine ? 0.003 : 0.014, fine)
     if (k > 0) ribbon(m, s, k, front, RIBBON[1], fine ? 0.003 : 0.014, fine)
-    sideText(m, s, k, 2.24, 2.06, 0.6, 0.74, STICKERS.permit, 0.004)
+    if (!far) sideText(m, s, k, 2.24, 2.06, 0.6, 0.74, STICKERS.permit, 0.004)
   }
   endText(m, s, -1, -0.74, 0.74, 0.985, 1.17, STICKERS.braid, 0.006, 8)
   endText(m, s, -1, -0.82, 0.82, 0.6, 0.655, STICKERS.tape, 0.006, 8)
@@ -207,12 +212,12 @@ export function taxiGeometry(empty = false, fine = !!finish.parts) {
   printed(m, 1, 1, (u, v) => { const x = 1.99 - 0.13 * v, z = -0.68 + 0.4 * u; return [x + 0.007, s.over(x, z / s.upper(x)) + (fine ? 0.011 : 0.055), z] }, [OWN.card[2], OWN.card[1], OWN.card[0], OWN.card[3]], false)
 
   // Gaps round the doors, handles, mirrors, mudguards, and the rail the door slides along.
-  gap(m, s, 0.45, 0.42, 2.03, all, fine); gap(m, s, back, DOOR[0], DOOR[1], [1], fine)
+  if (!far) { gap(m, s, 0.45, 0.42, 2.03, all, fine); gap(m, s, back, DOOR[0], DOOR[1], [1], fine) }
   if (fine) { gap(m, s, 2.02, 0.76, 1.12, all, fine); onTop(m, s, 2.36, 2.352, 0.93, RUBBER, PLAIN, 0.003); onEnd(m, s, -1, -0.83, 0.83, 0.578, 0.584, RUBBER, PLAIN, 0.004, false); for (const z of [0.765, -0.765]) onEnd(m, s, -1, z - 0.004, z + 0.004, 0.58, 2.05, RUBBER, PLAIN, 0.004, false) }
   onSides(m, s, -0.8, -2.25, () => 0.995, () => 1.02, hex(0x565b5f), LAYER.metal, 0.009, [-1], 3, 1)
-  handle(m, s, 0.62, 1.02, all, TRIM)
-  mirror(m, s, 1.7, 1.19, 1.55, TRIM)
-  for (const k of all) {
+  if (!far) handle(m, s, 0.62, 1.02, all, TRIM)
+  if (!far) mirror(m, s, 1.7, 1.19, 1.55, TRIM)
+  if (!far) for (const k of all) {
     m.box([axles.back - 0.43, 0.13, 0.8 * k], AXIS, [0.02, 0.3, 0.24], RUBBER, 'lrfb')
     m.box([axles.front - 0.43, 0.16, 0.8 * k], AXIS, [0.02, 0.24, 0.2], RUBBER, 'lrfb')
     // Gutter along the edge of the roof.
