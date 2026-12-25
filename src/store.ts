@@ -20,12 +20,14 @@ type State = {
   fine: boolean
   /** Shows the street just after rain, in the high-quality look. */
   rain: boolean
+  /** Dots drawn to each point of the screen. */
+  sharp: number
   ride: RideView
   set: (patch: Partial<Omit<State, 'set'>>) => void
 }
 
 export const useGame = create<State>((set) => ({
-  started: false, menu: false, stats: false, bare: false, hidden: false, photo: false, testing: false, fine: false, rain: false, ride: 'seat', street: '',
+  started: false, menu: false, stats: false, bare: false, hidden: false, photo: false, testing: false, fine: false, rain: false, sharp: 1, ride: 'seat', street: '',
   set,
 }))
 
@@ -52,4 +54,4 @@ export const daytime = {
 export const lens: { away: number; wave: boolean; take: ((picture: HTMLCanvasElement) => void) | null } = { away: 2.6, wave: false, take: null }
 /** "Test my phone": the frames timed so far, in milliseconds, and the seconds still to go. */
 export const trial: { frames: number[]; left: number; /** How sharply the game was drawn by the end. */ drawn: number; done: () => void } = { frames: [], left: 0, drawn: 1, done: () => {} }
-export const stats = { fps: 0, calls: 0, triangles: 0 }
+export const stats = { fps: 0, /** The longest wait for a picture in the last second, in milliseconds. */ longest: 0, calls: 0, triangles: 0 }

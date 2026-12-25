@@ -352,18 +352,26 @@ export function buildBuildings(city: City) {
   const roads = city.streets.filter((s) => s.kind !== 'foot')
   const kerb = (p: Pt) => Math.min(...roads.flatMap((s) => (Math.abs(s.line[0][0] - p[0]) + Math.abs(s.line[0][1] - p[1]) > 600 ? [] : s.line.slice(1).map((b, i) => distance(p, nearestOnSegment(p, s.line[i], b)) - s.width / 2))))
   const paint = paintHouses(city.near.filter((b) => isHouse(b, KINDS[b.k])), (b) => seeded(b.ring[0][0], b.ring[0][1])())
-  const tile = (list: Building[], detail: boolean) => {
+  /** Builds a tile a few buildings at a time, until the clock passes `until`. Gives it back once it is whole. */
+  const start = (list: Building[], detail: boolean) => {
     const m = new Mesher(detail), lace = new Mesher()
-    for (const b of list) addBuilding({ m, lace, detail, pavement, kerb, taken: (x, z) => city.collider.solidAt(x, 0, z), paint, heightAt: city.ground.heightAt }, b)
-    return { solid: m.build(), lace: lace.empty ? null : lace.build(), footings: footings(m.blocks, city.ground.heightAt, city.collider) }
+    let next = 0
+    return (until = Infinity) => {
+      do {
+        if (next === list.length) return { solid: m.build(), lace: lace.empty ? null : lace.build(), footings: footings(m.blocks, city.ground.heightAt, city.collider) }
+        addBuilding({ m, lace, detail, pavement, kerb, taken: (x, z) => city.collider.solidAt(x, 0, z), paint, heightAt: city.ground.heightAt }, list[next++])
+      } while (performance.now() < until)
+      return null
+    }
   }
+  const tile = (list: Building[], detail: boolean) => start(list, detail)()!
   // Full detail is heavy, so it is only built for a tile once the player gets close to it.
   const near = tiles(city.near, NEAR_TILE).map((list) => {
     const away = tile(list, false).solid
     const { center, radius } = away.boundingSphere!
     /** `shown` and `lace` are what is drawn now: plain walls, or the full shapes once the player is near. */
     const now: { shown: BufferGeometry; lace: BufferGeometry | null } = { shown: away, lace: null }
-    return { away, now, close: () => tile(list, true), x: center.x, z: center.z, radius }
+    return { away, now, close: () => tile(list, true), /** The same, spread over several pictures. */ closing: () => start(list, true), x: center.x, z: center.z, radius }
   })
   const far: BufferGeometry[] = tiles(city.far, 700).map((list) => {
     const m = new Mesher()

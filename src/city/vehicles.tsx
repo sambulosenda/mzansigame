@@ -6,7 +6,9 @@ import { Color, DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BufferGeometry, InstancedMesh, Material } from 'three'
 import { wheelGeometry } from './loft'
 import type { Axles } from './loft'
+import { coarse } from './coarse'
 import { shade, shadeGeometry } from './moving'
+import { player } from '../store'
 
 /** One vehicle. The driver fills in where its axles are and how fast it goes; the rest is worked out here. */
 export type Unit = {
@@ -28,6 +30,8 @@ export const newUnit = (): Unit => ({ front: new Vector3(), back: new Vector3(),
 
 /** Furthest a wheel is shown to turn between two pictures. Past half the gap between spokes it would seem to run backwards. */
 export const MOST = 0.42
+/** Metres beyond which a light copy of the body is drawn, and the size below which details are left out of it. */
+const CLOSE = 45, LOST = 0.3
 /** How far in from its face a wheel swivels. */
 const PIVOT = 0.1
 
@@ -46,7 +50,6 @@ export const traffic = (x: number, z: number, reach = 12) => [...fleets].flatMap
 }))
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
-const none = new Matrix4().makeScale(0, 0, 0)
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1)
 
 /** Lets the springs catch up with what the driver did. Kept apart so it can be tested. */
@@ -67,21 +70,24 @@ export function settle(u: Unit, axles: Axles, dt: number) {
   return way
 }
 
+/** `body` holds the place of every vehicle, for doors, lamps and passengers to follow. It isn't drawn itself: the near ones are copied to a full shape, and the rest to a light one. */
 export function Vehicles({ units, geometry, axles, material, body, shadow, spring = 1, paints }: {
   units: Unit[]; geometry: BufferGeometry; axles: Axles; material: Material; body: RefObject<InstancedMesh | null>; shadow: [number, number]; spring?: number; /** A colour for each vehicle. */ paints?: string[]
 }) {
-  const wheels = useRef<InstancedMesh>(null), shades = useRef<InstancedMesh>(null), smears = useRef<InstancedMesh>(null)
+  const wheels = useRef<InstancedMesh>(null), shades = useRef<InstancedMesh>(null), smears = useRef<InstancedMesh>(null), near = useRef<InstancedMesh>(null), far = useRef<InstancedMesh>(null)
   const [wheel, smear] = useMemo(() => [wheelGeometry(axles.r), wheelGeometry(axles.r, true)], [axles.r])
+  const light = useMemo(() => coarse(geometry, LOST), [geometry])
+  useEffect(() => () => light.dispose(), [light])
   const colours = useMemo(() => paints?.map((p) => new Color(p)), [paints])
   const under = useMemo(() => shadeGeometry(...shadow), [shadow[0], shadow[1]])
-  const t = useMemo(() => ({ base: new Matrix4(), m: new Matrix4(), part: new Matrix4(), q: new Quaternion(), r: new Quaternion(), at: new Vector3(), one: new Vector3(1, 1, 1), time: 0 }), [])
+  const t = useMemo(() => ({ base: new Matrix4(), m: new Matrix4(), part: new Matrix4(), q: new Quaternion(), r: new Quaternion(), at: new Vector3(), one: new Vector3(1, 1, 1), tint: new Color(), time: 0 }), [])
   useEffect(() => { const fleet = { units, axles, long: shadow[0] / 2, wide: shadow[1] / 2 }; fleets.add(fleet); return () => { fleets.delete(fleet) } }, [units, axles, shadow[0], shadow[1]])
   useEffect(() => () => { wheel.dispose(); smear.dispose(); under.dispose() }, [wheel, smear, under])
   useFrame((_, raw) => {
     if (!body.current || !wheels.current || !smears.current || !shades.current) return
     const dt = Math.min(raw, 0.05), { base, m, part, q, r, at, one } = t
     t.time += dt
-    let i = -1
+    let i = -1, turning = 0, smeared = 0
     for (const [n, u] of units.entries()) {
       // Someone who comes back into sight starts with settled springs.
       if (u.away) { u.slot = -1; u.way = NaN; u.was = u.speed; continue }
@@ -109,19 +115,40 @@ export function Vehicles({ units, geometry, axles, material, body, shadow, sprin
         // The same wheel, turned round for the other side.
         if (side < 0) m.multiply(part.makeRotationY(Math.PI))
         m.multiply(part.makeTranslation(0, 0, PIVOT)).multiply(part.makeRotationZ(-u.spin * side))
-        ;(u.blurred ? smears : wheels).current!.setMatrixAt(i * 4 + w, m)
-        ;(u.blurred ? wheels : smears).current!.setMatrixAt(i * 4 + w, none)
+        if (u.blurred) smears.current.setMatrixAt(smeared++, m)
+        else wheels.current.setMatrixAt(turning++, m)
       }
     }
     body.current.count = shades.current.count = i + 1
-    wheels.current.count = smears.current.count = (i + 1) * 4
+    wheels.current.count = turning
+    smears.current.count = smeared
     if (colours && body.current.instanceColor) body.current.instanceColor.needsUpdate = true
     body.current.instanceMatrix.needsUpdate = true
     shades.current.instanceMatrix.needsUpdate = wheels.current.instanceMatrix.needsUpdate = smears.current.instanceMatrix.needsUpdate = true
   }, -1.5)
+  // Once whoever drives them has had the last word on where they are.
+  useFrame(() => {
+    if (!body.current || !near.current || !far.current) return
+    const { m, tint } = t, used = [0, 0], both = [near.current, far.current]
+    for (let i = 0; i < body.current.count; i++) {
+      body.current.getMatrixAt(i, m)
+      const k = Math.hypot(m.elements[12] - player.x, m.elements[14] - player.z) < CLOSE ? 0 : 1, slot = used[k]++
+      both[k].setMatrixAt(slot, m)
+      if (colours) { body.current.getColorAt(i, tint); both[k].setColorAt(slot, tint) }
+    }
+    both.forEach((mesh, k) => {
+      mesh.count = used[k]
+      mesh.visible = used[k] > 0
+      mesh.instanceMatrix.needsUpdate = true
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    })
+  }, -1.3)
   return (
     <>
-      <instancedMesh ref={body} args={[geometry, material, units.length]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
+      <instancedMesh ref={body} args={[geometry, material, units.length]} visible={false} instanceMatrix-usage={DynamicDrawUsage} />
+      <instancedMesh ref={near} args={[geometry, material, units.length]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
+      {/* Too far off for a moving shadow, which is only drawn for shapes marked as moving. */}
+      <instancedMesh ref={far} args={[light, material, units.length]} frustumCulled={false} />
       <instancedMesh ref={wheels} args={[wheel, material, units.length * 4]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
       <instancedMesh ref={smears} args={[smear, material, units.length * 4]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
       <instancedMesh ref={shades} args={[under, shade, units.length]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />

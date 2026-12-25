@@ -4,7 +4,7 @@ import { footings, person } from '../city/footing'
 import { Html } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { AdditiveBlending, Color, DoubleSide, DynamicDrawUsage, Matrix4, Vector3 } from 'three'
+import { AdditiveBlending, Color, DoubleSide, DynamicDrawUsage, Matrix4 } from 'three'
 import type { BufferGeometry, Group, InstancedMesh, Material, Mesh } from 'three'
 import type { RefObject } from 'react'
 import type { Assets } from '../city/assets'
@@ -17,6 +17,7 @@ import { Headlights } from '../city/Lighting'
 import { Patches, place } from '../city/moving'
 import { Figure, manned } from '../city/poses'
 import { robotClock } from '../city/robots'
+import { sight } from '../city/sight'
 import { Vehicles, afoot, newUnit } from '../city/vehicles'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { LAYER } from '../city/surfaces'
@@ -308,9 +309,8 @@ export function Traffic({ city, lane, count, shapes, material, together }: { cit
   }, [lane, count, shapes])
   useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.door?.dispose() }), [kinds])
   useEffect(() => { driving.set(lane, cars); return () => { driving.delete(lane) } }, [lane, cars])
-  const gaze = useMemo(() => new Vector3(), [])
   useFrame(({ camera }, raw) => {
-    camera.getWorldDirection(gaze)
+    const seen = sight(camera)
     if (together && shared.now) shared.now.cars.forEach((t, i) => Object.assign(cars[i], { d: t.d, speed: t.speed }))
     else {
       const nose = (i: number) => (shapes[i % shapes.length] === 'taxi' ? 2.8 : 2.1), all = people()
@@ -318,9 +318,8 @@ export function Traffic({ city, lane, count, shapes, material, together }: { cit
     }
     for (const k of kinds) k.mine.forEach((i, n) => {
       const at = lane.path.sample(cars[i].d), u = k.units[n]
-      const x = at.x - camera.position.x, z = at.z - camera.position.z
-      // Nor are those well behind the camera.
-      u.away = Math.hypot(x, z) > SEEN || x * gaze.x + z * gaze.z < -12
+      // Nor are those outside the picture.
+      u.away = Math.hypot(at.x - camera.position.x, at.z - camera.position.z) > SEEN || !seen(at.x, at.z)
       if (!u.away) steer(u, lane, cars[i], city, k.axles)
     })
   }, -1.8)

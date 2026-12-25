@@ -1,7 +1,7 @@
 /** People who stay where they are on Adderley Street and St George's Mall: flower sellers, their customers, and queues at the kiosks. */
 import { useFrame } from '@react-three/fiber'
 import { Fragment, useEffect, useMemo, useRef } from 'react'
-import { Color, Matrix4, Vector3 } from 'three'
+import { Color, Matrix4 } from 'three'
 import type { InstancedMesh, Material } from 'three'
 import type { Pt } from '../shared/geometry'
 import { daytime, player } from '../store'
@@ -11,7 +11,8 @@ import type { City } from './data'
 import { WALKERS, personGeometry } from './loft'
 import type { PersonKind } from './loft'
 import { Patches, place } from './moving'
-import { Figure, manned, waits } from './poses'
+import { Figure, bodies, waits } from './poses'
+import { shading, sight } from './sight'
 import { PAVEMENT } from './streets'
 
 export type Bystander = { x: number; z: number; dx: number; dz: number; kind: PersonKind; /** Height of the floor they stand on, above the paving. */ up: number; /** What they do all day. */ does: string }
@@ -56,21 +57,20 @@ export function Bystanders({ city, material }: { city: City; material: Material 
   const kinds = useMemo(() => {
     const all = bystanders(city)
     boundsOf(city).add('bystanders', all.map((p) => person(p.x, p.z)), atWork)
-    return [...new Set(all.map((p) => p.kind))].map((kind) => ({ kind, mine: all.filter((p) => p.kind === kind).map((p, i) => ({ ...p, figure: new Figure(all.indexOf(p) * 3 + i, p.does) })), shapes: [false, true].map((far) => manned(personGeometry(kind, false, undefined, far), all.length)) }))
+    return [...new Set(all.map((p) => p.kind))].map((kind) => ({ kind, mine: all.filter((p) => p.kind === kind).map((p, i) => ({ ...p, figure: new Figure(all.indexOf(p) * 3 + i, p.does) })), shapes: bodies((far) => personGeometry(kind, false, undefined, far), all.length) }))
   }, [city])
-  useEffect(() => () => { kinds.forEach((k) => k.shapes.forEach((g) => g.geometry.dispose())) }, [kinds])
+  useEffect(() => () => { kinds.forEach((k) => k.shapes.forEach((g) => { g.geometry.dispose(); g.lean.dispose() })) }, [kinds])
   const meshes = useRef<{ current: InstancedMesh | null }[][]>([])
   if (!meshes.current.length) meshes.current = kinds.map(() => [{ current: null }, { current: null }])
-  const m = useMemo(() => new Matrix4(), []), coat = useMemo(() => new Color(), []), gaze = useMemo(() => new Vector3(), [])
+  const m = useMemo(() => new Matrix4(), []), coat = useMemo(() => new Color(), [])
   useFrame(({ camera }) => {
-    const open = atWork()
-    camera.getWorldDirection(gaze)
+    const open = atWork(), seen = sight(camera)
     kinds.forEach(({ mine, shapes }, k) => {
       const used = [0, 0]
       mine.forEach((p, i) => {
         const away = Math.hypot(p.x - player.x, p.z - player.z)
         // Everyone here breathes and shifts about, so only those in front of the camera are worked out.
-        if (!open || away > GONE || (p.x - camera.position.x) * gaze.x + (p.z - camera.position.z) * gaze.z < -3) return
+        if (!open || away > GONE || !seen(p.x, p.z)) return
         const far = away > CLOSE ? 1 : 0, mesh = meshes.current[k][far].current, slot = used[far]++
         p.figure.draw(shapes[far].gait, slot, i, away > 60 ? 4 : far ? 2 : 1)
         mesh?.setMatrixAt(slot, place(m, p.x, city.ground.heightAt(p.x, p.z) + PAVEMENT + p.up, p.z, p.dx, p.dz, 0.93 + ((i * 7) % 5) * 0.015))
@@ -79,6 +79,7 @@ export function Bystanders({ city, material }: { city: City; material: Material 
       meshes.current[k].forEach(({ current: mesh }, far) => {
         if (!mesh) return
         mesh.count = used[far]
+        shading.set(mesh, { shape: shapes[far].lean })
         mesh.visible = used[far] > 0
         mesh.instanceMatrix.needsUpdate = true
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
