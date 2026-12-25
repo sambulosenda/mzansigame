@@ -4,10 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
     <meta name="theme-color" content="#1f6fb2" />
-    <title>Long Street life game</title>
-    <meta name="claude:search" content="A browser life sim on a realistic 3D street built from real map data, with a flat-topped mountain behind it. Work shifts at a market stall by bargaining with customers, buy food, ride minibus taxis and pay the rent by Sunday night. Walk with a thumb joystick on a phone or WASD on a computer. An early prototype that saves progress in the browser." />
+    <title>Cape Town life game</title>
+    <meta name="claude:search" content="A browser life sim in a realistic 3D Cape Town built from real map data, with Table Mountain above Long Street. Work shifts at a market stall by bargaining with customers, buy food, ride minibus taxis and pay the rent by Sunday night. Walk with a thumb joystick on a phone or WASD on a computer. An early prototype that saves progress in the browser." />
   </head>
   <body>
+    <!-- The first thing anyone sees, while the game loads. The game fades in over it with the same view, moving. -->
+    <picture id="first">
+      <source media="(max-aspect-ratio: 9/10)" srcset="./opening/tall.webp" />
+      <img src="./opening/wide.webp" alt="" fetchpriority="high" />
+    </picture>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -54,7 +54,7 @@ export function Loose({ city, material }: { city: City; material: Material }) {
   }
 
   useFrame((_, raw) => {
-    const dt = Math.min(raw, 0.05), held = useGame.getState().photo || (!!useLife.getState().life && paused()), out = !!view.shot || view.ride, now = fall.now
+    const dt = Math.min(raw, 0.05), held = useGame.getState().photo || (!!useLife.getState().life && paused()), out = !!view.shot || view.ride || !!view.film, now = fall.now
     if (held || dt <= 0) return
     if (now && !loose.doll.fall && now.doll) loose.doll.fall = now
     if (!now) loose.doll.fall = null

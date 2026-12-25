@@ -33,6 +33,15 @@ const SUBURBS = `
         roofs = mix(vec3(0.07, 0.1, 0.045), roofs, step(0.16, min(fract(plot.x), fract(plot.y))));
         land = mix(land * vec3(0.72, 0.92, 0.7), roofs, pale);`
 
+/** From town the picture is smeared by the slope and too orange. The real slopes are grey-green fynbos with darker kloofs, tawny only where the ground is bare. */
+const SLOPES = `
+        float high = smoothstep(130.0, 210.0, vPlace.y), shine = dot(land, vec3(0.3, 0.6, 0.1));
+        // Bushes and bare ground at two sizes, finer than the picture, running down the slope.
+        vec2 fall = vec2(abs(up.x) > abs(up.z) ? vPlace.z : vPlace.x, vPlace.y);
+        float scrub = layered(fall * vec2(0.05, 0.022)) * 0.6 + layered(vPlace.xz * 0.16) * 0.4;
+        vec3 fynbos = mix(vec3(0.055, 0.072, 0.045), vec3(0.2, 0.185, 0.125), smoothstep(0.3, 0.72, scrub)) * (0.62 + 2.2 * shine);
+        land = mix(land, mix(mix(vec3(shine), land, 0.6), fynbos, 0.8), high);`
+
 /** Satellite colour from above; on cliffs, where a picture from space smears, scanned rock in level beds. */
 export function mountainMaterial(aerial: Texture, surfaces: Surfaces, seaSide = false) {
   const material = new MeshStandardMaterial({ map: aerial, roughness: 0.95 })
@@ -54,11 +63,11 @@ export function mountainMaterial(aerial: Texture, surfaces: Surfaces, seaSide = 
         vec3 up = normalize(vUp);
         vec3 land = texture2D(map, vMapUv).rgb;
         land = pow(land, vec3(0.95)) * 1.15;
-        ${seaSide ? SUBURBS : ''}
+        ${seaSide ? SUBURBS : SLOPES}
         float flank = abs(up.x) > abs(up.z) ? vPlace.z : vPlace.x;
         vec2 face = vec2(flank, vPlace.y);
         float rough = layered(vPlace.xz * 0.011) - 0.5;
-        float cliff = (1.0 - smoothstep(0.6, 0.86, up.y + rough * 0.22)) * smoothstep(140.0, 260.0, vPlace.y);
+        float cliff = (1.0 - smoothstep(0.6, 0.86, up.y + rough * 0.22${seaSide ? '' : ' - 0.14 * smoothstep(380.0, 620.0, vPlace.y)'})) * smoothstep(140.0, 260.0, vPlace.y);
         vec3 scan = texture(surfaceColour, vec3(face / vec2(150.0, 90.0), ${LAYER.rock})).rgb * 2.0;
         // Sandstone lies in near-level beds, cut by steep gullies.
         float bed = layered(vec2(flank * 0.004, vPlace.y * 0.09)), gully = layered(vec2(flank * 0.035, vPlace.y * 0.006));
