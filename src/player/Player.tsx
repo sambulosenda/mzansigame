@@ -11,6 +11,7 @@ import { HIGH } from '../city/venue'
 import { cab, sit } from '../life/Kombi'
 import { paused, useLife } from '../life/store'
 import { STRIDE, input, lens, player, useGame, view } from '../store'
+import type { Film } from '../store'
 import { boundsOf } from './bounds'
 import { TRIPS, fall, fright, look as watchRoad, newWatch } from './road'
 import { busy, hands, letGo, me, shove } from './me'
@@ -41,6 +42,14 @@ function frame(camera: PerspectiveCamera, shot: boolean, width: number, height: 
   camera.updateProjectionMatrix()
 }
 
+/** Aims the opening's camera dead level and slides the picture up or down instead, so walls stay upright. */
+function point(camera: PerspectiveCamera, { eye, bearing, fov, high }: Film, width: number, height: number) {
+  camera.position.set(...eye)
+  camera.rotation.set(0, -bearing, 0)
+  camera.fov = fov
+  camera.setViewOffset(width, height, 0, Math.round(height * (0.5 - high)), width, height)
+}
+
 /** Nearest named street, for the label at the top of the screen. */
 function streetName(city: City, x: number, z: number) {
   let best = 22, name = ''
@@ -66,7 +75,7 @@ export function Player({ city }: { city: City }) {
     const dt = Math.min(rawDelta, 0.05)
     // Standing still while the clock does: no strolling off with a menu open.
     const { photo } = useGame.getState(), held = photo || (!!useLife.getState().life && paused())
-    const out = !!view.shot || view.ride, { panel, riding } = useLife.getState(), working = !!panel || riding >= 0
+    const out = !!view.shot || view.ride || !!view.film, { panel, riding } = useLife.getState(), working = !!panel || riding >= 0
     if (held || out) { me.vx = me.vz = me.reel = 0 }
     if (out) { if (fall.now) fall.now = null; if (hands.thing) letGo() }
     const push = held || fall.now || out || busy() ? 0 : Math.min(1, Math.hypot(input.x, input.y))
@@ -147,6 +156,12 @@ export function Player({ city }: { city: City }) {
     const { dir, eye } = look
     dir.set(-Math.sin(input.yaw) * Math.cos(input.pitch), Math.sin(input.pitch), Math.cos(input.yaw) * Math.cos(input.pitch))
     const y = player.y + HEAD + (view.ride ? 1 : 0) + Math.max(0, player.step - PAVEMENT), reach = view.ride ? DISTANCE + 4 : indoors ? DISTANCE - 1.8 : DISTANCE
+    if (view.film && !view.shot) {
+      const { film } = view
+      point(camera as PerspectiveCamera, film, size.width, size.height)
+      STRIDE.fill.value = 0
+      return
+    }
     // While fares are being counted the panel hides part of the road, so frame it the same way.
     frame(camera as PerspectiveCamera, !!view.shot || (view.ride && useLife.getState().panel === 'taxi'), size.width, size.height, photo, cab.on)
     if (view.shot) {

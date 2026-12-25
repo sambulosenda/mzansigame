@@ -257,12 +257,12 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
 
 /** The player is standing in the road just ahead of a vehicle with its nose at `nose`. */
 function inTheWay(lane: Lane, d: number, nose: number) {
-  return (!view.shot && !view.ride && inRoad(lane, d, nose, player.x, player.z)) || afoot.some(([x, z]) => inRoad(lane, d, nose, x, z))
+  return (!view.shot && !view.ride && !view.film && inRoad(lane, d, nose, player.x, player.z)) || afoot.some(([x, z]) => inRoad(lane, d, nose, x, z))
 }
 
 /** Everyone drivers should slow down for: where they are, and where the player is about to be. */
 function people(): [number, number][] {
-  return view.shot || view.ride ? afoot : [[player.x, player.z], [player.x + me.vx * 0.7, player.z + me.vz * 0.7], ...afoot]
+  return view.shot || view.ride || view.film ? afoot : [[player.x, player.z], [player.x + me.vx * 0.7, player.z + me.vz * 0.7], ...afoot]
 }
 
 /** The player, while they lie in the road or get up. */

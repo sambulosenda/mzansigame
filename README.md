@@ -64,6 +64,10 @@ The Sea Point Promenade is a second place, reached by the Sea Point taxi at Long
 
 `#sea:-2995,-745,15,0.06` stands at a point (x, z, compass bearing, tilt) with no controls, for screenshots.
 
+## The opening
+
+The start screen floats above Long Street with Table Mountain behind it: `src/player/Opening.tsx` glides the camera (`view.film`), and the player and their controls come in when someone starts. `index.html` shows a picture of the same view at once, before any of the game has loaded, and the game fades in over it. After changing the glide's first position, the kombis or anything else in that view, draw the pictures again with `npm run dev` going: `npx -p playwright node pipeline/opening.mjs`.
+
 ## Photos
 
 The camera button turns the view round to the player. The picture is drawn sharper than the screen, cropped, and given the street's name (`src/ui/Photo.tsx`, `src/ui/picture.ts`). On the game's own website a phone can hand the picture and the play link to WhatsApp together. Inside another page, as on claude.ai, browsers forbid that, so players save or copy the picture and WhatsApp opens with the link written. For such a build, say where people can play:

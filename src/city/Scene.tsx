@@ -489,7 +489,8 @@ function doing() {
 /** The player's own body. */
 function Body({ city, material }: { city: City; material: Material }) {
   const ref = useRef<InstancedMesh>(null)
-  const bare = useGame((s) => s.bare || s.hidden)
+  // Before the start they are only seen while being made.
+  const making = useLife((s) => !!s.making), bare = useGame((s) => s.bare || s.hidden || (!s.started && !making))
   const outfit = useDressed(), { geometry, gait } = useMemo(() => manned(personGeometry('player', true, outfit), 1), [outfit]), figure = useMemo(() => new Figure(2, 'wait0'), [])
   useEffect(() => () => geometry.dispose(), [geometry])
   const m = useMemo(() => new Matrix4(), [])
