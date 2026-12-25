@@ -108,8 +108,8 @@ export function arch(m: Mesher, x: number, z: number, r: number) {
   }
 }
 
-/** `blurred` smears the spokes into a soft disc, the way they look at speed. */
-export function wheel(m: Mesher, x: number, z: number, r: number, blurred = false) {
+/** `blurred` smears the spokes into a soft disc, the way they look at speed. `ringed` paints a white ring on the tyre, as taxi drivers like it. */
+export function wheel(m: Mesher, x: number, z: number, r: number, blurred = false, ringed = false) {
   const side = Math.sign(z), n = 18
   const ring = (rad: number, out: number): V3[] => Array.from({ length: n }, (_, i): V3 => {
     const a = (i / n) * Math.PI * 2 * side
@@ -118,6 +118,7 @@ export function wheel(m: Mesher, x: number, z: number, r: number, blurred = fals
   const disc = (rad: number, out: number, colour: Rgb, layer: number) => ring(rad, out).forEach((p, i, all) => m.face([x, r, z + out * side], p, all[(i + 1) % n], colour, layer))
   // Tyre, then rim and spokes.
   loft(m, [ring(r * 0.6, -0.23), ring(r - 0.03, -0.22), ring(r, -0.18), ring(r, 0.0), ring(r - 0.03, 0.03), ring(r * 0.7, 0.035)], () => ({ colour: TYRE }))
+  if (ringed) loft(m, [ring(r * 0.8, 0.0345), ring(r * 0.73, 0.0365)], () => ({ colour: hex(0xe6e4dd) }))
   // Bright lip, dark well, then five pairs of spokes standing proud of it.
   loft(m, [ring(r * 0.7, 0.036), ring(r * 0.63, 0.034), ring(r * 0.6, 0.005)], () => ({ colour: RIM, layer: LAYER.metal }))
   if (blurred) {
@@ -137,15 +138,15 @@ export function wheel(m: Mesher, x: number, z: number, r: number, blurred = fals
 }
 
 /** One wheel turning about the origin, its face towards +z. */
-export function wheelGeometry(r: number, blurred = false) {
+export function wheelGeometry(r: number, blurred = false, ringed = false) {
   const m = new Mesher()
-  wheel(m, 0, 1e-6, r, blurred)
+  wheel(m, 0, 1e-6, r, blurred, ringed)
   return m.build().translate(0, -r, 0)
 }
 /** Where a vehicle's wheels sit: front and back axles, how far out the wheels' faces are, and the radius. */
 export type Axles = { front: number; back: number; out: number; r: number }
 export const axlesOf = (shape: CarShape | 'taxi'): Axles =>
-  shape === 'taxi' ? { front: 1.72, back: -1.6, out: 0.875, r: 0.35 } : { front: 1.22, back: shape === 'sedan' ? -1.35 : -1.18, out: 0.79, r: shape === 'suv' ? 0.36 : 0.31 }
+  shape === 'taxi' ? { front: 1.67, back: -1.44, out: 0.875, r: 0.35 } : { front: 1.22, back: shape === 'sedan' ? -1.35 : -1.18, out: 0.79, r: shape === 'suv' ? 0.36 : 0.31 }
 function wheels(m: Mesher, { front, back, out, r }: Axles, turning: boolean) {
   for (const x of [front, back]) for (const s of [-1, 1]) { arch(m, x, out * s, r); if (!turning) wheel(m, x, out * s, r) }
 }
@@ -209,94 +210,6 @@ export function farCar(shape: CarShape, moving = false) {
   const light = coarse(full, 0.2)
   full.dispose()
   return light
-}
-
-const taxiSide = (x: number): Station => [x, 0.94, 0.3, 1.2, 2.12, 0.8]
-const YELLOW = hex(0xe8ae12)
-/** The doorway behind the front seats, from its front edge to its back edge, and how far the door slides. */
-export const DOORWAY = { front: 0.35, back: -0.7, slide: 1.08, out: 0.075 }
-/** Height of the taxi's floor and where its passengers sit, nearest the doorway first. */
-export const TAXI_FLOOR = 0.4, TAXI_SEATS: Pt[] = [[-0.62, 0.05], [-0.62, 0.55], [-1.42, -0.2]]
-
-/** Minibus taxi: long white 16-seater with a yellow stripe, facing +x, without its wheels and sliding door. Taxis that can be ridden keep what is inside them apart. */
-export function taxiGeometry(empty = false) {
-  if (finish.parts) return finish.parts.taxi(empty)
-  const m = new Mesher(), side = taxiSide, { front, back } = DOORWAY
-  const stations: Station[] = [
-    [2.68, 0.76, 0.42, 0.86, 0.92, 0.6], [2.6, 0.86, 0.33, 0.98, 1.06, 0.7], [2.25, 0.92, 0.3, 1.12, 1.24, 0.76], [1.5, 0.94, 0.3, 1.2, 2.02, 0.76], side(1.4), side(0.45), side(front), side(back), side(-0.8), side(-1.8), side(-1.9), side(-2.45),
-    [-2.62, 0.92, 0.32, 1.18, 2.0, 0.76], [-2.68, 0.86, 0.42, 1.05, 1.12, 0.74],
-  ]
-  body(m, stations, axlesOf('taxi'), (i, j, left) => {
-    if (left && i === 6 && j >= 1 && j <= 4) return null
-    const pillar = [3, 5, 7, 9, 11].includes(i)
-    if (j === 4 && i >= 2 && i < 12) return { colour: pillar ? WHITE : GLASS, layer: LAYER.gloss }
-    if ((i === 2 || i === 12) && j >= 5) return { colour: GLASS, layer: LAYER.gloss }
-    return j === 0 ? { colour: BLACK } : { colour: j === 3 && i > 1 ? YELLOW : WHITE, layer: LAYER.gloss }
-  })
-  wheels(m, axlesOf('taxi'), true)
-  lights(m, 2.68, -2.68, 0.7, 0.58, 0.78, 0.92)
-  for (const s of [-1, 1]) m.box([1.42, 0.42, 0.932 * s], AXIS, [0.014, 0.74, 0.03], BLACK, 'fb')
-  m.box([0.4, 0.42, 0.932], AXIS, [0.014, 0.74, 0.03], BLACK, 'fb')
-  // The rail the door slides along, and the handles.
-  m.box([-1.35, 0.95, -0.94], AXIS, [1.1, 0.03, 0.02], hex(0x9a9ea1), 'fbt')
-  for (const z of [-1, 1]) m.box([0.62, 0.98, 0.945 * z], AXIS, [0.2, 0.035, 0.035], BLACK, 'fbt')
-  for (const s of [-1, 1]) m.box([2.0, 1.2, 1.05 * s], AXIS, [0.1, 0.28, 0.2], BLACK, 'fblrt', LAYER.gloss)
-  if (!empty) cabin(m)
-  return m.build()
-}
-/** What a taxi shows through its door, by itself. */
-export function cabinGeometry() {
-  const m = new Mesher()
-  cabin(m)
-  return m.build()
-}
-
-/** What shows through the open door: floor, lining, a step, and rows of seats. */
-export function cabin(m: Mesher) {
-  const LINING = hex(0x6f7072), FLOOR = hex(0x2b2c2e), CLOTH = hex(0x37415a), y = TAXI_FLOOR, x0 = -2.4, x1 = 1.0, wide = 0.86, top = 2.02, sill = 1.22, mid = (x0 + x1) / 2, long = x1 - x0
-  m.box([mid, y - 0.04, 0], AXIS, [long, 0.04, wide * 2 + 0.06], FLOOR, 't')
-  m.quad([x0, top, -0.78], [x1, top, -0.78], [x1, top, 0.78], [x0, top, 0.78], hex(0x8f8f8c))
-  // The far wall, its windows, and both ends.
-  m.quad([x1, y, wide], [x0, y, wide], [x0, sill, wide], [x1, sill, wide], LINING)
-  m.quad([x1, sill, wide], [x0, sill, wide], [x0, top, 0.78], [x1, top, 0.78], hex(0x9fb2ba), LAYER.gloss)
-  for (const x of [0.4, -0.75, -1.85]) m.quad([x + 0.05, sill, wide - 0.012], [x - 0.05, sill, wide - 0.012], [x - 0.05, top, 0.768], [x + 0.05, top, 0.768], LINING)
-  m.quad([x0, y, wide], [x0, y, -wide], [x0, top, -0.78], [x0, top, 0.78], LINING)
-  m.quad([x1, y, -wide], [x1, y, wide], [x1, top, 0.78], [x1, top, -0.78], LINING)
-  // Edges of the doorway, and the bright step.
-  for (const [x, face] of [[DOORWAY.front + 0.01, 'l'], [DOORWAY.back - 0.01, 'r']] as const) m.box([x, y, -0.885], AXIS, [0.02, top - y - 0.08, 0.09], hex(0xd9d9d4), face)
-  m.box([(DOORWAY.front + DOORWAY.back) / 2, y - 0.005, -0.88], AXIS, [DOORWAY.front - DOORWAY.back, 0.012, 0.1], YELLOW, 'bt')
-  const row = (x: number, from: number, to: number) => {
-    const z = (from + to) / 2, w = to - from
-    m.box([x, y, z], AXIS, [0.4, 0.4, w - 0.1], FLOOR, 'fblr')
-    m.box([x + 0.02, y + 0.36, z], AXIS, [0.48, 0.12, w], CLOTH, 'fblrtu')
-    m.box([x - 0.25, y + 0.42, z], AXIS, [0.12, 0.62, w], CLOTH, 'fblrt')
-    for (let k = from + 0.25; k < to; k += 0.5) m.box([x - 0.26, y + 1.06, k], AXIS, [0.1, 0.17, 0.26], CLOTH, 'fblrtu')
-  }
-  row(-0.62, -0.28, 0.82)
-  row(-1.42, -0.5, 0.82)
-  row(-2.1, -0.8, 0.82)
-  // Backs of the driver's row.
-  for (const z of [-0.5, 0.42]) m.box([0.88, y + 0.3, z], AXIS, [0.14, 0.95, 0.5], CLOTH, 'fblrt')
-}
-
-/** The sliding door, where it sits when shut. */
-export function taxiDoorGeometry() {
-  if (finish.parts) return finish.parts.taxiDoor()
-  const m = new Mesher(), { front, back } = DOORWAY, rings = [outlineOf(taxiSide(front - 0.008)), outlineOf(taxiSide(back + 0.008))], last = rings[0].length - 2
-  loft(m, rings, (_, k) => {
-    const j = last - k
-    return k <= last / 2 || j < 1 || j > 4 ? null : { colour: j === 4 ? GLASS : j === 3 ? YELLOW : WHITE, layer: LAYER.gloss }
-  }, false)
-  const [a, b] = rings, inner = ([x, y, z]: V3): V3 => [x, y, z + 0.03]
-  // The inside face, and the thickness at the front and back edges.
-  for (let k = last - 4; k < last; k++) {
-    const dark = k === last - 4 ? hex(0x7f9199) : hex(0x6f7072)
-    m.quad(inner(a[k + 1]), inner(b[k + 1]), inner(b[k]), inner(a[k]), dark)
-    m.quad(inner(a[k + 1]), inner(a[k]), a[k], a[k + 1], BLACK)
-    m.quad(b[k + 1], b[k], inner(b[k]), inner(b[k + 1]), BLACK)
-  }
-  m.box([0.2, 0.98, -0.945], AXIS, [0.2, 0.035, 0.035], BLACK, 'fbt')
-  return m.build()
 }
 
 type Face = 'A' | 'B' | 'C' | 'D'

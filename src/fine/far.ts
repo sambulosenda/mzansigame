@@ -4,7 +4,8 @@ import type { CarShape } from '../city/loft'
 import { Mesher, hex } from '../city/mesher'
 import type { Rgb, V3 } from '../city/mesher'
 import { LAYER } from '../city/surfaces'
-import { corner, shell } from './cars'
+import { corner } from '../city/panels'
+import { shell } from './cars'
 
 const PAINT: Rgb = [1, 1, 1], GLASS = hex(0x0b0f12), RUBBER = hex(0x101112), RIM = hex(0x8f9396), LENS = hex(0xc9d0d4), RED = hex(0x8c0f12), PLATE = hex(0xecebe2)
 /** Which points of the full outline are kept, from the underside to the middle of the roof: sill, widest point, shoulder, gutter, roof. */

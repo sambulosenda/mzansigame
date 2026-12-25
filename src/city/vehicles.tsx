@@ -2,7 +2,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
-import { Color, DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three'
+import { Color, DynamicDrawUsage, InstancedBufferAttribute, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BufferGeometry, InstancedMesh, Material } from 'three'
 import { wheelGeometry } from './loft'
 import type { Axles } from './loft'
@@ -70,15 +70,18 @@ export function settle(u: Unit, axles: Axles, dt: number) {
 }
 
 /** `body` holds the place of every vehicle, for doors, lamps and passengers to follow. It isn't drawn itself: the near ones are copied to a full shape, and the rest to `distant`. */
-export function Vehicles({ units, geometry, axles, material, body, shadow, spring = 1, paints, distant }: {
-  units: Unit[]; geometry: BufferGeometry; axles: Axles; material: Material; body: RefObject<InstancedMesh | null>; shadow: [number, number]; spring?: number; /** The shape for those far off, when there is a lighter one. */ distant?: BufferGeometry; /** A colour for each vehicle. */ paints?: string[]
+export function Vehicles({ units, geometry, axles, material, body, shadow, spring = 1, paints, liveries, distant }: {
+  units: Unit[]; geometry: BufferGeometry; axles: Axles; material: Material; body: RefObject<InstancedMesh | null>; shadow: [number, number]; spring?: number; /** The shape for those far off, when there is a lighter one. */ distant?: BufferGeometry; /** A colour for each vehicle. */ paints?: string[]; /** Which plate and signs each taxi has. Taxis also get a white ring on their tyres. */ liveries?: number[]
 }) {
   const wheels = useRef<InstancedMesh>(null), shades = useRef<InstancedMesh>(null), smears = useRef<InstancedMesh>(null), near = useRef<InstancedMesh>(null), far = useRef<InstancedMesh>(null)
-  const [wheel, smear] = useMemo(() => [wheelGeometry(axles.r), wheelGeometry(axles.r, true)], [axles.r])
+  const [wheel, smear] = useMemo(() => [wheelGeometry(axles.r, false, !!liveries), wheelGeometry(axles.r, true, !!liveries)], [axles.r, !liveries])
+  // One list of signs for the near taxis and one for the far, which are each drawn in their own order.
+  const signs = useMemo(() => liveries && [0, 1].map(() => new InstancedBufferAttribute(new Float32Array(liveries), 1)), [liveries])
   const colours = useMemo(() => paints?.map((p) => new Color(p)), [paints])
   const under = useMemo(() => shadeGeometry(...shadow), [shadow[0], shadow[1]])
-  const t = useMemo(() => ({ base: new Matrix4(), m: new Matrix4(), part: new Matrix4(), q: new Quaternion(), r: new Quaternion(), at: new Vector3(), one: new Vector3(1, 1, 1), tint: new Color(), time: 0 }), [])
+  const t = useMemo(() => ({ base: new Matrix4(), m: new Matrix4(), part: new Matrix4(), q: new Quaternion(), r: new Quaternion(), at: new Vector3(), one: new Vector3(1, 1, 1), tint: new Color(), /** Which vehicle has each place in `body`. */ who: [] as number[], time: 0 }), [])
   useEffect(() => { const fleet = { units, axles, long: shadow[0] / 2, wide: shadow[1] / 2 }; fleets.add(fleet); return () => { fleets.delete(fleet) } }, [units, axles, shadow[0], shadow[1]])
+  useEffect(() => { if (signs) [geometry, distant].forEach((g, k) => g?.setAttribute('livery', signs[k])) }, [geometry, distant, signs])
   useEffect(() => () => { wheel.dispose(); smear.dispose(); under.dispose() }, [wheel, smear, under])
   useFrame((_, raw) => {
     if (!body.current || !wheels.current || !smears.current || !shades.current) return
@@ -90,6 +93,7 @@ export function Vehicles({ units, geometry, axles, material, body, shadow, sprin
       if (u.away) { u.slot = -1; u.way = NaN; u.was = u.speed; continue }
       u.slot = ++i
       if (colours) body.current.setColorAt(i, colours[n])
+      t.who[i] = n
       const way = settle(u, axles, dt), span = axles.front - axles.back
       // The chassis lies along the road, uphill or down, so all four wheels touch it.
       q.setFromAxisAngle(Y, way).multiply(r.setFromAxisAngle(Z, Math.asin(Math.max(-0.5, Math.min(0.5, (u.front.y - u.back.y) / span)))))
@@ -132,6 +136,8 @@ export function Vehicles({ units, geometry, axles, material, body, shadow, sprin
       const k = Math.hypot(m.elements[12] - player.x, m.elements[14] - player.z) < CLOSE ? 0 : 1, slot = used[k]++
       both[k].setMatrixAt(slot, m)
       if (colours) { body.current.getColorAt(i, tint); both[k].setColorAt(slot, tint) }
+      const sign = liveries?.[t.who[i]]
+      if (signs && sign !== undefined && signs[k].array[slot] !== sign) { signs[k].array[slot] = sign; signs[k].needsUpdate = true }
     }
     both.forEach((mesh, k) => {
       mesh.count = used[k]
