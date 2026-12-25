@@ -9,6 +9,7 @@ import type { Promenade } from './seapoint/Promenade'
 import { landed, lost, move, useLife, world } from './life/store'
 import { Scene } from './city/Scene'
 import { useKeyboard, useLook } from './player/controls'
+import { Opening } from './player/Opening'
 import { Player } from './player/Player'
 import { Trial } from './player/Trial'
 import { distance, nearestOnSegment } from './shared/geometry'
@@ -162,6 +163,13 @@ export function App() {
   }, [to, soon, shore])
   useKeyboard()
   useLook(stage)
+  // Until the street is really drawn, the start screen shows a picture of the same view from index.html.
+  const [drawn, setDrawn] = useState(false), making = useLife((s) => !!s.making), begin = useCallback(() => { if (city) goTo(city, START) }, [city]), show = useCallback(() => setDrawn(true), [])
+  useEffect(() => {
+    if (!drawn && !started) return
+    const wait = setTimeout(() => document.getElementById('first')?.remove(), started ? 0 : 1500)
+    return () => clearTimeout(wait)
+  }, [drawn, started])
 
   const load = useCallback(() => {
     setError('')
@@ -195,7 +203,7 @@ export function App() {
 
   return (
     <div className="relative h-full font-sans text-ink">
-      <div ref={stage} className="absolute inset-0 isolate touch-none">
+      <div ref={stage} className={`absolute inset-0 isolate touch-none transition-opacity duration-1000 ${drawn || started ? '' : 'opacity-0'}`}>
         {city && assets && (
           <Canvas
             shadows="percentage" dpr={sharp} flat
@@ -203,6 +211,7 @@ export function App() {
           >
             {at === 'seapoint' && shore ? <shore.Promenade place={shore.place} assets={assets} /> : <Scene city={city} assets={assets} />}
             <Player key={at} city={at === 'seapoint' && shore ? shore.place.city : city} />
+            {!started && !making && at === 'town' && <Opening city={city} start={begin} drawn={show} />}
             {testing && at === 'town' && <Trial city={city} />}
             <Landing />
             <Meter />
