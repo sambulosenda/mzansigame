@@ -25,6 +25,8 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | Orders and tips at the coffee cart | `src/life/coffee.ts` |
 | Taxi loop up Long Street and down Loop Street, with seven stops | `src/life/route.ts`, `src/life/taxis.ts` |
 | The ride seen from inside the taxi: the cabin, the driver, the passengers and the glide forward | `src/city/kombi.ts`, `src/life/Kombi.tsx`, and `src/friends/Mate.tsx` for friends in the seats |
+| The taxi's shape, one outline for phones and computers. It is the real van's size: 5.38 m long, 1.88 m wide, 2.285 m high | `src/city/minibus.ts`, with the doorway, floor and lamps in `src/city/cab.ts` |
+| The taxi's stickers: tape, flag ribbon, plates, owners' names, slogans and route cards. Every name and plate is made up | `src/city/livery.ts` |
 | The Sea Point taxi: where it stands, how it pulls out and in | `src/life/bay.ts`, `src/life/FarTaxi.tsx` |
 | Adderley Street: the second loop of traffic, the walks, sellers and customers | `buildPassing` in `src/life/route.ts`, `src/city/walks.ts`, `src/city/Bystanders.tsx` |
 | How passers-by go round poles, trees and stalls | `src/city/weave.ts` |
