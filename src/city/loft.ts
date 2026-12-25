@@ -8,6 +8,7 @@ import type { Worn } from './people'
 import { TONES } from '../life/things'
 import type { Cut, Dressed, Shape } from '../life/things'
 import { LAYER } from './surfaces'
+import { coarse } from './coarse'
 import { finish } from './finish'
 
 export type Paint = { colour: Rgb; layer?: number; uv?: [number, number] } | null
@@ -198,6 +199,16 @@ export function carGeometry(shape: CarShape, moving = false) {
     for (const x of [-0.1, -0.95]) m.box([x, 0.76 + up, 0.856 * s], AXIS, [0.2, 0.03, 0.03], BLACK, 'fbt')
   }
   return m.build()
+}
+
+/** A car for far away. The detailed ones can't be thinned out by `coarse`: their windows lie millimetres over the paint and would tear. */
+export function farCar(shape: CarShape, moving = false) {
+  if (finish.parts) return finish.parts.farCar(shape, moving)
+  const full = carGeometry(shape, moving)
+  if (moving) return full
+  const light = coarse(full, 0.2)
+  full.dispose()
+  return light
 }
 
 const taxiSide = (x: number): Station => [x, 0.94, 0.3, 1.2, 2.12, 0.8]

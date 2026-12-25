@@ -6,7 +6,6 @@ import { Color, DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BufferGeometry, InstancedMesh, Material } from 'three'
 import { wheelGeometry } from './loft'
 import type { Axles } from './loft'
-import { coarse } from './coarse'
 import { shade, shadeGeometry } from './moving'
 import { player } from '../store'
 
@@ -30,8 +29,8 @@ export const newUnit = (): Unit => ({ front: new Vector3(), back: new Vector3(),
 
 /** Furthest a wheel is shown to turn between two pictures. Past half the gap between spokes it would seem to run backwards. */
 export const MOST = 0.42
-/** Metres beyond which a light copy of the body is drawn, and the size below which details are left out of it. */
-const CLOSE = 45, LOST = 0.3
+/** Metres beyond which the light shape of the body is drawn. */
+const CLOSE = 45
 /** How far in from its face a wheel swivels. */
 const PIVOT = 0.1
 
@@ -70,14 +69,12 @@ export function settle(u: Unit, axles: Axles, dt: number) {
   return way
 }
 
-/** `body` holds the place of every vehicle, for doors, lamps and passengers to follow. It isn't drawn itself: the near ones are copied to a full shape, and the rest to a light one. */
-export function Vehicles({ units, geometry, axles, material, body, shadow, spring = 1, paints }: {
-  units: Unit[]; geometry: BufferGeometry; axles: Axles; material: Material; body: RefObject<InstancedMesh | null>; shadow: [number, number]; spring?: number; /** A colour for each vehicle. */ paints?: string[]
+/** `body` holds the place of every vehicle, for doors, lamps and passengers to follow. It isn't drawn itself: the near ones are copied to a full shape, and the rest to `distant`. */
+export function Vehicles({ units, geometry, axles, material, body, shadow, spring = 1, paints, distant }: {
+  units: Unit[]; geometry: BufferGeometry; axles: Axles; material: Material; body: RefObject<InstancedMesh | null>; shadow: [number, number]; spring?: number; /** The shape for those far off, when there is a lighter one. */ distant?: BufferGeometry; /** A colour for each vehicle. */ paints?: string[]
 }) {
   const wheels = useRef<InstancedMesh>(null), shades = useRef<InstancedMesh>(null), smears = useRef<InstancedMesh>(null), near = useRef<InstancedMesh>(null), far = useRef<InstancedMesh>(null)
   const [wheel, smear] = useMemo(() => [wheelGeometry(axles.r), wheelGeometry(axles.r, true)], [axles.r])
-  const light = useMemo(() => coarse(geometry, LOST), [geometry])
-  useEffect(() => () => light.dispose(), [light])
   const colours = useMemo(() => paints?.map((p) => new Color(p)), [paints])
   const under = useMemo(() => shadeGeometry(...shadow), [shadow[0], shadow[1]])
   const t = useMemo(() => ({ base: new Matrix4(), m: new Matrix4(), part: new Matrix4(), q: new Quaternion(), r: new Quaternion(), at: new Vector3(), one: new Vector3(1, 1, 1), tint: new Color(), time: 0 }), [])
@@ -148,7 +145,7 @@ export function Vehicles({ units, geometry, axles, material, body, shadow, sprin
       <instancedMesh ref={body} args={[geometry, material, units.length]} visible={false} instanceMatrix-usage={DynamicDrawUsage} />
       <instancedMesh ref={near} args={[geometry, material, units.length]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
       {/* Too far off for a moving shadow, which is only drawn for shapes marked as moving. */}
-      <instancedMesh ref={far} args={[light, material, units.length]} frustumCulled={false} />
+      <instancedMesh ref={far} args={[distant ?? geometry, material, units.length]} frustumCulled={false} />
       <instancedMesh ref={wheels} args={[wheel, material, units.length * 4]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
       <instancedMesh ref={smears} args={[smear, material, units.length * 4]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
       <instancedMesh ref={shades} args={[under, shade, units.length]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />

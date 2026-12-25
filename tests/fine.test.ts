@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { BoxGeometry, BufferAttribute } from 'three'
+import { BoxGeometry, BufferAttribute, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import type { BufferGeometry } from 'three'
 import { axlesOf, taxiDoorGeometry, taxiGeometry } from '../src/city/loft'
 import type { CarShape } from '../src/city/loft'
 import { finish } from '../src/city/finish'
 import { fineCar, fineTaxi, fineTaxiDoor } from '../src/fine/cars'
+import { farCar } from '../src/fine/far'
 import { wallsRound } from '../src/fine/measure'
 import { NX, NY, NZ, Voxels, frameAt } from '../src/fine/voxels'
 
@@ -23,6 +24,18 @@ describe('the high-quality look', () => {
       expect(b.min.x).toBeLessThan(back - 0.5)
       expect(b.max.z).toBeCloseTo(-b.min.z, 1)
       expect(b.min.y).toBeGreaterThan(0)
+    }
+  })
+
+  it('draws far cars simply, at the same size and without a hole in them', () => {
+    for (const shape of ['hatch', 'sedan', 'suv'] as CarShape[]) {
+      const near = fineCar(shape, true), far = farCar(shape, true), a = box(near), b = box(far)
+      expect(far.index!.count).toBeLessThan(near.index!.count / 8)
+      for (const k of ['x', 'z'] as const) expect(Math.abs(a.max[k] - b.max[k])).toBeLessThan(k === 'z' ? 0.25 : 0.05)
+      // Looking down on it, and at its side, there is always something in the way.
+      const mesh = new Mesh(far, new MeshBasicMaterial()), hits = (from: Vector3, way: Vector3) => new Raycaster(from, way).intersectObject(mesh).length > 0
+      for (let x = b.min.x + 0.15; x < b.max.x - 0.1; x += 0.07) for (let k = 0.03; k < 0.6; k += 0.07) expect(hits(new Vector3(x, 5, k), new Vector3(0, -1, 0))).toBe(true)
+      for (let x = -0.7; x < -0.1; x += 0.07) for (let y = 0.45; y < 1.3; y += 0.07) expect(hits(new Vector3(x, y, 5), new Vector3(0, 0, -1))).toBe(true)
     }
   })
 

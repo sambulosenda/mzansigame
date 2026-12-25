@@ -10,7 +10,7 @@ import type { RefObject } from 'react'
 import type { Assets } from '../city/assets'
 import type { City } from '../city/data'
 import { strideTurn } from '../city/gait'
-import { axlesOf, cabinGeometry, carGeometry, DOORWAY, personGeometry, taxiDoorGeometry, taxiGeometry } from '../city/loft'
+import { axlesOf, cabinGeometry, carGeometry, DOORWAY, farCar, personGeometry, taxiDoorGeometry, taxiGeometry } from '../city/loft'
 
 import { Mesher, hex } from '../city/mesher'
 import { Headlights } from '../city/Lighting'
@@ -301,13 +301,13 @@ export function Traffic({ city, lane, count, shapes, material, together }: { cit
     const kinds = [...new Set(shapes)].map((shape) => {
       const mine = cars.map((_, i) => i).filter((i) => shapes[i % shapes.length] === shape), taxi = shape === 'taxi'
       return {
-        shape, mine, axles: axlesOf(shape), geometry: taxi ? taxiGeometry() : carGeometry(shape, true), door: taxi ? taxiDoorGeometry() : null,
+        shape, mine, axles: axlesOf(shape), geometry: taxi ? taxiGeometry() : carGeometry(shape, true), distant: taxi ? undefined : farCar(shape, true), door: taxi ? taxiDoorGeometry() : null,
         units: mine.map(newUnit), paints: taxi ? undefined : mine.map((i) => PAINTS[i % PAINTS.length]), body: { current: null as InstancedMesh | null },
       }
     })
     return { cars, kinds }
   }, [lane, count, shapes])
-  useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.door?.dispose() }), [kinds])
+  useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.distant?.dispose(); k.door?.dispose() }), [kinds])
   useEffect(() => { driving.set(lane, cars); return () => { driving.delete(lane) } }, [lane, cars])
   useFrame(({ camera }, raw) => {
     const seen = sight(camera)
@@ -327,7 +327,7 @@ export function Traffic({ city, lane, count, shapes, material, together }: { cit
     const { shadow, ...lamps } = LAMPS[k.shape]
     return (
       <Fragment key={k.shape}>
-        <Vehicles units={k.units} geometry={k.geometry} axles={k.axles} material={material} body={k.body} shadow={shadow} paints={k.paints} />
+        <Vehicles units={k.units} geometry={k.geometry} distant={k.distant} axles={k.axles} material={material} body={k.body} shadow={shadow} paints={k.paints} />
         {k.door && <Shut geometry={k.door} material={material} of={k.body} count={k.units.length} />}
         <Headlights of={k.body} units={k.units} {...lamps} apart={0.09} />
       </Fragment>
