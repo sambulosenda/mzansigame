@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef } from 'react'
 import { DynamicDrawUsage, InstancedMesh, Mesh, MeshBasicMaterial, MeshDepthMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderTarget } from 'three'
 import type { DirectionalLight, Material, MeshStandardMaterial } from 'three'
 import { FOLLOW, poses } from '../city/poses'
+import { DIFFER } from './people'
 import { PATCH } from '../city/finish'
+import { shading } from '../city/sight'
 import { player } from '../store'
 
 /** Half the width each shadow covers, in metres, and its sharpness in dots. */
@@ -21,8 +23,8 @@ function posed(material: Material) {
   depth.onBeforeCompile = (shader) => {
     shader.uniforms.poses = { value: poses }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${FOLLOW}`)
-      .replace('#include <begin_vertex>', 'vec3 transformed = position, facing = normal; follow(transformed, facing, limb);')
+      .replace('#include <common>', `#include <common>\n${FOLLOW}\n${DIFFER}`)
+      .replace('#include <begin_vertex>', 'vec3 transformed = position, facing = normal; differ(transformed, int(gait.y + 0.5), limb); follow(transformed, facing, limb);')
   }
   depth.customProgramCacheKey = () => 'walkers-shadow'
   made.set(material, depth)
@@ -41,7 +43,7 @@ export function Suns() {
     dot.frustumCulled = false
     stage.add(dot)
     dot.onBeforeRender = () => kit.draw()
-    const kit = { draw: () => {}, stage, speck, eye, movers: [] as Mesh[], look: 0, at: new Vector3(Infinity), sun: new Vector3(), way: new Vector3(), x: new Vector3(), y: new Vector3(), aim: new Vector3() }
+    const kit = { draw: () => {}, stage, speck, eye, movers: [] as InstancedMesh[], was: [] as { shape: InstancedMesh['geometry']; count: number }[], look: 0, at: new Vector3(Infinity), sun: new Vector3(), way: new Vector3(), x: new Vector3(), y: new Vector3(), aim: new Vector3() }
     return kit
   }, [])
   useEffect(() => {
@@ -89,14 +91,18 @@ export function Suns() {
     point(m, MOVING, 8)
     // Drawn on its own, so the still street isn't drawn again.
     const { needsUpdate } = gl.shadowMap
-    for (const o of kit.movers) o.castShadow = true
+    kit.movers.forEach((o, i) => {
+      const { shape = o.geometry, most = o.count } = shading.get(o) ?? {}
+      kit.was[i] = { shape: o.geometry, count: o.count }
+      o.castShadow = true; o.geometry = shape; o.count = Math.min(o.count, most)
+    })
     m.shadow.needsUpdate = gl.shadowMap.needsUpdate = true
     kit.draw = () => gl.shadowMap.render([m], scene, kit.eye)
     const was = gl.getRenderTarget()
     gl.setRenderTarget(kit.speck)
     gl.render(kit.stage, kit.eye)
     gl.setRenderTarget(was)
-    for (const o of kit.movers) o.castShadow = false
+    kit.movers.forEach((o, i) => { o.castShadow = false; o.geometry = kit.was[i].shape; o.count = kit.was[i].count })
     gl.shadowMap.needsUpdate = needsUpdate
   }, -0.1)
   const box = (half: number, size: number) => ({

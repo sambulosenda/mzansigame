@@ -6,9 +6,10 @@ import type { Rgb, V3 } from './mesher'
 import { dress } from './people'
 import type { Worn } from './people'
 import { TONES } from '../life/things'
-import type { Cut, Dressed } from '../life/things'
+import type { Cut, Dressed, Shape } from '../life/things'
 import { LAYER } from './surfaces'
-import { finish } from './finish'
+import { coarse } from './coarse'
+import { extra } from './finish'
 
 export type Paint = { colour: Rgb; layer?: number; uv?: [number, number] } | null
 
@@ -107,8 +108,8 @@ export function arch(m: Mesher, x: number, z: number, r: number) {
   }
 }
 
-/** `blurred` smears the spokes into a soft disc, the way they look at speed. */
-export function wheel(m: Mesher, x: number, z: number, r: number, blurred = false) {
+/** `blurred` smears the spokes into a soft disc, the way they look at speed. `ringed` paints a white ring on the tyre, as taxi drivers like it. */
+export function wheel(m: Mesher, x: number, z: number, r: number, blurred = false, ringed = false) {
   const side = Math.sign(z), n = 18
   const ring = (rad: number, out: number): V3[] => Array.from({ length: n }, (_, i): V3 => {
     const a = (i / n) * Math.PI * 2 * side
@@ -117,6 +118,7 @@ export function wheel(m: Mesher, x: number, z: number, r: number, blurred = fals
   const disc = (rad: number, out: number, colour: Rgb, layer: number) => ring(rad, out).forEach((p, i, all) => m.face([x, r, z + out * side], p, all[(i + 1) % n], colour, layer))
   // Tyre, then rim and spokes.
   loft(m, [ring(r * 0.6, -0.23), ring(r - 0.03, -0.22), ring(r, -0.18), ring(r, 0.0), ring(r - 0.03, 0.03), ring(r * 0.7, 0.035)], () => ({ colour: TYRE }))
+  if (ringed) loft(m, [ring(r * 0.8, 0.0345), ring(r * 0.73, 0.0365)], () => ({ colour: hex(0xe6e4dd) }))
   // Bright lip, dark well, then five pairs of spokes standing proud of it.
   loft(m, [ring(r * 0.7, 0.036), ring(r * 0.63, 0.034), ring(r * 0.6, 0.005)], () => ({ colour: RIM, layer: LAYER.metal }))
   if (blurred) {
@@ -136,15 +138,15 @@ export function wheel(m: Mesher, x: number, z: number, r: number, blurred = fals
 }
 
 /** One wheel turning about the origin, its face towards +z. */
-export function wheelGeometry(r: number, blurred = false) {
+export function wheelGeometry(r: number, blurred = false, ringed = false) {
   const m = new Mesher()
-  wheel(m, 0, 1e-6, r, blurred)
+  wheel(m, 0, 1e-6, r, blurred, ringed)
   return m.build().translate(0, -r, 0)
 }
 /** Where a vehicle's wheels sit: front and back axles, how far out the wheels' faces are, and the radius. */
 export type Axles = { front: number; back: number; out: number; r: number }
 export const axlesOf = (shape: CarShape | 'taxi'): Axles =>
-  shape === 'taxi' ? { front: 1.72, back: -1.6, out: 0.875, r: 0.35 } : { front: 1.22, back: shape === 'sedan' ? -1.35 : -1.18, out: 0.79, r: shape === 'suv' ? 0.36 : 0.31 }
+  shape === 'taxi' ? { front: 1.67, back: -1.44, out: 0.875, r: 0.35 } : { front: 1.22, back: shape === 'sedan' ? -1.35 : -1.18, out: 0.79, r: shape === 'suv' ? 0.36 : 0.31 }
 function wheels(m: Mesher, { front, back, out, r }: Axles, turning: boolean) {
   for (const x of [front, back]) for (const s of [-1, 1]) { arch(m, x, out * s, r); if (!turning) wheel(m, x, out * s, r) }
 }
@@ -172,7 +174,8 @@ export type CarShape = 'hatch' | 'sedan' | 'suv'
 
 /** Car facing +x. White parts take each copy's own colour. Leave the wheels off a moving car, so they can turn. */
 export function carGeometry(shape: CarShape, moving = false) {
-  if (finish.parts) return finish.parts.car(shape, moving)
+  const finer = extra()
+  if (finer) return finer.car(shape, moving)
   const m = new Mesher(), up = shape === 'suv' ? 0.2 : 0
   const cabin: Station[] = shape === 'sedan'
     ? [[0.25, 0.86, 0.22, 0.91, 1.4, 0.6], [-0.5, 0.86, 0.22, 0.92, 1.45, 0.62], [-0.6, 0.86, 0.22, 0.92, 1.45, 0.62], [-1.15, 0.86, 0.22, 0.93, 1.38, 0.59], [-1.75, 0.84, 0.23, 0.95, 1.0, 0.66], [-2.15, 0.8, 0.26, 0.93, 0.97, 0.64], [-2.25, 0.72, 0.34, 0.8, 0.84, 0.6]]
@@ -200,97 +203,19 @@ export function carGeometry(shape: CarShape, moving = false) {
   return m.build()
 }
 
-const taxiSide = (x: number): Station => [x, 0.94, 0.3, 1.2, 2.12, 0.8]
-const YELLOW = hex(0xe8ae12)
-/** The doorway behind the front seats, from its front edge to its back edge, and how far the door slides. */
-export const DOORWAY = { front: 0.35, back: -0.7, slide: 1.08, out: 0.075 }
-/** Height of the taxi's floor and where its passengers sit, nearest the doorway first. */
-export const TAXI_FLOOR = 0.4, TAXI_SEATS: Pt[] = [[-0.62, 0.05], [-0.62, 0.55], [-1.42, -0.2]]
-
-/** Minibus taxi: long white 16-seater with a yellow stripe, facing +x, without its wheels and sliding door. Taxis that can be ridden keep what is inside them apart. */
-export function taxiGeometry(empty = false) {
-  if (finish.parts) return finish.parts.taxi(empty)
-  const m = new Mesher(), side = taxiSide, { front, back } = DOORWAY
-  const stations: Station[] = [
-    [2.68, 0.76, 0.42, 0.86, 0.92, 0.6], [2.6, 0.86, 0.33, 0.98, 1.06, 0.7], [2.25, 0.92, 0.3, 1.12, 1.24, 0.76], [1.5, 0.94, 0.3, 1.2, 2.02, 0.76], side(1.4), side(0.45), side(front), side(back), side(-0.8), side(-1.8), side(-1.9), side(-2.45),
-    [-2.62, 0.92, 0.32, 1.18, 2.0, 0.76], [-2.68, 0.86, 0.42, 1.05, 1.12, 0.74],
-  ]
-  body(m, stations, axlesOf('taxi'), (i, j, left) => {
-    if (left && i === 6 && j >= 1 && j <= 4) return null
-    const pillar = [3, 5, 7, 9, 11].includes(i)
-    if (j === 4 && i >= 2 && i < 12) return { colour: pillar ? WHITE : GLASS, layer: LAYER.gloss }
-    if ((i === 2 || i === 12) && j >= 5) return { colour: GLASS, layer: LAYER.gloss }
-    return j === 0 ? { colour: BLACK } : { colour: j === 3 && i > 1 ? YELLOW : WHITE, layer: LAYER.gloss }
-  })
-  wheels(m, axlesOf('taxi'), true)
-  lights(m, 2.68, -2.68, 0.7, 0.58, 0.78, 0.92)
-  for (const s of [-1, 1]) m.box([1.42, 0.42, 0.932 * s], AXIS, [0.014, 0.74, 0.03], BLACK, 'fb')
-  m.box([0.4, 0.42, 0.932], AXIS, [0.014, 0.74, 0.03], BLACK, 'fb')
-  // The rail the door slides along, and the handles.
-  m.box([-1.35, 0.95, -0.94], AXIS, [1.1, 0.03, 0.02], hex(0x9a9ea1), 'fbt')
-  for (const z of [-1, 1]) m.box([0.62, 0.98, 0.945 * z], AXIS, [0.2, 0.035, 0.035], BLACK, 'fbt')
-  for (const s of [-1, 1]) m.box([2.0, 1.2, 1.05 * s], AXIS, [0.1, 0.28, 0.2], BLACK, 'fblrt', LAYER.gloss)
-  if (!empty) cabin(m)
-  return m.build()
-}
-/** What a taxi shows through its door, by itself. */
-export function cabinGeometry() {
-  const m = new Mesher()
-  cabin(m)
-  return m.build()
+/** A car for far away. The detailed ones can't be thinned out by `coarse`: their windows lie millimetres over the paint and would tear. */
+export function farCar(shape: CarShape, moving = false) {
+  const finer = extra()
+  if (finer) return finer.farCar(shape, moving)
+  const full = carGeometry(shape, moving)
+  if (moving) return full
+  const light = coarse(full, 0.2)
+  full.dispose()
+  return light
 }
 
-/** What shows through the open door: floor, lining, a step, and rows of seats. */
-export function cabin(m: Mesher) {
-  const LINING = hex(0x6f7072), FLOOR = hex(0x2b2c2e), CLOTH = hex(0x37415a), y = TAXI_FLOOR, x0 = -2.4, x1 = 1.0, wide = 0.86, top = 2.02, sill = 1.22, mid = (x0 + x1) / 2, long = x1 - x0
-  m.box([mid, y - 0.04, 0], AXIS, [long, 0.04, wide * 2 + 0.06], FLOOR, 't')
-  m.quad([x0, top, -0.78], [x1, top, -0.78], [x1, top, 0.78], [x0, top, 0.78], hex(0x8f8f8c))
-  // The far wall, its windows, and both ends.
-  m.quad([x1, y, wide], [x0, y, wide], [x0, sill, wide], [x1, sill, wide], LINING)
-  m.quad([x1, sill, wide], [x0, sill, wide], [x0, top, 0.78], [x1, top, 0.78], hex(0x9fb2ba), LAYER.gloss)
-  for (const x of [0.4, -0.75, -1.85]) m.quad([x + 0.05, sill, wide - 0.012], [x - 0.05, sill, wide - 0.012], [x - 0.05, top, 0.768], [x + 0.05, top, 0.768], LINING)
-  m.quad([x0, y, wide], [x0, y, -wide], [x0, top, -0.78], [x0, top, 0.78], LINING)
-  m.quad([x1, y, -wide], [x1, y, wide], [x1, top, 0.78], [x1, top, -0.78], LINING)
-  // Edges of the doorway, and the bright step.
-  for (const [x, face] of [[DOORWAY.front + 0.01, 'l'], [DOORWAY.back - 0.01, 'r']] as const) m.box([x, y, -0.885], AXIS, [0.02, top - y - 0.08, 0.09], hex(0xd9d9d4), face)
-  m.box([(DOORWAY.front + DOORWAY.back) / 2, y - 0.005, -0.88], AXIS, [DOORWAY.front - DOORWAY.back, 0.012, 0.1], YELLOW, 'bt')
-  const row = (x: number, from: number, to: number) => {
-    const z = (from + to) / 2, w = to - from
-    m.box([x, y, z], AXIS, [0.4, 0.4, w - 0.1], FLOOR, 'fblr')
-    m.box([x + 0.02, y + 0.36, z], AXIS, [0.48, 0.12, w], CLOTH, 'fblrtu')
-    m.box([x - 0.25, y + 0.42, z], AXIS, [0.12, 0.62, w], CLOTH, 'fblrt')
-    for (let k = from + 0.25; k < to; k += 0.5) m.box([x - 0.26, y + 1.06, k], AXIS, [0.1, 0.17, 0.26], CLOTH, 'fblrtu')
-  }
-  row(-0.62, -0.28, 0.82)
-  row(-1.42, -0.5, 0.82)
-  row(-2.1, -0.8, 0.82)
-  // Backs of the driver's row.
-  for (const z of [-0.5, 0.42]) m.box([0.88, y + 0.3, z], AXIS, [0.14, 0.95, 0.5], CLOTH, 'fblrt')
-}
-
-/** The sliding door, where it sits when shut. */
-export function taxiDoorGeometry() {
-  if (finish.parts) return finish.parts.taxiDoor()
-  const m = new Mesher(), { front, back } = DOORWAY, rings = [outlineOf(taxiSide(front - 0.008)), outlineOf(taxiSide(back + 0.008))], last = rings[0].length - 2
-  loft(m, rings, (_, k) => {
-    const j = last - k
-    return k <= last / 2 || j < 1 || j > 4 ? null : { colour: j === 4 ? GLASS : j === 3 ? YELLOW : WHITE, layer: LAYER.gloss }
-  }, false)
-  const [a, b] = rings, inner = ([x, y, z]: V3): V3 => [x, y, z + 0.03]
-  // The inside face, and the thickness at the front and back edges.
-  for (let k = last - 4; k < last; k++) {
-    const dark = k === last - 4 ? hex(0x7f9199) : hex(0x6f7072)
-    m.quad(inner(a[k + 1]), inner(b[k + 1]), inner(b[k]), inner(a[k]), dark)
-    m.quad(inner(a[k + 1]), inner(a[k]), a[k], a[k + 1], BLACK)
-    m.quad(b[k + 1], b[k], inner(b[k]), inner(b[k + 1]), BLACK)
-  }
-  m.box([0.2, 0.98, -0.945], AXIS, [0.2, 0.035, 0.035], BLACK, 'fbt')
-  return m.build()
-}
-
-type Shape = 'man' | 'woman'
-type Face = 'A' | 'B' | 'C' | 'D'
-type Look = { shape: Shape; /** Face C is an older person. */ face: Face; skin: number; hair: string; grey?: boolean; top: Cut['style'] | 'sweater'; legs: 'long' | 'shorts' | 'skirt'; hat?: Cut; bag?: number; shoes?: number }
+type Face = 'A' | 'B' | 'C' | 'D' | 'E' | 'F'
+type Look = { shape: Shape; /** Face C is an older person. */ face: Face; skin: number; hair: string; grey?: boolean; top: Cut['style'] | 'sweater' | 'suit' | 'blouse'; legs: 'long' | 'shorts' | 'skirt' | 'slacks'; hat?: Cut; felt?: number; bag?: number; shoes?: number }
 
 /** The people of the street. Shirts take each copy's own colour. */
 const LOOKS = {
@@ -303,15 +228,26 @@ const LOOKS = {
   runner: { shape: 'man', face: 'D', skin: 3, hair: 'short02', top: 'tee', legs: 'shorts', shoes: 0xe0ddd6 },
   long: { shape: 'woman', face: 'D', skin: 3, hair: 'long01', top: 'shirt', legs: 'long', bag: 0x5a3a28 },
 } satisfies Record<string, Look>
-export type PersonKind = keyof typeof LOOKS | 'player'
+/** More of them, whom only computers show: their faces and clothes are in `fine/people-more.json`. */
+const MORE = {
+  suit: { shape: 'man', face: 'F', skin: 0, hair: 'fade', top: 'suit', legs: 'slacks', shoes: 0x14120f },
+  office: { shape: 'woman', face: 'E', skin: 1, hair: 'bob01', top: 'blouse', legs: 'skirt', bag: 0x2a2420 },
+  locs: { shape: 'man', face: 'A', skin: 1, hair: 'locs', top: 'shirt', legs: 'long', bag: 0x4a4f3a },
+  uncle: { shape: 'man', face: 'E', skin: 2, hair: 'short04', grey: true, top: 'sweater', legs: 'slacks', felt: 0x4b4038, shoes: 0x3a2417 },
+  natural: { shape: 'woman', face: 'A', skin: 0, hair: 'coils', top: 'tee', legs: 'skirt', shoes: 0xe0ddd6 },
+  pony: { shape: 'woman', face: 'B', skin: 2, hair: 'ponytail01', top: 'tee', legs: 'long', bag: 0x7a3b2c, shoes: 0xe8e6e0 },
+  rows: { shape: 'man', face: 'F', skin: 1, hair: 'cornrows', top: 'sweater', legs: 'shorts', shoes: 0xe0ddd6 },
+} satisfies Record<string, Look>
+export type PersonKind = keyof typeof LOOKS | keyof typeof MORE | 'player'
 /** Everyone who can be met in the street. */
 export const WALKERS = Object.keys(LOOKS) as (keyof typeof LOOKS)[]
+/** Everyone else who can be met there on a computer. */
+export const EXTRAS = Object.keys(MORE) as (keyof typeof MORE)[]
+/** Who walks like a man, for how tall they are. */
+export const isMan = (kind: PersonKind) => kind === 'player' || { ...LOOKS, ...MORE }[kind].shape === 'man'
 
-/** What the player looks like: a face and hair to go with each skin tone. */
-const MINE: Record<Shape, { face: Face; hair: string }[]> = {
-  man: [{ face: 'A', hair: 'fade' }, { face: 'A', hair: 'locs' }, { face: 'B', hair: 'coils' }, { face: 'D', hair: 'short02' }],
-  woman: [{ face: 'A', hair: 'cornrows' }, { face: 'A', hair: 'braids' }, { face: 'B', hair: 'afro' }, { face: 'D', hair: 'long01' }],
-}
+/** The player's face, by skin tone. */
+const MINE: Face[] = ['A', 'A', 'B', 'D']
 
 function skirt(m: Mesher, colour: Rgb, layer: number) {
   const rows: [number, number, number, number][] = [[0.47, 0.015, 0.2, 0.225], [0.48, 0.015, 0.199, 0.224], [0.66, 0.0, 0.175, 0.21], [0.82, -0.01, 0.152, 0.196], [0.94, 0.0, 0.122, 0.166], [1.0, 0.008, 0.1, 0.14]], round = 54
@@ -325,28 +261,32 @@ const CLOTH: Partial<Record<Cut['style'], number>> = { tee: LAYER.cotton, jersey
 const HAIR: Record<string, number> = { fade: LAYER.coils, coils: LAYER.coils, afro: LAYER.coils, braids: LAYER.braid, locs: LAYER.braid, cornrows: LAYER.braid, under: LAYER.braid }
 
 /** A walker facing +x, about 1.76 m tall. `far` gives the light copy for people a street away. */
-export function personGeometry(kind: PersonKind, bag = true, wear?: Dressed, far = false) {
-  const m = new Mesher(), look: Look = kind === 'player' ? { shape: 'man', face: 'A', skin: 1, hair: 'coils', top: 'tee', legs: 'long' } : LOOKS[kind]
-  const shape = wear?.shape ?? look.shape, own = wear && MINE[shape][wear.skin], face = own?.face ?? look.face
+export function personGeometry(kind: PersonKind, bag = true, wear?: Dressed, far = false, sitting = false) {
+  const m = new Mesher(), look: Look = kind === 'player' ? { shape: 'man', face: 'A', skin: 1, hair: 'coils', top: 'tee', legs: 'long' } : { ...LOOKS, ...MORE }[kind]
+  const shape = wear?.shape ?? look.shape, face = wear ? MINE[wear.skin] : look.face
   const skin = hex(TONES[wear?.skin ?? look.skin]), top = wear?.top.style ?? look.top, legs = wear?.legs.style ?? look.legs, shirt: Rgb = wear ? hex(wear.top.colour) : WHITE, trousers = wear ? hex(wear.legs.colour) : BLACK
   const hat = wear ? wear.hat : look.hat, covered = hat && hat.style !== 'none', { skin: SKIN } = LAYER
   // What the player bought is always the same cloth. Everyone else brings their own.
-  const cloth = (style: Cut['style'], any: number) => (wear ? CLOTH[style] ?? LAYER.cotton : any)
-  const denim = !wear || wear.legs.colour === 0xa58a61 ? LAYER.canvas : LAYER.denim, below = wear ? denim : LAYER.anyTrousers
-  let hair = own?.hair ?? look.hair
+  const cloth = (style: Cut['style'], any: number, cut?: Cut) => (wear ? (cut?.plain ? LAYER.cotton : CLOTH[style] ?? LAYER.cotton) : any)
+  const denim = !wear || wear.legs.plain || wear.legs.colour === 0xa58a61 ? LAYER.canvas : LAYER.denim, below = wear ? denim : LAYER.anyTrousers
+  let hair = wear?.hair ?? look.hair
   // Big hair is cut close or tied down under a hat.
-  if (covered) hair = hat.style === 'doek' ? 'none' : shape === 'man' ? 'fade' : 'under'
-  const worn: Worn[] = [], put = (piece: string, colour: Rgb, layer?: number) => { worn.push({ piece: `${shape}.${piece}`, colour, layer }) }
-  put(`head${face}`, skin, SKIN); put(`neck${face}`, skin, SKIN); put(`eyes${face}`, hex(0xe9e4dc), LAYER.eye); put('hands', skin, SKIN)
-  if (hair !== 'none') put(hair, look.grey && !wear ? hex(0x6d6964) : hex(HAIR[hair] ? 0x231c18 : 0x1f1712), HAIR[hair] ?? LAYER.hair)
+  if (covered && hair !== 'none' && hair !== 'fade') hair = hat.style === 'doek' ? 'none' : shape === 'man' ? 'fade' : 'under'
+  const worn: Worn[] = [], put = (piece: string, colour: Rgb, layer?: number, more?: Partial<Worn>) => { worn.push({ piece: `${shape}.${piece}`, colour, layer, ...more }) }
+  put(`head${face}`, skin, SKIN); put(`neck${face}`, skin, SKIN, { slim: top === 'suit' ? 0.07 : 0 }); put(`eyes${face}`, hex(0xe9e4dc), LAYER.eye); put('hands', skin, SKIN)
+  if (hair !== 'none') put(hair, look.grey && !wear ? hex(0x6d6964) : hex(HAIR[hair] ? 0x231c18 : 0x1f1712), HAIR[hair] ?? LAYER.hair, { flat: !!look.felt && !wear })
   if (hair === 'under') put('fade', hex(0x231c18), LAYER.coils)
   if (covered) put(hat.style, hex(hat.colour), hat.style === 'doek' ? cloth('doek', LAYER.anyDoek) : CLOTH[hat.style])
-  if (top === 'jacket') { put('jacket', shirt, cloth('jacket', LAYER.anyJacket)); put('vest', hex(wear?.top.print?.[0] ?? 0xe9e4d8), wear ? LAYER.cotton : LAYER.anyVest) }
+  if (look.felt && !wear) put('fedora', hex(look.felt), LAYER.fleece)
+  if (top === 'suit') { put('suit', WHITE, LAYER.canvas); put('collar', hex(0xe4e2dc)) }
+  else if (top === 'blouse') put('blouse', shirt, LAYER.anyShirt)
+  else if (top === 'jacket') { put('jacket', shirt, cloth('jacket', LAYER.anyJacket)); put('vest', hex(wear?.top.print?.[0] ?? 0xe9e4d8), wear ? LAYER.cotton : LAYER.anyVest) }
   else if (top === 'hoodie' || top === 'sweater') put('sweater', shirt, wear ? LAYER.fleece : LAYER.anyKnit)
-  else if (top === 'shirt') put('shirt', shirt, cloth('shirt', LAYER.anyShirt))
-  else { put('tee', shirt, cloth(top, LAYER.anyTee)); put('arms', skin, SKIN) }
+  else if (top === 'shirt') put('shirt', shirt, cloth('shirt', LAYER.anyShirt, wear?.top))
+  else { put('tee', shirt, cloth(top, LAYER.anyTee)); put('arms', skin, SKIN); worn[worn.length - 1].tuck = sitting }
   if (legs === 'long') { put('jeans', trousers, below); put('ankles', hex(0x8d8a84), LAYER.cotton) }
-  else { put('legs', skin, SKIN); if (legs === 'shorts') put('shorts', trousers, wear ? LAYER.canvas : LAYER.anyTrousers); else skirt(m, trousers, cloth('skirt', LAYER.anySkirt)) }
+  else if (legs === 'slacks') { put('slacks', WHITE, LAYER.canvas, { slim: 0.022 }); put('ankles', hex(0x2a2a2e), LAYER.cotton) }
+  else { put('legs', skin, SKIN); if (legs === 'shorts') put('shorts', trousers, wear ? LAYER.canvas : LAYER.anyTrousers); else skirt(m, trousers, cloth('skirt', LAYER.anySkirt, wear?.legs)) }
   put('shoes', hex(wear?.shoes.colour ?? look.shoes ?? 0x2e2925))
   const still: [number, number] = [0, 0]
   if (top === 'hoodie') tube(m, [[-0.1, 1.4, 0, 0.02, 0.05], [-0.115, 1.44, 0, 0.05, 0.1], [-0.095, 1.5, 0, 0.066, 0.115], [-0.07, 1.55, 0, 0.05, 0.095], [-0.06, 1.57, 0, 0.02, 0.05]], shirt, LAYER.fleece, 18, still)
@@ -356,5 +296,7 @@ export function personGeometry(kind: PersonKind, bag = true, wear?: Dressed, far
     // A pocket on the back of it.
     tube(m, [[-0.27, 1.06, 0, 0.01, 0.05], [-0.275, 1.09, 0, 0.035, 0.1], [-0.28, 1.2, 0, 0.035, 0.1], [-0.27, 1.24, 0, 0.01, 0.06]], shade(sack, 0.8), LAYER.canvas, 14, still)
   }
-  return dress(worn, m.build(), far)
+  const g = dress(worn, m.build(), far)
+  if (shape === 'man') extra()?.person.manly(g, !!look.grey && !wear)
+  return g
 }

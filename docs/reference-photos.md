@@ -278,3 +278,17 @@ These stretches are still dressed by the rules for the street. Real fronts cover
 Openly licensed photos that may help but have not been seen yet, because Wikimedia refused to send them on 24 December 2026: Long Street flea market Cape town; Cape Town in July 2018 - 208 and 209; 1895 bldg Long St CT jeh; DSC00275 (16279026055); South Africa 2011 IMG 4066, IMG 4069 and P1000993; Purple Turtle 1; Mr Pickwicks; T Gibson Building, 34 Long Street.
 
 Other sources: Panoramax has no pictures here. Mapillary needs an access token, so it is unchecked.
+
+## Minibus taxis
+
+Used for the shape, fittings and markings of the taxis in `src/city/minibus.ts` and `src/city/livery.ts`. Toyota's names and badges, real owners, telephone numbers and plates are left out.
+
+| Photo | Licence | Used for |
+|---|---|---|
+| [SouthAfricanMinibus.jpg](https://commons.wikimedia.org/wiki/File:SouthAfricanMinibus.jpg) | CC BY-SA 4.0 | A taxi photographed in Sea Point: windows, tape, flag ribbon, lamps, bumper, wheels and lettering |
+| [2016 Toyota HiAce (KDH223R) Commuter](https://commons.wikimedia.org/wiki/File:2016_Toyota_HiAce_(KDH223R)_Commuter_Super_LWB_van,_Black_%26_White_13_MAXI_(2018-11-22)_01.jpg) | See its page | The front of the same van |
+| [Minibus Taxis in Khayelitsha, South Africa.JPG](https://commons.wikimedia.org/wiki/File:Minibus_Taxis_in_Khayelitsha,_South_Africa.JPG) | See its page | Stickers on the bonnet, and plates |
+| [Hot midday break for Thohoyandou's taxis.jpg](https://commons.wikimedia.org/wiki/File:Hot_midday_break_for_Thohoyandou%27s_taxis.jpg) | See its page | Owners' names and slogans on the back |
+| [Taxi in Transit, Urban Mobility Ritual.jpg](https://commons.wikimedia.org/wiki/File:Taxi_in_Transit,_Urban_Mobility_Ritual.jpg) | CC BY-SA 4.0 | The emergency exit lettering |
+
+The size comes from Toyota's leaflet. The flag ribbon and the number on the roof follow the draft national rules for minibus taxis of 2014. No photo showed a roof, so where the number sits is a guess, and so is the wording of the names, slogans and route cards.

@@ -7,7 +7,8 @@ import type { InstancedMesh, Material } from 'three'
 import { seeded } from '../city/buildings'
 import type { City } from '../city/data'
 import { strideTurn } from '../city/gait'
-import { DOORWAY, TAXI_FLOOR, TAXI_SEATS, WALKERS, personGeometry } from '../city/loft'
+import { DOORWAY, TAXI_FLOOR, TAXI_SEATS } from '../city/cab'
+import { WALKERS, personGeometry } from '../city/loft'
 import { Patches, place } from '../city/moving'
 import { Figure, manned, waits } from '../city/poses'
 import { DROP, seatedGeometry } from '../city/seated'
@@ -15,10 +16,11 @@ import { PAVEMENT, ROAD } from '../city/streets'
 import type { Pt } from '../shared/geometry'
 import { boundsOf } from '../player/bounds'
 import { player, useGame, view } from '../store'
-import { seated as countSeated } from './gaatjie'
+import { beside, seated as countSeated } from './gaatjie'
 import { stopAt } from './places'
 import type { Places } from './places'
-import { boarded, crowd, useLife } from './store'
+import { useFriends } from '../friends/shared'
+import { boarded, crowd, tripOf, useLife } from './store'
 import { cab } from './Kombi'
 import { hull } from './taxis'
 
@@ -72,7 +74,7 @@ function Riders({ city, places, material }: { city: City; places: Places; materi
       figure: new Figure(i * 3, waits(i)), state: 'none', x: 0, z: 0, dx: 1, dz: 0, up: 0, path: [], hold: 0, pace: 1.35 + r() * 0.35, speed: 0, swing: 0, phase: r() * 6, size: (i % 2 ? 0.92 : 0.98) + r() * 0.08, group: 0, people: 0, out: () => 9,
     }))
     const frames = places.loop.stops.map((_, i) => stopFrame(city, places, i))
-    return { shapes, riders, frames, m: new Matrix4(), next: 0, groups: 0, patience: 0 }
+    return { shapes, riders, frames, m: new Matrix4(), next: 0, groups: 0, patience: 0, stop: stopAt(0) }
   }, [city, places])
   useEffect(() => () => kit.shapes.forEach((s) => s.geometry.dispose()), [kit])
 
@@ -83,7 +85,8 @@ function Riders({ city, places, material }: { city: City; places: Places; materi
       for (let n = 0; n < riders.length; n++) { const w = riders[(kit.next = (kit.next + 1) % riders.length)]; if (w.state === 'none') return w }
       return riders[(kit.next = (kit.next + 1) % riders.length)]
     }
-    const here = () => { const { life } = useLife.getState(); return frames[stopAt(life?.trip?.stop ?? 0)] }
+    /** Where the last groups were put. */
+    const here = () => frames[kit.stop]
     /** Metres out from the taxi's lane, so people know when they are on the road, the pavement or the step. */
     const outOf = (f: StopFrame) => { const [x0, z0] = f.at(0, 0); return (x: number, z: number) => (x - x0) * f.way[1] - (z - z0) * f.way[0] }
     const walkOff = (w: Rider, f: StopFrame, i: number) => {
@@ -94,7 +97,8 @@ function Riders({ city, places, material }: { city: City; places: Places; materi
     crowd.stand = (stop, groups) => {
       const f = frames[stop]
       // Anyone still standing at an earlier stop is long out of sight or walks on.
-      riders.forEach((w, i) => { if (w.state === 'stand') { if (Math.hypot(w.x - player.x, w.z - player.z) > 60) w.state = 'none'; else walkOff(w, frames[stopAt((useLife.getState().life?.trip?.stop ?? 0))], i) } })
+      riders.forEach((w, i) => { if (w.state === 'stand') { if (Math.hypot(w.x - player.x, w.z - player.z) > 60) w.state = 'none'; else walkOff(w, here(), i) } else if (w.state === 'in') w.state = 'none' })
+      kit.stop = stop
       groups.forEach((people, g) => {
         const id = ++kit.groups, base = [-2.1, -3.6, 1.7, -5.1, -6.6][g] ?? -8
         for (let i = 0; i < people; i++) {
@@ -140,7 +144,7 @@ function Riders({ city, places, material }: { city: City; places: Places; materi
 
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.05), { riders, shapes, m } = kit
-    const { life, boarding } = useLife.getState(), playing = !!life
+    const { life, boarding } = useLife.getState(), playing = !!life || useFriends.getState().phase !== 'off'
     let coming = false, busy = false
     const last = KINDS.map(() => 0)
     riders.forEach((w, i) => {
@@ -204,7 +208,7 @@ function Seated({ material }: { material: Material }) {
   useEffect(() => () => kit.shapes.forEach((g) => g.geometry.dispose()), [kit])
   useEffect(() => refs.current.forEach((mesh, i) => { mesh?.setColorAt(0, new Color(SHIRTS[(i * 3 + 1) % 8])) }), [])
   useFrame(() => {
-    const { life, riding } = useLife.getState(), n = life?.trip && riding >= 0 && hull.mesh && !cab.on ? countSeated(life.trip) : 0
+    const { riding } = useLife.getState(), trip = tripOf(), n = trip && riding >= 0 && hull.mesh && !cab.on ? countSeated(trip) : 0
     refs.current.forEach((mesh, i) => {
       if (!mesh) return
       // The first few people fill the seats nearest the door.
@@ -222,7 +226,7 @@ function Seated({ material }: { material: Material }) {
 
 /** Stands the camera on the pavement ahead of the taxi, looking back at the door, whenever the round is at a stop. */
 function Shot({ city, places }: { city: City; places: Places }) {
-  const stop = useLife((s) => (s.panel === 'taxi' && s.life?.trip && !s.life.trip.moving ? stopAt(s.life.trip.stop) : -1))
+  const stop = useLife((s) => { const trip = s.panel === 'taxi' && tripOf(s); return trip && !trip.moving ? stopAt(trip.stop) : -1 })
   const { gl, size } = useThree(), tall = size.height > size.width
   useEffect(() => {
     if (stop < 0) return
@@ -236,7 +240,8 @@ function Shot({ city, places }: { city: City; places: Places }) {
   useFrame(() => {
     if (stop < 0) return
     // Beside the front edge of the door, turned towards the people waiting.
-    const f = stopFrame(city, places, stop), [x, z] = f.at(DOORWAY.front + 0.5, 1.5), [tx, tz] = f.at(-2.6, f.kerb + 0.6)
+    const { rounds, slot } = useFriends.getState(), mine = rounds.flatMap((r) => r.crew.map((c, n) => (c.slot === slot ? n : -1))).find((n) => n >= 0) ?? 0
+    const f = stopFrame(city, places, stop), [x, z] = f.at(...beside(mine)), [tx, tz] = f.at(-2.6, f.kerb + 0.6)
     Object.assign(player, { x, z, facing: Math.atan2(tx - x, -(tz - z)) })
   }, -1.7)
   return null
@@ -244,7 +249,7 @@ function Shot({ city, places }: { city: City; places: Places }) {
 
 /** What the gaatjie is shouting. */
 function Shout({ city }: { city: City }) {
-  const shout = useLife((s) => s.shout), here = useLife((s) => !!s.life?.trip && !s.life.trip.moving)
+  const shout = useLife((s) => s.shout), here = useLife((s) => tripOf(s)?.moving === false)
   if (!shout || !here) return null
   return (
     <Html key={shout.id} position={[player.x, city.ground.heightAt(player.x, player.z) + 2.2, player.z]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>

@@ -9,7 +9,7 @@ import { CREASES, PHOTO, VERTEX } from '../city/Post'
 import { lens } from '../store'
 import { AIR, DOWN, FINISH, PUPIL, TURNS, UP } from './air'
 import { FINE, blank } from './state'
-import { tier } from './tier'
+import { tier } from '../pace'
 
 const LEVELS = 6
 

@@ -2,16 +2,19 @@
 import { RECORDINGS, seamless } from './recordings'
 import { RATE, SOUNDS } from './synth'
 import type { SoundName } from './synth'
+import { VOICES, isVoice } from './voices'
+import type { VoiceName } from './voices'
 
 const KEY = 'long-street-sound'
 const remembered = () => { try { return localStorage.getItem(KEY) !== 'off' } catch { return true } }
 
+type Name = SoundName | VoiceName
 type Desk = { ctx: AudioContext; master: GainNode; /** Everything outdoors goes through here, so walls can muffle it. */ street: BiquadFilterNode; outside: GainNode }
 let desk: Desk | null = null
 let on = remembered()
-const made = new Map<SoundName, Float32Array<ArrayBuffer>>(), loaded = new Map<SoundName, AudioBuffer[]>()
-/** Recordings on their way, and those that never came, which fall back to the sound made in code. */
-const asked = new Set<SoundName>(), missing = new Set<SoundName>()
+const made = new Map<SoundName, Float32Array<ArrayBuffer>>(), loaded = new Map<Name, AudioBuffer[]>()
+/** Recordings on their way, and those that never came, which fall back to the sound made in code. A voice has nothing to fall back to. */
+const asked = new Set<Name>(), missing = new Set<Name>()
 const recorded = (name: SoundName) => (missing.has(name) ? undefined : RECORDINGS[name])
 /** Kept at this rate rather than the phone's own, which would take half as much memory again. */
 const KEPT = 32000
@@ -51,13 +54,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) void 
 export const running = () => (on && desk?.ctx.state === 'running' ? desk : null)
 
 /** Downloads every take of a recording. Nobody who has turned the sound off pays for it. */
-async function fetchRecording(name: SoundName) {
+async function fetchRecording(name: Name) {
   if (!on || asked.has(name) || !('OfflineAudioContext' in window)) return
   asked.add(name)
-  const { takes, loop } = RECORDINGS[name]!
+  const { takes, loop } = isVoice(name) ? { takes: [{ file: name }], loop: 0 } : RECORDINGS[name]!, folder = isVoice(name) ? 'voices' : 'sound'
   try {
     loaded.set(name, await Promise.all(takes.map(async ({ file }) => {
-      const res = await fetch(`./sound/${file}.mp3`)
+      const res = await fetch(`./${folder}/${file}.mp3`)
       if (!res.ok) throw new Error(`${file}: ${res.status}`)
       const ctx = new OfflineAudioContext(1, 1, KEPT), whole = await ctx.decodeAudioData(await res.arrayBuffer())
       if (!loop) return whole
@@ -78,21 +81,26 @@ async function fetchRecording(name: SoundName) {
  */
 export function prepare() {
   const next = (Object.keys(SOUNDS) as SoundName[]).find((n) => { const r = recorded(n); return r ? on && !r.loop && !asked.has(n) : !made.has(n) })
-  if (!next) return false
+  if (!next) {
+    const line = on && (Object.keys(VOICES) as VoiceName[]).find((n) => !asked.has(n))
+    if (line) void fetchRecording(line)
+    return !!line
+  }
   if (recorded(next)) void fetchRecording(next); else made.set(next, SOUNDS[next]())
   return true
 }
 /** Whether it can be played now. Asking for a recording that isn't here yet sends for it. */
-export function isReady(name: SoundName) {
+export function isReady(name: Name) {
   if (loaded.has(name)) return true
+  if (isVoice(name)) { void fetchRecording(name); return false }
   if (recorded(name)) { void fetchRecording(name); return false }
   if (missing.has(name) && !made.has(name)) made.set(name, SOUNDS[name]())
   return made.has(name)
 }
-function buffer(ctx: AudioContext, name: SoundName) {
+function buffer(ctx: AudioContext, name: Name) {
   let all = loaded.get(name)
   if (!all) {
-    const w = made.get(name)!, b = ctx.createBuffer(1, w.length, RATE)
+    const w = made.get(name as SoundName)!, b = ctx.createBuffer(1, w.length, RATE)
     b.copyToChannel(w, 0)
     loaded.set(name, all = [b])
   }
@@ -103,7 +111,7 @@ export type At = { x: number; y: number; z: number }
 type Play = { gain?: number; rate?: number; at?: At; /** Metres at which it is at full loudness. */ near?: number; /** Falls off faster above 1. */ fade?: number; indoors?: boolean; muffle?: number; loop?: boolean }
 export type Voice = { gain: (v: number, over?: number) => void; rate: (v: number) => void; move: (at: At) => void; stop: () => void }
 
-export function play(name: SoundName, { gain = 1, rate = 1, at, near = 6, fade = 1.4, indoors = false, muffle = 0, loop = false }: Play = {}): Voice | null {
+export function play(name: Name, { gain = 1, rate = 1, at, near = 6, fade = 1.4, indoors = false, muffle = 0, loop = false }: Play = {}): Voice | null {
   const d = running()
   if (!d || !isReady(name)) return null
   const { ctx } = d, source = ctx.createBufferSource(), volume = ctx.createGain()

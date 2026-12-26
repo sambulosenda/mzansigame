@@ -3,19 +3,16 @@
  * Run with `npm run city:sound`. Needs ffmpeg. Each cut is made as loud as the sound made in code that it replaces, so
  * the mix in `Sound.tsx` holds for both.
  */
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { RECORDINGS, SPARE } from '../src/sound/recordings'
 import type { Recording, Take } from '../src/sound/recordings'
 import { RATE, SOUNDS } from '../src/sound/synth'
 import type { SoundName } from '../src/sound/synth'
+import { HZ, ffmpeg, loudness } from './loudness'
 
-const RAW = 'data/raw/sound', OUT = 'public/sound', HZ = 32000
-/** Ears hear little below 60 Hz and most around 3 kHz, so loudness is measured through this. */
-const EAR = 'highpass=f=60,highshelf=f=1700:g=4'
+const RAW = 'data/raw/sound', OUT = 'public/sound'
 const wait = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000))
-const ffmpeg = (args: string[], input?: Buffer) => execFileSync('ffmpeg', ['-v', 'error', '-nostdin', ...args], { input, maxBuffer: 1 << 29 })
 
 /** The mp3 copy that Commons plays to listeners. It asks tools to leave the original files alone. */
 function copy(file: string) {
@@ -33,15 +30,6 @@ async function original(take: Take) {
     await wait(res.ok ? 15 : Math.max(5, Number(res.headers.get('retry-after')) || 0) + tries * 2)
   }
   return path
-}
-
-/** Loudness as ears take it in: the average of the 0.4 second blocks that aren't near silence. */
-function loudness(args: string[], input?: Buffer) {
-  const raw = ffmpeg([...args, '-af', EAR, '-ac', '1', '-ar', String(HZ), '-f', 'f32le', '-'], input)
-  const w = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + (raw.length & ~3))), size = Math.min(w.length, Math.round(HZ * 0.4)), blocks: number[] = []
-  for (let i = 0; i + size <= w.length; i += size >> 1) { let sum = 0; for (let k = i; k < i + size; k++) sum += w[k] * w[k]; blocks.push(sum / size) }
-  const loud = blocks.filter((b) => b > Math.max(...blocks) / 100)
-  return Math.sqrt(loud.reduce((a, b) => a + b, 0) / loud.length)
 }
 
 function cut(name: SoundName, { loop, wide }: Recording, take: Take, from: string) {

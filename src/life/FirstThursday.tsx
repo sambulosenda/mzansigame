@@ -16,7 +16,8 @@ import { WALKERS, personGeometry } from '../city/loft'
 import { Mesher, hex, shade } from '../city/mesher'
 import type { Rgb, V3 } from '../city/mesher'
 import { Patches, place } from '../city/moving'
-import { Figure, manned, talks, waits } from '../city/poses'
+import { Figure, bodies, talks, waits } from '../city/poses'
+import { shading } from '../city/sight'
 import { PAVEMENT } from '../city/streets'
 import { LAYER } from '../city/surfaces'
 import type { Pt } from '../shared/geometry'
@@ -29,11 +30,11 @@ import { GALLERIES, gathering } from './nights'
 import type { Places } from './places'
 import { useLife } from './store'
 
-const full = () => { const { life } = useLife.getState(); return life ? gathering(life.week, life.day, life.time) : 0 }
+const full = () => { const { life } = useLife.getState(); return life ? gathering(life) : 0 }
 
 export function FirstThursday({ city, places, solid, crowd, phone }: { city: City; places: Places; solid: Material; crowd: Material; phone: boolean }) {
   // Nothing here exists, or costs anything, on any other evening.
-  const on = useLife((s) => !!s.life && gathering(s.life.week, s.life.day, s.life.time) > 0)
+  const on = useLife((s) => !!s.life && gathering(s.life) > 0)
   return on && (
     <>
       <Show city={city} places={places} solid={solid} phone={phone} />
@@ -246,10 +247,10 @@ function Group({ kind, city, material, all, beyond }: { kind: number; city: City
   const lane = useMemo(() => { const { fits, version } = boundsOf(city); return createLane(createPath([mallAt(0, 0), mallAt(70, 0)]), 0, fits, () => version() * 2 + (full() > 0 ? 1 : 0)) }, [city])
   const { people, levels, m, gaze } = useMemo(() => {
     const people = all.map((g, i) => ({ ...g, i, figure: new Figure(i, DOES[g.role]?.(i) ?? waits(i)), here: null as boolean | null, phase: i * 1.7, pushS: 0, pushT: 0, wish: g.t, weaver: { off: g.t, aim: g.t, cell: -1 }, size: 0.93 + ((i * 5) % 7) * 0.012 })).filter((g) => g.i % WALKERS.length === kind)
-    const levels = [false, true].map((far) => manned(personGeometry(WALKERS[kind], false, undefined, far), people.length))
+    const levels = bodies((far) => personGeometry(WALKERS[kind], false, undefined, far), people.length)
     return { people, levels, m: new Matrix4(), gaze: { x: 0, y: 0, z: 0 } as Vector3 }
   }, [all, kind])
-  useEffect(() => () => levels.forEach((l) => l.geometry.dispose()), [levels])
+  useEffect(() => () => levels.forEach((l) => { l.geometry.dispose(); l.lean.dispose() }), [levels])
   useFrame(({ camera, clock }, raw) => {
     const meshes = [whole.current, plain.current], used = [0, 0], dt = Math.min(raw, 0.05), now = clock.elapsedTime, much = full()
     if (!meshes[0] || !meshes[1]) return
@@ -286,6 +287,7 @@ function Group({ kind, city, material, all, beyond }: { kind: number; city: City
     }
     meshes.forEach((mesh, k) => {
       mesh!.count = used[k]
+      shading.set(mesh!, { shape: levels[k].lean })
       mesh!.instanceMatrix.needsUpdate = true
       if (mesh!.instanceColor) mesh!.instanceColor.needsUpdate = true
     })

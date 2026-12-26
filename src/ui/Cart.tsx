@@ -3,28 +3,29 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { BASES, BASE_PAY, CUSTOMERS, DRINKS, FINE, PERFECT, TOPS, barOver, barPay, recipe } from '../life/coffee'
 import type { Bar, Base, Top } from '../life/coffee'
-import { rand } from '../life/rules'
+import { raise, rand } from '../life/rules'
 import { brew, finishBar, handCup, useLife } from '../life/store'
-import { useGame } from '../store'
+import { browsing, } from '../store'
 import { BUTTON } from './LifeHud'
 import { Sheet } from './Sheet'
 
 const PICK = 'min-h-11 flex-1 rounded-xl px-1 py-1.5 text-sm leading-tight font-bold sm:text-base'
 
 export function Cart() {
-  const bar = useLife((s) => s.life!.bar!), first = useLife((s) => s.life!.week === 1 && !s.life!.ledger.some((e) => e.kind === 'wage'))
-  if (barOver(bar)) return <Paid pay={barPay(bar)} from={bar.tips.length} done={finishBar} button="Take your pay" />
+  const bar = useLife((s) => s.life!.bar!), first = useLife((s) => s.life!.week === 1 && !s.life!.ledger.some((e) => e.kind === 'wage')), more = useLife((s) => raise(s.life!, 'cart', barPay(bar)))
+  if (barOver(bar)) return <Paid pay={barPay(bar) + more} raise={more} from={bar.tips.length} done={finishBar} button="Take your pay" />
   return <Making bar={bar} first={first} hand={handCup} />
 }
 
 /** What the shift came to. `from` is how many customers tipped, where that is known. */
-export function Paid({ pay, from, done, button, children }: { pay: number; from?: number; done: () => void; button: string; children?: ReactNode }) {
+export function Paid({ pay, from, done, button, children, raise = 0 }: { pay: number; /** What a promotion adds, already in `pay`. */ raise?: number; from?: number; done: () => void; button: string; children?: ReactNode }) {
   const reply = useLife((s) => s.reply)
   return (
     <Sheet title="Shift done">
       <dl className="mt-3 grid grid-cols-[1fr_auto] gap-y-1.5 text-lg">
         <dt>Pay for the shift</dt><dd className="text-right tabular-nums">{rand(BASE_PAY)}</dd>
-        <dt>Tips{from !== undefined && ` from ${from} ${from === 1 ? 'customer' : 'customers'}`}</dt><dd className="text-right tabular-nums">{rand(pay - BASE_PAY)}</dd>
+        <dt>Tips{from !== undefined && ` from ${from} ${from === 1 ? 'customer' : 'customers'}`}</dt><dd className="text-right tabular-nums">{rand(pay - BASE_PAY - raise)}</dd>
+        {raise > 0 && <><dt>Extra for your promotion</dt><dd className="text-right tabular-nums">{rand(raise)}</dd></>}
         <dt className="font-extrabold">You earned</dt><dd className="text-right font-extrabold tabular-nums">{rand(pay)}</dd>
       </dl>
       {reply && <p className="mt-3 text-slate-600">Last customer: {reply}</p>}
@@ -80,7 +81,7 @@ function Dial({ target, seconds, hand }: { target: number; seconds: number; hand
     let frame = 0, was = performance.now()
     const move = (now: number) => {
       // By what has been shown on screen, so a slow phone is never unfair.
-      if (!useGame.getState().menu && !held.current) at.current = Math.min(100, at.current + (Math.min(100, Math.max(0, now - was)) / 10 / seconds))
+      if (!browsing() && !held.current) at.current = Math.min(100, at.current + (Math.min(100, Math.max(0, now - was)) / 10 / seconds))
       was = now
       if (needle.current) needle.current.style.left = `${at.current}%`
       if (given.current) return

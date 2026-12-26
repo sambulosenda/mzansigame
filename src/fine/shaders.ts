@@ -1,8 +1,12 @@
 /** What the high-quality look adds to the street's one material. All of it is behind `FINE`, which is on while the extra lights are. */
 import { ShaderChunk } from 'three'
+import { LIT_ROOMS } from '../city/daylight'
 import { LAYER } from '../city/surfaces'
 import type { FineParts } from '../city/finish'
 import { COLS, ROWS } from './bounce'
+import { CABIN, CABIN_VERTEX } from './cabin'
+import { DIFFER, PERSON_HEAD, PERSON_NORMAL, PERSON_SUN, PERSON_SURFACE, PERSON_VERTEX, manly } from './people'
+import { ROOMS } from './rooms'
 import { FINE } from './state'
 import { NX, NY, NZ } from './voxels'
 
@@ -67,6 +71,8 @@ const HEAD = /* glsl */ `
     float puddle = 0.0, shut = 1.0;
     ${BOUNCE}
     ${SCREEN}
+    ${ROOMS}
+    ${CABIN}
     /** Bends a reflection to where the houses opposite really stand, instead of treating them as endlessly far away. */
     vec3 boxed(vec3 way, vec3 place) {
       vec3 side = vec3(-boxWay.z, 0.0, boxWay.x), from = place - boxAt;
@@ -77,7 +83,6 @@ const HEAD = /* glsl */ `
       if (way.y < 0.0) far = min(far, max(0.2, (from.y + 2.45) / -way.y));
       return from + way * far;
     }
-    float ridges(vec2 p) { return 1.0 - abs(noise(p) * 2.0 - 1.0); }
   #endif`
 
 const walls = [LAYER.stucco, LAYER.plaster, LAYER.concrete, LAYER.brick, LAYER.sandstone].map((l) => `id == ${l}`).join(' || ')
@@ -95,7 +100,13 @@ const SURFACE = /* glsl */ `
       surfaceNormal = normalize(surfaceNormal);
     }
   }
-  if (${walls}) {
+  // Rooms you can walk into are kept clean and painted.
+  bool indoors = false;
+  if (${walls}) for (int i = 0; i < ${LIT_ROOMS}; i++) {
+    vec2 c = vPlace.xz - roomAt[i].xy, w = vec2(dot(c, roomAt[i].zw), dot(c, vec2(roomAt[i].w, -roomAt[i].z)));
+    if (roomSize[i].w > 0.0 && abs(vPlace.y - roomSize[i].z - 2.1) < 2.3 && all(greaterThan(w, vec2(-0.05, 0.05))) && all(lessThan(w, roomSize[i].xy + 0.05))) indoors = true;
+  }
+  if (!indoors && (${walls})) {
     // Splashes and grime along the foot of a wall, and paint that has let go in patches.
     float ragged = noise(vMetres * vec2(1.7, 2.3) + vPlace.xz * 0.3), low = 1.0 - smoothstep(0.0, 0.35 + 0.75 * ragged, vOver);
     diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.45, 0.39), low * 0.75);
@@ -104,14 +115,11 @@ const SURFACE = /* glsl */ `
       float worn = smoothstep(0.79, 0.8, patch_ + 0.13 * low), lip = smoothstep(0.775, 0.79, patch_ + 0.13 * low) - worn;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.38, 0.33) * (0.75 + 0.5 * noise(vMetres * 22.0)), worn * 0.8);
       diffuseColor.rgb *= 1.0 - 0.3 * lip;
-      // Hairline cracks.
-      float crack = smoothstep(0.985, 1.0, ridges(vMetres * vec2(0.8, 0.55) + noise(vMetres * 2.7) * 0.55 + 3.0)) * smoothstep(0.45, 0.7, noise(vMetres * 0.35 + 11.0));
-      diffuseColor.rgb *= 1.0 - 0.3 * crack;
     }
   }
   if (id == ${LAYER.asphalt} && vOver < 0.5) {
     vec2 p = vPlace.xz;
-    // Squares cut out for pipes and filled again, tar poured into cracks, oil under parked cars, and chewing gum.
+    // Squares cut out for pipes and filled again, oil under parked cars, and chewing gum.
     vec2 turned = vec2(p.x * 0.69 - p.y * 0.724, p.x * 0.724 + p.y * 0.69), block_ = floor(turned / vec2(7.0, 5.0)), in_ = turned - block_ * vec2(7.0, 5.0);
     float pick_ = hash(block_ + 3.0);
     if (pick_ > 0.8) {
@@ -121,9 +129,6 @@ const SURFACE = /* glsl */ `
       diffuseColor.rgb *= mix(1.0, pick_ > 0.9 ? 0.66 : 0.84, smoothstep(-w, w, d));
       diffuseColor.rgb *= 1.0 - 0.16 * (1.0 - smoothstep(0.018, 0.03 + w, abs(d)));
     }
-    float seam = smoothstep(0.984, 0.994, ridges(p * 0.23 + noise(p * 0.9) * 0.7)) * smoothstep(0.4, 0.55, noise(p * 0.11 + 20.0));
-    diffuseColor.rgb *= 1.0 - 0.38 * seam;
-    surfaceRough = mix(surfaceRough, 0.42, seam);
     float oil = smoothstep(0.66, 0.86, noise(p * 0.55 + 50.0) * 0.7 + noise(p * 2.6) * 0.3);
     diffuseColor.rgb *= 1.0 - 0.27 * oil;
     surfaceRough = mix(surfaceRough, 0.5, oil * 0.6);
@@ -135,7 +140,15 @@ const SURFACE = /* glsl */ `
     float stain = smoothstep(0.5, 0.85, noise(p * 0.8 + 5.0) * 0.45 + noise(p * 3.3 + 2.0) * 0.3 + noise(p * 13.0) * 0.25);
     diffuseColor.rgb *= 1.0 - 0.24 * stain;
   }
-  if (id == ${LAYER.gloss}) surfaceRough = 0.07;
+  if (id == ${LAYER.gloss}) {
+    surfaceRough = 0.07;
+    // Polished paint is deepest seen square on. Low down it carries the dust of the road.
+    diffuseColor.rgb *= mix(0.72, 1.06, abs(dot(normalize(vNormal), normalize(vViewPosition))));
+    float dust = (1.0 - smoothstep(0.1, 0.62, vOver)) * (0.35 + 0.65 * noise(vPlace.xz * 7.0 + vPlace.y * 9.0)) * 0.42;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.14), dust);
+    surfaceRough += dust * 0.6;
+  }
+  if (id == ${LAYER.carGlass}) { glow = cabin(vMetres.x, vMetres.y > 0.5); diffuseColor.rgb = vec3(0.004); surfaceRough = 0.04; mirror = 1.0; }
   if (wet > 0.01 && vOver < 1.2) {
     // Rain darkens what soaks it up, and stands in the low places of the road.
     vec2 p = vPlace.xz;
@@ -166,11 +179,16 @@ const AMBIENT = /* glsl */ `
 
 const MIRROR = /* glsl */ `
   #if FINE
-    vec3 seen = textureLod(street, boxed(way, vPlace), surfaceRough * 6.0).rgb;
+    // What stands right against the glass is too near for the picture of the street to be right, so only its colour is used.
+    vec3 met = boxed(way, vPlace); float gap_ = length(met - (vPlace - boxAt));
+    vec3 seen = textureLod(street, met, max(max(surfaceRough * 6.0, 5.0 * (1.0 - smoothstep(1.5, 9.0, gap_))), 4.6 * smoothstep(0.02, 0.14, -way.y))).rgb;
+    // Under a balcony there is a ceiling where the picture has sky.
+    seen *= mix(1.0, min(1.0, shut * 1.6), smoothstep(-0.05, 0.45, way.y));
     // Only flat water and glass are smooth enough to show the street itself. Paint and polished wood show a blur of it.
-    if (surfaceRough < 0.4 && (wet > 0.01 && id < 17 || id == ${LAYER.glass} || id == ${LAYER.shopGlass})) {
+    if (surfaceRough < 0.4 && (wet > 0.01 && id < 17 || (id == ${LAYER.glass} || id == ${LAYER.shopGlass}) && facing < 0.75)) {
+      // Seen square on, a window shows its room far more than the street, so there it isn't worth looking.
       vec4 screen = onScreen(vPlace + inverseTransformDirection(normal, viewMatrix) * 0.03, way);
-      seen = mix(seen, screen.rgb, screen.w * (1.0 - smoothstep(0.2, 0.4, surfaceRough)));
+      seen = mix(seen, screen.rgb, screen.w * (1.0 - smoothstep(0.2, 0.4, surfaceRough)) * (id < 17 ? 1.0 : 1.0 - smoothstep(0.6, 0.75, facing)));
     }
     if (id == ${LAYER.glass} || id == ${LAYER.shopGlass}) { bounce_ = mix(0.13, 1.0, pow(1.0 - facing, 5.0)); glow *= id == ${LAYER.shopGlass} ? mix(0.5, 1.0, lamps) : 1.0; }
     if (id < 17) bounce_ = mix(0.02, 1.0, pow(1.0 - facing, 5.0)) * (1.0 - surfaceRough);
@@ -179,7 +197,7 @@ const MIRROR = /* glsl */ `
 export const VERTEX = {
   head: /* glsl */ `
     #if ${ON}
-      varying float vOver; uniform sampler2D groundMap; uniform vec4 groundAt;
+      varying float vOver; ${CABIN_VERTEX.head} uniform sampler2D groundMap; uniform vec4 groundAt;
       float groundHeight(vec2 p) {
         ivec2 size = textureSize(groundMap, 0);
         vec2 u = clamp((p - groundAt.xy) / groundAt.z, vec2(0.0), vec2(size) - 1.001), f = fract(u); ivec2 c = ivec2(u);
@@ -190,12 +208,19 @@ export const VERTEX = {
   main: /* glsl */ `
     #if ${ON}
       vOver = vPlace.y - groundHeight(vPlace.xz);
+      ${CABIN_VERTEX.main}
     #endif`,
 }
 export const FRAGMENT: FineParts['fragment'] = {
   // Sun on polished paint can be brighter than a picture can hold, which would leave black holes in reflections.
   end: `#if FINE\noutgoingLight = min(outgoingLight, vec3(30.0));\n#endif`,
+  room: 'glow = roomsOn > 0.5 ? inside(vMetres, toward, shop) : room(vMetres, toward, shop);',
   head: HEAD, surface: SURFACE, ambient: AMBIENT, mirror: MIRROR }
+
+const when = (code: string) => `\n#if ${ON}\n${code}\n#endif\n`
+export const PERSON: FineParts['person'] = {
+  shape: when('differ(posed, WHO, limb);'), vertexHead: when(`flat varying int vWho; varying float vMan;\n${DIFFER}`), vertex: when(PERSON_VERTEX),
+  head: when(PERSON_HEAD), surface: when(PERSON_SURFACE), normal: when(PERSON_NORMAL), manly }
 
 /** Bounced light for railings and leaves, which have materials of their own. */
 export const plain: FineParts['plain'] = (shader) => {
@@ -237,6 +262,7 @@ export function joinShadows() {
     }
     directLight.color *= fineSun;
     RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+    ${PERSON_SUN}
   }
 #else
 ${from.slice(start, end)}

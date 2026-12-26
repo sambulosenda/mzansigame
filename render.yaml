@@ -16,3 +16,7 @@ services:
       # Streets open at once, eight people on each. Keeps the free plan's small processor from being swamped.
       - key: STREETS
         value: "4"
+      # The Postgres database that keeps players' lives. Pasted in on Render's own page, never written here.
+      # Without it the game still works, but what people earn with friends is gone when they leave.
+      - key: DATABASE_URL
+        sync: false
