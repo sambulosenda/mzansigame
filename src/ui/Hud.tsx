@@ -177,6 +177,7 @@ function Menu({ goTo, lookAtSea }: Goes) {
           <p>Colours of the mountain: contains modified Copernicus Sentinel data 2026.</p>
           <p>Surface scans and sky from <a className="underline" href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
           <p>Sounds, cut and mixed from recordings on Wikimedia Commons: {CREDITS.map((c, i) => <span key={c.page}>{i > 0 && '; '}<a className="underline" href={c.page}>{c.title}</a> by {c.by} (<LicenceLink of={c.licence} />)</span>)}.</p>
+          <p>Voices made with <a className="underline" href="https://elevenlabs.io">ElevenLabs</a>. They are computer voices, not recordings of people on Long Street.</p>
           <p>People made with <a className="underline" href="https://static.makehumancommunity.org">MakeHuman</a> (CC0). Their movement comes from <a className="underline" href="http://mocap.cs.cmu.edu">mocap.cs.cmu.edu</a>. That database was created with funding from NSF EIA-0196217.</p>
           <p>Places to eat on Long Street carry the names of the real ones, which belong to their owners. Their menus, prices and rooms here are invented, and none of them has endorsed this game. Other shop names are invented. Landmarks are simplified and not endorsed by their owners.</p>
         </div>

@@ -76,7 +76,7 @@ export function Working({ trip, call, go, give, crew }: { trip: Trip; crew?: Cre
           </p>
           {crew && crew.left <= 15 && <p className="mt-1 text-sm font-bold tabular-nums">Uncle Faiez drives on in {crew.left} s.</p>}
           {!last && <div className="mt-4 flex gap-2">
-            <button className="min-h-14 flex-1 rounded-xl bg-sun px-2 py-2 leading-tight font-bold disabled:opacity-45" disabled={boarding || !canCall(trip)} onClick={call}>“Kaap! Kaap! Kaap!”</button>
+            <button className="min-h-14 flex-1 rounded-xl bg-sun px-2 py-2 leading-tight font-bold disabled:opacity-45" disabled={boarding || !canCall(trip)} onClick={call}>“Kaap! Kaap! Kaap toe!”</button>
             <button className="min-h-14 flex-1 rounded-xl bg-slate-200 px-2 py-2 leading-tight font-bold disabled:opacity-45" disabled={boarding || trip.hands.length > 0} onClick={go}>“Sharp, let’s go!”</button>
           </div>}
         </>

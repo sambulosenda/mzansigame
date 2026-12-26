@@ -1,14 +1,17 @@
 /** Decides what can be heard from where the player stands, many times a second. */
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
+import { atWork, bystanders } from '../city/Bystanders'
 import { SKY, WIND } from '../city/daylight'
 import type { City } from '../city/data'
+import { isMan } from '../city/loft'
 import type { Places } from '../life/places'
 import { BAND, mallAt } from '../life/mall'
 import { gathering } from '../life/nights'
+import { STALL } from '../life/rules'
 import { fullness } from '../life/Restaurant'
 import { shared, useFriends } from '../friends/shared'
-import { aboard, inRoom, say, tripOf, useLife } from '../life/store'
+import { aboard, inRoom, lookOf, say, tripOf, useLife } from '../life/store'
 import type { Panel } from '../life/store'
 import { farTaxi } from '../life/FarTaxi'
 import { fleet } from '../life/taxis'
@@ -19,6 +22,8 @@ import { barMusic, busy, gulls, gunBetween, hadedas, market, shopMusic } from '.
 import { isReady, listen, muffle, play, prepare, running } from './mixer'
 import type { At, Voice } from './mixer'
 import type { SoundName } from './synth'
+import { CALLS, voiceFor } from './voices'
+import type { VoiceName } from './voices'
 
 const [GUN_X, GUN_Z] = toWorld([18.4118, -33.9153])
 const GUN: At = { x: GUN_X, y: 120, z: GUN_Z }
@@ -28,7 +33,9 @@ const indoors = (panel: Panel) => panel === 'dorm' || inRoom(panel)
 
 export function Sound({ city, places }: { city: City; places: Places }) {
   const voices = useRef(new Map<string, Voice>())
-  const t = useRef({ next: 0, toot: 4, stuck: 0, bird: 5, foot: 0, fright: 0 })
+  const t = useRef({ next: 0, toot: 4, stuck: 0, bird: 5, foot: 0, fright: 0, call: 6 })
+  /** When each voice was last heard, so nobody says the same thing twice in a row. */
+  const heard = useRef(new Map<VoiceName, number>())
   const crowd = useMemo(() => {
     // One murmur for every handful of stalls.
     const { stalls } = city.props, all: At[] = []
@@ -40,6 +47,14 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     const here = (s: number, t: number): At => { const [x, z] = mallAt(s, t); return { x, y: city.ground.heightAt(x, z) + 1.3, z } }
     return { band: here(BAND.s, BAND.t), talk: [here(15, 1), here(38, -1), here(58, 0)] }
   }, [city])
+  // Everyone who calls out to passers-by, and the customers who greet each other.
+  const talkers = useMemo(() => {
+    const at = (x: number, z: number): At => ({ x, y: city.ground.heightAt(x, z) + 1.6, z }), all = bystanders(city)
+    const sellers = all.filter((b) => b.sells).map((b) => ({ at: at(b.x, b.z), lines: CALLS[isMan(b.kind) ? 'man' : 'woman'], joy: false }))
+    const [jx, jz] = places.work.at(0.2, -0.55), [fx, fz] = places.fruit.at(0, -0.55)
+    return [...sellers, { at: at(jx, jz), lines: CALLS.woman, joy: true }, { at: at(fx, fz), lines: CALLS.woman, joy: false },
+      ...all.filter((b) => !b.sells && b.does === 'talk2' && isMan(b.kind)).map((b) => ({ at: at(b.x, b.z), lines: ['lekker'] as VoiceName[], joy: false }))]
+  }, [city, places])
   const generator = useMemo(() => { const [x, z] = city.venue?.outside ?? [0, 0]; return { x, y: city.ground.heightAt(x, z) + 0.6, z } }, [city])
   const above = (x: number, z: number, up: number): At => ({ x, y: city.ground.heightAt(x, z) + up, z })
 
@@ -51,10 +66,27 @@ export function Sound({ city, places }: { city: City; places: Places }) {
   // One-off sounds that follow from what the player does.
   useEffect(() => {
     let tip = 0
+    /** A gaatjie's call: in words where there is a voice for them, or else a whistle. */
+    const shout = (text: string, shape: 'man' | 'woman', at: At) => {
+      const line = voiceFor(text, shape)
+      if (line) heard.current.set(line, performance.now())
+      if (!line || !play(line, { gain: 0.7, at, near: 9 })) play('whistle', { gain: 0.45, at, near: 8, rate: 0.95 + Math.random() * 0.1 })
+    }
     const stop = useLife.subscribe((s, was) => {
       if (was.brewing && !s.brewing && s.panel === 'coffee') play('plate', { gain: 0.4, indoors: true })
       const went = tripOf(s), before = tripOf(was)
-      if (s.shout && s.shout !== was.shout) play('whistle', { gain: 0.45, at: above(player.x, player.z, 1.6), rate: 0.95 + Math.random() * 0.1 })
+      if (s.shout && s.shout !== was.shout) shout(s.shout.text, lookOf(s).self.shape, above(player.x, player.z, 1.6))
+      // A driver who had to brake, in the same words as the message. The hooter gets in first.
+      const cross = s.note && s.note !== was.note && voiceFor(s.note.text)
+      if (cross) { const at = above(fright.x, fright.z, 1.4); setTimeout(() => play(cross, { gain: 0.8, at, near: 9 }), 700) }
+      if (s.order?.stage === 'cooking' && !was.order && s.panel === 'table') play('coming', { gain: 0.6, indoors: true })
+      if (s.reply && s.reply !== was.reply && s.panel === 'stall') {
+        // Customers take turns, a man and then a woman, as `Shopper` draws them.
+        // With friends, the next one has already stepped up by the time the last one's answer is shown.
+        const who = s.life?.shift?.served ?? (useFriends.getState().shift?.served ?? STALL.customers) - 1
+        const line = voiceFor(s.reply, (who + (s.life?.day ?? 0)) % 2 ? 'woman' : 'man')
+        if (line) play(line, { gain: 0.55, indoors: true })
+      }
       if (went && before && went.moving !== before.moving) {
         play('slide', { gain: 0.6, indoors: true })
         if (went.moving) setTimeout(() => { if (tripOf()) play('toot', { gain: 0.35, indoors: true }) }, 700)
@@ -81,7 +113,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
       if (s.shift && was.shift && s.shift.sales.length > was.shift.sales.length) play('coins', { gain: 0.45, indoors: true })
       if (s.said === was.said) return
       // Another gaatjie calling.
-      for (const w of shared.now?.walkers ?? []) if (!w.area && s.said[w.slot]?.text && s.said[w.slot] !== was.said[w.slot]) play('whistle', { gain: 0.45, at: above(w.x, w.z, 1.6), near: 8 })
+      for (const w of shared.now?.walkers ?? []) if (!w.area && s.said[w.slot]?.text && s.said[w.slot] !== was.said[w.slot]) shout(s.said[w.slot].text!, s.people.find((p) => p.slot === w.slot)?.self.shape ?? 'man', above(w.x, w.z, 1.6))
     })
     return () => { clearTimeout(tip); stop(); off() }
   }, [city])
@@ -115,6 +147,12 @@ export function Sound({ city, places }: { city: City; places: Places }) {
       if (!v && gain > 0.01 && isReady(name)) { v = play(name, { ...more, loop: true, gain: 0 }) ?? undefined; if (v) all.set(id, v) }
       if (v && gain <= 0.01) { v.stop(); all.delete(id) } else v?.gain(gain, 0.3)
       return v
+    }
+    /** A line that nobody has said for this many seconds. */
+    const pick = (from: VoiceName[], rest: number) => {
+      const now = performance.now(), fresh = from.filter((n) => isReady(n) && now - (heard.current.get(n) ?? -1e9) > rest * 1000), line = fresh[Math.floor(Math.random() * fresh.length)]
+      if (line) heard.current.set(line, now)
+      return line
     }
     const far = (p: { x: number; z: number }) => Math.hypot(p.x - player.x, p.z - player.z)
 
@@ -165,8 +203,24 @@ export function Sound({ city, places }: { city: City; places: Places }) {
       if (c.stuck > 1.2) { play('hoot', { at, near: 9, gain: 0.55, rate }); c.stuck = -3; c.toot = 8 }
       else if (c.toot < 0 && gap < (waiting >= 0 ? 60 : 38) && taxi.speed > 1) {
         play('toot', { at, near: 9, gain: 0.5, rate })
-        if (waiting >= 0 || Math.random() > 0.45) setTimeout(() => play('whistle', { at: above(taxi.x, taxi.z, 1.5), near: 8, gain: 0.28, rate }), 620)
+        if (waiting >= 0 || Math.random() > 0.45) {
+          // Its gaatjie leans out and calls, or only whistles if someone called not long ago.
+          const line = pick(['kaap', 'kaaptoe'], 25)
+          setTimeout(() => { if (!line || !play(line, { at: above(taxi.x, taxi.z, 1.5), near: 9, gain: 0.55, rate: 0.97 + (nearest % 3) * 0.03 })) play('whistle', { at: above(taxi.x, taxi.z, 1.5), near: 8, gain: 0.28, rate }) }, 620)
+        }
         c.toot = waiting >= 0 ? 9 : 14 + Math.random() * 16
+      }
+    }
+
+    // The nearest seller tries their luck as you walk past.
+    if ((c.call -= gone) < 0) {
+      c.call = 1
+      const near = !panel && !aboard() && !dining && !view.shot && atWork() ? talkers.filter((k) => far(k.at) < 16 && !(k.joy && useFriends.getState().people.some((p) => p.job === 'stall'))).sort((a, b) => far(a.at) - far(b.at)) : []
+      for (const who of near) {
+        const line = pick(who.lines, 45)
+        if (!line || !play(line, { at: who.at, near: 5, gain: 0.6, rate: 0.98 + Math.random() * 0.04 })) continue
+        c.call = 9 + Math.random() * 9
+        break
       }
     }
 

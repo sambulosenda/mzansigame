@@ -508,7 +508,7 @@ export function finishMeal() {
   } else if (life && !isOpen(life.time)) { closePanel(); say(`${RESTAURANT} is closing. Thank you, come again!`) }
 }
 
-const SOLD = ['Sharp, I’ll take it.', 'Deal. Thank you!', 'Lovely. Can you wrap it for me?']
+const SOLD = ['Sharp, I’ll take it.', 'Deal. Thank you!', 'Sharp, I’ll take it. Can you wrap it for me?']
 const BETTER = ['Hmm. What about', 'Too much for me. I can do', 'Come on, help me out:']
 /** What the customer says back. `served` is how many came before them. */
 export const haggleText = (result: { sold?: number; offer?: number }, good: number, served: number, /** At the player's own stall. */ own = false) =>
@@ -565,7 +565,7 @@ export function hire(taxi: number) {
 }
 
 const people = (n: number) => (n === 1 ? 'One person' : `${['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen'][n] ?? n} people`)
-const SHOUTS = ['Kaap! Kaap! Kaap!', 'Kaap toe! Kaap toe!', 'Come, come, still space!', 'Last ones, let’s go!']
+const SHOUTS = ['Kaap! Kaap! Kaap toe!', 'Kaap toe! Kaap toe!', 'Come, come, still space!', 'Last ones, let’s go!']
 /** What a gaatjie shouts, after this many calls at the same stop. */
 export const shoutFor = (calls: number) => SHOUTS[Math.min(calls, SHOUTS.length - 1)]
 export const calledText = (came: number[], left: number) => `${came.length ? `${people(came.reduce((a, b) => a + b, 0))} came over.` : 'Nobody came.'}${left ? ` ${people(left)} got tired of waiting and climbed out.` : ''}`
