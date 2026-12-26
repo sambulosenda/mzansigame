@@ -4,7 +4,8 @@ import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import type { City } from '../city/data'
 import { distance, nearestOnSegment } from '../shared/geometry'
 import { strideTurn } from '../city/gait'
-import { passers, traffic } from '../city/vehicles'
+import { bump as rock } from '../city/rocking'
+import { look as lookAt, passers, traffic } from '../city/vehicles'
 import { SKY, WIND } from '../city/daylight'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { HIGH } from '../city/venue'
@@ -14,13 +15,15 @@ import { STRIDE, input, lens, player, useGame, view } from '../store'
 import type { Film } from '../store'
 import { boundsOf } from './bounds'
 import { TRIPS, fall, fright, look as watchRoad, newWatch } from './road'
-import { busy, hands, letGo, me, shove } from './me'
+import { jump, leap, split, stop } from './jump'
+import { busy, hands, jolt, letGo, me, shake, shove } from './me'
 import { momentum } from './walking'
 import { Fall } from '../physics/fall'
 import { shelter } from '../physics/street'
 import { say } from '../life/store'
 import { bumped } from '../life/knocks'
 import { useFriends } from '../friends/shared'
+import { play } from '../sound/mixer'
 
 /** Metres a second: a brisk walk, a steady run, and an easy walk between tables. */
 const WALK = 1.7, RUN = 5, STROLL = 1.4
@@ -29,12 +32,20 @@ const DISTANCE = 5.2, HEAD = 1.75, FOV = 62
 const PHOTO_FOV = 46
 /** Brightness of the light beside the camera, the same by day and night. */
 const FILL = 0.55
+/** Degrees the view widens at a full run, and how fast it swings round behind someone who is on the move, in radians a second. */
+const WIDER = 8, SWINGS = 0.95
+/** Milliseconds the view stays where the player last turned it. */
+const OWN = 1600
+/** Metres a second at which running into someone takes them off their feet. */
+const BOWLS = 3.7
+/** Kilograms someone can jump with in their hands. */
+const LIGHT = 0.6
 /** How near two people can stand, and what someone says when you run into them, for a Capetonian to check. */
 const CLOSE = 0.56, SORRY = ['Haibo! Watch where you’re going!', 'Eish, slow down!', 'Hey! Mind yourself, man!', 'Jislaaik, where’s the fire?']
 
 /** A fixed shot shares the screen with a panel, along the bottom on phones and on the right otherwise, so its middle moves into the free part. */
-function frame(camera: PerspectiveCamera, shot: boolean, width: number, height: number, photo: boolean, inside: boolean) {
-  const tall = height > width, fov = inside ? (tall ? (shot ? 78 : 64) : 56) : photo ? PHOTO_FOV : shot && tall ? 80 : FOV, up = shot && tall ? Math.round(height * 0.18) : 0, left = shot && !tall ? Math.round(width * (height < 500 ? 0.26 : 0.14)) : 0
+function frame(camera: PerspectiveCamera, shot: boolean, width: number, height: number, photo: boolean, inside: boolean, wider: number) {
+  const tall = height > width, fov = inside ? (tall ? (shot ? 78 : 64) : 56) : photo ? PHOTO_FOV : shot && tall ? 80 : FOV + (shot ? 0 : wider), up = shot && tall ? Math.round(height * 0.18) : 0, left = shot && !tall ? Math.round(width * (height < 500 ? 0.26 : 0.14)) : 0
   if (camera.fov === fov && (camera.view?.enabled ? camera.view.offsetY : 0) === up && (camera.view?.enabled ? camera.view.offsetX : 0) === left && (!shot || camera.view?.fullWidth === width)) return
   camera.fov = fov
   if (shot) camera.setViewOffset(width, height, left, up, width, height)
@@ -66,9 +77,9 @@ function streetName(city: City, x: number, z: number) {
 
 export function Player({ city }: { city: City }) {
   const { camera, size } = useThree()
-  const air = useRef({ kept: 1, look: 0, drift: 0, sorry: 0 })
+  const air = useRef({ kept: 1, look: 0, drift: 0, sorry: 0, ground: NaN, hold: 0 })
   const labelIn = useRef(0)
-  const look = useMemo(() => ({ dir: new Vector3(), dist: DISTANCE, eye: new Vector3(), feet: player.y }), [])
+  const look = useMemo(() => ({ dir: new Vector3(), dist: DISTANCE, eye: new Vector3(), /** What the camera follows, a little behind the player. */ at: new Vector3(NaN, 0, 0), wider: 0, time: 0, calm: matchMedia('(prefers-reduced-motion: reduce)').matches }), [])
   const bare = useGame((s) => s.bare), friends = useFriends((s) => s.phase !== 'off'), watch = useRef(newWatch())
 
   useFrame((_, rawDelta) => {
@@ -77,7 +88,7 @@ export function Player({ city }: { city: City }) {
     const { photo } = useGame.getState(), held = photo || (!!useLife.getState().life && paused())
     const out = !!view.shot || view.ride || !!view.film, { panel, riding } = useLife.getState(), working = !!panel || riding >= 0
     if (held || out) { me.vx = me.vz = me.reel = 0 }
-    if (out) { if (fall.now) fall.now = null; if (hands.thing) letGo() }
+    if (out) { if (fall.now) fall.now = null; if (hands.thing) letGo(); if (jump.stage) stop(jump) }
     const push = held || fall.now || out || busy() ? 0 : Math.min(1, Math.hypot(input.x, input.y))
     const indoors = !!city.venue?.holds(player.x, player.z), bounds = boundsOf(city), { ground } = city
     // Walls keep the south-easter off, so look upwind now and then.
@@ -94,7 +105,7 @@ export function Player({ city }: { city: City }) {
       if (push > 0.05) w.drift = 0
       const hx = Math.sin(heading), hz = -Math.cos(heading), climb = (ground.heightAt(player.x + hx * 0.6, player.z + hz * 0.6) - ground.heightAt(player.x - hx * 0.6, player.z - hz * 0.6)) / 1.2
       const aim = (indoors ? STROLL : input.run || input.shift ? (load ? RUN * 0.8 : RUN) : WALK) * push
-      const moved = momentum(me, { dt, aim, hx, hz, climb, facing: player.facing, blow, way: WIND.way, idle: w.drift < 0.8 && !working, sea, deep: me.deep })
+      const moved = momentum(me, { dt, aim, hx, hz, climb, facing: player.facing, blow, way: WIND.way, idle: w.drift < 0.8 && !working, sea, deep: me.deep, air: jump.stage === 'air' })
       // In short steps, so nobody runs through a thin wall between two frames.
       const far = Math.hypot(...moved), steps = Math.max(1, Math.ceil(far / 0.12)), [fromX, fromZ] = [player.x, player.z]
       if (far > 1e-5) {
@@ -102,6 +113,9 @@ export function Player({ city }: { city: City }) {
         for (let i = 0; i < steps; i++) [player.x, player.z] = bounds.step(player.x, player.z, tx / steps, tz / steps)
         // Whatever a wall stops is gone, so nobody shoots off when they come round its corner.
         const gx = player.x - fromX, gz = player.z - fromZ, went = Math.hypot(gx, gz)
+        // Running flat into a parked car rocks it.
+        const lost = Math.hypot(me.vx, me.vz) - went / dt
+        if (lost > 2.4 && rock(city, player.x + hx * 0.4, player.z + hz * 0.4, lost * 0.75, 30)) { jolt(0.2); lookAt(player.x, player.z) }
         if (went < far * 0.98) { const k = Math.min(1, dt * 14); me.vx += (gx / dt - me.vx) * k; me.vz += (gz / dt - me.vz) * k }
         speed = went / dt
         if (push < 0.05 && me.reel <= 0) w.drift += went
@@ -117,6 +131,10 @@ export function Player({ city }: { city: City }) {
         const nx = dx / gap, nz = dz / gap, into = -(me.vx * nx + me.vz * nz)
         ;[player.x, player.z] = bounds.step(player.x, player.z, nx * Math.min(CLOSE - gap, 3 * dt), nz * Math.min(CLOSE - gap, 3 * dt))
         if (into > 0) { me.vx += nx * into * 0.8; me.vz += nz * into * 0.8 }
+        if (into > BOWLS && !p.steady && !p.knock) {
+          p.knock = { x: -nx * into * 0.62, z: -nz * into * 0.62 }
+          jolt(0.3)
+        }
         if (into > 2.4 && p.push.since > 1) {
           Object.assign(p.push, { x: -nx * into * 0.45, z: -nz * into * 0.45, since: 0 })
           shove(nx * 1.1, nz * 1.1, 0.6)
@@ -133,9 +151,11 @@ export function Player({ city }: { city: City }) {
         if (hit) {
           const { bump, car } = hit, { speed: fast = 0 } = car
           Object.assign(fright, { id: fright.id + 1, bump, x: car.x, z: car.z })
+          jolt(bump === 'miss' ? 0.3 : bump === 'clip' ? 0.6 : 1)
+          lookAt(player.x, player.z)
           if (bump !== 'miss') {
             if (hands.thing) letGo()
-            if (fast >= TRIPS && me.posed) { fall.now = new Fall(me.posed, { x: player.x, y: player.y + player.step, z: player.z, facing: player.facing }, me.vx, me.vz, bump === 'knock'); me.vx = me.vz = me.lean = me.bank = 0 }
+            if (fast >= TRIPS && me.posed) { fall.now = new Fall(me.posed, { x: player.x, y: player.y + player.step + jump.up, z: player.z, facing: player.facing }, me.vx, me.vz, bump === 'knock'); stop(jump); me.vx = me.vz = me.lean = me.bank = 0 }
             else shove(car.dx * (1.1 + fast * 0.55), car.dz * (1.1 + fast * 0.55), 1.1)
           }
           bumped(bump)
@@ -144,7 +164,9 @@ export function Player({ city }: { city: City }) {
       if (!fall.now) [player.x, player.z] = bounds.dodge(player.x, player.z, cars)
     }
     player.y = city.ground.heightAt(player.x, player.z)
-    STRIDE.phase.value += strideTurn(speed * dt, speed)
+    // A running jump holds the longest moment of the stride.
+    if (jump.stage === 'air' && jump.run) STRIDE.phase.value += (w.hold - STRIDE.phase.value) * Math.min(1, dt * 12)
+    else STRIDE.phase.value += strideTurn(speed * dt, speed)
     STRIDE.speed.value = speed
     // Knees bend while finding their feet.
     STRIDE.sink.value += (Math.min(1, me.reel) * 0.45 - STRIDE.sink.value) * Math.min(1, dt * 9)
@@ -152,10 +174,31 @@ export function Player({ city }: { city: City }) {
     // Pavements stand a little higher than the road.
     const onRoad = city.streets.some((s) => s.kind !== 'foot' && s.line.some((p, i) => i > 0 && distance([player.x, player.z], nearestOnSegment([player.x, player.z], s.line[i - 1], p)) < s.width / 2))
     player.step += ((indoors ? city.venue!.floor - player.y : onRoad ? ROAD : PAVEMENT) - player.step) * Math.min(1, dt * 14)
+    // Jumping, over whatever the ground does meanwhile.
+    const level = player.y + player.step, rise = Math.abs(level - w.ground) < 0.5 ? level - w.ground : 0, off = jump.stage
+    w.ground = level
+    if (held) jump.asked = false
+    else {
+      const hard = leap(jump, dt, { able: !out && !fall.now && !indoors && !working && !busy() && load < LIGHT && me.reel < 0.2, speed: Math.hypot(me.vx, me.vz), deep: me.deep, rise })
+      if (jump.stage === 'air' && off !== 'air') { w.hold = split(STRIDE.phase.value); play('step1', { gain: 0.5, indoors: true }) }
+      if (hard) { jolt(0.14); play('step0', { gain: 0.8, rate: 0.85, indoors: true }); play('thud', { gain: 0.14, indoors: true }) }
+    }
 
-    const { dir, eye } = look
+    const { dir, eye, at } = look
+    // Unless the player has just turned it, the view comes round behind them as they go, and strolling sideways becomes a bend.
+    if (push > 0.05 && speed > 0.4 && !photo && !indoors && !hands.thing && !useGame.getState().testing && performance.now() - input.looked > OWN) {
+      const by = Math.atan2(Math.sin(heading - input.yaw), Math.cos(heading - input.yaw))
+      if (Math.abs(by) < 2.6) input.yaw += Math.sin(by) * Math.min(1, 0.3 + speed / RUN) * SWINGS * dt
+    }
+    // It trails a little behind, which shows how fast they go, and dips and rises less than they do.
+    const low = fall.now ? 0.5 : -jump.up * 0.5
+    if (view.ride || !(Math.hypot(player.x - at.x, player.z - at.z) < 3)) at.set(player.x, player.y - low, player.z)
+    else { const k = 1 - Math.exp(-dt * 9), v = 1 - Math.exp(-dt * (fall.now ? 4 : 10)); at.x += (player.x - at.x) * k; at.z += (player.z - at.z) * k; at.y += (player.y - low - at.y) * v }
+    look.time += dt
+    look.wider += ((view.ride || indoors ? 0 : WIDER * Math.min(1, Math.max(0, (speed - WALK) / (RUN - WALK)))) - look.wider) * (1 - Math.exp(-dt * 3.5))
+    shake.much = Math.max(0, shake.much - dt * (0.5 + shake.much * 1.4))
     dir.set(-Math.sin(input.yaw) * Math.cos(input.pitch), Math.sin(input.pitch), Math.cos(input.yaw) * Math.cos(input.pitch))
-    const y = player.y + HEAD + (view.ride ? 1 : 0) + Math.max(0, player.step - PAVEMENT), reach = view.ride ? DISTANCE + 4 : indoors ? DISTANCE - 1.8 : DISTANCE
+    const y = (bare ? player.y : at.y) + HEAD + (view.ride ? 1 : 0) + Math.max(0, player.step - PAVEMENT), reach = view.ride ? DISTANCE + 4 : indoors ? DISTANCE - 1.8 : DISTANCE
     if (view.film && !view.shot) {
       const { film } = view
       point(camera as PerspectiveCamera, film, size.width, size.height)
@@ -163,7 +206,7 @@ export function Player({ city }: { city: City }) {
       return
     }
     // While fares are being counted the panel hides part of the road, so frame it the same way.
-    frame(camera as PerspectiveCamera, !!view.shot || (view.ride && useLife.getState().panel === 'taxi'), size.width, size.height, photo, cab.on)
+    frame(camera as PerspectiveCamera, !!view.shot || (view.ride && useLife.getState().panel === 'taxi'), size.width, size.height, photo, cab.on, bare || look.calm ? 0 : Math.round(look.wider * 20) / 20)
     if (view.shot) {
       camera.position.set(...view.shot.eye)
       camera.lookAt(...view.shot.look)
@@ -190,14 +233,18 @@ export function Player({ city }: { city: City }) {
       camera.position.set(player.x, y, player.z)
     } else {
       let free = 0.6
-      while (free < reach && !city.walls.solidAt(player.x + dir.x * (free + 0.4), y + dir.y * free, player.z + dir.z * (free + 0.4))) free += 0.3
+      while (free < reach && !city.walls.solidAt(at.x + dir.x * (free + 0.4), y + dir.y * free, at.z + dir.z * (free + 0.4))) free += 0.3
       look.dist = free < look.dist ? free : Math.min(free, look.dist + dt * 4)
       // Pressed up against a wall, it looks over the player's head rather than into it.
-      camera.position.set(player.x + dir.x * look.dist, y + 0.35 + dir.y * look.dist + Math.max(0, 3 - look.dist) * 0.22, player.z + dir.z * look.dist)
+      camera.position.set(at.x + dir.x * look.dist, y + 0.35 + dir.y * look.dist + Math.max(0, 3 - look.dist) * 0.22, at.z + dir.z * look.dist)
       if (city.venue?.holds(camera.position.x, camera.position.z)) camera.position.y = Math.min(camera.position.y, city.venue.floor + HIGH - 1.45)
       camera.position.y = Math.max(camera.position.y, city.ground.heightAt(camera.position.x, camera.position.z) + 0.4)
     }
     if (!cab.on) camera.lookAt(eye.copy(camera.position).sub(dir))
+    if (shake.much > 0.01 && !cab.on && !bare && !look.calm) {
+      const k = shake.much ** 2 * 0.045, t = look.time * 34
+      camera.rotateX((Math.sin(t) + Math.sin(t * 0.63 + 1)) * k * 0.5); camera.rotateY((Math.sin(t * 0.81 + 2) + Math.sin(t * 0.47)) * k * 0.5); camera.rotateZ(Math.sin(t * 0.71 + 4) * k)
+    }
 
     labelIn.current -= dt
     if (labelIn.current < 0) {

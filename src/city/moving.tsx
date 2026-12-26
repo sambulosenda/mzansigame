@@ -16,12 +16,12 @@ export const patch = new ShaderMaterial({
   vertexShader: 'varying vec2 at; void main() { at = uv - 0.5; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
   fragmentShader: 'uniform float dark; varying vec2 at; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, (1.0 - smoothstep(0.12, 0.5, length(at))) * dark); }',
 })
-export function Patches({ of, count, size }: { of: RefObject<InstancedMesh | null>; count: number; size: [number, number] }) {
+export function Patches({ of, count, size, lift }: { of: RefObject<InstancedMesh | null>; count: number; size: [number, number]; /** Metres they are off the ground, where the patch stays. */ lift?: () => number }) {
   const ref = useRef<InstancedMesh>(null)
   const geometry = useMemo(() => new PlaneGeometry(...size).rotateX(-Math.PI / 2).translate(0, 0.015, 0), [size[0], size[1]])
   // Shares the owner's positions, so the two never drift apart, and is seen by the same cameras.
   useEffect(() => { if (ref.current && of.current) { ref.current.instanceMatrix = of.current.instanceMatrix; ref.current.layers.mask = of.current.layers.mask } }, [of])
-  useFrame(() => { if (ref.current && of.current) { ref.current.count = of.current.count; ref.current.visible = of.current.visible } })
+  useFrame(() => { if (ref.current && of.current) { ref.current.count = of.current.count; ref.current.visible = of.current.visible; if (lift) ref.current.position.y = -lift() } })
   return <instancedMesh ref={ref} args={[geometry, patch, count]} frustumCulled={false} />
 }
 

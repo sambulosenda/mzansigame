@@ -1,12 +1,14 @@
 import { useEffect } from 'react'
-import { input, useGame } from '../store'
+import { browsing, input, useGame } from '../store'
+import { useLife } from '../life/store'
+import { jump } from './jump'
 
 const KEYS: Record<string, [number, number]> = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 }
 
-/** WASD or arrows to walk, Shift to run. */
+/** WASD or arrows to walk, Shift to run, Space to jump. */
 export function useKeyboard() {
   useEffect(() => {
     const held = new Set<string>()
@@ -22,7 +24,17 @@ export function useKeyboard() {
       if (useGame.getState().testing) return
       if (e.code.startsWith('Shift')) input.shift = true
       if (e.code === 'Escape' && !e.defaultPrevented) useGame.getState().set(useGame.getState().bare ? { bare: false } : useGame.getState().photo ? { photo: false } : { menu: !useGame.getState().menu })
-      if (!KEYS[e.code] || !useGame.getState().started) return
+      if (!useGame.getState().started) return
+      if (e.code === 'Space' && !browsing() && !useLife.getState().panel) {
+        // Someone moving from button to button with the keyboard presses them with it. A button last clicked with the mouse doesn't count.
+        const on = e.target as HTMLElement
+        if (on.matches('input, select, textarea, :focus-visible')) return
+        e.preventDefault()
+        on.blur()
+        if (!e.repeat) jump.asked = true
+        return
+      }
+      if (!KEYS[e.code]) return
       e.preventDefault()
       held.add(e.code)
       update()
@@ -50,6 +62,7 @@ export function useLook(target: React.RefObject<HTMLElement | null>) {
       if (e.pointerId !== id) return
       const rate = 3.4 / Math.min(innerWidth, 900)
       input.yaw += (e.clientX - px) * -rate
+      input.looked = performance.now()
       input.pitch = Math.min(1, Math.max(-0.75, input.pitch + (e.clientY - py) * rate * 0.7))
       px = e.clientX
       py = e.clientY

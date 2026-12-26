@@ -89,3 +89,13 @@ describe('loose things', () => {
     expect(Math.abs(crate.x)).toBeLessThan(0.05)
   })
 })
+
+describe('a taxi', () => {
+  it('has its roof where the drawn one is', () => {
+    const b = box(4, 0.2, 0.15, 0.2), m = car({ van: true, x: 0, vx: 0, long: 2.7, wide: 0.92 })
+    b.put(0, 2.6, 0)
+    run(world([b], { movers: [m] }), 2)
+    expect(b.y - 0.15).toBeGreaterThan(2.2)
+    expect(b.y - 0.15).toBeLessThan(2.35)
+  })
+})
