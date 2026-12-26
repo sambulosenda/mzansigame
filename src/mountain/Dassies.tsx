@@ -1,8 +1,8 @@
 /** Dassies: brown, round and without a tail. They lie on warm rocks, run from anyone in a hurry, and let slow walkers come close. */
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { Matrix4, Quaternion, Vector3 } from 'three'
-import type { InstancedMesh, Material } from 'three'
+import { Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
+import type { InstancedMesh } from 'three'
 import type { City } from '../city/data'
 import { seeded } from '../city/buildings'
 import { loft } from '../city/loft'
@@ -15,15 +15,16 @@ import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import { STRIDE, daytime, player } from '../store'
 import type { Way } from './load'
+import { NOISE } from './stone'
 import { gapTo } from './top'
 
 /** Nose along +x, standing on nought. About half a metre long. */
 function dassie() {
-  const m = new Mesher(), FUR = hex(0x7a6148), BELLY = hex(0xa58f72), BLACK = hex(0x120e0b)
-  const ring = (x: number, y: number, w: number, h: number): V3[] => Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * Math.PI * 2; return [x, y + Math.sin(a) * h, Math.cos(a) * w] })
+  const SIDES = 16, m = new Mesher(), FUR = hex(0x6b533c), BLACK = hex(0x120e0b)
+  const ring = (x: number, y: number, w: number, h: number): V3[] => Array.from({ length: SIDES }, (_, i) => { const a = (-i / SIDES) * Math.PI * 2; return [x, y + Math.sin(a) * h, Math.cos(a) * w] })
   const body = [ring(-0.27, 0.13, 0.01, 0.01), ring(-0.26, 0.135, 0.07, 0.075), ring(-0.2, 0.145, 0.115, 0.118), ring(-0.09, 0.15, 0.13, 0.125), ring(0.04, 0.15, 0.115, 0.115), ring(0.12, 0.17, 0.088, 0.095), ring(0.17, 0.2, 0.072, 0.075), ring(0.225, 0.212, 0.066, 0.066), ring(0.275, 0.2, 0.05, 0.05), ring(0.315, 0.188, 0.033, 0.035), ring(0.335, 0.186, 0.004, 0.006)]
-  loft(m, body, (i, j) => { const under = j > 5; return { colour: under ? BELLY : shade(FUR, (i > 6 ? 1.12 : 0.92 + 0.1 * ((i * 5 + j * 3) % 3) * 0.5)) as Rgb } })
-  const lump = (c: V3, s: V3, colour: Rgb) => loft(m, [-1, -0.6, 0, 0.6, 1].map((t) => { const k = Math.sqrt(Math.max(0.0004, 1 - t * t)); return Array.from({ length: 8 }, (_, i): V3 => { const a = (i / 8) * Math.PI * 2; return [c[0] + t * s[0], c[1] + Math.sin(a) * k * s[1], c[2] + Math.cos(a) * k * s[2]] }) }), () => ({ colour }))
+  loft(m, body, () => ({ colour: FUR }))
+  const lump = (c: V3, s: V3, colour: Rgb) => loft(m, [-1, -0.6, 0, 0.6, 1].map((t) => { const k = Math.sqrt(Math.max(0.0004, 1 - t * t)); return Array.from({ length: 8 }, (_, i): V3 => { const a = (-i / 8) * Math.PI * 2; return [c[0] + t * s[0], c[1] + Math.sin(a) * k * s[1], c[2] + Math.cos(a) * k * s[2]] }) }), () => ({ colour }))
   for (const s of [-1, 1]) {
     lump([0.195, 0.272, 0.045 * s], [0.018, 0.024, 0.02], shade(FUR, 0.75)); lump([0.262, 0.222, 0.044 * s], [0.011, 0.012, 0.008], BLACK)
     lump([0.1, 0.05, 0.07 * s], [0.035, 0.06, 0.028], shade(FUR, 0.85)); lump([0.125, 0.012, 0.072 * s], [0.045, 0.016, 0.025], BLACK)
@@ -33,14 +34,31 @@ function dassie() {
   return m.build()
 }
 
+/** Short coarse fur: flecked dark and sandy along the back, paler underneath. */
+function furMaterial() {
+  const m = new MeshStandardMaterial({ roughness: 0.96, vertexColors: true })
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFur, vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFur = position; vUp = normal;')
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying vec3 vFur, vUp;\n${NOISE}\nvoid main() {`)
+      .replace('#include <color_fragment>', `
+        float bare = step(vColor.g, 0.012), away = 1.0 - smoothstep(2.0, 12.0, length(vViewPosition));
+        // Strands lie from the nose to the tail.
+        float strand = noise(vec2(vFur.x * 46.0, atan(vFur.y - 0.14, vFur.z) * 34.0)), patchy = noise(vFur.xz * 24.0 + vFur.y * 9.0);
+        vec3 fur = vColor.rgb * mix(1.0, 0.55 + 0.95 * strand, 0.8 * away) * (0.82 + 0.36 * patchy);
+        fur = mix(fur, fur * vec3(1.55, 1.5, 1.42), smoothstep(0.1, -0.75, vUp.y));
+        diffuseColor.rgb = mix(fur, vColor.rgb, bare);`)
+  }
+  return m
+}
+
 type One = { at: Pt; to: Pt; home: Pt; way: number; size: number; mood: 'rest' | 'walk' | 'flee'; wait: number; step: number; up: number }
 /** Metres: how near someone in a hurry gets, someone strolling, and what counts as meeting one. */
 const SCARED = 7.5, SHY = 1.15, MET = 2.6
 const FACTS = ['A dassie! Its closest relatives are the elephant and the dugong.', 'A dassie! Look, but don’t feed them. Our food makes them ill.']
 
-export function Dassies({ city, ways, rocks, material, count }: { city: City; ways: Way[]; rocks: { at: Pt; size: number; high: number }[]; material: Material; count: number }) {
-  const ref = useRef<InstancedMesh>(null), kit = useMemo(() => ({ geometry: dassie(), m: new Matrix4(), q: new Quaternion(), up: new Vector3(0, 1, 0), v: new Vector3(), s: new Vector3() }), []), met = useRef(-1)
-  useEffect(() => () => kit.geometry.dispose(), [kit])
+export function Dassies({ city, ways, rocks, count }: { city: City; ways: Way[]; rocks: { at: Pt; size: number; high: number }[]; count: number }) {
+  const ref = useRef<InstancedMesh>(null), kit = useMemo(() => ({ geometry: dassie(), fur: furMaterial(), m: new Matrix4(), q: new Quaternion(), up: new Vector3(0, 1, 0), v: new Vector3(), s: new Vector3() }), []), met = useRef(-1)
+  useEffect(() => () => { kit.geometry.dispose(); kit.fur.dispose() }, [kit])
   const herd = useMemo(() => {
     const r = seeded(9, 41), paths = ways.filter((w) => w.up && w.kind !== 'wild'), good = rocks.filter((k) => k.size > 0.7 && k.high < 0.95).map((k) => ({ ...k, gap: Math.min(...paths.map((w) => gapTo(k.at, w.line))) })).filter((k) => k.gap > 1.6 && k.gap < 8)
     // In small families, spread along the paths.
@@ -49,7 +67,7 @@ export function Dassies({ city, ways, rocks, material, count }: { city: City; wa
     return Array.from({ length: homes.length * 3 }, (_, i): One => { const h = homes[Math.floor(i / 3)], a = r() * 6.28, d = 0.7 + (i % 3) * 0.9, at: Pt = [h[0] + Math.cos(a) * d, h[1] + Math.sin(a) * d]; return { at, to: at, home: h, way: r() * 6.28, size: i % 3 === 2 ? 0.72 : 0.95 + r() * 0.2, mood: 'rest', wait: 2 + r() * 14, step: 0, up: 0 } })
   }, [ways, rocks, count])
   /** Onto the top of whatever stone is there. */
-  const height = (p: Pt) => { let y = city.ground.heightAt(...p) + PAVEMENT; for (const k of rocks) { const d = distance(p, k.at) / (k.size * 0.86); if (d < 1) y = Math.max(y, city.ground.heightAt(...k.at) + PAVEMENT + k.high * (0.8 * Math.sqrt(1 - d * d * 0.7) - 0.12)) } return y }
+  const height = (p: Pt) => { let y = city.ground.heightAt(...p) + PAVEMENT; for (const k of rocks) { const d = distance(p, k.at) / (k.size * 0.86); if (d < 1) y = Math.max(y, city.ground.heightAt(...k.at) + PAVEMENT + k.high * (0.94 * Math.sqrt(1 - d * d * 0.62) - 0.15)) } return y }
   useFrame((_, raw) => {
     const mesh = ref.current, dt = Math.min(raw, 0.05), here: Pt = [player.x, player.z], { life, car } = useLife.getState(), fast = STRIDE.speed.value > 2.6
     if (!mesh) return
@@ -85,5 +103,5 @@ export function Dassies({ city, ways, rocks, material, count }: { city: City; wa
     })
     mesh.instanceMatrix.needsUpdate = true
   })
-  return <instancedMesh ref={ref} args={[kit.geometry, material, herd.length]} castShadow receiveShadow frustumCulled={false} />
+  return <instancedMesh ref={ref} args={[kit.geometry, kit.fur, herd.length]} castShadow receiveShadow frustumCulled={false} />
 }

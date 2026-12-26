@@ -17,7 +17,7 @@ import { browsing, useGame } from '../store'
 import { readFor } from '../shared/reading'
 import { picked, useAtlas } from '../map/atlas'
 import { Coach, TIP } from './Coach'
-import { LAST_DOWN, TICKET, closed as cableShut, tooWindy } from '../life/peak'
+import { LAST_DOWN, TICKET, closed as cableShut } from '../life/peak'
 import { LifePanel } from './LifePanel'
 import { PhoneTop } from './PhoneTop'
 import { useCompass } from './compass'
@@ -26,7 +26,7 @@ export const BUTTON = 'min-h-12 rounded-full bg-sun px-6 font-bold text-ink shad
 
 export function LifeHud({ touch }: { touch: boolean }) {
   const life = useLife((s) => s.life)!, note = useLife((s) => s.note), dawn = useLife((s) => s.dawn), panel = useLife((s) => s.panel), canSave = useLife((s) => s.canSave), won = useLife((s) => s.won), aim = useLife((s) => s.aim)
-  const street = useGame((s) => s.street), riding = useLife((s) => aboard(s))
+  const here = useGame((s) => s.street), street = useLife((s) => s.car) ? '' : here, riding = useLife((s) => aboard(s))
   const { outage, windy } = forecast(life.week, life.day)
   const news = !outage || life.time >= outage.to ? '' : life.time >= outage.from ? `Power off until ${clock(outage.to)}` : `Load-shedding ${clock(outage.from)} to ${clock(outage.to)}`
   const chapter = chapterOf(life), tasks = tasksFor(life.week, life.day), done = tasks.filter((t) => isDone(t, life.did)).length
@@ -146,7 +146,7 @@ function Action({ touch }: { touch: boolean }) {
     if (near.startsWith('stop')) hint = Number(near.slice(4)) < 4 ? 'Goes up Long Street, then back down Loop' : 'Goes down Loop Street, then back up Long'
     if (near === 'seapoint' || near === 'town') { text = near === 'town' ? `Taxi to Long Street for ${rand(Math.min(fare, life?.cash ?? fare))}` : `Taxi to Sea Point for ${rand(fare)}`; hint = near === 'town' ? `About ${FAR} minutes, back to ${area === 'mountain' ? 'the top of Long Street' : 'Long and Castle'}` : `The promenade and the beach, about ${FAR} minutes away` }
     if (near === 'mountain') { text = `Taxi to Table Mountain for ${rand(fare)}`; hint = (life && cableShut(life)) || `The cable car is ${rand(TICKET)} more, there and back` }
-    if (near === 'up' && life) { text = tooWindy(life) ? 'Read the notice' : `Cable car up for ${rand(TICKET)}`; hint = cableShut(life) ?? `Last car down at ${clock(LAST_DOWN)}` }
+    if (near === 'up' && life) { text = cableShut(life) ? 'Read the notice' : `Cable car up for ${rand(TICKET)}`; hint = cableShut(life) ?? `Last car down at ${clock(LAST_DOWN)}` }
     if (near === 'down') { text = 'Cable car down'; hint = `Last car at ${clock(LAST_DOWN)}. Your ticket covers it` }
     if (near === 'mine' && life?.path.shop) text = 'Your stall'
     if (near === 'shop' && life?.path.shop?.shop) text = 'Your shop'

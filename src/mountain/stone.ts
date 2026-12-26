@@ -5,15 +5,13 @@ import type { Mesher, Rgb, V3 } from '../city/mesher'
 import type { Pt } from '../shared/geometry'
 import type { Top } from './load'
 
-const NOISE = /* glsl */ `
+export const NOISE = /* glsl */ `
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
   float layered(vec2 p) { return noise(p) * 0.5 + noise(p * 2.1 + 7.0) * 0.3 + noise(p * 4.7 + 3.0) * 0.2; }`
 /** `high` comes back as how far each point stands out, for the light to catch. */
 const SANDSTONE = /* glsl */ `
-  vec3 sandstone(vec3 at_, vec3 n, out float high) {
-    vec3 p = at_ - vec3(-1330.0, 1060.0, 3950.0), k = abs(n);
-    vec2 q = k.y > 0.62 ? p.xz : k.x > k.z ? p.zy * vec2(1.0, 1.7) : p.xy * vec2(1.0, 1.7);
+  vec3 facing(vec2 q, out float high) {
     float a = layered(q * 0.35), b = layered(q * 1.5 + a * 2.0), c = layered(q * 6.5), d = noise(q * 31.0);
     vec3 col = mix(vec3(0.2, 0.185, 0.165), vec3(0.43, 0.41, 0.37), smoothstep(0.32, 0.68, a * 0.45 + b * 0.55));
     col = mix(col, vec3(0.5, 0.51, 0.47), smoothstep(0.56, 0.68, layered(q * 2.4 + 9.0)) * 0.55);
@@ -21,6 +19,16 @@ const SANDSTONE = /* glsl */ `
     float crack = smoothstep(0.0, 0.035, abs(layered(q * 0.8 + 31.0) - 0.5));
     col *= mix(0.42, 1.0, smoothstep(0.26, 0.42, b)) * (0.72 + 0.46 * c) * (0.86 + 0.28 * d) * mix(0.5, 1.0, crack);
     high = b * 0.5 + c * 0.16 + d * 0.02 + crack * 0.06;
+    return col;
+  }
+  /** Seen from the three sides, each fading into the next where a stone turns a corner. */
+  vec3 sandstone(vec3 at_, vec3 n, out float high) {
+    vec3 p = at_ - vec3(-1330.0, 1060.0, 3950.0), k = pow(abs(n) * vec3(1.0, 1.15, 1.0), vec3(9.0)), col = vec3(0.0);
+    k = max(k / (k.x + k.y + k.z) - 0.04, 0.0); k /= k.x + k.y + k.z;
+    float h; high = 0.0;
+    if (k.y > 0.0) { col += facing(p.xz, h) * k.y; high += h * k.y; }
+    if (k.x > 0.0) { col += facing(p.zy * vec2(1.0, 1.7), h) * k.x; high += h * k.x; }
+    if (k.z > 0.0) { col += facing(p.xy * vec2(1.0, 1.7), h) * k.z; high += h * k.z; }
     return col;
   }
   /** Small stones, one here and there. */
@@ -98,7 +106,7 @@ const ball = [1, 2].map((d) => new IcosahedronGeometry(1, d))
 export function boulder(m: Mesher, at: V3, size: V3, turn: number, r: () => number, tint: Rgb, big = false) {
   const p = ball[big ? 1 : 0].attributes.position, n = p.count, seen = new Map<string, number>(), k = [r() * 9, r() * 9, r() * 9], c = Math.cos(turn), s = Math.sin(turn), pts: V3[] = [], ids: number[] = []
   for (let i = 0; i < n; i++) {
-    const v: V3 = [p.getX(i), p.getY(i), p.getZ(i)], key = v.map((x) => x.toFixed(3)).join()
+    const v: V3 = [p.getX(i), p.getY(i), p.getZ(i)], key = v.map((x) => Math.round(x * 1000) + 0).join()
     let id = seen.get(key)
     if (id === undefined) {
       // Squared off a little, then dented.

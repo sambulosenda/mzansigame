@@ -711,7 +711,7 @@ useLife.subscribe((s, was) => {
   const { outage } = forecast(life.week, life.day), what = news(life.week, life.day, old.time, life.time)
   if (!outage || !what) return
   // After this change has settled, so it isn't lost under the message of whatever moved the clock.
-  setTimeout(() => say(what === 'soon' ? `Load-shedding from ${rules.clock(outage.from)} to ${rules.clock(outage.to)}.` : what === 'off' ? `The power is off until ${rules.clock(outage.to)}. The robots are out too, so take care crossing.` : 'The power is back on.'))
+  setTimeout(() => say(what === 'soon' ? `Load-shedding from ${rules.clock(outage.from)} to ${rules.clock(outage.to)}.` : what === 'off' ? `The power is off until ${rules.clock(outage.to)}.${s.area === 'mountain' ? '' : ' The robots are out too, so take care crossing.'}` : 'The power is back on.'))
 })
 
 /** Notes something done today, such as reaching a place. */

@@ -102,7 +102,7 @@ export function Summit({ place, assets }: { place: Mountain; assets: Assets }) {
           <Folk list={folk.looking} material={mats.crowd} seen={upHere} seed={11} />
           <Folk list={folk.queue} material={mats.crowd} seen={() => !upHere() && !windy} seed={29} />
           <Cableway solid={mats.city} crowd={mats.crowd} phone={assets.phone} />
-          <Dassies city={city} ways={place.top.ways} rocks={built.rocks} material={mats.city} count={assets.phone ? 12 : 24} />
+          <Dassies city={city} ways={place.top.ways} rocks={built.rocks} count={assets.phone ? 12 : 24} />
           <FarTaxi city={city} bay={bay} material={mats.city} signs={TO_MOUNTAIN} route="mountain" />
           <Kombi solid={mats.kombi} crowd={mats.riders} />
           <Rest city={city} bench={spots.bench} />
