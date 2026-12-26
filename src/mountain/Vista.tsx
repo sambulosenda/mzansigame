@@ -18,8 +18,8 @@ export function Vista({ place, assets }: { place: Mountain; assets: Assets }) {
     return () => { Object.assign(camera, TOWN); camera.updateProjectionMatrix() }
   }, [camera])
   const kit = useMemo(() => ({
-    near: terrain(view.near), far: terrain(view.far), rim: rimOfTheWorld(), ground: groundGeometry(city.ground), homes: homesGeometry(view, assets.phone ? 13000 : 34000), trees: treesGeometry(view, assets.phone ? 2600 : 9800), lamps: lampsGeometry(view), marks: landmarks(),
-    land: nearMaterial(pics, assets.surfaces), close: groundMaterial(pics, assets.surfaces, top), hills: farMaterial(pics), walls: homesMaterial(pics), leaves: treesMaterial(), light: lampsMaterial(), paint: farPaint(),
+    near: terrain(view.near), far: terrain(view.far), rim: rimOfTheWorld(), ground: groundGeometry(city.ground, top.road), homes: homesGeometry(view, assets.phone ? 13000 : 34000), trees: treesGeometry(view, assets.phone ? 2600 : 9800), lamps: lampsGeometry(view), marks: landmarks(),
+    land: nearMaterial(pics, assets.surfaces), close: groundMaterial(pics, assets.surfaces, top, assets.phone), hills: farMaterial(pics), walls: homesMaterial(pics), leaves: treesMaterial(), light: lampsMaterial(), paint: farPaint(),
   }), [place, assets])
   useEffect(() => () => { for (const m of [kit.land, kit.close, kit.hills, kit.walls, kit.leaves, kit.light, kit.paint]) m.dispose() }, [kit])
   kit.light.uniforms.sharp.value = sharp

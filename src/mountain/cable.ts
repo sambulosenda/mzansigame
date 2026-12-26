@@ -1,8 +1,8 @@
 /** The cableway's own line: two ropes from the lower station to the upper one, with a car on each. When one goes up the other comes down. */
 import type { V3 } from '../city/mesher'
 
-/** Where the ropes leave the lower station and where they end, from the map: a kilometre apart and seven hundred metres higher. */
-export const FOOT_STATION: V3 = [-1445.6, 367, 2842], TOP_STATION: V3 = [-1455.3, 1067, 3824]
+/** Where a car hangs at either end, from the map: a kilometre apart and seven hundred metres higher. */
+export const FOOT_STATION: V3 = [-1445.6, 369.9, 2855], TOP_STATION: V3 = [-1455.3, 1069.5, 3816.5]
 /** Metres from the middle to each rope. */
 const APART = 4.6
 /** Metres the rope hangs down halfway. */
