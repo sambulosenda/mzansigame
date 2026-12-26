@@ -12,7 +12,7 @@ import { GALLERIES } from './nights'
 import { ACROSS, BAND, BOARD, BRAAI, HANGS, mallAt, wallAt } from './mall'
 import { STOPS, buildLoop } from './route'
 
-export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cart' | 'fruit' | 'eat' | 'clothes' | 'furniture' | 'mine' | 'shop' | 'braai' | 'band' | 'seapoint' | 'town' | `gallery${number}` | `table${number}` | `food${number}` | `till${number}` | `seat${number}_${number}` | `stop${number}`
+export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cart' | 'fruit' | 'eat' | 'clothes' | 'furniture' | 'mine' | 'shop' | 'braai' | 'band' | 'seapoint' | 'mountain' | 'town' | 'up' | 'down' | `gallery${number}` | `table${number}` | `food${number}` | `till${number}` | `seat${number}_${number}` | `stop${number}`
 export type Spot = {
   id: SpotId
   label: string

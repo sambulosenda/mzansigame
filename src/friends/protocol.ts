@@ -10,7 +10,7 @@ export const ROOM = 'street', MOST = 8
 /** Goes up whenever a page from before could no longer follow what the server says. Such a page is asked to refresh. */
 export const VERSION = 7
 /** The parts of the city a shared street reaches, in the order they are numbered in what is sent. */
-export const AREAS = ['town', 'seapoint'] as const
+export const AREAS: readonly ('town' | 'seapoint' | 'mountain')[] = ['town', 'seapoint']
 /** A taxi to the other part leaves this long after the first person gets in, or this soon once everyone is in or someone says go. In milliseconds. */
 export const WAITS = 60_000, GOES = 3000
 /** Metres from the taxi within which you can get in. Walk further off than that and you are out again. */

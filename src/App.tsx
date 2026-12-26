@@ -6,6 +6,8 @@ import { loadCity } from './city/data'
 import type { City } from './city/data'
 import type { SeaPoint } from './seapoint/load'
 import type { Promenade } from './seapoint/Promenade'
+import type { Mountain } from './mountain/load'
+import type { Summit } from './mountain/Summit'
 import { landed, lost, move, useLife, world } from './life/store'
 import { Scene } from './city/Scene'
 import { useKeyboard, useLook } from './player/controls'
@@ -61,6 +63,7 @@ function openHash(city: City) {
 }
 
 type Shore = { place: SeaPoint; Promenade: typeof Promenade }
+type Peak = { place: Mountain; Summit: typeof Summit }
 /** Lets the player see a place once it has really been drawn, after the slow first frames. */
 function Landing() {
   const frames = useRef(0), up = useLife((s) => !!s.journey?.up)
@@ -69,8 +72,8 @@ function Landing() {
   return null
 }
 
-/** #sea:-2950,-800,320,0 stands anywhere at Sea Point, for screenshots. */
-const SEA = /^#sea:([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)$/
+/** #sea:-2950,-800,320,0 stands anywhere at Sea Point, and #mountain:-1370,3960,0,0 anywhere on the mountain, for screenshots. */
+const AWAY = /^#(sea|mountain):([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)$/
 
 /** Counts frames. */
 function Meter() {
@@ -145,22 +148,28 @@ export function App() {
   const started = useGame((s) => s.started), bare = useGame((s) => s.bare), testing = useGame((s) => s.testing), sharp = useGame((s) => s.sharp)
   const stage = useRef<HTMLDivElement>(null)
   // Other parts of the city are fetched when someone goes there, and Long Street stays up until they are.
-  const area = useLife((s) => s.area), journey = useLife((s) => s.journey), [shore, setShore] = useState<Shore | null>(null), to = journey?.to, [dark, setDark] = useState(false)
+  const area = useLife((s) => s.area), journey = useLife((s) => s.journey), [shore, setShore] = useState<Shore | null>(null), [peak, setPeak] = useState<Peak | null>(null), to = journey?.to, [dark, setDark] = useState(false)
   const riding = useLife((s) => !!s.far)
-  const at = dark && to && (to === 'town' || shore) ? to : area
+  const at = dark && to && (to === 'town' || (to === 'seapoint' ? shore : peak)) ? to : area
   // The screen goes black first, because putting up the other place keeps the browser busy for a moment.
   useEffect(() => {
     if (!to) return setDark(false)
     const wait = setTimeout(() => setDark(true), useLife.getState().far ? 450 : 80)
     return () => clearTimeout(wait)
   }, [to])
-  const coming = useRef<Promise<Shore> | null>(null), soon = useLife((s) => s.far?.to === 'seapoint')
+  const coming = useRef<Promise<Shore> | null>(null), soon = useLife((s) => s.far?.to), climbing = useRef<Promise<Peak> | null>(null), phone = !!assets?.phone
   useEffect(() => {
-    if ((to !== 'seapoint' && !soon) || shore) return
+    if ((to !== 'mountain' && soon !== 'mountain') || peak) return
+    const get = (climbing.current ??= import('./mountain').then(async (part) => ({ place: await part.loadMountain(phone), Summit: part.Summit })))
+    get.then(setPeak).catch(() => { climbing.current = null; if (to) lost() })
+  }, [to, soon, peak, phone])
+  useEffect(() => {
+    if ((to !== 'seapoint' && soon !== 'seapoint') || shore) return
     // Fetched from the moment someone gets in, so the dark in the middle is short.
     const get = (coming.current ??= import('./seapoint').then(async (part) => ({ place: await part.loadSeaPoint(), Promenade: part.Promenade })))
     get.then(setShore).catch(() => { coming.current = null; if (to) lost() })
   }, [to, soon, shore])
+  const here = (at === 'seapoint' && shore ? shore.place.city : at === 'mountain' && peak ? peak.place.city : city)!
   useKeyboard()
   useLook(stage)
   // Until the street is really drawn, the start screen shows a picture of the same view from index.html.
@@ -179,8 +188,8 @@ export function App() {
     Promise.all([loadCity(), loadAssets(setProgress), fine]).then(([c, a]) => {
       goTo(c, START)
       openHash(c)
-      const spot = SEA.exec(location.hash)?.slice(1).map(Number)
-      if (spot) move('seapoint', '', () => {
+      const [, where, ...spot] = AWAY.exec(location.hash)?.map((v, i) => (i < 2 ? v : Number(v))) as [string, string, ...number[]] ?? []
+      if (where) move(where === 'sea' ? 'seapoint' : 'mountain', '', () => {
         Object.assign(player, { x: spot[0], z: spot[1], facing: (spot[2] * Math.PI) / 180 })
         input.yaw = player.facing
         input.pitch = spot[3]
@@ -209,8 +218,8 @@ export function App() {
             shadows="percentage" dpr={sharp} flat
             camera={{ fov: 62, near: 0.25, far: 20000 }} gl={{ antialias: false, powerPreference: 'high-performance' }}
           >
-            {at === 'seapoint' && shore ? <shore.Promenade place={shore.place} assets={assets} /> : <Scene city={city} assets={assets} />}
-            <Player key={at} city={at === 'seapoint' && shore ? shore.place.city : city} />
+            {at === 'seapoint' && shore ? <shore.Promenade place={shore.place} assets={assets} /> : at === 'mountain' && peak ? <peak.Summit place={peak.place} assets={assets} /> : <Scene city={city} assets={assets} />}
+            <Player key={at} city={here} />
             {!started && !making && at === 'town' && <Opening city={city} start={begin} drawn={show} />}
             {testing && at === 'town' && <Trial city={city} />}
             <Landing />
@@ -219,7 +228,7 @@ export function App() {
           </Canvas>
         )}
       </div>
-      {started && !bare && city && <Hud city={at === 'seapoint' && shore ? shore.place.city : city} goTo={(v) => move('town', '', () => goTo(city, v))} lookAtSea={() => move('seapoint', 'Sea Point', () => world.go('town'))} />}
+      {started && !bare && city && <Hud city={here} goTo={(v) => move('town', '', () => goTo(city, v))} lookAtSea={() => move('seapoint', 'Sea Point', () => world.go('town'))} lookFromMountain={() => move('mountain', 'Table Mountain', () => world.go('up'))} />}
       {!started && <Intro ready={!!city} progress={progress} error={error} retry={load} />}
       {journey && <div className={`${riding ? 'dusk ' : ''}absolute inset-0 z-50 flex items-center justify-center bg-black text-3xl font-bold text-white`} role="status">{journey.text}</div>}
       {bare && (

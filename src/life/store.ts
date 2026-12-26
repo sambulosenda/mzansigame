@@ -32,13 +32,13 @@ const KEY = 'long-street-life'
 /** `by` is the tab that wrote it, so carrying on an unchanged week still tells other tabs about it. */
 type Save = { life: Life; at: Pt; /** The part of the city, Long Street unless it says so. */ area?: Area; by?: string }
 /** Parts of the city with a 3D world of their own. */
-export type Area = 'town' | 'seapoint'
+export type Area = 'town' | 'seapoint' | 'mountain'
 const TAB = Math.random().toString(36).slice(2)
 
 function readSave(): Save | null {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null'), life = rules.readLife(JSON.stringify(raw?.life ?? null))
-    return life && { life, at: Array.isArray(raw.at) && raw.at.length === 2 && raw.at.every(Number.isFinite) ? raw.at : [0, 0], ...(raw.area === 'seapoint' ? { area: raw.area } : {}) }
+    return life && { life, at: Array.isArray(raw.at) && raw.at.length === 2 && raw.at.every(Number.isFinite) ? raw.at : [0, 0], ...(raw.area === 'seapoint' || raw.area === 'mountain' ? { area: raw.area } : {}) }
   } catch { return null }
 }
 
