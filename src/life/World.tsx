@@ -11,7 +11,7 @@ import type { Assets } from '../city/assets'
 import type { City } from '../city/data'
 import { strideTurn } from '../city/gait'
 import { DOORWAY, TAXI_LAMPS } from '../city/cab'
-import { ROUNDS, TO_SEA_POINT } from '../city/livery'
+import { ROUNDS, TO_MOUNTAIN, TO_SEA_POINT } from '../city/livery'
 import { axlesOf, carGeometry, farCar, personGeometry } from '../city/loft'
 import { cabinGeometry, taxiDoorGeometry, taxiGeometry } from '../city/minibus'
 
@@ -69,7 +69,7 @@ const usable = (s: Spot) => {
   // The shop to let is no use to someone without a stall, and new players begin right beside it.
   if (s.id === 'shop') return !!life?.path.shop
   if (s.id === 'braai' || s.id === 'band' || s.id.startsWith('gallery')) return !!life && openNow(life)
-  if (s.id === 'seapoint') return !shared.now
+  if (s.id === 'seapoint' || s.id === 'mountain') return !shared.now
   const eating = eatingAt(s.id)
   if (eating) return isServing(EATERIES[eating.place]) && (eating.kind !== 'seat' || !guests.busy[eating.place]?.[eating.table])
   return s.id.startsWith('table') ? !dining.busy[Number(s.id.slice(5))] : s.id !== 'dorm' || life?.lodging === 'dorm'
@@ -78,7 +78,8 @@ const usable = (s: Spot) => {
 export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city: City; assets: Assets; solid: Material; crowd: Material; /** The same two, lit for the inside of a taxi. */ kombi: Material; riders: Material }) {
   // Worked out while the street loads, not when someone presses start.
   const places = useMemo(() => findPlaces(city), [city]), guide = useMemo(() => createGuide(city), [city])
-  const bay = useMemo(() => bayAt(places.loop, places.spot('seapoint').at, TOWN), [places])
+  const bay = useMemo(() => bayAt(places.loop, places.spot('seapoint').at, TOWN), [places]), climb = useMemo(() => bayAt(places.loop, places.spot('mountain').at, TOWN), [places])
+  const friends = useFriends((s) => s.phase !== 'off')
   const work = useMemo(() => ({ cart: places.spot('cart'), stall: places.spot('stall'), crew: places.spot('crew') }), [places])
   const playing = useLife((s) => !!s.life), heading = useAtlas((s) => !!s.to), next = useCallback(() => targetOf(places), [places])
 
@@ -92,7 +93,7 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
     world.go = (id) => {
       const s = places.spot(id)
       // Come out of a door looking down the street, so the camera isn't pressed against the wall. The same goes for the coffee cart, and for the taxi at the kerb.
-      world.put(s.at, id === 'home' || id === 'dorm' || id === 'cart' || id === 'mine' || id === 'shop' || id === 'seapoint' ? [s.face[1], -s.face[0]] : [-s.face[0], -s.face[1]])
+      world.put(s.at, id === 'home' || id === 'dorm' || id === 'cart' || id === 'mine' || id === 'shop' || id === 'seapoint' || id === 'mountain' ? [s.face[1], -s.face[0]] : [-s.face[0], -s.face[1]])
     }
     shared.lengths = [places.loop.path.length, places.loop.cars.path.length]
     shared.waits = places.loop.stops.map((s) => s.wait)
@@ -106,6 +107,7 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
       <Sound city={city} places={places} />
       <Taxis city={city} places={places} material={solid} />
       <FarTaxi city={city} bay={bay} material={solid} signs={TO_SEA_POINT} />
+      {!friends && <FarTaxi city={city} bay={climb} material={solid} signs={TO_MOUNTAIN} route="mountain" />}
       <Kombi solid={kombi} crowd={riders} />
       <Cars city={city} places={places} material={solid} />
       <Signs city={city} places={places} material={solid} />
@@ -384,7 +386,7 @@ function Signs({ city, places, material }: { city: City; places: Places; materia
       // Beside where the player stands, not in the way.
       // At the clothes shop it goes on the far side, out of the picture while you try things on.
       const k = s.id === 'clothes' ? -1 : 1, side: Pt = [-s.face[1] * k, s.face[0] * k], x = s.at[0] + side[0] * 1.3, z = s.at[1] + side[1] * 1.3, y = city.ground.heightAt(x, z) + PAVEMENT
-      if (s.id.startsWith('stop') || s.id === 'seapoint') {
+      if (s.id.startsWith('stop') || s.id === 'seapoint' || s.id === 'mountain') {
         m.column([x, y, z], 0.04, 0.035, 2.6, POLE, 8, true, LAYER.metal)
         m.box([x, y + 1.95, z], s.face, [0.05, 0.62, 0.5], BLUE, 'fblrtu', LAYER.gloss)
         // A white minibus on the blue plate, both sides.

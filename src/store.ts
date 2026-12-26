@@ -1,3 +1,4 @@
+import type { PerspectiveCamera } from 'three'
 import { create } from 'zustand'
 
 /** Where the player looks from in a taxi: their seat, beside the driver, or behind it. */
@@ -47,7 +48,7 @@ export type Film = { eye: [number, number, number]; bearing: number; fov: number
  * Lets the game take over the camera. `shot` fixes it in place, `ride` follows a vehicle from further back,
  * and either one stops the player walking.
  */
-export const view: { shot: { eye: [number, number, number]; look: [number, number, number] } | null; ride: boolean; /** A light bulb where the player is, indoors. */ lamp: [number, number, number] | null; /** Draws the player's body here instead of on the street, facing this way. */ stand: { at: [number, number, number]; face: [number, number] } | null; /** The opening's own camera, behind the start screen. */ film: Film | null } = { shot: null, ride: false, lamp: null, stand: null, film: null }
+export const view: { shot: { eye: [number, number, number]; look: [number, number, number] } | null; ride: boolean; /** A light bulb where the player is, indoors. */ lamp: [number, number, number] | null; /** Draws the player's body here instead of on the street, facing this way. */ stand: { at: [number, number, number]; face: [number, number] } | null; /** The opening's own camera, behind the start screen. */ film: Film | null; /** Puts the camera where it belongs on the cable car. */ hold: ((camera: PerspectiveCamera, dt: number) => void) | null } = { hold: null, shot: null, ride: false, lamp: null, stand: null, film: null }
 /** Three in the afternoon, the light the street was designed in. */
 const DEFAULT_TIME = 15 * 60
 /** Time of day the scene is lit for, in minutes past midnight. */

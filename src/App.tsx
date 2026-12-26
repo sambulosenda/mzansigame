@@ -228,7 +228,7 @@ export function App() {
           </Canvas>
         )}
       </div>
-      {started && !bare && city && <Hud city={here} goTo={(v) => move('town', '', () => goTo(city, v))} lookAtSea={() => move('seapoint', 'Sea Point', () => world.go('town'))} lookFromMountain={() => move('mountain', 'Table Mountain', () => world.go('up'))} />}
+      {started && !bare && city && <Hud city={here} goTo={(v) => move('town', '', () => goTo(city, v))} lookAtSea={() => move('seapoint', 'Sea Point', () => world.go('town'))} lookFromMountain={() => move('mountain', 'Table Mountain', () => world.go('down'))} />}
       {!started && <Intro ready={!!city} progress={progress} error={error} retry={load} />}
       {journey && <div className={`${riding ? 'dusk ' : ''}absolute inset-0 z-50 flex items-center justify-center bg-black text-3xl font-bold text-white`} role="status">{journey.text}</div>}
       {bare && (

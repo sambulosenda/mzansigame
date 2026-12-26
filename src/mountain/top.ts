@@ -18,9 +18,9 @@ const DARK = hex(0x8f887c), PALE = hex(0xa79f92), STEEL = hex(0x24272a), RED = h
 const WHITE: Rgb = [0.5, 0.5, 0.5]
 const TILE = 64
 type Tile = { road: Mesher; city: Mesher; stone: Mesher }
-const go = (p: Pt, d: Pt, by: number): Pt => [p[0] + d[0] * by, p[1] + d[1] * by]
-const left = ([x, z]: Pt): Pt => [z, -x]
-const dirOf = (a: Pt, b: Pt): Pt => { const l = distance(a, b) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l] }
+export const go = (p: Pt, d: Pt, by: number): Pt => [p[0] + d[0] * by, p[1] + d[1] * by]
+export const left = ([x, z]: Pt): Pt => [z, -x]
+export const dirOf = (a: Pt, b: Pt): Pt => { const l = distance(a, b) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l] }
 /** Points no more than `gap` apart. */
 export function finely(line: Pt[], gap: number): Pt[] {
   const out: Pt[] = [line[0]]
@@ -29,7 +29,7 @@ export function finely(line: Pt[], gap: number): Pt[] {
 }
 export const gapTo = (p: Pt, line: Pt[]) => { let d = Infinity; for (let i = 1; i < line.length; i++) d = Math.min(d, distance(p, nearestOnSegment(p, line[i - 1], line[i]))); return line.length === 1 ? distance(p, line[0]) : d }
 const pairs = (list: number[]) => Array.from({ length: list.length / 2 }, (_, i): Pt => [list[i * 2] / 10, list[i * 2 + 1] / 10])
-const middle = (r: Pt[]): Pt => [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length]
+export const middle = (r: Pt[]): Pt => [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length]
 
 /** The bench people sit on to watch the sun go down: at the edge, facing the sea. */
 export function sunsetBench(top: Top): { at: Pt; face: Pt } {
@@ -157,7 +157,7 @@ export function buildTop({ city, top }: Pick<Mountain, 'city' | 'top'>, phone: b
 }
 
 /** Walls round an outline with a row of windows in the longer ones. */
-function shell(m: Mesher, ring: Pt[], from: number, to: number, colour: Rgb, layer: number, glass: { low: number; high: number; every: number; wide: number } | null, skip: (a: Pt, b: Pt) => boolean = () => false) {
+export function shell(m: Mesher, ring: Pt[], from: number, to: number, colour: Rgb, layer: number, glass: { low: number; high: number; every: number; wide: number } | null, skip: (a: Pt, b: Pt) => boolean = () => false) {
   const loop = signedArea(ring) < 0 ? ring : [...ring].reverse()
   loop.forEach((b, i) => {
     const a = loop[(i + 1) % loop.length], l = distance(a, b), d = dirOf(a, b), n = left(d)
@@ -177,12 +177,12 @@ function shell(m: Mesher, ring: Pt[], from: number, to: number, colour: Rgb, lay
   })
 }
 /** The outline moved outwards. */
-function wider(ring: Pt[], by: number): Pt[] {
+export function wider(ring: Pt[], by: number): Pt[] {
   const s = signedArea(ring) > 0 ? 1 : -1, n = ring.length
   return ring.map((p, i) => { const a = left(dirOf(ring[(i + n - 1) % n], p)), b = left(dirOf(p, ring[(i + 1) % n])), k = 1 + a[0] * b[0] + a[1] * b[1], m = Math.min(1.6, 2 / Math.max(0.5, k)); return go(p, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], -s * by * m * -1) })
 }
 /** A low roof: it climbs a little from wide eaves and is flat in the middle. */
-function lowRoof(m: Mesher, ring: Pt[], eave: number, over: number, inset: number, rise: number, colour: Rgb) {
+export function lowRoof(m: Mesher, ring: Pt[], eave: number, over: number, inset: number, rise: number, colour: Rgb) {
   const sign = area(wider(ring, 1)) > area(ring) ? 1 : -1, out = wider(ring, over * sign), up = wider(ring, -inset * sign), n = ring.length, turn = signedArea(ring) < 0
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, [a, b] = turn ? [j, i] : [i, j]
@@ -192,7 +192,7 @@ function lowRoof(m: Mesher, ring: Pt[], eave: number, over: number, inset: numbe
   }
   roof(m, up, eave + rise, colour, LAYER.slates)
 }
-const area = (r: Pt[]) => Math.abs(signedArea(r))
+export const area = (r: Pt[]) => Math.abs(signedArea(r))
 
 function buildings(top: Top, at: (p: Pt) => Tile, y: (p: Pt) => number) {
   const [station, cafe, shop, toilets] = [top.rings.station, top.rings.cafe, top.rings.shop, top.rings.toilets].map((r) => simplify(r, 0.7)), low = (ring: Pt[]) => Math.min(...ring.map(y))

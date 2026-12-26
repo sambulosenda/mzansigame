@@ -105,7 +105,7 @@ function Mates({ material }: { material: Material }) {
 
 export function Kombi({ solid, crowd }: { solid: Material; crowd: Material }) {
   // Made while the player waits at the stop, so getting in doesn't stutter.
-  const soon = useLife((s) => aboard(s) || s.waiting >= 0 || !!tripOf(s) || s.near === 'seapoint' || s.near === 'town'), near = useFriends((s) => s.near)
+  const soon = useLife((s) => aboard(s) || s.waiting >= 0 || !!tripOf(s) || s.near === 'seapoint' || s.near === 'mountain' || s.near === 'town'), near = useFriends((s) => s.near)
   return (soon || near) && <Cab solid={solid} crowd={crowd} />
 }
 

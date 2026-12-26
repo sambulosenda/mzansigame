@@ -36,11 +36,11 @@ export function sortOf(id: SpotId): Sort {
   if (id === 'stall' || id === 'crew' || id === 'cart') return 'work'
   if (id.startsWith('food') || id === 'fruit' || id === 'eat' || id === 'braai') return 'food'
   if (id === 'clothes' || id === 'furniture' || id === 'mine' || id === 'shop') return 'shop'
-  return id === 'band' || id.startsWith('gallery') ? 'night' : 'taxi'
+  return id === 'bench' ? 'night' : id === 'band' || id.startsWith('gallery') ? 'night' : 'taxi'
 }
 
 /** Places that do something for whoever isn't living a week here, such as someone playing with friends. */
-const ANYONE: SpotId[] = ['stall', 'crew', 'cart', 'eat', 'seapoint', 'town']
+const ANYONE: SpotId[] = ['stall', 'crew', 'cart', 'eat', 'seapoint', 'mountain', 'town']
 /** Whether a place belongs on the map now. */
 export function onMap({ id }: Pick<Spot, 'id'>, life: Pick<Life, 'week' | 'day' | 'time' | 'lodging'> & { path?: { party: number; shop?: unknown } } | null) {
   if (/^(table|till|seat)/.test(id)) return false

@@ -168,7 +168,9 @@ export function homesGeometry({ homes: h }: ViewFile, most: number) {
   g.setAttribute('position', new BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1, -1, 1, -1, 1, 1, -1, 1, 1, 1, -1, 1, 1, -1, 2, 0, 1, 2, 0]), 3))
   g.setIndex([0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0, 4, 8, 9, 4, 9, 5, 6, 9, 8, 6, 8, 7, 5, 9, 6, 7, 8, 4])
   const at = new Float32Array(n * 4), size = new Float32Array(n * 4)
-  for (let i = 0; i < n; i++) { at.set([h.x[i] / 2, h.base[i], h.z[i] / 2, (h.turn[i] * Math.PI) / 180], i * 4); size.set([h.long[i] / 2, h.high[i] / 2, h.wide[i] / 2, h.roof[i] / 10], i * 4) }
+  // The cable stations and the café have proper models of their own.
+  const own = (x: number, z: number) => (x > -1520 && x < -1395 && z > 2785 && z < 2870) || (x > -1510 && x < -1380 && z > 3780 && z < 3970)
+  for (let i = 0; i < n; i++) { if (own(h.x[i] / 2, h.z[i] / 2)) continue; at.set([h.x[i] / 2, h.base[i], h.z[i] / 2, (h.turn[i] * Math.PI) / 180], i * 4); size.set([h.long[i] / 2, h.high[i] / 2, h.wide[i] / 2, h.roof[i] / 10], i * 4) }
   inst(g, 'at', 4, at); inst(g, 'size', 4, size)
   g.instanceCount = n
   g.boundingSphere = everywhere
