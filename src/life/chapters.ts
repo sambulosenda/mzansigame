@@ -31,7 +31,7 @@ export const CHAPTERS: Chapter[] = [
     steps: [
       { text: 'Try all three jobs', hint: 'The stall, the taxi and the coffee cart', need: 3, got: ({ path: { work: w } }) => flag(!!w.stall) + flag(!!w.taxi) + flag(!!w.cart), spot: ({ path: { work: w } }) => (!w.cart ? 'cart' : !w.taxi ? 'crew' : 'stall') },
       { text: 'Eat at three different places', hint: 'There are 21 to choose from', need: 3, got: inBook('eat'), spot: nextIn('eat') },
-      { text: 'Finish all three daily tasks in one day', hint: 'Tap Today to see them', need: 1, got: (l) => l.stamps },
+      { text: 'Finish all three daily tasks in one day', hint: 'They’re under Today', need: 1, got: (l) => l.stamps },
       { text: 'Pay your first week’s rent', hint: 'In your room, by Sunday night', need: 1, got: (l) => l.path.rents, spot: () => 'home' },
     ],
   },

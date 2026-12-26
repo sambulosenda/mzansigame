@@ -12,6 +12,7 @@ import { Making, Paid } from './Cart'
 import { compass } from '../life/compass'
 import { picked, useAtlas } from '../map/atlas'
 import { useCompass } from './compass'
+import { Coach } from './Coach'
 import { RoundDone, Working } from './Fares'
 import { Selling, StallDone } from './Selling'
 
@@ -47,7 +48,8 @@ export function FriendsHud({ touch }: { touch: boolean }) {
   // On a phone only the time and who is here stay up, and the invitation while nobody else is.
   const small = touch && !listed
   const area = useLife((s) => AREAS.indexOf(s.area)), other = NAMES[1 - area], me = people.find((p) => p.slot === slot)
-  const [fresh, setFresh] = useState(true)
+  // Someone who came by a friend's link may never have played before.
+  const [fresh, setFresh] = useState(true), learning = useLife((s) => !s.saved)
   useEffect(() => { setFresh(true); const t = setTimeout(() => setFresh(false), SHOWN); return () => clearTimeout(t) }, [area])
   const far = useLife((s) => s.far), onWay = !!far && far.leg !== 'wait'
   const riders = people.filter((p) => p.area === area && p.aboard), left = Math.max(1, Math.ceil(((leaves[area] ?? 0) - (shared.now?.ms ?? 0)) / 1000))
@@ -61,8 +63,10 @@ export function FriendsHud({ touch }: { touch: boolean }) {
   const sendable = touch && !!navigator.share
   const send = () => navigator.share({ text: 'Come walk down Long Street with me', url: link }).catch((e: Error) => { if (e.name !== 'AbortError') void copy() })
   const copy = () => navigator.clipboard?.writeText(link).then(() => setCopied('yes'), () => setCopied('no')) ?? setCopied('no')
+  const lesson = learning && !working && !far && <Coach touch={touch} tip="mt-2 w-fit rounded-lg bg-white px-3 py-1.5 text-sm leading-snug font-bold shadow" last={touch ? `Tap “${people.length} of 8 here” to see where you can work.` : 'Hold Shift to run, and press Space to jump. Follow an arrow on the left to work.'} />
   return (
     <>
+      {!touch && lesson}
       <div className={`pointer-events-none absolute inset-x-0 top-0 z-10 ${touch ? 'p-3 pr-28' : 'p-4 pr-24'}`}>
         <div className={`w-fit max-w-full rounded-xl text-white ${small ? 'bg-ink/70 px-3' : 'bg-ink/80 px-4 py-3 shadow-md'}`}>
           <p className="flex flex-wrap items-baseline gap-x-4 tabular-nums">
@@ -79,6 +83,7 @@ export function FriendsHud({ touch }: { touch: boolean }) {
         </div>
         {call && !working && !onWay && <Way text={call} far={!near} />}
         {place && !working && !onWay && <Way text={place} far to={compass} />}
+        {touch && lesson}
         {note && <p key={note.id} role="status" className="note mt-2 w-fit rounded-lg bg-white px-3 py-1.5 text-sm font-semibold shadow">{note.text}</p>}
         {street && !working && <p key={touch ? street : ''} style={touch ? { animationDuration: '3.5s' } : undefined} className={`${touch ? 'note' : ''} mt-2 w-fit rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 text-sm font-bold text-white shadow`}>{street}</p>}
       </div>

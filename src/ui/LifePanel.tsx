@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { paintPicture } from '../life/art'
 import { BUYOUT, HOMES } from '../life/path'
 import { FINALE } from '../life/chapters'
@@ -9,8 +9,9 @@ import { GALLERIES, PRINT, VISIT } from '../life/nights'
 import { BONUS, LIFT, isDone, progress, tasksFor } from '../life/tasks'
 import { shareOf, tripOver, tripPay } from '../life/gaatjie'
 import type { Trip } from '../life/gaatjie'
-import { DAYS, DORM, MENUS, RENT, canMake, canSleep, clock, has, napGain, priceOf, raise, rand, rentOf, shiftOver, shiftPay } from '../life/rules'
+import { DAYS, DORM, MENUS, RENT, canMake, canSleep, clock, has, hiring, napGain, priceOf, raise, rand, rentOf, shiftOver, shiftPay } from '../life/rules'
 import type { Meal, Shift } from '../life/rules'
+import type { SpotId } from '../life/places'
 import { THINGS, canPutAway, lift, thing } from '../life/things'
 import type { Piece, Thing } from '../life/things'
 import { bed, buyHome, buyThing, callOut, cook, look, moveUp, open, putAway, setSelf, closePanel, doneReading, finishShift, finishTrip, handBack, nap, order, phone, pullOff, rent, serve, shop, throwParty, useLife } from '../life/store'
@@ -20,7 +21,7 @@ import { RoundDone, Working } from './Fares'
 import { Selling, StallDone } from './Selling'
 import { BUTTON } from './LifeHud'
 import { Sheet } from './Sheet'
-import { ChapterDone, Goals } from './Goals'
+import { ChapterDone, Goals, Show } from './Goals'
 import { Talk } from './Talk'
 import { Trade } from './Trade'
 
@@ -51,6 +52,8 @@ export function LifePanel() {
   return null
 }
 
+/** Work that can only be started at some hours. */
+const JOBS: SpotId[] = ['stall', 'crew', 'cart']
 /** The day's three small tasks. The clock stands still while you read them. */
 function Today() {
   const life = useLife((s) => s.life)!, tasks = tasksFor(life.week, life.day), left = tasks.filter((t) => !isDone(t, life.did)).length
@@ -63,6 +66,7 @@ function Today() {
             <li key={t.text} className="flex min-h-14 items-center gap-3 border-b border-slate-200 py-2 last:border-0">
               <svg viewBox="0 0 24 24" className="size-7 shrink-0" role="img" aria-label={done ? 'Done' : 'Not done yet'}><circle cx="12" cy="12" r="10" fill={done ? '#2e7d4f' : 'none'} stroke="#2e7d4f" strokeWidth="2" />{done && <path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />}</svg>
               <span><span className={`block font-bold ${done ? 'text-slate-500 line-through' : ''}`}>{t.text}</span><span className="text-sm text-slate-600">{t.need > 1 && !done ? `${progress(t, life.did)} of ${t.need}. ` : ''}{t.hint}</span></span>
+              {!done && !(JOBS.includes(t.spot!) && !hiring(life.time).includes(t.spot as never)) && <span className="ml-auto shrink-0"><Show spot={t.spot} /></span>}
             </li>
           )
         })}
@@ -119,12 +123,15 @@ function Table() {
 }
 
 function Menu({ meals, choose }: { meals: Meal[]; choose: (meal: Meal) => void }) {
-  const life = useLife((s) => s.life)!
+  const life = useLife((s) => s.life)!, [had, setHad] = useState('')
   return (
+    <>
+      {/* The bars are out of sight on a phone, so this says how hungry they are and that the last tap bought something. */}
+      <p role="status" className="mt-1 text-sm text-slate-600">{had && <b className="text-ink">You had: {had}. </b>}Food is at {Math.round(life.food)} of 100.</p>
       <ul className="mt-2">
         {meals.map((meal) => (
           <li key={meal.name}>
-            <button className={ROW} disabled={life.cash < meal.price || !canMake(life, meal)} onClick={() => choose(meal)}>
+            <button className={ROW} disabled={life.cash < meal.price || !canMake(life, meal)} onClick={() => { choose(meal); setHad(meal.name) }}>
               <span>
                 <span className="block font-bold">{meal.name}</span>
                 <span className="text-sm text-slate-600">{!canMake(life, meal) ? 'Not while the power is off' : [['Food', meal.food], ['Energy', meal.energy], ['Mood', meal.mood]].filter(([, v]) => v).map(([n, v]) => `${n} +${v}`).join(', ')}</span>
@@ -134,6 +141,7 @@ function Menu({ meals, choose }: { meals: Meal[]; choose: (meal: Meal) => void }
           </li>
         ))}
       </ul>
+    </>
   )
 }
 

@@ -43,7 +43,14 @@ export async function join(code: string, nick: Nick) {
   on('body', (bytes: Uint8Array) => { const b = unpackBody(bytes); if (b) shared.bodies.add(b, performance.now()) })
   on('things', (bytes: Uint8Array) => { const said = unpackPieces(bytes); if (said) for (const piece of said.all) shared.pieces[said.area]?.set(piece.id, { piece, slot: said.slot }) })
   // Places are used again, so what someone said goes when they do.
-  on('company', ({ people, leaves, rounds }: Company) => { set({ people, leaves, rounds, said: Object.fromEntries(Object.entries(get().said).filter(([slot]) => people.some((p) => p.slot === +slot))) }); seat(); ride() })
+  on('company', ({ people, leaves, rounds }: Company) => {
+    const was = get().people, came = people.find((p) => p.slot !== get().slot && !was.some((w) => w.slot === p.slot)), went = was.find((w) => !people.some((p) => p.slot === w.slot))
+    if (entered && came) note(`${nameOf(came.nick)} is here.`)
+    else if (entered && went) note(`${nameOf(went.nick)} has left.`)
+    set({ people, leaves, rounds, said: Object.fromEntries(Object.entries(get().said).filter(([slot]) => people.some((p) => p.slot === +slot))) })
+    seat()
+    ride()
+  })
   on('round', heard)
   on('purse', (purse: Purse) => set({ purse, life: { cash: purse.cash } }))
   on('said', ({ slot, what }: Said) => set({ said: { ...get().said, [slot]: { what, id: ++ids } } }))

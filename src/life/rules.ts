@@ -416,7 +416,7 @@ export const STORES = { opens: 9 * 60, closes: 18 * 60 }
 export const storeOpen = (time: number) => time >= STORES.opens && time < STORES.closes
 export const shopOpen = (time: number) => time >= SHOPS.opens && time <= SHOPS.closes
 
-export type Goal = { text: string; spot: 'work' | 'cafe' | 'home' | 'shops' | 'gallery'; /** One place in particular. */ id?: SpotId }
+export type Goal = { text: string; spot: 'work' | 'cafe' | 'home' | 'shops' | 'gallery'; /** One place in particular. */ id?: SpotId; /** Nothing presses, so no arrow: the day's tasks have ideas. */ free?: boolean }
 /** The next useful thing to do, for the pointer on screen. */
 /** The jobs you can start now. Before any has opened, the first to open. */
 export const hiring = (time: number) => {
@@ -441,7 +441,7 @@ export function goal(s: Life): Goal {
   if (next && ready(s, next.spot)) return { text: next.step.text, spot: 'work', id: next.spot }
   if (s.time <= STALL.lastStart) return { text: 'Work another shift, or explore', spot: 'work' }
   // Too late for work and too early for bed.
-  return { text: tasksFor(s.week, s.day).every((t) => isDone(t, s.did)) ? 'Free until evening: explore, or rest at home' : 'Free until evening: tap Today for ideas', spot: 'home' }
+  return { text: tasksFor(s.week, s.day).every((t) => isDone(t, s.did)) ? 'Free until evening: explore, or rest at home' : 'Free until evening', spot: 'home', free: true }
 }
 /** Something can be done there now: it is open, and what it takes is in your pocket. */
 function ready(s: Life, spot: SpotId) {

@@ -19,7 +19,7 @@ export const Tick = ({ done }: { done: boolean }) => <svg viewBox="0 0 24 24" cl
 export const Bar = ({ value, of }: { value: number; of: number }) => <span aria-hidden="true" className="mt-1.5 block h-1.5 w-full overflow-hidden rounded-full bg-slate-200"><span className="block h-full rounded-full" style={{ width: `${Math.min(100, (value / of) * 100)}%`, background: GREEN }} /></span>
 
 /** Puts the arrow on a place and goes back to the street. Hidden where there is no such place, such as by the sea. */
-function Show({ spot }: { spot?: SpotId }) {
+export function Show({ spot }: { spot?: SpotId }) {
   const known = useAtlas((s) => s.spots.some((p) => p.id === spot))
   return spot && known && <button className="min-h-11 shrink-0 rounded-full bg-slate-200 px-3.5 text-sm font-bold" onClick={() => { pick(spot); closePanel() }}>Show me</button>
 }

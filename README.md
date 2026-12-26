@@ -38,6 +38,7 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | What the 3D scene adds | `src/life/World.tsx`, `src/life/room.ts` |
 | Clothes and furniture: what they cost and do; haircuts, skin tones and starting outfits | `src/life/things.ts` |
 | Creating a character before the first week or before joining friends | `src/ui/Creator.tsx`, `make` and `made` in `src/life/store.ts` |
+| The first lessons on screen, alone and with friends | `src/ui/Coach.tsx` |
 | Things to work towards over weeks: see [Long-term goals](#long-term-goals) | `src/life/path.ts`, `src/life/chapters.ts`, `src/life/stories.ts`, `src/life/grow.ts` |
 | Screens | `src/ui/LifeHud.tsx`, `src/ui/LifePanel.tsx` |
 
@@ -80,6 +81,8 @@ The small round map in the corner turns with the view, so up is straight ahead. 
 | The two maps | `src/map/MiniMap.tsx`, `src/map/BigMap.tsx` |
 
 The small map copies a picture of the streets that is only drawn again every 45 metres. With friends, purple dots show where they are.
+
+When the arrow would send someone back because a parked car or a doorway hides the way on, `guide` covers the ground round them in points and looks again. With nothing pressing to do (`free` in `goal`), there is no arrow, and the yellow label opens the day's tasks.
 
 ## Sea Point
 

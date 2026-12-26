@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { EATERIES } from '../city/listing'
 import { eatingAt } from '../life/places'
 import type { SpotId } from '../life/places'
@@ -13,9 +13,10 @@ import { labelOf } from '../life/label'
 import { HOMES, bondOf, dayNumber } from '../life/path'
 import { PEOPLE, PERSON_IDS } from '../life/stories'
 import { STOPS } from '../life/route'
-import { browsing, input, player, useGame } from '../store'
+import { browsing, useGame } from '../store'
 import { readFor } from '../shared/reading'
 import { picked, useAtlas } from '../map/atlas'
+import { Coach, TIP } from './Coach'
 import { LifePanel } from './LifePanel'
 import { PhoneTop } from './PhoneTop'
 import { useCompass } from './compass'
@@ -34,10 +35,10 @@ export function LifeHud({ touch }: { touch: boolean }) {
   const today = !life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Today’s tasks, ${done} of ${tasks.length} done`} onClick={(e) => { e.currentTarget.blur(); if (!aboard()) open('today') }}>Today {tasks.map((t) => <span key={t.text} aria-hidden="true" className={`size-3 rounded-full border-2 border-[#2e7d4f] ${isDone(t, life.did) ? 'bg-[#2e7d4f]' : ''}`} />)}</button>
   const goals = !life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Your goals, chapter ${Math.min(CHAPTERS.length, life.path.chapter + 1)} of ${CHAPTERS.length}`} onClick={(e) => { e.currentTarget.blur(); if (!aboard()) open('goals') }}>Goals {chapter && <span className="font-normal tabular-nums" aria-hidden="true">{chapter.steps.filter((s) => stepDone(life, s)).length} of {chapter.steps.length}</span>}</button>
   const events = <>{night && <span className="rounded bg-[#8c1f5c] px-2.5 py-1 text-white">{night}</span>}{news && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">{news}</span>}{windy && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">South-easter blowing</span>}</>
-  const to = useAtlas((s) => picked(s)), place = to && labelOf(to, life), text = place ?? aimed(goal(life), aim), lesson = !panel && !riding && !life.report && isNew(life) && <Coach touch={touch} />
+  const to = useAtlas((s) => picked(s)), place = to && labelOf(to, life), next = goal(life), free = !place && !!next.free, text = place ?? aimed(next, aim), lesson = !panel && !riding && !life.report && (isNew(life) ? <Coach touch={touch} last={touch ? 'Follow the arrow to the yellow light. Tap Run to go faster.' : 'Follow the arrow to the yellow light. Hold Shift to run, and press Space to jump.'} /> : touch && firstDay(life) && life.shiftsToday && !peeked ? <p role="status" className={TIP}>Tap your money to see your goals and today’s tasks.</p> : null)
   return (
     <>
-      {touch ? <PhoneTop life={life} target={panel ? '' : text} lesson={lesson}>
+      {touch ? <PhoneTop life={life} target={panel ? '' : text} free={free} lesson={lesson} opened={() => { peeked = true }}>
         <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
           <p className="w-full">{rent}</p>
           <div className="grid w-full grid-cols-3 gap-3"><Need name="Food" value={life.food} /><Need name="Energy" value={life.energy} /><Need name="Mood" value={life.mood} /></div>
@@ -55,7 +56,7 @@ export function LifeHud({ touch }: { touch: boolean }) {
             <Need name="Food" value={life.food} /><Need name="Energy" value={life.energy} /><Need name="Mood" value={life.mood} />
           </div>
         </div>
-        {!panel && <Target text={text} />}
+        {!panel && (free ? <Free text={text} /> : <Target text={text} />)}
         {!panel && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
           {today}{goals}
           {street && <span className="rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 font-bold text-white shadow">{street}</span>}
@@ -84,27 +85,10 @@ function aimed({ text, spot, id }: Goal, aim: SpotId | null) {
   return spot === 'cafe' ? `${text} at ${place}` : text.startsWith('Work another') ? `Work again at ${place}` : `${text} at ${place}`
 }
 
-const isNew = (life: Life) => life.week === 1 && life.day === 1 && !life.shiftsToday
-/** How far the lesson has come. Kept here because panels take it off the screen. */
-let lesson = 0
-/** Teaches walking, looking and running, one at a time, each until it has been done. */
-function Coach({ touch }: { touch: boolean }) {
-  const [step, setStep] = useState(lesson), from = useRef({ x: player.x, z: player.z, yaw: input.yaw })
-  useEffect(() => {
-    from.current = { x: player.x, z: player.z, yaw: input.yaw }
-    const since = performance.now(), check = setInterval(() => {
-      const { x, z, yaw } = from.current
-      const done = step === 0 ? Math.hypot(player.x - x, player.z - z) > 3 : step === 1 ? input.looked > since && Math.abs(input.yaw - yaw) > 0.25 : performance.now() - since > 12000 || ((input.run || input.shift) && performance.now() - since > 4000)
-      if (done) setStep((lesson = step + 1))
-    }, 250)
-    return () => clearInterval(check)
-  }, [step])
-  const text = (touch ? ['Push the white circle to walk.', 'Drag the street to look around.', 'Follow the arrow to the yellow light. Tap Run to go faster.']
-    : ['Hold W or the up arrow to walk.', 'Drag with the mouse to look around.', 'Follow the arrow to the yellow light. Hold Shift to run, and press Space to jump.'])[step]
-  if (!text) return null
-  return <p key={step} role="status" className={touch ? 'max-w-[calc(100%-6.5rem)] rounded-lg bg-white px-3 py-1.5 text-sm leading-snug font-bold shadow' : 'pointer-events-none absolute inset-x-4 bottom-28 z-10 mx-auto w-fit rounded-xl bg-white px-4 py-3 text-lg leading-snug font-bold shadow-lg'}>{text}</p>
-}
-
+const firstDay = (life: Life) => life.week === 1 && life.day === 1
+const isNew = (life: Life) => firstDay(life) && !life.shiftsToday
+/** They have looked behind the money once, where the goals are on a phone. */
+let peeked = false
 /** Below this a need is called low. */
 export const LOW = 25
 function Need({ name, value }: { name: string; value: number }) {
@@ -126,6 +110,11 @@ function Target({ text }: { text: string }) {
       <span>{text}</span><span ref={gap} className="font-normal whitespace-nowrap tabular-nums" />
     </p>
   )
+}
+
+/** In place of the arrow when there is nowhere to be. */
+export function Free({ text }: { text: string }) {
+  return <button className="pointer-events-auto mt-2 flex min-h-9 w-fit items-center rounded-xl bg-sun px-3 py-1.5 text-left text-sm leading-tight font-semibold text-ink shadow-md" onClick={(e) => { e.currentTarget.blur(); if (!aboard()) open('today') }}><span>{text}. <span className="underline underline-offset-2">See ideas</span></span></button>
 }
 
 const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', dorm: 'Go into the dorm', clothes: 'Look at clothes', furniture: 'Look at furniture', fruit: 'Buy a snack', stall: 'Work a shift', crew: 'Work as the gaatjie', cart: 'Work as the barista', braai: 'Buy something to eat', band: 'Tip the band R10', mine: 'Look at the pitch', shop: 'Look at the shop' }

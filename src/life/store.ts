@@ -457,7 +457,7 @@ export function use(id: SpotId) {
     return apply(rules.startShift(life))
   }
   if (id === 'mine') return set({ panel: 'mine' })
-  if (id === 'shop') return life.path.shop ? set({ panel: 'shop' }) : say('A shop to let. You’d need a stall that’s doing well before you take this on.')
+  if (id === 'shop') return set({ panel: 'shop' })
   if (id === 'cart') {
     const why = rules.shiftBlock(life, 'cart')
     if (why) return say(why)

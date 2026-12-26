@@ -130,16 +130,16 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
     /** Where loose things were left, for someone who has just arrived. */
     left: (area: number) => left.all(area),
 
-    /** Lets someone in, side by side on the pavement at Long and Longmarket. Null when the street is full. */
+    /** Lets someone in, along the kerb at Long and Longmarket. Null when the street is full. */
     enter(ask: Partial<JoinAsk> | undefined): Player | null {
       let slot = 0
       while (players.has(slot)) slot++
       if (slot >= MOST) return null
-      const stop = loop.stops[1], at = loop.path.sample(stop.d), along = (slot - (MOST - 1) / 2) * 1.1 - 2
+      const stop = loop.stops[1], at = loop.path.sample(stop.d), along = slot * 1.5 - 5.5
       const p: Player = {
         ...readAsk(ask), slot, away: false, area: 0, aboard: false, bar: null, shift: null, paid: 0, handed: -Infinity, x: stop.wait[0] + at.dx * along, z: stop.wait[1] + at.dz * along,
-        // Looking up the street, towards the mountain.
-        facing: Math.atan2(at.dx, -at.dz), speed: 0, room: 4, spoke: -Infinity,
+        // Looking up the street towards the mountain, but half turned to the road, so the friend ahead isn't in the way of it.
+        facing: Math.atan2(at.dx - at.dz * 0.7, -at.dz - at.dx * 0.7), speed: 0, room: 4, spoke: -Infinity,
       }
       players.set(slot, p)
       plan(0)

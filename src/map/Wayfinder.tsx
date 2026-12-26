@@ -26,7 +26,7 @@ export function Wayfinder({ spots, goal, guide }: { spots: Spot[]; /** What the 
     const s = useLife.getState(), mine = picked(), to = mine ?? (s.life ? goal() : null), here: Pt = [player.x, player.z]
     // During a round the taxi keeps its own distance to the next stop.
     if (!to || s.life?.trip) { way.line = []; way.goal = null; return }
-    if (mine && !aboard(s) && distance(here, mine.at) < THERE) { pick(null); say(`You’re at ${labelOf(mine, s.life)}.`); return }
+    if (mine && !aboard(s) && distance(here, mine.at) < THERE) { pick(null); say(`You’re at ${labelOf(mine, s.life).replace(/^Your /, 'your ')}.`); return }
     const line = guide ? guide.trail(here, to.at) : [here, to.at], next = line[1]
     let gap = 0
     for (let i = 1; i < line.length; i++) gap += distance(line[i - 1], line[i])

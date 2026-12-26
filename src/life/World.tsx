@@ -65,7 +65,9 @@ import { CARS, TAXIS, fleet, hull, inRoad, lookOut, moveCars, moveTaxis, start, 
 
 const usable = (s: Spot) => {
   const { life } = useLife.getState()
-  if (s.id === 'mine' || s.id === 'shop') return !!life
+  if (s.id === 'mine') return !!life
+  // The shop to let is no use to someone without a stall, and new players begin right beside it.
+  if (s.id === 'shop') return !!life?.path.shop
   if (s.id === 'braai' || s.id === 'band' || s.id.startsWith('gallery')) return !!life && openNow(life)
   if (s.id === 'seapoint') return !shared.now
   const eating = eatingAt(s.id)
@@ -162,7 +164,8 @@ function Clock({ city, places }: { city: City; places: Places }) {
 function targetOf(places: Places) {
   const { life } = useLife.getState()
   if (!life) return null
-  const { spot, id } = goal(life)
+  const { spot, id, free } = goal(life)
+  if (free) return null
   if (id) return places.spot(id)
   if (spot === 'home') return places.spot(life.lodging === 'dorm' && life.cash < rentOf(life) ? 'dorm' : 'home')
   const here: Pt = [player.x, player.z], left = places.spots.filter((s) => s.id.startsWith('gallery') && !life.did.includes(s.id))
@@ -525,7 +528,8 @@ export function Pointer({ city, find }: { city: City; find: () => Spot | null })
   const ref = useRef<Group>(null), beam = useRef<Mesh>(null)
   useFrame(({ clock }) => {
     const target = find(), g = ref.current
-    if (!g || !target) return
+    if (!g) return
+    if (!target) { g.visible = false; return }
     const s = useLife.getState(), [x, z] = target.at
     g.visible = !s.panel && s.riding < 0 && !useGame.getState().photo
     g.position.set(x, (city.indoors(x, z)?.floor ?? city.ground.heightAt(x, z) + 0.2) + 0.04, z)

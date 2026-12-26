@@ -127,7 +127,7 @@ export type Weekly = { text: string; hint: string; count: Count; need: number }
 const WEEKLY: Weekly[] = [
   { text: 'Work eight shifts', hint: 'Any job counts', count: 'shifts', need: 8 },
   { text: 'Eat at five different places', hint: 'Every door on Long Street has something else', count: 'places', need: 5 },
-  { text: 'Finish all three daily tasks on four days', hint: 'Tap Today to see them', count: 'days', need: 4 },
+  { text: 'Finish all three daily tasks on four days', hint: 'They’re under Today', count: 'days', need: 4 },
   { text: 'Sell 18 pieces with your own hands', hint: 'At Auntie Joy’s stall or your own', count: 'sold', need: 18 },
   { text: 'Stop and chat eight times', hint: 'Once a day with each person', count: 'chats', need: 8 },
   { text: 'Pour ten perfect coffees', hint: 'Stop the needle in the dark green', count: 'cups', need: 10 },
