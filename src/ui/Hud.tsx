@@ -152,6 +152,8 @@ function Menu({ goTo, lookAtSea }: Goes) {
             <li>There are three jobs: the coffee cart on Church Street, Auntie Joy’s stall on Greenmarket Square and Uncle Faiez’s taxi on Long Street. The last shifts start at {clock(STALL.lastStart)}.</li>
             <li>Eat before Food runs low, and sleep in your room from {clock(BEDTIME)}.</li>
             <li>Taxis stop at the blue signs. They cost {rand(FARE)} and save your legs.</li>
+            <li>There’s a longer story too: six chapters, from finding your feet to a home and a shop of your own. Tap Goals to see where you are. On a phone it’s under your money.</li>
+            <li>Chat to the people you work with. Each has a story, and good friends help you.</li>
             <li>For the sea, catch the Sea Point taxi at Long and Castle.</li>
           </ul>
         </>}

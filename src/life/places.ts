@@ -12,7 +12,7 @@ import { GALLERIES } from './nights'
 import { ACROSS, BAND, BOARD, BRAAI, HANGS, mallAt, wallAt } from './mall'
 import { STOPS, buildLoop } from './route'
 
-export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cart' | 'fruit' | 'eat' | 'clothes' | 'furniture' | 'braai' | 'band' | 'seapoint' | 'town' | `gallery${number}` | `table${number}` | `food${number}` | `till${number}` | `seat${number}_${number}` | `stop${number}`
+export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cart' | 'fruit' | 'eat' | 'clothes' | 'furniture' | 'mine' | 'shop' | 'braai' | 'band' | 'seapoint' | 'town' | `gallery${number}` | `table${number}` | `food${number}` | `till${number}` | `seat${number}_${number}` | `stop${number}`
 export type Spot = {
   id: SpotId
   label: string
@@ -32,7 +32,9 @@ function stallFrame(stalls: number[], i: number) {
 }
 export type StallFrame = ReturnType<typeof stallFrame>
 
-const WORK_STALL = 0, FRUIT_STALL = 8
+const WORK_STALL = 0, FRUIT_STALL = 8, /** The empty pitch, on the edge of the square. */ OWN_STALL = 26
+/** Metres along the street to the shop that is to let. */
+const SHOP_DOOR = 814
 /** The stop where a round as the gaatjie begins and ends: Long and Longmarket. */
 export const BASE = 1
 export const stopAt = (stop: number) => (BASE + stop) % STOPS.length
@@ -46,7 +48,7 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     while (out < 9 && !city.collider.solidAt(p.x + face[0] * (out + 0.9), 0, p.z + face[1] * (out + 0.9))) out += 0.1
     return { at: city.collider.resolve(p.x + face[0] * out, p.z + face[1] * out, 0.5), face }
   }
-  const loop = buildLoop(city), work = stallFrame(city.props.stalls, WORK_STALL), fruit = stallFrame(city.props.stalls, FRUIT_STALL)
+  const loop = buildLoop(city), work = stallFrame(city.props.stalls, WORK_STALL), fruit = stallFrame(city.props.stalls, FRUIT_STALL), own = stallFrame(city.props.stalls, OWN_STALL)
   const { venue, rooms = [] } = city
   /** The driver looking for a gaatjie waits a little way up from his stop, on the same line as the people queueing. */
   const crew = (() => {
@@ -80,6 +82,8 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     { id: 'dorm', label: 'Backpackers dorm', ...door(1012) },
     { id: 'clothes', label: 'Langstraat Vintage', ...door(700) },
     { id: 'furniture', label: 'Second Time Around', ...door(915) },
+    { id: 'mine', label: 'Pitch to let', at: own.at(0, 2.1), face: [-own.out[0], -own.out[1]] },
+    { id: 'shop', label: 'Shop to let', ...door(SHOP_DOOR) },
     { id: 'stall', label: 'Auntie Joy’s stall', at: work.at(0, 2.1), face: [-work.out[0], -work.out[1]] },
     { id: 'crew', label: 'Uncle Faiez’s taxi', ...crew },
     { id: 'cart', label: 'Lindiwe’s coffee cart', at: cartAt(0.3, 1.5), face: [-OUT[0], -OUT[1]] },
@@ -98,10 +102,13 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
   const sights: { mark: string; at: Pt; within: number }[] = [
     { mark: 'see:square', at: work.at(0, 6), within: 22 }, { mark: 'see:top', at: loop.stops[3].wait, within: 28 }, { mark: 'see:mall', at: mallAt(54, 0), within: 8 },
     { mark: 'see:flowers', at: [333.5, 51.5], within: 14 },
+    // For the city book.
+    { mark: 'see:foot', at: [230, -240], within: 26 }, { mark: 'see:adderley', at: [320, 14], within: 24 }, { mark: 'see:georges', at: [169, 67], within: 14 },
+    { mark: 'see:garden', at: [148, 212], within: 22 }, { mark: 'see:bokaap', at: [-388, -208], within: 34 },
   ]
   /** Where a new player first stands: a short walk from the coffee cart, looking down Long Street. */
   const arrive = door(829)
-  return { loop, walls, sights, arrive, spots, rooms, music, work, fruit, spot: (id: SpotId) => spots.find((s) => s.id === id)! }
+  return { loop, walls, sights, arrive, spots, rooms, music, work, fruit, own, spot: (id: SpotId) => spots.find((s) => s.id === id)! }
 }
 export type Places = ReturnType<typeof findPlaces>
 

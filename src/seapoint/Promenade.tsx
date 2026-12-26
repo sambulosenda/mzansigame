@@ -22,7 +22,7 @@ import { Kombi } from '../life/Kombi'
 import type { Lane } from '../life/route'
 import { Friends } from '../friends/Friends'
 import { SERVER } from '../friends/shared'
-import { arrived, save, say, tick, useLife, world } from '../life/store'
+import { arrived, did, save, say, tick, useLife, world } from '../life/store'
 import { Labels, Pointer, RATE, Traffic } from '../life/World'
 import { boundsOf } from '../player/bounds'
 import { distance } from '../shared/geometry'
@@ -126,6 +126,7 @@ function Clock({ spot }: { spot: Spot }) {
     if (!s.life || s.journey || s.far) return
     daytime.day = (s.life.week - 1) * 7 + s.life.day
     daytime.minutes = s.life.time
+    if (s.life.time >= 19 * 60 && s.life.time < 20.5 * 60) did('live:dusk')
     const gap = distance([player.x, player.z], spot.at), near = gap < 3.2 ? 'town' : null
     if (near !== s.near || s.aim !== 'town') useLife.setState({ near, aim: 'town' })
   })

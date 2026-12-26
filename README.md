@@ -38,6 +38,7 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | What the 3D scene adds | `src/life/World.tsx`, `src/life/room.ts` |
 | Clothes and furniture: what they cost and do; haircuts, skin tones and starting outfits | `src/life/things.ts` |
 | Creating a character before the first week or before joining friends | `src/ui/Creator.tsx`, `make` and `made` in `src/life/store.ts` |
+| Things to work towards over weeks: see [Long-term goals](#long-term-goals) | `src/life/path.ts`, `src/life/chapters.ts`, `src/life/stories.ts`, `src/life/grow.ts` |
 | Screens | `src/ui/LifeHud.tsx`, `src/ui/LifePanel.tsx` |
 
 Getting into a taxi starts you on the back seat, and the view glides forward to just behind the driver. The round button (or V) changes to the seat beside the driver, then to the street outside. Drag to look around. The Sea Point taxi stands at its sign. It drives off with you in it, the screen goes dark while the other place loads, and you drive the last stretch to the sign there. Either part can be skipped. Friends who ride together sit in the same taxi, and your seat is further back so you can see them.
@@ -51,6 +52,21 @@ Traffic, engines, hooters, crowds, birds, wind and the sea are real recordings f
 There are 21 places to eat that you can walk into, each where the real one is and under its real name ([docs/places-to-eat.md](docs/places-to-eat.md)). `src/city/listing.ts` is the list, `src/city/eateries.ts` fits a room behind each front, `src/life/eatery.ts` and `src/life/dishes.ts` build what is inside, `src/life/eats.ts` holds the menus, and `src/life/Eateries.tsx` the people.
 
 The biggest is Mama Africa, on the corner of Long and Pepper Street (11:00 to 22:00). `src/city/venue.ts` holds its walls and tables, `src/life/diner.ts` its inside, and `src/life/Restaurant.tsx` the people in it.
+
+### Long-term goals
+
+Only in a week played alone. A shared street doesn't have any of this yet.
+
+- **Six chapters** of four goals each (`chapters.ts`). `nextStep` tells the yellow arrow where to go once today's needs are met.
+- **A stall of your own** on Greenmarket Square, then a shop on Long Street. Buy goods, sell them yourself, or hire someone who sells while you do other things. Hired help can't lose you money: wages and rent come out of the day's takings, never out of your pocket (`trade` in `grow.ts`).
+- **Three homes** in the same building. If the bigger rent can't be paid, you go back to the first room before the dorm. The top floor can be bought, and then there is no more rent.
+- **Five people**, each with a story in five parts (`stories.ts`). One chat a day and one gift a week count. Close friends each give something small, such as free taxi rides.
+- **Raises** at each job, a **city book** of places, food and moments with a prize for each page that no shop sells, and **a new goal every week**.
+- A **street party** on Church Street at the end, never on an evening with load-shedding.
+
+What is kept is `path` in the saved life. Saves from before this start at chapter one, with their rents counted. `tests/goals.test.ts` plays 120 lives to the end. The middle one takes about 12 weeks when someone plays carefully, and about 23 when they play casually. These are simulated players, not real ones: `SHOW=1 npx vitest run tests/goals.test.ts` prints the week each chapter ends.
+
+The people, their stories, the prices and the wording are invented, and need the same Capetonian review.
 
 ## The maps
 

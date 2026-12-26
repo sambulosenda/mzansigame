@@ -10,9 +10,16 @@ export const GATHER = { from: NIGHT.opens - 40, to: NIGHT.closes + 40 }
 export const isFirstThursday = (week: number, day: number) => day === THURSDAY && (week - 1) % MONTH === 0
 export const nightOpen = (week: number, day: number, time: number) => isFirstThursday(week, day) && time >= NIGHT.opens && time < NIGHT.closes
 
+/** An evening on Church Street: a First Thursday, or a street party of the player's own. */
+type Evening = { week: number; day: number; time: number; path?: { party: number } }
+export const isParty = (l: Evening) => !!l.path?.party && l.path.party === (l.week - 1) * 7 + l.day
+export const isNightOut = (l: Evening) => isParty(l) || isFirstThursday(l.week, l.day)
+export const openNow = (l: Evening) => isNightOut(l) && l.time >= NIGHT.opens && l.time < NIGHT.closes
+
 /** How full the street is, from 0 to 1. */
-export function gathering(week: number, day: number, time: number) {
-  if (!isFirstThursday(week, day)) return 0
+export function gathering(l: Evening) {
+  if (!isNightOut(l)) return 0
+  const { time } = l
   return Math.max(0, Math.min(1, (time - GATHER.from) / 60, (GATHER.to - time) / 60))
 }
 

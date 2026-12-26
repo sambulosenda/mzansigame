@@ -128,7 +128,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
     doors.forEach((m, i) => keep(`door${i}`, m.tune, far(m.spot) < 90 ? m.when === 'shop' ? (powered ? 0.4 * shopMusic(h) : 0) : m.when === 'bar' ? (powered ? 0.75 * barMusic(h) : 0) : dining || !full ? 0 : 0.5 : 0, { at: m.spot, near: 3.5, fade: 2, muffle: m.when === 'shop' ? 2600 : 1300 }))
 
     // First Thursdays: the band, and a street full of talk.
-    const { life } = useLife.getState(), busyNight = life ? gathering(life.week, life.day, life.time) : 0
+    const { life } = useLife.getState(), busyNight = life ? gathering(life) : 0
     keep('band', 'marimba', busyNight > 0 && far(night.band) < 90 ? 0.8 * Math.min(1, busyNight * 2) : 0, { at: night.band, near: 4, fade: 1.6 })
     night.talk.forEach((at, i) => keep(`night${i}`, 'chatter', busyNight > 0 && far(at) < 110 ? 0.85 * busyNight : 0, { at, near: 6, fade: 1.6, rate: 0.96 + i * 0.04 }))
 

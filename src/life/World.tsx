@@ -43,14 +43,17 @@ import { Restaurant, dining } from './Restaurant'
 import { isPicture } from './art'
 import { buildRoom } from './room'
 import { FIRST_DECOR, furnished } from './things'
-import { nightOpen } from './nights'
+import { openNow } from './nights'
 import { FirstThursday, Hung } from './FirstThursday'
 import { ahead, buildPassing } from './route'
 import type { Lane } from './route'
 import { EATERIES, isServing } from '../city/eateries'
 import { EATS } from './eats'
 import { Eateries, guests } from './Eateries'
-import { RENT, STALL, canMake, goal, hiring, shopOpen } from './rules'
+import { STALL, canMake, goal, hiring, rentOf, shopOpen } from './rules'
+import { Business, standsAt } from './Business'
+import { labelOf } from './label'
+import { forecast } from './weather'
 import { aboard, arrived, board, did, hire, inRoom, rank, reachStop, save, say, tick, tripOf, useLife, world } from './store'
 import { Sound } from '../sound/Sound'
 import { TOWN, bayAt } from './bay'
@@ -62,7 +65,8 @@ import { CARS, TAXIS, fleet, hull, inRoad, lookOut, moveCars, moveTaxis, start, 
 
 const usable = (s: Spot) => {
   const { life } = useLife.getState()
-  if (s.id === 'braai' || s.id === 'band' || s.id.startsWith('gallery')) return !!life && nightOpen(life.week, life.day, life.time)
+  if (s.id === 'mine' || s.id === 'shop') return !!life
+  if (s.id === 'braai' || s.id === 'band' || s.id.startsWith('gallery')) return !!life && openNow(life)
   if (s.id === 'seapoint') return !shared.now
   const eating = eatingAt(s.id)
   if (eating) return isServing(EATERIES[eating.place]) && (eating.kind !== 'seat' || !guests.busy[eating.place]?.[eating.table])
@@ -86,7 +90,7 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
     world.go = (id) => {
       const s = places.spot(id)
       // Come out of a door looking down the street, so the camera isn't pressed against the wall. The same goes for the coffee cart, and for the taxi at the kerb.
-      world.put(s.at, id === 'home' || id === 'dorm' || id === 'cart' || id === 'seapoint' ? [s.face[1], -s.face[0]] : [-s.face[0], -s.face[1]])
+      world.put(s.at, id === 'home' || id === 'dorm' || id === 'cart' || id === 'mine' || id === 'shop' || id === 'seapoint' ? [s.face[1], -s.face[0]] : [-s.face[0], -s.face[1]])
     }
     shared.lengths = [places.loop.path.length, places.loop.cars.path.length]
     shared.waits = places.loop.stops.map((s) => s.wait)
@@ -104,7 +108,7 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
       <Cars city={city} places={places} material={solid} />
       <Signs city={city} places={places} material={solid} />
       <Sellers city={city} places={places} material={crowd} />
-      {playing && <Clock places={places} />}
+      {playing && <Clock city={city} places={places} />}
       <Wayfinder spots={places.spots} goal={next} guide={guide} />
       {playing && <Labels city={city} places={places} />}
       {(playing || heading) && <Pointer city={city} find={() => picked() ?? next()} />}
@@ -114,6 +118,7 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
       <Coffee city={city} solid={solid} crowd={crowd} />
       <FirstThursday city={city} places={places} solid={solid} crowd={crowd} phone={assets.phone} />
       <Shopper city={city} places={places} material={crowd} />
+      <Business city={city} places={places} solid={solid} crowd={crowd} />
       <Camera city={city} places={places} material={solid} />
     </>
   )
@@ -122,7 +127,7 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
 /** Game minutes in a real second. */
 export const RATE = 0.5
 /** Runs the clock. Also works out what is in reach and what the next goal is. */
-function Clock({ places }: { places: Places }) {
+function Clock({ city, places }: { city: City; places: Places }) {
   const wait = useRef(0), sinceSave = useRef(0)
   useFrame((_, raw) => {
     wait.current += Math.min(raw, 0.2)
@@ -142,7 +147,12 @@ function Clock({ places }: { places: Places }) {
       if (s.hired) say('Uncle Faiez drove on without you.')
       useLife.setState({ waiting: -1, hired: false, taxiHere: false })
     }
-    if (s.riding < 0) for (const v of places.sights) if (distance(here, v.at) < v.within) did(v.mark)
+    if (s.riding < 0 && !s.far) {
+      for (const v of places.sights) if (distance(here, v.at) < v.within) did(v.mark)
+      // Weather only counts when you are out in it.
+      const { windy, outage } = forecast(s.life.week, s.life.day), { time } = s.life
+      if (!s.panel && !city.indoors(...here)) { if (windy && time > 9 * 60) did('live:wind'); if (outage && time >= outage.from && time < outage.to) did('live:dark') }
+    }
     const aim = targetOf(places)?.id ?? null
     if (aim !== s.aim) useLife.setState({ aim })
   })
@@ -152,8 +162,9 @@ function Clock({ places }: { places: Places }) {
 function targetOf(places: Places) {
   const { life } = useLife.getState()
   if (!life) return null
-  const { spot } = goal(life)
-  if (spot === 'home') return places.spot(life.lodging === 'dorm' && life.cash < RENT ? 'dorm' : 'home')
+  const { spot, id } = goal(life)
+  if (id) return places.spot(id)
+  if (spot === 'home') return places.spot(life.lodging === 'dorm' && life.cash < rentOf(life) ? 'dorm' : 'home')
   const here: Pt = [player.x, player.z], left = places.spots.filter((s) => s.id.startsWith('gallery') && !life.did.includes(s.id))
   if (spot === 'cafe') {
     const inside = places.rooms.find((r) => r.holds(...here))
@@ -380,8 +391,8 @@ function Signs({ city, places, material }: { city: City; places: Places; materia
           m.box(at(0.02, 2.27), s.face, [0.014, 0.06, 0.26], BLUE)
           for (const w of [-0.1, 0.1]) m.box(at(w, 2.155), s.face, [0.012, 0.06, 0.07], WHITE)
         }
-      } else if (s.id === 'dorm' || s.id === 'clothes' || s.id === 'furniture') {
-        const lean = 0.2, high = 0.95, c = hex(({ clothes: 0x7a2347, furniture: 0x8a4b1f } as Record<string, number>)[s.id] ?? 0x274a66)
+      } else if (s.id === 'dorm' || s.id === 'clothes' || s.id === 'furniture' || s.id === 'shop') {
+        const lean = 0.2, high = 0.95, c = hex(({ clothes: 0x7a2347, furniture: 0x8a4b1f, shop: 0x2c2a28 } as Record<string, number>)[s.id] ?? 0x274a66)
         m.block([x, y, z], side, 0.64, 0.4, high)
         for (const k of [-1, 1]) {
           const at = (t: number, up: number, off = 0): [number, number, number] => [x - s.face[0] * k * (lean * (1 - up / high) + off) + side[0] * t, y + up, z - s.face[1] * k * (lean * (1 - up / high) + off) + side[1] * t]
@@ -402,11 +413,13 @@ function Signs({ city, places, material }: { city: City; places: Places; materia
   return <mesh geometry={geometry} material={material} castShadow receiveShadow />
 }
 
+/** The player is behind Auntie Joy's table, not their own. */
+const forJoy = (s: ReturnType<typeof useLife.getState>) => s.panel === 'stall' && !s.life?.shift?.own
 /** Someone is selling at the stall, whether the player or a friend. */
-const staffed = () => useLife.getState().panel === 'stall' || useFriends.getState().people.some((p) => p.job === 'stall')
+const staffed = () => forJoy(useLife.getState()) || useFriends.getState().people.some((p) => p.job === 'stall')
 /** The people behind the counters. The stallholder steps aside while you work. */
 function Sellers({ city, places, material }: { city: City; places: Places; material: Material }) {
-  const mine = useLife((s) => s.panel === 'stall'), working = useFriends((s) => s.people.some((p) => p.job === 'stall')) || mine
+  const mine = useLife(forJoy), working = useFriends((s) => s.people.some((p) => p.job === 'stall')) || mine
   const ref = useRef<InstancedMesh>(null)
   const { geometry, gait } = useMemo(() => manned(personGeometry('woman'), 2), []), figures = useMemo(() => [new Figure(1, 'talk2'), new Figure(5, 'wait0')], [])
   useFrame(() => figures.forEach((f, i) => { if (!i) f.rest(working ? 'wait0' : 'talk2'); f.draw(gait, i) }), -0.5)
@@ -467,7 +480,7 @@ function Shopper({ city, places, material }: { city: City; places: Places; mater
     figure.stride(phase + (step ? strideTurn(PACE * dt, PACE) : 0), swing + ((step ? 1 : 0) - swing) * Math.min(1, dt * 8), PACE)
     const who = t.current.who
     ;[men.current, women.current].forEach((mesh, kind) => {
-      const { work } = places
+      const work = life?.shift?.own ? places.own : places.work
       for (let i = 0; i < 6; i++) {
         const here = show && who === i && (who + (life?.day ?? 0)) % 2 === kind
         const [x, z] = work.at(-0.35 - t.current.s, 1.75), side = work.axis, dir: Pt = step ? side : [-work.out[0], -work.out[1]]
@@ -487,7 +500,7 @@ function Shopper({ city, places, material }: { city: City; places: Places; mater
 /** Name tags over nearby places. */
 export function Labels({ city, places }: { city: City; places: Pick<Places, 'spots'> }) {
   const [shown, setShown] = useState<Spot[]>([])
-  const busy = useLife((s) => !!s.panel || aboard(s) || !!s.life?.report), photo = useGame((s) => s.photo)
+  const busy = useLife((s) => !!s.panel || aboard(s) || !!s.life?.report), life = useLife((s) => s.life), photo = useGame((s) => s.photo)
   const wait = useRef(0), [reach] = useState(() => (matchMedia('(pointer: coarse)').matches ? 13 : 38))
   useFrame((_, dt) => {
     if ((wait.current -= dt) > 0) return
@@ -502,7 +515,7 @@ export function Labels({ city, places }: { city: City; places: Pick<Places, 'spo
   if (busy || photo) return null
   return shown.map((s) => (
     <Html key={s.id} position={[s.at[0], (city.indoors(...s.at)?.floor ?? city.ground.heightAt(...s.at) + 1.4) + 1.35, s.at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
-      <p className="rounded bg-ink/80 px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-white">{s.label}</p>
+      <p className="rounded bg-ink/80 px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-white">{labelOf(s, life)}</p>
     </Html>
   ))
 }
@@ -534,9 +547,9 @@ function Camera({ city, places, material }: { city: City; places: Places; materi
   const panel = useLife((s) => s.panel), focus = useLife((s) => s.focus), making = useLife((s) => !!s.making)
   const gl = useThree((s) => s.gl), phone = useThree((s) => s.size.height > s.size.width)
   const decor = useLife((s) => s.life?.decor) ?? FIRST_DECOR, trying = useLife((s) => s.trying)
-  const atHome = inRoom(panel) || making, atWork = panel === 'stall', dressing = panel === 'wardrobe' || making, atShop = panel === 'clothes'
+  const atHome = inRoom(panel) || making, atWork = panel === 'stall', own = useLife((s) => s.panel === 'stall' && !!s.life?.shift?.own), home = useLife((s) => s.life?.path.home ?? 0), dressing = panel === 'wardrobe' || making, atShop = panel === 'clothes', trading = panel === 'mine' || panel === 'shop' ? panel : null, facing = useLife((s) => (s.panel === 'talk' ? s.talk?.id ?? null : null))
   // Only built while someone is in it.
-  const room = useMemo(() => (atHome ? buildRoom(city, places.spot('home').at, furnished(decor, trying)) : null), [atHome, city, places, decor, trying])
+  const room = useMemo(() => (atHome ? buildRoom(city, places.spot('home').at, furnished(decor, trying), home) : null), [atHome, city, places, decor, trying, home])
   useEffect(() => { gl.shadowMap.needsUpdate = true; return () => room?.geometry.dispose() }, [room, gl])
   const aim = useRef<[number, number, number] | null>(null), front = useRef(0)
   if (room) aim.current = dressing ? room[phone ? 'tall' : 'stand'].look : panel === 'cooker' ? room.spots.cooker : (panel === 'decor' || panel === 'furniture') && focus ? room.spots[focus] : room.look
@@ -563,7 +576,7 @@ function Camera({ city, places, material }: { city: City; places: Places; materi
       view.lamp = r.lamp
       front.current = input.yaw
     } else if (atWork) {
-      const { work } = places, y = city.ground.heightAt(...work.at(0, 0)), eye = work.at(2.5, 3.5), look = work.at(-0.1, 0.55)
+      const work = own ? places.own : places.work, y = city.ground.heightAt(...work.at(0, 0)), eye = work.at(2.5, 3.5), look = work.at(-0.1, 0.55)
       world.put(freePost(POSTS.map((s) => work.at(s, -0.5))), work.out, true)
       view.shot = { eye: [eye[0], y + 1.95, eye[1]], look: [look[0], y + 1.2, look[1]] }
     } else if (atShop) {
@@ -571,17 +584,29 @@ function Camera({ city, places, material }: { city: City; places: Places; materi
       const { at, face } = places.spot('clothes'), way: Pt = [-face[1], face[0]], far = phone ? 3.7 : 2.5, eye: Pt = [at[0] + way[0] * far - face[0] * 0.7, at[1] + way[1] * far - face[1] * 0.7], y = city.ground.heightAt(...at)
       world.put(at, [eye[0] - at[0], eye[1] - at[1]])
       view.shot = { eye: [eye[0], y + 1.55, eye[1]], look: [at[0], y + (phone ? 1.3 : 1.16), at[1]] }
+    } else if (facing) {
+      // Eye to eye with whoever is being talked to, over the counter or beside the door.
+      const { at, eye, up } = standsAt(city, places, facing), dx = at[0] - eye[0], dz = at[1] - eye[1], far = Math.hypot(dx, dz), side = phone ? 0 : 0.42 / far
+      useGame.getState().set({ hidden: true })
+      // On a wide screen the words are on the right, so they stand on the left. On a phone they are above the words.
+      view.shot = { eye: [eye[0], up + 1.55, eye[1]], look: [at[0] - dz * side, up + (phone ? 1.12 : 1.42), at[1] + dx * side] }
+    } else if (trading) {
+      // The whole stall, or the front of the shop from over the road.
+      const { own } = places, { at, face } = places.spot('shop'), eye = trading === 'mine' ? own.at(phone ? 2.2 : 1.6, phone ? 4.4 : 4.6) : [at[0] - face[0] * 4.6 - face[1] * 2.4, at[1] - face[1] * 4.6 + face[0] * 2.4], look = trading === 'mine' ? own.at(phone ? 0 : 1.1, 0.4) : [at[0] + (phone ? 0 : -face[1] * 1.6), at[1] + (phone ? 0 : face[0] * 1.6)]
+      const y = city.ground.heightAt(look[0], look[1])
+      useGame.getState().set({ hidden: true })
+      view.shot = { eye: [eye[0], y + (trading === 'mine' ? 1.9 : 2.7), eye[1]], look: [look[0], y + (trading === 'mine' ? (phone ? 0.6 : 1.35) : phone ? 1.6 : 2.4), look[1]] }
     } else return
     gl.shadowMap.needsUpdate = true
     return () => {
       view.shot = view.lamp = view.stand = null
-      if (atWork && useLife.getState().life) world.go('stall')
+      if (atWork && useLife.getState().life) world.go(own ? 'mine' : 'stall')
       // Clear of the customer, since a friend may still be selling.
       else if (atWork && useFriends.getState().phase !== 'off') { const { work } = places; world.put(work.at(1.9, 2.6), [-work.axis[0], -work.axis[1]]) }
       useGame.getState().set({ hidden: useLife.getState().riding >= 0 })
       gl.shadowMap.needsUpdate = true
     }
-  }, [atHome, dressing, making, atWork, atShop, phone, places, city, gl])
+  }, [atHome, dressing, making, atWork, own, atShop, home, facing, trading, phone, places, city, gl])
   const hung = furnished(decor, trying).print
   return room && <><mesh geometry={room.geometry} material={material} castShadow receiveShadow />{isPicture(hung) && <Hung id={hung} at={room.frame} />}</>
 }
