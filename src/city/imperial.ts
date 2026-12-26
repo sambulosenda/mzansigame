@@ -1,5 +1,5 @@
 /**
- * The old Imperial Hotel, Long and Shortmarket Street: rough sandstone below, purple walls above, and an
+ * The old Imperial Hotel, Long and Shortmarket Street: rough sandstone below, grey walls above, and an
  * eight-sided tower on the corner. Shaped from photographs of the corner (docs/reference-photos.md).
  */
 import type { Pt } from '../shared/geometry'
@@ -14,7 +14,7 @@ import { hex, shade } from './mesher'
 import type { Mesher, Rgb, V3 } from './mesher'
 import { LAYER } from './surfaces'
 
-const PURPLE = hex(0x624a7c), GREY = hex(0x8b8a92), SOOT = hex(0x2c2a2e), STONE = hex(0xc4a47c), RED = hex(0xb4574a), REDWOOD = hex(0x6e2428), SLATE = hex(0x57555a), DOME = hex(0xa9afb4), POST = hex(0xb5ab9c), DARK = hex(0x1f1d1c)
+const PAINT = hex(0x5c5b61), GREY = hex(0xe2e0da), SOOT = hex(0x2c2a2e), STONE = hex(0xc4a47c), RED = hex(0xb4574a), REDWOOD = hex(0x6e2428), SLATE = hex(0x57555a), DOME = hex(0xa9afb4), POST = hex(0x47679f), DARK = hex(0x1f1d1c)
 const BAY = IMPERIAL.bay, ATTIC = 3.3
 
 type Line = [number, number][]
@@ -71,21 +71,22 @@ function balconette(f: Face, s0: number, s1: number, y: number, eaves: number, s
 function gable(f: Face, s0: number, s1: number, y: number) {
   const c = (s0 + s1) / 2, tip = y + 3.3, deep = -3.2, { m } = f
   const [l, r] = [s0 - 0.3, s1 + 0.3]
-  m.face(f.at(l, y, 0.02), f.at(r, y, 0.02), f.at(c, tip + 0.3, 0.02), PURPLE, LAYER.stucco, [[l, y], [r, y], [c, tip + 0.3]])
+  m.face(f.at(l, y, 0.02), f.at(r, y, 0.02), f.at(c, tip + 0.3, 0.02), PAINT, LAYER.stucco, [[l, y], [r, y], [c, tip + 0.3]])
   for (const [p, q] of [[[l, y - 0.1], [c, tip + 0.15]], [[c, tip + 0.15], [r, y - 0.1]]]) {
     m.quad(f.at(p[0], p[1], 0.32), f.at(q[0], q[1], 0.32), f.at(q[0], q[1] + 0.42, 0.32), f.at(p[0], p[1] + 0.42, 0.32), SOOT, LAYER.stucco)
     m.quad(f.at(p[0], p[1], 0), f.at(q[0], q[1], 0), f.at(q[0], q[1], 0.32), f.at(p[0], p[1], 0.32), SOOT, LAYER.stucco)
     m.quad(f.at(p[0], p[1] + 0.42, 0.32), f.at(q[0], q[1] + 0.42, 0.32), f.at(q[0], q[1] + 0.42, deep), f.at(p[0], p[1] + 0.42, deep), SLATE, LAYER.slates)
   }
-  m.face(f.at(s1, y, deep), f.at(s0, y, deep), f.at(c, tip + 0.5, deep), PURPLE, LAYER.stucco)
+  m.face(f.at(s1, y, deep), f.at(s0, y, deep), f.at(c, tip + 0.5, deep), PAINT, LAYER.stucco)
 }
 
 export function imperial(m: Mesher, b: Building, heightAt: (x: number, z: number) => number, detail: boolean) {
   const edges = b.ring.map((_, i) => edgeOf(b.ring, i)), n = edges.length
-  const long = edges.findIndex((_, i) => Number(b.w[i]) === WALL.longStreet), side = (long + n - 1) % n, corner = edges[long].a
-  const floor = Math.max(heightAt(...edges[long].a), heightAt(...edges[long].b), heightAt(...edges[side].a)) + 0.16
+  // Plain stone faces Shortmarket Street. The deck and the shopfronts are on Long Street.
+  const side = edges.findIndex((_, i) => Number(b.w[i]) === WALL.longStreet), stony = (side + 1) % n, corner = edges[stony].a
+  const floor = Math.max(heightAt(...edges[stony].a), heightAt(...edges[stony].b), heightAt(...edges[side].a)) + 0.16
   const first = floor + 4.6, second = first + 3.9, eaves = second + 3.5
-  const wall: Skin = { colour: PURPLE, layer: LAYER.stucco, trim: GREY, frame: hex(0xb9b8b4) }, stone: Skin = { colour: STONE, layer: LAYER.sandstone, trim: RED, frame: hex(0xd8d2c2) }
+  const wall: Skin = { colour: PAINT, layer: LAYER.stucco, trim: GREY, frame: hex(0xb9b8b4) }, stone: Skin = { colour: STONE, layer: LAYER.sandstone, trim: RED, frame: hex(0xd8d2c2) }
 
   /** Round-headed window in the stone, with a painted surround. */
   const arched = (f: Face, s0: number, s1: number, level: number, seed: number, open = false) => {
@@ -104,32 +105,32 @@ export function imperial(m: Mesher, b: Building, heightAt: (x: number, z: number
 
   edges.forEach((e, i) => {
     if (e.len < 0.05) return
-    const f = new Face(m, e), L = e.len, low = Math.min(heightAt(...e.a), heightAt(...e.b)) - 0.4, front = i === long || i === side
+    const f = new Face(m, e), L = e.len, low = Math.min(heightAt(...e.a), heightAt(...e.b)) - 0.4, front = i === stony || i === side
     if (!front) return f.panel(0, L, low, eaves, 0, hex(0xbdb6ab), LAYER.stucco, undefined, 0.8)
     f.panel(0, L, low, floor, 0, STONE, LAYER.sandstone, undefined, 0.8)
     f.block(0, L, first - 0.32, first, 0, 0.16, GREY, 'flrtu', LAYER.stucco)
     f.block(0, L, first - 0.1, first + 0.06, 0, 0.26, GREY, 'flrtu', LAYER.stucco)
-    f.block(0, L, eaves - 0.22, eaves + 0.08, 0, 0.42, i === long ? GREY : SOOT, 'flrtu', LAYER.stucco)
+    f.block(0, L, eaves - 0.22, eaves + 0.08, 0, 0.42, i === stony ? GREY : SOOT, 'flrtu', LAYER.stucco)
     // Slate slope behind the eaves, cut at the corner so the two sides meet.
-    const cut = 4, up = eaves + 2.4, [l, r] = i === long ? [0, L - cut] : [cut, L]
+    const cut = 4, up = eaves + 2.4, [l, r] = i === stony ? [0, L - cut] : [cut, L]
     m.quad(f.at(0, eaves + 0.08, 0.42), f.at(L, eaves + 0.08, 0.42), f.at(r, up, -cut), f.at(l, up, -cut), SLATE, LAYER.slates)
     m.quad(f.at(r, eaves, -cut), f.at(l, eaves, -cut), f.at(l, up, -cut), f.at(r, up, -cut), SLATE, LAYER.slates)
-    if (i === long) m.face(f.at(0, eaves, -cut), f.at(0, eaves, 0.42), f.at(0, up, -cut), PURPLE, LAYER.stucco)
-    else m.face(f.at(L, eaves, 0.42), f.at(L, eaves, -cut), f.at(L, up, -cut), PURPLE, LAYER.stucco)
+    if (i === stony) m.face(f.at(0, eaves, -cut), f.at(0, eaves, 0.42), f.at(0, up, -cut), PAINT, LAYER.stucco)
+    else m.face(f.at(L, eaves, 0.42), f.at(L, eaves, -cut), f.at(L, up, -cut), PAINT, LAYER.stucco)
     if (!detail) {
       f.panel(0, L, floor, first, 0, STONE, LAYER.sandstone)
-      return f.panel(0, L, first, eaves, 0, PURPLE, LAYER.sashRow, [0, 0, Math.round(L / BAY), 2])
+      return f.panel(0, L, first, eaves, 0, PAINT, LAYER.sashRow, [0, 0, Math.round(L / BAY), 2])
     }
     // Bays are counted away from the corner. The first piece is mostly behind the tower.
     const start = IMPERIAL.start, bays = Math.round((L - start) / BAY), wide = (L - start) / bays
-    const span = (s0: number, s1: number): [number, number] => (i === long ? [L - s1, L - s0] : [s0, s1])
+    const span = (s0: number, s1: number): [number, number] => (i === stony ? [L - s1, L - s0] : [s0, s1])
     const [a, z] = span(0, start)
     f.panel(a, z, floor, first, 0, STONE, LAYER.sandstone)
-    f.panel(a, z, first, eaves, 0, PURPLE, LAYER.stucco)
+    f.panel(a, z, first, eaves, 0, PAINT, LAYER.stucco)
     quatrefoil(f, (a + z) / 2, floor + 2.35, 1.75, RED, true)
     for (let k = 0; k < bays; k++) {
       const [s0, s1] = span(start + k * wide, start + (k + 1) * wide), c = (s0 + s1) / 2, seed = i * 41 + k * 13, eatery = behind(b, i, c)
-      if (i === long) {
+      if (i === stony) {
         if (k % 4 === 0) {
           const h: Hole = { l: c - 0.6, r: c + 0.6, b: floor, t: floor + 3, deep: 0.4 }
           pierced(f, s0, s1, floor, first, h, stone)
@@ -157,12 +158,12 @@ export function imperial(m: Mesher, b: Building, heightAt: (x: number, z: number
       gable(f, s0, s1, eaves)
     }
   })
-  // Names of the places to eat: over the door on Long Street, on the edge of the balcony round the corner.
-  if (detail) for (const p of plansOf(b)) board(new Face(m, edges[p.edge]), (p.row[p.from].s0 + p.row[p.to].s1) / 2, p.edge === long ? first - 0.98 : first - 0.62, 3.8, p.index, p.edge === long ? 0.24 : 2.42)
+  // Names of the places to eat: over the door in the stone front, on the edge of the balcony on Long Street.
+  if (detail) for (const p of plansOf(b)) board(new Face(m, edges[p.edge]), (p.row[p.from].s0 + p.row[p.to].s1) / 2, p.edge === stony ? first - 0.98 : first - 0.62, 3.8, p.index, p.edge === stony ? 0.24 : 2.42)
   roof(m, b.ring, eaves, hex(0xa9a49a))
 
   const f = new Face(m, edges[side])
-  // The deck starts past the tower and runs to the end of the Shortmarket Street front.
+  // The deck starts past the tower and runs to the end of the Long Street front.
   if (detail) {
     const { a, dir } = edges[side], len = f.len - 2.4, deck = new Face(m, { ...edges[side], len, b: [a[0] + dir[0] * len, a[1] + dir[1] * len] })
     veranda(deck, m, first, 3.9, { posts: POST, roof: GREY, tiers: 1, deep: 2.3, rail: 'none', open: true, columns: true, board: GREY }, (p) => heightAt(p[0], p[2]))
@@ -172,7 +173,7 @@ export function imperial(m: Mesher, b: Building, heightAt: (x: number, z: number
   }
 
   // The tower, with one flat side towards the crossing.
-  const [p, q] = [edges[side].out, edges[long].out], size = Math.hypot(p[0] + q[0], p[1] + q[1]), out: Pt = [(p[0] + q[0]) / size, (p[1] + q[1]) / size]
+  const [p, q] = [edges[side].out, edges[stony].out], size = Math.hypot(p[0] + q[0], p[1] + q[1]), out: Pt = [(p[0] + q[0]) / size, (p[1] + q[1]) / size]
   const at: Pt = [corner[0] - out[0] * 1.2, corner[1] - out[1] * 1.2], turn = Math.atan2(out[1], out[0]) + Math.PI / 8, R = 2.35, top = eaves + ATTIC
   const ring = (r: number, k: number, y: number): V3 => [at[0] + Math.cos(turn + (k * Math.PI) / 4) * r, y, at[1] + Math.sin(turn + (k * Math.PI) / 4) * r]
   const drum = (y: number, r0: number, r1: number, up: number, colour: Rgb, layer: number = LAYER.stucco) => {
@@ -188,13 +189,13 @@ export function imperial(m: Mesher, b: Building, heightAt: (x: number, z: number
   const corners = Array.from({ length: 8 }, (_, k): Pt => { const [x, , z] = ring(R, k, 0); return [x, z] })
   corners.forEach((_, k) => {
     const e = edgeOf(corners, k), f = new Face(m, e), L = e.len, c = L / 2, turned = e.out[0] * out[0] + e.out[1] * out[1]
-    if (!detail || turned < 0.3) f.panel(0, L, first, top, 0, PURPLE, LAYER.stucco)
+    if (!detail || turned < 0.3) f.panel(0, L, first, top, 0, PAINT, LAYER.stucco)
     else {
-      f.panel(0, L, first, first + 0.7, 0, PURPLE, LAYER.stucco)
+      f.panel(0, L, first, first + 0.7, 0, PAINT, LAYER.stucco)
       windowBay(f, 0, L, first + 0.7, second, 'sash', wall, k * 7, false)
       windowBay(f, 0, L, second, eaves, 'sash', wall, k * 7 + 3, false)
       for (const y of [first + 0.7 + (second - first - 0.7) * 0.86, second + (eaves - second) * 0.86]) hood(f, c, y, 1.25, GREY)
-      f.panel(0, L, eaves, top, 0, PURPLE, LAYER.stucco)
+      f.panel(0, L, eaves, top, 0, PAINT, LAYER.stucco)
     }
     for (const s of [0.09, L - 0.09]) f.block(s - 0.09, s + 0.09, first, top, 0, 0.07, GREY, 'flr', LAYER.stucco)
     f.block(-0.02, L + 0.02, second - 0.1, second + 0.02, 0, 0.1, GREY, 'flrtu', LAYER.stucco)
@@ -208,7 +209,7 @@ export function imperial(m: Mesher, b: Building, heightAt: (x: number, z: number
       for (const s of [-0.1, 0.1]) f.panel(c + s - 0.02, c + s + 0.02, eaves + 1.95, eaves + 2.87, 0.065, GREY, LAYER.gloss)
     }
     const tip = top + 1.45
-    m.face(f.at(0, top, 0.1), f.at(L, top, 0.1), f.at(c, tip, 0.1), PURPLE, LAYER.stucco)
+    m.face(f.at(0, top, 0.1), f.at(L, top, 0.1), f.at(c, tip, 0.1), PAINT, LAYER.stucco)
     for (const [p, q] of [[[-0.15, top], [c, tip]], [[c, tip], [L + 0.15, top]]]) {
       m.quad(f.at(p[0], p[1], 0.3), f.at(q[0], q[1], 0.3), f.at(q[0], q[1] + 0.25, 0.3), f.at(p[0], p[1] + 0.25, 0.3), GREY, LAYER.stucco)
       m.quad(f.at(p[0], p[1], 0), f.at(q[0], q[1], 0), f.at(q[0], q[1], 0.3), f.at(p[0], p[1], 0.3), GREY, LAYER.stucco)

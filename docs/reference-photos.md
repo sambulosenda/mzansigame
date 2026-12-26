@@ -58,7 +58,7 @@ All are on Wikimedia Commons. The first table is the Long Street, Cape Town cate
 | [Purple Turtle 2.jpg](https://commons.wikimedia.org/wiki/File:Purple_Turtle_2.jpg) | HelenOnline | CC BY-SA 3.0 | 2014-04-23 |
 | [Cape Town in July 2018 - 241.jpg](https://commons.wikimedia.org/wiki/File:Cape_Town_in_July_2018_-_241.jpg) | Jnanaranjan sahu | CC BY-SA 4.0 | 2018-07-21 |
 
-## Mapillary photos, Longmarket to Wale Street
+## Mapillary photos, the whole of Long Street
 
 Street-level photos from Mapillary, all CC BY-SA 4.0. Read through its API with a free key on 26 December 2026. They are references only, like the rest.
 
@@ -66,6 +66,14 @@ Street-level photos from Mapillary, all CC BY-SA 4.0. Read through its API with 
 |---|---|---|---|
 | [9dx0Mog5TUyxkYmxKv1EYg](https://www.mapillary.com/app/?pKey=202147561721836) | jopparn | 2018-07-28 | The north-west side, close up |
 | [b1d5f4du0haw63kalp8fy5](https://www.mapillary.com/app/?pKey=185922350052835) | kaart_3 | 2019-07-14 | Both sides at a slant, from a car driving up the street |
+| [oht3w5mhnq8vkai1cwwj62](https://www.mapillary.com/app/?pKey=148965087243432) | kaart_3 | 2019-07-14 | The sea end to Castle Street, and Pepper Street to the top |
+| [i4l93xv90t80en2pt317q3](https://www.mapillary.com/app/?pKey=1384014621931975) | kaartcam | 2019-07-13 | The sea end to Strand Street |
+| [zbezoxp02yt1mtimlnav8p](https://www.mapillary.com/app/?pKey=206508857759824) | kaartcam | 2019-07-13 | The sea end to Strand Street |
+| [cTtOtSoIRlqLs9NcBjoUTQ](https://www.mapillary.com/app/?pKey=922220991902122) | jopparn | 2018-07-28 | The north-west side, Strand to Hout Street |
+| [Zf6WKwK2Sse72A9b5ZUWmg](https://www.mapillary.com/app/?pKey=158861732745166) | jopparn | 2018-07-28 | The north-west side, Hout to Shortmarket Street |
+| [Vgo0G6fqQ8SG0PQwgaMu8w](https://www.mapillary.com/app/?pKey=486038569476476) | jopparn | 2018-07-28 | Just below Wale Street |
+| [QGbOsjqVx03FUpiDylMcIv](https://www.mapillary.com/app/?pKey=1412264459991706) | filipb | 2025-07-01 | Near Pepper Street, with 69UHPOhJr8zAQZ5pTNEkq2, YLD6VwWHmB4RlFS1Q5Ok3z and ed6Oul4LN0qYk3UvhiyfAr of 2025-06-30 |
+| [uf5aVaDP1BhB_YELZ_kZ5w](https://www.mapillary.com/app/?pKey=460107151930008) | miguel_andrade | 2014-10-03 | Two pictures below Bloem Street |
 
 ## Greenmarket Square photos
 
@@ -107,26 +115,32 @@ Found by searching Commons on 23 December 2026. Licences are as Commons listed t
 | Winchester House, 72-74 Long | DSC00281 Capetown | Sure |
 | Old YWCA, 78 Long, next to it | Old YWCA Building, and its detail | Sure: number in the title, Winchester House beside it |
 | Low red and grey front beside the YWCA | Old YWCA Building | Sure of the place. Only its right-hand end is in the photo, so the rest is read from that |
-| Windsor House and the green building beside it | Windsor House Long St CT | Likely: order of buildings and "81 on Long" sign next door |
+| Windsor House and the green building beside it, above Longmarket Street | Windsor House Long St CT; Mapillary, 2019 | Sure: Mapillary shows them just above Longmarket Street. An earlier match had put a second pair below it; those are gone |
 | 134-136 Long | 134-136 Long Street | Likely: width and order |
 | Tyne Buildings, 140 Long | Tyne Building | Sure |
 | 142 Long | 142 Long Street; Wiener Building | Sure |
 | Wiener Building | Wiener Building | Sure: Leeuwen Street sign in shot |
 | 197 Long and the blue block beside it | 197 Long Street; Erected in 1895 | Sure |
-| 178 Long, Pepper Street corner | Long Street photos of 2007 and 2018 | Sure |
+| 178 Long, Pepper Street corner | Long Street photos of 2007 and 2018; Mapillary, 2019 and 2025 | Sure. An earlier match had it one building too far down |
 | Long Street Backpackers, 209 Long | Long Street Backpackers | Sure |
 | 223 Long and its black and white neighbour | Beerhouse Long Street; Beerhouse Long St CT | Sure |
 | Blue Lodge, 206-208 Long | Cape Town, Blue Lodge | Sure |
 | Carnival Court, 259 Long | Cranfords, Carnival Court (1988); Long Street (Cape Town) 2026 | Sure |
-| Three bars by Orphan Lane | Long Street 20200401 131931 and 140233 | Likely: order seen from the map tag |
+| Three bars by Orphan Lane | Long Street 20200401 131931 and 140233; Mapillary, 2019 | Sure |
 | Noor el Hamedia Mosque, Long and Dorp (`mosques.ts`) | Noor El Hamedia Mosque | Sure of the Long Street front: the map marks its minaret there. The Dorp Street side is not in the photo, so it is plain |
 | 138 Long | Noor El Hamedia Mosque | Sure of the place. Only its left end is in the photo |
-| Clarke's, 199 Long | Exterior of Clarke's Bookshop June 2026 | Sure of the shopfront and the red front beside it. The upper floor is invented |
-| Imperial Hotel, 29 Shortmarket, corner of Long (`imperial.ts`) | Purple Turtle 2 | Sure: address on the photo's page. The photo shows the corner and the bays next to it; the rest of both fronts repeats them. Purple is the paint of 2014 |
+| Clarke's, 199 Long | Exterior of Clarke's Bookshop June 2026; Mapillary, 2019 | Sure: the double lace veranda above it is in the Mapillary photos |
+| Imperial Hotel, 29 Shortmarket, corner of Long (`imperial.ts`) | Purple Turtle 2; Mapillary, 2019 | Sure: on the uphill corner of Shortmarket Street, opposite the brick block numbered 56. An earlier match had it on the downhill corner. Painted grey as in 2019 (purple in 2014). The far ends of both fronts repeat the bays by the corner |
 | 55 Long, the pale blue front and the shuttered Hout Street corner beside it, and the grey flats across Hout Street | Cape Town in July 2018 - 241 | Likely: the camera position, the number 55 and the order of the fronts all fit. Heights are judged from the photo. The flats' stepped-back top floors are left out |
-| 38 Long, Castle Street corner | Cape Town in July 2018 - 241 | Sure of the dark pillars with white caps. The floors above are not in the photo and are invented |
+| 38 Long, Castle Street corner | Cape Town in July 2018 - 241; Mapillary, 2018 and 2019 | Sure |
 | North-west side, Longmarket to Wale: white 1930s block, peach corner, grey terrace, 98 Long, old bank at 102 Long, red Church Street corner, 110 Long, charcoal warehouse, granite block (`portraits.ts`, `midlong.ts`) | Both Mapillary sequences | Sure: street signs, numbers 98, 102 and 110, and the order of the fronts. The old bank holds the Village Buffet in the photos, as it does in the game |
 | South-east side, Longmarket to Wale: cream office block, green front, white front with the glazed balcony, gabled Church Street corner, slate blue front, office block with fins | Mapillary, 2019 | Sure of the order, colours and shapes. Seen only at a slant, so window counts and shopfronts are approximate |
+| Mission church, 40 Long (`mission.ts`) | SA Mission Foundation (1988); Mapillary, 2018 and 2019 | Sure of the Long Street front. The other sides are plain |
+| Sea end to Strand Street: parking decks and tower, brown rounded tower, red-brown stone, pink banded stone, slab on round arches, 9 Long, beige ribs, long pale block | Mapillary, 2019 | Sure of place, colour and shape. Floor counts and heights are judged by eye |
+| Strand to Hout Street: brick panels with boxed windows, terracotta front of 1896, 36 Long, teal, cream and grey-white fronts, pale blue corner, navy front, 50 Long, beige front beside the church | Mapillary, 2018 and 2019 | Sure |
+| Hout to Longmarket Street: white frame block, brick 56 Shortmarket, long terracotta block | Mapillary, 2019 | Sure of the order; south-east side seen at a slant |
+| Wale Street to the top, north-west side: corner deck, peach front, brick block, charcoal decks, white and olive blocks, red balcony, grey front, Buiten Street corners, low bar, cream wall | Mapillary, 2019 | Sure of place, colour and shape |
+| Wale Street to the top, south-east side: concrete lattice block, hooded block, lace veranda, ribbed block with the scalloped canopy, glazed deck on brick pillars, charcoal front with hoods | Mapillary, 2019 | Sure of the order. Seen at a slant, so window counts are approximate |
 | Palm Tree Mosque, 185 Long (`heroes.ts`) | Palm Tree Mosque, 1988 and 2012 | Sure |
 
 Murals, lettering and shop names are not copied. Heights come from photographs where the measured height is wrong for the street front.
@@ -277,18 +291,16 @@ The wall, beaches, steps, pools, kiosks, car park, lawns, trees, benches and out
 
 ## No usable photo yet
 
-These stretches are still dressed by the rules for the street. 
-- Sea end down to Hout Street, except three fronts above Strand Street, 38 Long, the museum, the old YMCA, and 55 Long to the Hout Street corner.
-- East side from Wale Street to Dorp Street, and from there to the Palm Tree Mosque.
-- West side from the Blue Lodge to the top of the street.
-- The top of the street by the Baths: 305 Long is photographed, but its footprint is not confirmed.
+Every front along Long Street now follows a photograph except these.
+
+- The tower at the sea end, on the north-west side by the start of the street. No picture shows it clearly.
+- The pale block at the sea end, before the brown rounded tower, faces the side street and is out of frame.
+
 - Around Greenmarket Square: the cafés in the middle, and the corners towards Long Street.
 
-Openly licensed photos that may help but have not been seen yet, because Wikimedia refused to send them on 24 December 2026: Long Street flea market Cape town; Cape Town in July 2018 - 208 and 209; 1895 bldg Long St CT jeh; DSC00275 (16279026055); South Africa 2011 IMG 4066, IMG 4069 and P1000993; Purple Turtle 1; Mr Pickwicks; T Gibson Building, 34 Long Street.
+The round tower behind the Church Street corner is not built: the map does not show its outline. Heights are judged from the photos against their neighbours, not measured.
 
-Other sources: Panoramax has no pictures here. Mapillary's photos from Longmarket to Wale Street are used above; its coverage of the other stretches has not been checked.
-
-Heights between Longmarket and Wale Street are judged from the photos against their neighbours, not measured. The round tower that rises behind the Church Street corner is not built: the map does not show its outline.
+Left out on purpose or for want of a shape: murals and lettering, curved corners on several buildings, and the upper glass part behind the white block near Bloem Street. Paint and shops are those of 2018 and 2019 where there is no newer photo.
 
 ## Minibus taxis
 

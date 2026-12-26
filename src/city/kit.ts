@@ -352,7 +352,7 @@ export function veranda(f: Face, lace: Mesher, street: number, storey: number, i
   const { posts, roof, tiers, deep, rail = 'lace', open = false, columns = false, pillars, board, hung = false, glazed, brackets = false } = iron, L = f.len, { m } = f
   // Where it carries on round a corner, each end spreads so the two outer edges meet.
   const l = (o: number) => (-grow[0] * o) / deep, r = (o: number) => L + (grow[1] * o) / deep, l1 = l(deep), r1 = r(deep), wide = r1 - l1
-  const bays = Math.max(1, Math.round(wide / 3.1)), top = street + storey * tiers - 0.35
+  const bays = Math.max(1, Math.round(wide / (pillars ? 3.6 : 3.1))), top = street + storey * tiers - 0.35
   const web = (s0: number, s1: number, y0: number, y1: number, o0: number, o1: number, n: number, v0 = 0, v1 = 1) =>
     lace.quad(f.at(s0, y0, o0), f.at(s1, y0, o1), f.at(s1, y1, o1), f.at(s0, y1, o0), posts, 0, [0, v0, n, v1])
   for (let i = 0; i <= bays; i++) {
@@ -360,9 +360,9 @@ export function veranda(f: Face, lace: Mesher, street: number, storey: number, i
     const foot = f.at(s, 0, o), y = groundAt(foot) + 0.16
     if (hung) { /* Nothing stands here. */ } else if (pillars) {
       const stand = (up: number, wide: number, high: number, colour: Rgb) => m.box([foot[0], up, foot[2]], f.along, [wide, high, wide], colour, 'fblrtu', LAYER.stucco)
-      stand(y, 0.56, 0.75, posts)
-      stand(y + 0.75, 0.62, 0.1, pillars)
-      stand(y + 0.85, 0.42, street - y - 1.6, posts)
+      stand(y, 0.46, 0.75, posts)
+      stand(y + 0.75, 0.52, 0.1, pillars)
+      stand(y + 0.85, 0.36, street - y - 1.6, posts)
       stand(street - 0.75, 0.52, 0.12, pillars)
       stand(street - 0.63, 0.64, 0.16, pillars)
     } else if (columns) {

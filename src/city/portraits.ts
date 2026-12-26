@@ -12,6 +12,7 @@ import { hex, shade } from './mesher'
 import type { Mesher, Rgb, V3 } from './mesher'
 import { LAYER } from './surfaces'
 import type { Look } from './buildings'
+import type { Arcade } from './blocks'
 
 const WHITE = hex(0xf6f3ea), SLATE: Rgb = [0.3, 0.32, 0.36]
 
@@ -75,8 +76,26 @@ export type Portrait = {
   fins?: { colours: Rgb[]; after: number; panels: Rgb }
   /** Colour of the first upper floor of an office block. */
   mezzanine?: Rgb
-  /** Drawn by its own code in midlong.ts: the old bank's upper floor, or the granite block. */
-  own?: 'bank' | 'granite'
+  /** Half the width of the raised strips, in metres. */
+  broad?: number
+  /** Pillars along the kerb of Long Street, carrying what the shops stand under. */
+  arcade?: Arcade
+  /** Canopy with a scalloped edge, and ribbed walls with a panel of this colour under each window. */
+  ribbed?: Rgb
+  /** Deep frame round every window, with blinds in this colour. */
+  crate?: { colour: Rgb; blinds?: Rgb }
+  /** White steel tubes standing in front of concrete ribs. */
+  lattice?: Rgb
+  /** Dark slats over the windows. */
+  louvres?: Rgb
+  /** Windows with a dark slanting hood on one side, out of line from floor to floor. */
+  hoods?: Rgb
+  /** Windows in concrete boxes standing out between brick panels. */
+  boxes?: Rgb
+  /** Corners built of short walls carry the bands of windows round: glass, and what is between. */
+  turning?: [Rgb, Rgb]
+  /** Drawn by its own code: the old bank's upper floor and the granite block (midlong.ts), or the parking decks under a tower (blocks.ts). */
+  own?: 'bank' | 'granite' | 'parking'
   /** Glass pyramid standing on the roof. */
   pyramid?: Rgb
 }
@@ -92,6 +111,91 @@ const PLAIN: Partial<Look> = { upper: 'sash', gable: 'none', grand: false, balco
 
 /** Long Street from the sea end up towards the mountain, then Greenmarket Square, Adderley Street and St George's Mall. docs/reference-photos.md says which photographs each one follows. */
 const PORTRAITS: Portrait[] = [
+  // The foot of the street up to Hout Street, from the same photographs.
+  { // Shops and grey parking decks under a cream tower, across the end of the street.
+    at: [390, -480], own: 'parking', look: {},
+  },
+  { // Dark brown tower with rounded corners.
+    at: [440, -429], turning: [hex(0x2e3438), hex(0x5f554b)],
+    look: { skin: skin(0x5f554b, 0x24262a, hex(0x6d6257), LAYER.concrete), upper: 'strip', shop: 'lobby', grand: false, canopy: false },
+  },
+  { // Red-brown stone, low along the street, on square pillars.
+    at: [344, -437], height: 17, storeys: 3, kind: 'office', onLong: true, mezzanine: weathered(hex(0x9a6455)),
+    look: { skin: skin(0xb08068, 0x2f3336, hex(0xc09880), LAYER.concrete), upper: 'casement', shop: 'lobby', shopFrame: BLACK, grand: true, canopy: false, street: { colour: weathered(hex(0x8f5548)) } },
+  },
+  { // Pink stone with red-brown bands, seven rows of square windows over deep openings.
+    at: [404, -375], height: 31, storeys: 7, kind: 'office', band: weathered(hex(0x9a6a5e)),
+    arcade: { every: 5.4, thick: 1.3, colour: weathered(hex(0xc9ab97)), slab: 0.9, bands: weathered(hex(0x9a6a5e)) },
+    look: { skin: skin(0xc9ab97, 0x2f3336, hex(0xd6bda9), LAYER.concrete), upper: 'casement', shop: 'lobby', shopFrame: BLACK, grand: false, canopy: false, street: { colour: weathered(hex(0x9a5f52)) } },
+  },
+  { // Grey-brown slab with white bands of windows, on a row of wide round arches.
+    at: [297, -347], height: 30, storeys: 7, kind: 'office', arcade: { every: 9.2, thick: 0.9, colour: weathered(hex(0x9c9284)), slab: 2.6, round: true },
+    look: { skin: skin(0x9c9284, 0xdfe0dc, hex(0xb3aa9c), LAYER.concrete), upper: 'strip', shop: 'modern', shopFrame: BLACK, grand: false, canopy: false },
+  },
+  { // 9 Long Street: dark glass behind dark slats.
+    at: [340, -323], height: 28, storeys: 7, kind: 'office', louvres: hex(0x4a4e52), turning: [hex(0x14181b), hex(0x33373a)],
+    look: { skin: skin(0x4d5053, 0x1f2224, hex(0x6a6d70), LAYER.concrete), upper: 'strip', shop: 'modern', shopFrame: BLACK, grand: false, canopy: true, street: { colour: hex(0x8a8a86) } },
+  },
+  { // Beige concrete with upright ribs, over black shopfronts under a white band.
+    at: [258, -312], height: 28, storeys: 7, kind: 'office', mezzanine: weathered(hex(0xa89c86)),
+    look: { skin: skin(0xb8ac96, 0x2f3336, hex(0xc9bea8), LAYER.concrete), upper: 'strip', shop: 'modern', shopFrame: BLACK, fascia: WHITE, grand: true, canopy: false, street: { colour: hex(0x2a2826), layer: LAYER.stucco } },
+  },
+  { // Long pale block with small square windows above a row of tall ones.
+    at: [289, -279], height: 30, storeys: 7, kind: 'office', mezzanine: weathered(hex(0xc9bfa8)),
+    look: { skin: skin(0xc9b896, 0x8a7a5e, hex(0xd6cab0), LAYER.concrete), upper: 'casement', shop: 'modern', shopFrame: hex(0x2a2826), grand: false, canopy: true, street: { colour: hex(0x5a554c) } },
+  },
+  { // 36 Long Street, Castle Street corner: cream piers with dark windows between.
+    at: [178, -220], height: 24, storeys: 6, kind: 'office', mezzanine: weathered(hex(0xd6ccb8)),
+    look: { skin: skin(0xddd5c6, 0x2f3336), upper: 'strip', shop: 'modern', shopFrame: hex(0x2f2b28), grand: true, canopy: true },
+  },
+  { // Dark red brick panels, with every window in a grey concrete box.
+    at: [226, -214], height: 23.5, storeys: 6, kind: 'office', boxes: weathered(hex(0x9a9894)),
+    look: { skin: skin(0x9a4248, 0x2f3336, hex(0x9a9894), LAYER.brick), upper: 'strip', shop: 'modern', shopFrame: BLACK, grand: false, canopy: true, fascia: hex(0x4a4c4e), street: { colour: hex(0x46403c), plinth: hex(0x46403c) } },
+  },
+  { // Terracotta front of 1896: one wide arched window under a curling gable.
+    at: [186, -231], height: 11.4, storeys: 1, bays: 1, fanlights: true, gables: 1,
+    look: { ...PLAIN, sign: 2, skin: skin(0xc07a56, 0x4a3a30, hex(0xb8704c)), gable: 'curved', balconies: 0, shopFrame: hex(0x4a2f24), street: { colour: weathered(hex(0xb06c4a)) } },
+  },
+  { // Narrow teal front with a white-railed deck.
+    at: [219, -200], height: 11.4, storeys: 1, bays: 2, onto: 'sash',
+    look: { ...PLAIN, sign: 2, skin: skin(0x6f9b98, 0xf3efe6, hex(0x9fc0bc)), upper: 'sash', iron: weathered(hex(0x9fc4c2)), porch: { open: true, rail: 'bars', columns: true, board: weathered(hex(0x9cbcb8)) } },
+  },
+  { // Narrow cream front with rich plasterwork and a pediment, beside it.
+    at: [210, -200], height: 13.4, storeys: 2, gables: 1, pilasters: true,
+    look: { ...PLAIN, sign: 5, skin: skin(0xd9cfba, 0xf3efe6), upper: 'arched', gable: 'pediment', grand: true, porch: { open: true, rail: 'bars', columns: true, board: hex(0xe0d8c6) } },
+  },
+  { // Plain grey-white corner of Castle Street.
+    at: [204, -192], height: 12.6, storeys: 2, bays: 3,
+    look: { ...PLAIN, sign: 1, skin: skin(0xc9c7c4, 0x3a3f42, hex(0xd6d4d1)), upper: 'sash', balconies: 0, canopy: true, shopFrame: BLACK },
+  },
+  { // Beige front with white windows and a small pediment, beside the mission church.
+    at: [132, -184], height: 8.6, storeys: 1, bays: 2, gables: 1,
+    look: { ...PLAIN, sign: 6, skin: skin(0xd6bf92, 0xf3efe6), upper: 'sash', gable: 'pediment', balconies: 0, shop: 'modern', shopFrame: hex(0x9aa09e), fascia: weathered(hex(0xb43a30)), street: { colour: hex(0xb5b2aa) } },
+  },
+  { // Pale blue corner of Castle Street, with white plasterwork and a railed deck.
+    at: [195, -174], height: 12.4, storeys: 2, wraps: true, bays: 2,
+    look: { ...PLAIN, sign: 7, skin: skin(0xa9c6cc, 0xf3efe6), grand: true, porch: { open: true, rail: 'bars', columns: true, board: WHITE } },
+  },
+  { // Navy, with a white-framed row of windows and an iron veranda.
+    at: [185, -170], height: 10.6, storeys: 1, pilasters: true, cornice: WHITE,
+    look: { ...PLAIN, sign: 2, skin: skin(0x3f4a80, 0xf3efe6), upper: 'casement', shopFrame: hex(0x252b4f), ironRoof: hex(0x7a4238), porch: { rail: 'bars', brackets: true, board: hex(0x3a4576) } },
+  },
+  { // 50 Long Street, Hout Street corner: tall white pilasters over a dark brown street floor.
+    at: [104, -151], height: 27, storeys: 6, kind: 'deco', pilasters: true, broad: 0.55, mezzanine: weathered(hex(0xb8a094)),
+    look: { ...PLAIN, sign: 0, skin: skin(0xd6cfc6, 0x3a3f42, hex(0xefebe4)), upper: 'steel', shop: 'modern', shopFrame: BLACK, canopy: true, balconies: 0, fascia: hex(0x6a5434), street: { colour: weathered(hex(0x6a3020)) } },
+  },
+  { // Blue-grey, with white piers and a heavy cornice, beside it.
+    at: [100, -133], height: 23, storeys: 5, kind: 'deco', pilasters: true, broad: 0.22, eaves: hex(0xe6e4de),
+    look: { ...PLAIN, sign: 1, skin: skin(0x93a6ad, 0xf3efe6), upper: 'casement', shop: 'modern', shopFrame: hex(0x5a5c5c), canopy: true, balconies: 0, street: { colour: hex(0xd6cfbe) } },
+  },
+  { // White, with dark-edged piers and a dark blue canopy hung on struts.
+    at: [91, -123], height: 20, storeys: 4, kind: 'deco', pilasters: true, broad: 0.3,
+    look: { ...PLAIN, sign: 3, skin: skin(0xd3cdbf, 0x3a3f58, hex(0xf0ede6)), upper: 'steel', shop: 'modern', shopFrame: hex(0x5a3f30), canopy: true, balconies: 0, street: { colour: weathered(hex(0xb58f70)) } },
+  },
+  { // White frame of deep window boxes with grey-green blinds.
+    at: [133, -101], height: 31, storeys: 8, kind: 'office', bays: 5, crate: { colour: hex(0xe6e2d6), blinds: weathered(hex(0x5f7f80)) },
+    look: { skin: skin(0xd9d4c6, 0x3a3f42, WHITE), upper: 'strip', shop: 'modern', shopFrame: BLACK, grand: false, canopy: true },
+  },
   { // Grey block with the dark canopy, above Strand Street.
     at: [197, -238],
     look: { skin: skin(0x9a9c9e, 0x2a2622), upper: 'strip', shop: 'modern', shopFrame: BLACK, canopy: true, grand: true },
@@ -106,11 +210,11 @@ const PORTRAITS: Portrait[] = [
   },
   { // Old YMCA, 44 Long Street, in the dark paint of 2018.
     at: [133, -164], height: 16.4, storeys: 3, pilasters: true, band: WHITE,
-    look: { ...PLAIN, sign: 0, skin: skin(0x7b8286, 0xf3efe6), grand: true, ironRoof: hex(0x9aa09e) },
+    look: { ...PLAIN, sign: 0, skin: skin(0x474b50, 0xf3efe6), grand: true, ironRoof: hex(0x9aa09e), shopFrame: hex(0x4a2018), porch: { board: hex(0x3d4145) } },
   },
-  { // 38 Long Street: dark pillars with white caps, beside the mission church.
-    at: [156, -200], wraps: true,
-    look: { ...PLAIN, sign: 7, skin: skin(0xb4b9bd, 0x2a2622), iron: hex(0x51484a), ironRoof: hex(0x70757a), shopFrame: hex(0x2f2827), porch: { pillars: WHITE, board: hex(0x8f979e) } },
+  { // 38 Long Street: charcoal hotel with white balconies, and a glazed deck on dark pillars with white caps.
+    at: [156, -200], height: 17.6, storeys: 4, wraps: true, onto: 'sash', juliets: [1, 2].map((storey) => ({ storey, at: [0, 1, 2, 3, 4, 5] })), pilasters: true,
+    look: { ...PLAIN, sign: 7, skin: skin(0x4a4b52, 0xf3efe6), grand: true, iron: hex(0x45434a), ironRoof: hex(0x9a9c9c), shopFrame: hex(0x2f2827), porch: { rail: 'solid', pillars: WHITE, glazed: WHITE, board: hex(0x5b5c62) } },
   },
   { // 55 Long Street: blue-grey, with three arches through two floors.
     at: [176, -160], height: 15, storeys: 2, bays: 3, arches: true,
@@ -126,7 +230,7 @@ const PORTRAITS: Portrait[] = [
   },
   { // Tall grey block of flats across Hout Street.
     at: [138, -120], height: 31, storeys: 8,
-    look: { ...PLAIN, skin: skin(0xb9bdba, 0x33383a, hex(0xd6d8d3)), upper: 'casement', shop: 'modern', balconies: 0, canopy: true },
+    look: { ...PLAIN, skin: skin(0xcfcbbf, 0x33383a, hex(0xddd9cd)), upper: 'casement', shop: 'modern', balconies: 0, canopy: true },
   },
   { // Cameraland corner, 68 Long Street.
     at: [84, -108], height: 13, storeys: 2, wraps: true, gables: 3, corner: 'lantern',
@@ -144,13 +248,13 @@ const PORTRAITS: Portrait[] = [
     at: [46, -66], height: 7.6, storeys: 1, crest: hex(0x8a8d90),
     look: { ...PLAIN, sign: 3, skin: skin(0x8f9296, 0x2a2622, hex(0xb9bbbd)), upper: 'casement', shop: 'modern', shopFrame: weathered(hex(0xc4262c)), balconies: 0 },
   },
-  { // Green building beside Windsor House.
-    at: [85, -66], height: 11.5, storeys: 2,
-    look: { ...PLAIN, sign: 4, skin: skin(0x58a05c, 0x24443a), grand: true, porch: { open: true } },
+  { // 56 Shortmarket Street, down to the corner: red brick with white-framed windows over a pale first floor.
+    at: [116, -90], height: 32, storeys: 9, kind: 'office', bays: 10, mezzanine: hex(0xd8d2c4), eaves: hex(0x5a4a44),
+    look: { skin: { ...skin(0xffffff, 0x2f3438, hex(0xe2dccd), LAYER.brick), colour: [1, 0.86, 0.84] }, upper: 'casement', shop: 'modern', shopFrame: weathered(hex(0xa82c2c)), canopy: true, grand: false, street: { colour: weathered(hex(0xa82c2c)), layer: LAYER.stucco } },
   },
-  { // Windsor House, 1922.
-    at: [68, -47], height: 12, storeys: 2,
-    look: { ...PLAIN, sign: 0, skin: skin(0xe4e4e2, 0x4a2a20), grand: true, gable: 'board', porch: { open: true, rail: 'solid', columns: true } },
+  { // Long terracotta block from the old Imperial Hotel to Longmarket Street.
+    at: [71, -44], height: 21.5, storeys: 5, kind: 'deco', bays: 10, pilasters: true, broad: 0.3, mezzanine: weathered(hex(0xd9c3a4)), eaves: hex(0x7a5a50),
+    look: { ...PLAIN, sign: 0, skin: skin(0xc98a6c, 0x3a3f42, hex(0xd6a27f)), upper: 'steel', shop: 'modern', shopFrame: hex(0x5a3226), balconies: 0, street: { colour: weathered(hex(0xd2b795)), plinth: weathered(hex(0x8a4a3a)) } },
   },
   // Longmarket to Wale Street, from Mapillary photographs of 2018 and 2019. First the north-west side.
   { // White 1930s block before the Longmarket Street corner, with a railed canopy.
@@ -213,6 +317,100 @@ const PORTRAITS: Portrait[] = [
     at: [-20, 59], height: 27, storeys: 8, kind: 'office', bays: 18, mezzanine: weathered(hex(0x8a6a58)), fins: { after: 3, panels: weathered(hex(0xe02a4e)), colours: [0x55585a, 0x55585a, 0x55585a, 0xe02a4e, 0xc9cfc2, 0xc9cfc2, 0xc9cfc2, 0x8f9492, 0x55585a, 0x55585a, 0xe02a4e, 0x8f9492, 0xc9cfc2, 0xc9cfc2, 0xc9cfc2, 0xc9cfc2].map((c) => weathered(hex(c))) },
     look: { skin: skin(0xb4b7b6, 0x3a3f42, hex(0x9a9d9c), LAYER.concrete), upper: 'strip', shop: 'modern', shopFrame: hex(0x33261f), canopy: true, grand: true },
   },
+  // Wale Street to the top, first the north-west side.
+  { // Wale Street corner: charcoal, with a white slatted canopy over its deck and thick white columns.
+    at: [-89, 83], height: 8.4, storeys: 1, wraps: true, onto: 'strip', cornice: WHITE,
+    look: { ...PLAIN, sign: 2, skin: skin(0x4a4c52, 0x2a2c30, hex(0x5a5c62)), upper: 'strip', shop: 'modern', shopFrame: BLACK, iron: WHITE, ironRoof: WHITE, porch: { rail: 'bars', columns: true, board: hex(0x54565c) } },
+  },
+  { // Peach and white 1930s front with stepped piers.
+    at: [-99, 91], height: 13, storeys: 2, bays: 5, kind: 'deco', pilasters: true, broad: 0.26, gables: 1,
+    look: { ...PLAIN, sign: 4, skin: skin(0xe4b598, 0x3a3a3a, hex(0xe9d9cc)), upper: 'steel', shop: 'modern', shopFrame: BLACK, canopy: true, balconies: 0, gable: 'stepped' },
+  },
+  { // Leeuwen Street corner: brick offices over a concrete foot.
+    at: [-191, 190], height: 24.5, storeys: 6, kind: 'office', bays: 5, mezzanine: weathered(hex(0xb5a88e)), onLong: true,
+    look: { skin: { ...skin(0xffffff, 0x2f3336, hex(0xc4b89e), LAYER.brick), colour: [1, 1, 1] }, upper: 'strip', shop: 'modern', shopFrame: hex(0x3a3733), grand: false, canopy: true, street: { colour: weathered(hex(0xb5a88e)), layer: LAYER.concrete } },
+  },
+  { // Charcoal, with three floors of open balconies.
+    at: [-203, 201], height: 15.4, storeys: 3, onto: 'strip',
+    look: { ...PLAIN, sign: 6, skin: skin(0x46484c, 0x24262a, hex(0x54565a)), upper: 'strip', shop: 'modern', shopFrame: BLACK, balconies: 3, iron: hex(0x3c3e42), ironRoof: hex(0x4a4c50), porch: { rail: 'bars', board: hex(0x4a4c50) } },
+  },
+  { // Its darker neighbour, with bands of windows and a red-roofed deck.
+    at: [-220, 208], height: 13.6, storeys: 3, onto: 'strip',
+    look: { ...PLAIN, sign: 3, skin: skin(0x5a5c60, 0x2a2c30, hex(0x6a6c70)), upper: 'strip', shop: 'modern', shopFrame: BLACK, iron: hex(0x3c3e42), ironRoof: weathered(hex(0xa02c2c)), porch: { rail: 'solid', board: hex(0x3f4145) } },
+  },
+  { // White balcony on bright red posts.
+    at: [-261, 270], height: 8.6, storeys: 1,
+    look: { ...PLAIN, sign: 5, skin: skin(0xc4c4c0, 0x2a2622), iron: weathered(hex(0xb81f28)), ironRoof: hex(0x8a8d90), shopFrame: BLACK, porch: { rail: 'bars', brackets: true, board: WHITE } },
+  },
+  { // Grey balconies on round pillars down to Bloem Street, with a glass-walled block standing behind.
+    at: [-282, 232], height: 8.8, storeys: 1, kind: 'victorian', onLong: true, onto: 'strip', wraps: true,
+    look: { ...PLAIN, sign: 1, skin: skin(0x8f8d85, 0x2f3336, hex(0xa3a198)), upper: 'strip', shop: 'modern', shopFrame: BLACK, iron: hex(0xa39f92), ironRoof: hex(0x7a7a76), porch: { rail: 'solid', columns: true, board: hex(0x9a978c) } },
+  },
+  { // Olive and white, with tall piers.
+    at: [-321, 314], height: 14.4, storeys: 3, kind: 'deco', pilasters: true, broad: 0.3,
+    look: { ...PLAIN, sign: 6, skin: skin(0x9c946c, 0x3a3a34, hex(0xe6e4da)), upper: 'casement', shop: 'modern', shopFrame: hex(0x3a3430), canopy: true, balconies: 0 },
+  },
+  { // Narrow and white, over an old carved shopfront.
+    at: [-315, 331], height: 14.2, storeys: 3, bays: 3,
+    look: { ...PLAIN, sign: 7, skin: skin(0xdad8d2, 0x3a3f42, hex(0xe6e4de)), upper: 'casement', shopFrame: hex(0x5a2a30), fascia: weathered(hex(0x9a8478)), balconies: 0, street: { trim: weathered(hex(0xb09a8c)), colour: weathered(hex(0x8a7468)) } },
+  },
+  { // Plain grey, with a thin white canopy.
+    at: [-324, 343], height: 9.4, storeys: 1, bays: 6, cornice: hex(0x9a988f), kind: 'deco',
+    look: { ...PLAIN, sign: 3, skin: skin(0x918e84, 0x3a3a38, hex(0x9f9c92)), upper: 'casement', shop: 'modern', shopFrame: hex(0x5a2420), canopy: true, fascia: WHITE, balconies: 0 },
+  },
+  { // Buiten Street corner: charcoal, with two decks on white columns.
+    at: [-336, 353], height: 11.4, storeys: 2, wraps: true,
+    look: { ...PLAIN, sign: 0, skin: skin(0x4c4e56, 0x24262a, hex(0x5e6068)), balconies: 1, iron: WHITE, ironRoof: hex(0x4a4c54), shopFrame: BLACK, porch: { rail: 'solid', columns: true, board: hex(0x50525a) } },
+  },
+  { // Charcoal hotel on the other corner, with stone balusters and a cream top floor set in its roof.
+    at: [-352, 370], height: 11.6, storeys: 2, wraps: true, balustrade: true,
+    look: { ...PLAIN, sign: 7, skin: skin(0xd6c9b0, 0xf3efe6, hex(0xe0d6c2)), iron: hex(0xcfc4ae), ironRoof: hex(0x8a8d90), shopFrame: hex(0x5a2018), porch: { rail: 'bars', columns: true, board: hex(0x5b5d62) }, street: { colour: weathered(hex(0x55575c)) } },
+  },
+  { // Low bar with a deep lean-to roof and a round gable, before Orphan Lane.
+    at: [-362, 385], height: 5.4, storeys: 1, gables: 1,
+    look: { ...PLAIN, sign: 4, skin: skin(0xc4806a, 0x2a2622), upper: 'casement', gable: 'curved', balconies: 0, canopy: true, shopFrame: hex(0x3a1c18), street: { colour: hex(0x3a2622) } },
+  },
+  { // Cream wall with small barred windows, behind the trees.
+    at: [-399, 385], height: 8.4, storeys: 1, kind: 'civic',
+    look: { ...PLAIN, skin: skin(0xd9c69c, 0x3a3f42, hex(0xe3d6b6)), upper: 'casement', closed: true, balconies: 0 },
+  },
+  // The south-east side.
+  { // Concrete offices on slim pillars, with white steel tubes leaning across the front.
+    at: [-41, 153], height: 32, storeys: 8, kind: 'office', onLong: true, lattice: WHITE, arcade: { every: 5.7, thick: 0.6, colour: weathered(hex(0xa8a396)), slab: 1.5 },
+    look: { skin: skin(0xa8a396, 0x2f3336, hex(0xb8b3a6), LAYER.concrete), upper: 'strip', shop: 'modern', shopFrame: BLACK, grand: false, canopy: false },
+  },
+  { // Dorp Street corner: pale panels, with a dark slanted hood beside every window.
+    at: [-105, 179], height: 22.4, storeys: 5, kind: 'office', hoods: hex(0x4a4d50), onLong: true,
+    look: { skin: skin(0xc6c6c4, 0x2f3336, hex(0xb0b0ae), LAYER.stucco), upper: 'strip', shop: 'modern', shopFrame: BLACK, grand: false, canopy: true, street: { colour: hex(0x46484a) } },
+  },
+  { // Long white lace veranda, with a pair of gables over its far end.
+    at: [-140, 182], height: 9.4, storeys: 1, gables: 4,
+    look: { ...PLAIN, sign: 2, skin: skin(0xa8aab0, 0x3a2a24), gable: 'pediment', grand: true, ironRoof: hex(0x9a9c9c), shopFrame: hex(0x4a1c18), porch: { board: WHITE } },
+  },
+  { // Brown brick corner of Leeuwen Street, three plain floors under a tiled roof.
+    at: [-156, 221], height: 11.2, storeys: 2, kind: 'deco', bays: 3, eaves: hex(0x7a4a38),
+    look: { ...PLAIN, sign: 0, skin: { ...skin(0xffffff, 0xe6e0d2, hex(0x8a6a5a), LAYER.brick), colour: [0.62, 0.5, 0.48] }, upper: 'casement', shop: 'modern', shopFrame: BLACK, balconies: 0 },
+  },
+  { // Plain white front with two wide windows, over a dark green iron awning.
+    at: [-222, 270], height: 9.2, storeys: 1, bays: 3,
+    look: { ...PLAIN, sign: 6, skin: skin(0xdcdcda, 0x35503f, hex(0xe4e4e2)), upper: 'steel', shop: 'modern', shopFrame: BLACK, iron: hex(0x2f4a3c), ironRoof: hex(0x2f4a3c), balconies: 0, canopy: true, fascia: hex(0x2f4a3c) },
+  },
+  { // Cream block of five floors with stone corners, over a balustraded deck.
+    at: [-210, 296], height: 20, storeys: 5, bays: 4, gables: 1, onto: 'arched',
+    look: { ...PLAIN, sign: 0, skin: skin(0xd6cdb4, 0x4a4e50, hex(0xc4baa0)), upper: 'casement', gable: 'pediment', grand: true, iron: hex(0xb8b09a), shopFrame: BLACK, porch: { open: true, rail: 'solid', pillars: hex(0xb8b09a), board: hex(0xcfc6ae) } },
+  },
+  { // Bloem Street to Green Street: eight ribbed floors with brown panels and round heads, over a scalloped canopy.
+    at: [-281, 339], height: 29, storeys: 7, kind: 'office', ribbed: weathered(hex(0x5a3f38)), bays: 14,
+    look: { skin: skin(0xc9bea4, 0xe6e4da, hex(0xd6ccb4), LAYER.concrete), upper: 'strip', shop: 'modern', shopFrame: hex(0x3a2f2a), grand: false, canopy: false, street: { colour: hex(0x4a3f3a) } },
+  },
+  { // Green Street corner: black and white, with a glazed deck on brick pillars.
+    at: [-306, 361], height: 8.4, storeys: 1, wraps: true, onto: 'sash', balustrade: true,
+    look: { ...PLAIN, sign: 5, skin: skin(0x3a3a3c, 0xf3efe6), grand: true, iron: weathered(hex(0x8a4a38)), ironRoof: hex(0x55585c), shopFrame: BLACK, porch: { rail: 'solid', pillars: WHITE, glazed: WHITE, board: hex(0x35373a) } },
+  },
+  { // Charcoal, with white window hoods, white corner stones and a double pediment.
+    at: [-336, 397], height: 8.4, storeys: 1, bays: 7, gables: 2, juliets: [{ storey: 0, at: [0, 2, 4, 6] }],
+    look: { ...PLAIN, sign: 3, skin: skin(0x4c4e58, 0x4a2a20), gable: 'pediment', grand: true, balconies: 0, iron: BLACK, shopFrame: hex(0x3a2420) },
+  },
   { // 134-136 Long Street, 1903.
     at: [-107, 101], height: 11, storeys: 2, gables: 1, dormers: SLATE,
     look: { ...PLAIN, sign: 6, skin: skin(0xe6d9b4, 0xf3efe6), gable: 'curved', iron: hex(0xe9e2cc), porch: { open: true, rail: 'bars', board: hex(0xe6dcc0) } },
@@ -241,13 +439,17 @@ const PORTRAITS: Portrait[] = [
     at: [-193, 236], height: 8.6, storeys: 1, balustrade: true,
     look: { ...PLAIN, sign: 2, skin: skin(0x7a2a26, 0xf3efe6), gable: 'pediment', porch: { columns: true, board: hex(0x8a2f2a) }, ironRoof: hex(0x9aa09e) },
   },
-  { // Clarke's Bookshop, 199 Long Street: small blue and maroon tiles under a concrete canopy. Its upper floor is invented.
-    at: [-205, 251], storeys: 1,
-    look: { ...PLAIN, sign: 1, skin: skin(0xd9dcd8, 0x55595a), upper: 'casement', shop: 'modern', shopFrame: hex(0x4a4d4c), tiled: true, balconies: 0, canopy: true },
+  { // 199 Long Street: blue-grey, with a double veranda of white lace. Clarke's Bookshop has its small tiles and wide windows downstairs.
+    at: [-205, 251], height: 9.4, storeys: 1, gables: 1,
+    look: { ...PLAIN, sign: 1, skin: skin(0x7d8a9b, 0x3a3f45), upper: 'arched', shop: 'modern', shopFrame: hex(0x4a4d4c), tiled: true, gable: 'curved', grand: true, ironRoof: hex(0x8f9aa6), porch: { columns: true, board: WHITE, brackets: true } },
   },
-  { // Corner of Pepper Street, 178 Long Street.
-    at: [-222, 227], height: 9, storeys: 1, wraps: true, crest: weathered(hex(0x8a2f2a)),
-    look: { ...PLAIN, sign: 0, skin: skin(0xe9dcb8, 0x6d2a26), upper: 'arched', shopFrame: hex(0x8a2f2a), balconies: 0 },
+  { // Tall cream block above the Pepper Street corner, with a deep white canopy.
+    at: [-223, 227], height: 20, storeys: 5, kind: 'deco',
+    look: { ...PLAIN, sign: 0, skin: skin(0xe4dcc8, 0x3a3f42), upper: 'casement', shop: 'modern', shopFrame: BLACK, canopy: true, balconies: 0, street: { colour: weathered(hex(0xcfb894)), layer: LAYER.sandstone, plinth: hex(0x7d8083) } },
+  },
+  { // Corner of Pepper Street, 178 Long Street: white over a rust-brown shopfront, under a red cornice. Its murals are left out.
+    at: [-247, 252], height: 9, storeys: 1, wraps: true, cornice: weathered(hex(0xa8442e)), crest: weathered(hex(0xa8442e)), band: weathered(hex(0xb4402c)),
+    look: { ...PLAIN, sign: 0, skin: skin(0xeee6dc, 0x6d3a22, weathered(hex(0xd9705e))), upper: 'arched', shopFrame: hex(0x5a2418), fascia: weathered(hex(0xb4623a)), balconies: 0, street: { colour: weathered(hex(0xb4623a)), trim: weathered(hex(0xb4623a)), plinth: weathered(hex(0x7a3020)) } },
   },
   { // Long Street Backpackers, 209 Long Street.
     at: [-207, 262], height: 12, storeys: 2,
@@ -277,9 +479,21 @@ const PORTRAITS: Portrait[] = [
     at: [-357, 410], height: 7.6, storeys: 1,
     look: { ...PLAIN, sign: 0, skin: skin(0xe07a26, 0x3a2a20), iron: hex(0xd98a35), porch: { rail: 'bars' }, ironRoof: hex(0x6b7378) },
   },
-  {
-    at: [-364, 417], height: 7.6, storeys: 1,
-    look: { ...PLAIN, sign: 4, skin: skin(0xd7d9d8, 0x3a2a20), porch: { rail: 'bars', columns: true }, ironRoof: hex(0x9aa09e) },
+  { // Dark grey deck on white columns, with a white window box at its near end.
+    at: [-364, 417], height: 7.8, storeys: 1,
+    look: { ...PLAIN, sign: 4, skin: skin(0xb9b4a8, 0x3a2a20), iron: WHITE, ironRoof: hex(0x55585c), porch: { rail: 'solid', columns: true, board: hex(0x5a5c60) } },
+  },
+  { // White balcony front with thin red posts.
+    at: [-363, 433], height: 7.8, storeys: 1,
+    look: { ...PLAIN, sign: 2, skin: skin(0x8a8f92, 0xf3efe6), iron: weathered(hex(0xa84a40)), ironRoof: hex(0x9aa09e), porch: { rail: 'solid', columns: false, board: WHITE } },
+  },
+  { // Grey and white, with one wide curly gable over square columns.
+    at: [-376, 435], height: 7.2, storeys: 1, gables: 1,
+    look: { ...PLAIN, sign: 5, skin: skin(0xc4c6cc, 0x3a3f45), upper: 'casement', gable: 'curved', grand: true, balconies: 1, iron: hex(0xdcdde0), shopFrame: hex(0x2f3338), porch: { open: true, rail: 'solid', pillars: WHITE, board: hex(0xd6d8dc) } },
+  },
+  { // Cream villas round a courtyard, with tiled eaves and round-headed openings.
+    at: [-379, 474], height: 12.6, storeys: 3, eaves: hex(0x5a4438), juliets: [{ storey: 1, at: [0, 1] }],
+    look: { ...PLAIN, skin: skin(0xe3d6b4, 0xf3efe6), upper: 'casement', closed: true, balconies: 0, iron: WHITE },
   },
   { // Hotel with the clock, once Shell House, along the north-west side of Greenmarket Square.
     at: [96, -42], height: 31, storeys: 8, band: hex(0x9db3b5), crown: 'clock',

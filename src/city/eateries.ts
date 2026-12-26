@@ -36,8 +36,8 @@ export function plansOf(b: Footprint): Plan[] {
     if (edge < 0) return
     const e = edgeOf(b.ring, edge), row = bayRow(b, edge, isImperial(b)), s = (e.b[0] - spec.door[0]) * e.dir[0] + (e.b[1] - spec.door[1]) * e.dir[1]
     const n = Math.min(spec.bays, row.length), door = row.reduce((a, bay, k) => (Math.abs((bay.s0 + bay.s1) / 2 - s) < Math.abs((row[a].s0 + row[a].s1) / 2 - s) ? k : a), 0)
-    // The Imperial's doorways on Long Street are where they are.
-    const stone = isImperial(b) && Number(b.w[edge]) === WALL.longStreet
+    // The Imperial's doorways in its stone front are where they are.
+    const stone = isImperial(b) && Number(b.w[edge]) !== WALL.longStreet
     const opening = stone ? row.map((_, k) => k).filter((k) => (row.length - 1 - k) % 4 === 0).reduce((a, k) => (Math.abs(k - door) < Math.abs(a - door) ? k : a), row.length - 1) : door
     const from = Math.min(Math.max(0, opening - Math.floor(n / 2)), row.length - n)
     const to = from + n - 1

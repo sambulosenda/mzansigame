@@ -125,7 +125,7 @@ const HERO_NAMES: Record<string, Hero> = {
 /** The Noor el Hamedia Mosque, Long and Dorp Street. The map marks its minaret but doesn't name the building. */
 const NOOR: Pt = [-119, 115]
 /** The old Imperial Hotel, Long and Shortmarket Street: unnamed on the map. */
-const IMPERIAL: Pt = [108, -88]
+const IMPERIAL: Pt = [90, -65]
 /** The colourful streets west of Buitengracht: Rose, Chiappini, Pentz and upper Wale. */
 const BO_KAAP: Ring = ([
   [18.4167, -33.9243], [18.4189, -33.9181], [18.4148, -33.9166], [18.4118, -33.9205], [18.4130, -33.9248],
