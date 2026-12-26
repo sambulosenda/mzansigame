@@ -10,7 +10,7 @@ import { createMotion } from './motion'
 import { createBodies } from './bodies'
 import { unpackBody, unpackPieces } from './pieces'
 import { AREAS, CODE, RATE, ROOM, VERSION, WAVE, nameOf, packMe, unpack } from './protocol'
-import type { AtCart, AtStall, AtTaxi, Company, JoinAsk, Nick, Purse, Put, Round, RoundNews, Said, Served, Sold, Welcome } from './protocol'
+import type { AtCart, AtHome, AtStall, AtTaxi, Company, JoinAsk, Mine, Nick, Put, Round, RoundNews, Said, Served, Sold, Welcome, Woke } from './protocol'
 import { SERVER, shared, useFriends } from './shared'
 
 const get = useFriends.getState, set = useFriends.setState
@@ -43,9 +43,18 @@ export async function join(code: string, nick: Nick) {
   on('body', (bytes: Uint8Array) => { const b = unpackBody(bytes); if (b) shared.bodies.add(b, performance.now()) })
   on('things', (bytes: Uint8Array) => { const said = unpackPieces(bytes); if (said) for (const piece of said.all) shared.pieces[said.area]?.set(piece.id, { piece, slot: said.slot }) })
   // Places are used again, so what someone said goes when they do.
-  on('company', ({ people, leaves, rounds }: Company) => { set({ people, leaves, rounds, said: Object.fromEntries(Object.entries(get().said).filter(([slot]) => people.some((p) => p.slot === +slot))) }); seat(); ride() })
+  on('company', ({ people, leaves, rounds, skipped }: Company) => {
+    shared.skipped = skipped
+    const was = get().people, came = people.find((p) => p.slot !== get().slot && !was.some((w) => w.slot === p.slot)), went = was.find((w) => !people.some((p) => p.slot === w.slot))
+    if (entered && came) note(`${nameOf(came.nick)} is here.`)
+    else if (entered && went) note(`${nameOf(went.nick)} has left.`)
+    set({ people, leaves, rounds, said: Object.fromEntries(Object.entries(get().said).filter(([slot]) => people.some((p) => p.slot === +slot))) })
+    seat()
+    ride()
+  })
   on('round', heard)
-  on('purse', (purse: Purse) => set({ purse, life: { cash: purse.cash } }))
+  on('mine', (mine: Mine) => set({ mine, life: { cash: mine.cash } }))
+  on('woke', woke)
   on('said', ({ slot, what }: Said) => set({ said: { ...get().said, [slot]: { what, id: ++ids } } }))
   on('served', (s: Served) => {
     const before = get().bar
@@ -68,9 +77,10 @@ export async function join(code: string, nick: Nick) {
     // Where things lie comes straight after this.
     shared.pieces.forEach((p) => p.clear())
     shared.fresh = true
+    shared.skipped = w.skipped
     shared.send = (type, bytes) => { if (room === mine && get().phase === 'on') mine.sendBytes(type, bytes) }
-    set({ slot: w.slot, people: w.people, leaves: w.leaves, rounds: w.rounds, bar: w.bar, shift: w.shift, purse: w.purse })
-    if (!entered && !w.purse && get().keeping !== 'no') { set({ keeping: 'down' }); note('Saving isn’t working right now. What you earn on this visit won’t be kept.') }
+    set({ slot: w.slot, people: w.people, leaves: w.leaves, rounds: w.rounds, bar: w.bar, shift: w.shift, mine: w.mine })
+    if (!entered && !w.mine.kept && get().keeping !== 'no') { set({ keeping: 'down' }); note('Saving isn’t working right now. What you earn on this visit won’t be kept.') }
     set({ phase: 'on' })
     // The line may have dropped in the middle of a shift, or of an answer about one.
     if (w.bar || !get().served?.pay) work('coffee', !!w.bar)
@@ -150,6 +160,16 @@ export function cart(what: AtCart) {
 
 /** Begins or stops a shift at the market stall, or answers the customer. The answer comes back as `shift` in the store. */
 export function stall(what: AtStall) { if (get().phase === 'on') room?.send('stall', what) }
+/** Eats, lies down, gets up, pays the rent. How the player is after it comes back as `mine` in the store. */
+export function live(what: AtHome) { if (get().phase === 'on') room?.send('live', what) }
+/** The player has slept, whether they meant to or not. */
+function woke({ rough, morning }: Woke) {
+  const { mine } = get(), id = ++ids, dorm = mine?.lodging === 'dorm'
+  if (rough || useLife.getState().panel === 'room' || useLife.getState().panel === 'dorm') useLife.setState({ panel: null })
+  useLife.setState({ dawn: { id, text: morning ? 'Good morning' : rough ? 'Worn out' : 'A few hours later' } })
+  setTimeout(() => { if (useLife.getState().dawn?.id === id) useLife.setState({ dawn: null }) }, 2600)
+  note(rough ? 'You were worn out and dropped off where you stood.' : `${dorm ? 'You slept badly in the dorm.' : 'You slept well.'}${morning ? '' : ' Your friends are still up.'}`)
+}
 /** Joins or leaves a taxi's crew, or does something in it. What comes of it is told to the whole street. */
 export function crew(what: AtTaxi) { if (get().phase === 'on') room?.send('crew', what) }
 
@@ -260,7 +280,7 @@ function end(error: string) {
   shared.motion = shared.now = shared.send = null
   shared.bodies = createBodies()
   shared.pieces.forEach((p) => p.clear())
-  set({ phase: 'off', people: [], leaves: [0, 0], near: false, by: null, bar: null, served: null, shift: null, rounds: [], done: null, said: {}, slot: -1, purse: null, error })
+  set({ phase: 'off', people: [], leaves: [0, 0], near: false, by: null, eat: -1, bar: null, served: null, shift: null, rounds: [], done: null, said: {}, slot: -1, mine: null, error })
   leaveLife()
   daytime.reset()
 }

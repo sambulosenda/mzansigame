@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { City } from '../city/data'
 import { compass } from '../life/compass'
+import { labelOf } from '../life/label'
 import type { Spot } from '../life/places'
 import { aboard, useLife } from '../life/store'
 import { distance } from '../shared/geometry'
@@ -31,7 +32,7 @@ type View = { x: number; z: number; scale: number }
 export function BigMap({ city }: { city: City }) {
   const canvas = useRef<HTMLCanvasElement>(null), box = useRef<HTMLDivElement>(null), me = useRef<SVGSVGElement>(null), sheet = useRef<HTMLElement>(null)
   const all = useAtlas((s) => s.spots), to = useAtlas((s) => s.to), life = useLife((s) => s.life), riding = useLife((s) => aboard(s)), aim = useLife((s) => s.aim)
-  const spots = useMemo(() => all.filter((s) => onMap(s, life)).sort((a, b) => RANKS.indexOf(sortOf(a.id)) - RANKS.indexOf(sortOf(b.id))), [all, life])
+  const spots = useMemo(() => all.filter((s) => onMap(s, life)).map((s) => ({ ...s, label: labelOf(s, life) })).sort((a, b) => RANKS.indexOf(sortOf(a.id)) - RANKS.indexOf(sortOf(b.id))), [all, life])
   const [size, setSize] = useState({ wide: 0, high: 0 }), [view, setView] = useState<View | null>(null), chart = useMemo(() => chartOf(city), [city])
   /** The place that was tapped while standing at it. */
   const [here, setHere] = useState('')

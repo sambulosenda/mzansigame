@@ -22,9 +22,11 @@ const MOOD = 60
 const BRAKES = 35
 
 type Worker = { slot: number; area: number; aboard: boolean; bar: unknown; shift: unknown; x: number; z: number; facing: number; speed: number; room: number }
+/** What working in a taxi does to someone's own life. */
+type Hands = { pay: (slot: number, amount: number) => void; /** They can work now. */ fit: (slot: number) => boolean; /** Their shift has begun. */ begin: (slot: number) => void; /** Another stop's work is behind them. */ tire: (slot: number) => void }
 type Running = Round & { trip: Trip | null; /** Stops in a row that nobody did anything. */ idle: number; busy: boolean; called: number }
 
-export function createRounds({ loop, spot }: Pick<Places, 'loop' | 'spot'>, taxis: Taxi[], players: Map<number, Worker>, now: () => number, random: () => number, credit: (slot: number, amount: number) => void) {
+export function createRounds({ loop, spot }: Pick<Places, 'loop' | 'spot'>, taxis: Taxi[], players: Map<number, Worker>, now: () => number, random: () => number, crew: Hands) {
   const running = new Map<number, Running>(), heading = new Map<number, number>()
   let news: RoundNews[] = []
 
@@ -56,7 +58,7 @@ export function createRounds({ loop, spot }: Pick<Places, 'loop' | 'spot'>, taxi
       const p = players.get(slot), pay = made(r, slot), n = r.crew.findIndex((c) => c.slot === slot)
       if (!p) return []
       const put: Put = { area: 0, at: [stop.wait[0] - at.dx * n * 0.9, stop.wait[1] - at.dz * n * 0.9], facing: Math.atan2(at.dx, -at.dz) }
-      credit(slot, pay)
+      crew.pay(slot, pay)
       Object.assign(p, { x: put.at[0], z: put.at[1], facing: put.facing, speed: 0, room: 6 })
       return [{ slot, pay, carried: trip.carried, ...put }]
     })
@@ -105,11 +107,13 @@ export function createRounds({ loop, spot }: Pick<Places, 'loop' | 'spot'>, taxi
           }
           if (!stopped(r, stopAt(0))) continue
           Object.assign(r, { trip: openTrip(random), until: now() + FIRST_STAND, busy: false })
+          for (const c of r.crew) crew.begin(c.slot)
           tell(r, 'open', -1)
         } else if (r.trip.moving) {
           if (stopped(r, stopAt(r.trip.stop + 1))) {
             const { trip, off, gone } = arrive(r.trip)
             Object.assign(r, { trip, until: now() + STANDS, busy: false, called: -Infinity })
+            for (const c of r.crew) crew.tire(c.slot)
             tell(r, 'stop', -1, { off, gone })
           }
         } else if (now() >= r.until) {
@@ -129,9 +133,9 @@ export function createRounds({ loop, spot }: Pick<Places, 'loop' | 'spot'>, taxi
     /** Signs on with Uncle Faiez: in a taxi that is coming or still at the first stop, or else the next one along. */
     join(slot: number) {
       const p = players.get(slot)
-      if (!p || p.aboard || p.bar || p.shift || roundOf(slot) || !near(p, REACH + 1)) return
+      if (!p || p.aboard || p.bar || p.shift || roundOf(slot) || !near(p, REACH + 1) || !crew.fit(slot)) return
       const open = [...running.values()].find((r) => r.crew.length < CREW && (!r.trip || (!r.trip.stop && !r.trip.moving)))
-      if (open) { open.crew = [...open.crew, { slot, lost: 0 }]; act(open); place(open); return tell(open, 'join', slot) }
+      if (open) { open.crew = [...open.crew, { slot, lost: 0 }]; if (open.trip) crew.begin(slot); act(open); place(open); return tell(open, 'join', slot) }
       const base = stopAt(0), free = taxis.map((_, i) => i).filter((i) => !running.has(i)), far = (i: number) => { const gap = ahead(loop, taxis[i].d, loop.stops[base].d); return gap < BRAKES ? gap + loop.path.length : gap }
       if (!free.length || running.size >= MOST) return
       const taxi = free.reduce((a, b) => (far(b) < far(a) ? b : a)), r: Running = { taxi, trip: null, crew: [{ slot, lost: 0 }], until: 0, idle: 0, busy: false, called: -Infinity }

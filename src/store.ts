@@ -37,7 +37,7 @@ export const useGame = create<State>((set) => ({
 export const browsing = (s = useGame.getState()) => s.menu || s.map
 
 /** Controls and player position change every frame, so they live outside React. */
-export const input = { x: 0, y: 0, run: false, /** Shift is held down. */ shift: false, yaw: 0, pitch: 0.12 }
+export const input = { x: 0, y: 0, run: false, /** Shift is held down. */ shift: false, yaw: 0, pitch: 0.12, /** When the player last turned the view themselves. */ looked: 0 }
 export const player = { x: 0, y: 0, z: 0, facing: 0, moved: false, step: 0 }
 /** How the player's body is moving. `wave` is a raised right arm, `sink` a crouch, `fill` the light for photos. */
 export const STRIDE = { phase: { value: 0 }, swing: { value: 0 }, speed: { value: 0 }, wave: { value: false }, sink: { value: 0 }, fill: { value: 0 } }

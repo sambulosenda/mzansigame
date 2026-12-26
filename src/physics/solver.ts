@@ -37,6 +37,8 @@ export class Body {
   held = false
   /** Hardest knock since somebody last looked, in metres a second. */
   hit = 0
+  /** How much of that has rocked a parked car already. */
+  rocked = 0
   /** Heights of the floor under each corner, read once a step. */
   readonly floor: Float32Array
   /** Bodies with the same tag pass through each other. */
@@ -79,7 +81,7 @@ export type Mover = {
   /** Taller and blunter than a car. */ van?: boolean
   /** How far a person has been pushed back by what they walked into, in metres. */ backX: number; backZ: number
   /** Their own weight, for people who can be stopped by something heavy. */ mass: number
-  /** Hardest knock it has taken, in newton seconds. */ took: number
+  /** Hardest knock it has taken, in newton seconds, and the fastest thing that hit it, in metres a second. */ took: number; fast?: number
   of?: object
 }
 export const PERSON = 0.27, TALL = 1.62
@@ -211,11 +213,12 @@ function touch(b: Body, px: number, py: number, pz: number, nx: number, ny: numb
   if (-was > b.hit) b.hit = -was
   if (o && -was > o.hit) o.hit = -was
   if (m && -was * b.mass > m.took) m.took = -was * b.mass
+  if (m && -was > (m.fast ?? 0)) m.fast = -was
 }
 
 /** A car as two boxes, one on the other: how far forward its middle is, how high it starts, and half its size. */
 const parts = (m: Mover): readonly (readonly [number, number, V3])[] => (m.van
-  ? [[0, 0.14, [m.long, 0.48, m.wide]], [-0.35, 1.1, [m.long - 0.45, 0.45, m.wide - 0.06]]]
+  ? [[0, 0.14, [m.long, 0.48, m.wide]], [-0.35, 1.1, [m.long - 0.4, 0.585, m.wide - 0.08]]]
   : [[0, 0.14, [m.long, 0.38, m.wide]], [-0.25, 0.9, [m.long * 0.52, 0.27, m.wide - 0.12]]])
 
 /** Every way corner `i` of `b` can touch the world. */

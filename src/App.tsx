@@ -173,9 +173,9 @@ export function App() {
 
   const load = useCallback(() => {
     setError('')
-    // Computers get the high-quality look unless asked not to. Phones don't even download it.
+    // Computers get the high-quality look unless asked not to. Phones have a lighter one of their own.
     const search = new URLSearchParams(location.search), look = search.get('look'), rich = !matchMedia('(pointer: coarse)').matches
-    const fine = rich ? import('./fine').then((f) => { f.prepare(); useGame.getState().set({ fine: look ? look !== 'plain' : recall(screenNow(false))?.fine ?? true, rain: search.has('rain') }) }).catch(() => {}) : null
+    const fine = rich ? import('./fine').then((f) => { f.prepare(); useGame.getState().set({ fine: look ? look !== 'plain' : recall(screenNow(false))?.fine ?? true, rain: search.has('rain') }) }).catch(() => {}) : look === 'plain' ? null : import('./phone').then((p) => p.prepare()).catch(() => {})
     Promise.all([loadCity(), loadAssets(setProgress), fine]).then(([c, a]) => {
       goTo(c, START)
       openHash(c)

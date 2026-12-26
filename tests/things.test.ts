@@ -9,7 +9,7 @@ const rich = { ...r.newLife(4), cash: 5000 }
 describe('clothes and furniture', () => {
   it('takes the price once, records it, and puts the thing to use', () => {
     for (const t of THINGS.filter((t) => t.price)) {
-      const s = r.buyThing(rich, t.id)
+      const s = r.buyThing({ ...rich, path: { ...rich.path, home: 2 } }, t.id)
       expect(s.cash).toBe(5000 - t.price)
       expect(s.ledger.at(-1)).toMatchObject({ kind: 'things', amount: -t.price })
       expect(t.kind === 'clothes' ? s.outfit[t.slot] : s.decor[t.slot]).toBe(t.id)

@@ -23,9 +23,9 @@ export function Hands({ touch, friends }: { touch: boolean; friends: boolean }) 
   }, [])
   if (!can) return null
   const tap = (act: () => void) => (e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.blur(); act(); setCan(now()) }
-  // On a phone it sits over the main button, clear of the thumb that walks. Friends have a row more there.
+  // On a phone it sits over the main button and whatever is stacked on it, clear of the thumb that walks. Friends have a row more there.
   return (
-    <div className={`pointer-events-none absolute z-10 flex gap-3 ${touch ? `right-5 flex-col items-end ${friends ? 'bottom-[calc(max(2rem,env(safe-area-inset-bottom))+8.5rem)]' : 'bottom-[calc(max(2rem,env(safe-area-inset-bottom))+4.5rem)]'}` : 'bottom-8 left-5'}`}>
+    <div className={`pointer-events-none absolute z-10 flex gap-3 ${touch ? `right-5 flex-col items-end ${friends ? 'bottom-[calc(max(2rem,env(safe-area-inset-bottom))+8.5rem)]' : 'bottom-[calc(max(2rem,env(safe-area-inset-bottom))+max(4.5rem,var(--acts,0px)+0.75rem))]'}` : 'bottom-8 left-5'}`}>
       {can === 'hold' ? <><button className={ROUND} onClick={tap(throwIt)}>Throw{!touch && <Key name="F" />}</button><button className={ROUND} onClick={tap(putDown)}>Put down{!touch && <Key name="Q" />}</button></>
         : <button className={ROUND} onClick={tap(pickUp)}>Pick up the {can}{!touch && <Key name="F" />}</button>}
     </div>

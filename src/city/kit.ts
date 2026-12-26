@@ -2,7 +2,7 @@
 import type { Pt } from '../shared/geometry'
 import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
-import { LAYER } from './surfaces'
+import { BOARDS_EACH, BOARD_SHAPE, LAYER, boardLayer } from './surfaces'
 
 export type Edge = { a: Pt; b: Pt; len: number; dir: Pt; out: Pt }
 export function edgeOf(ring: Pt[], i: number): Edge {
@@ -421,6 +421,13 @@ export function awning(f: Face, y: number, colour: Rgb, striped: boolean) {
     m.face(f.at(s, y - 0.75, deep), f.at(s, y, 0.02), f.at(s, y - 0.75, 0.02), shade(colour, 0.8), LAYER.stucco)
     m.face(f.at(s, y - 0.75, deep), f.at(s, y - 0.75, 0.02), f.at(s, y, 0.02), shade(colour, 0.8), LAYER.stucco)
   }
+}
+
+/** Name board of a place to eat, by its row in BOARDS. */
+export function board(f: Face, c: number, y: number, wide: number, which: number, o = 0.13) {
+  const high = wide / BOARD_SHAPE, i = which % BOARDS_EACH
+  f.block(c - wide / 2, c + wide / 2, y, y + high, Math.max(0, o - 0.12), o - 0.01, hex(0x2a2622), 'lrtu')
+  f.panel(c - wide / 2, c + wide / 2, y, y + high, o, [1, 1, 0.98], boardLayer(which), [0.004, (BOARDS_EACH - 1 - i) / BOARDS_EACH + 0.002, 0.996, (BOARDS_EACH - i) / BOARDS_EACH - 0.002])
 }
 
 export function sign(f: Face, y: number, wide: number, which: number, o = 0.13) {

@@ -8,6 +8,7 @@ import { daytime, player } from '../store'
 import { boundsOf } from '../player/bounds'
 import { person } from './footing'
 import type { City } from './data'
+import { finish } from './finish'
 import { WALKERS, personGeometry } from './loft'
 import type { PersonKind } from './loft'
 import { Patches, place } from './moving'
@@ -55,7 +56,7 @@ const atWork = () => daytime.minutes >= OPENS && daytime.minutes < SHUTS
 
 export function Bystanders({ city, material }: { city: City; material: Material }) {
   const kinds = useMemo(() => {
-    const all = bystanders(city)
+    const all = [...bystanders(city), ...(finish.parts?.talkers(city) ?? [])]
     boundsOf(city).add('bystanders', all.map((p) => person(p.x, p.z)), atWork)
     return [...new Set(all.map((p) => p.kind))].map((kind) => ({ kind, mine: all.filter((p) => p.kind === kind).map((p, i) => ({ ...p, figure: new Figure(all.indexOf(p) * 3 + i, p.does) })), shapes: bodies((far) => personGeometry(kind, false, undefined, far), all.length) }))
   }, [city])

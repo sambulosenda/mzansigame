@@ -1,4 +1,5 @@
-/** Mama Zola's, running: diners who come and go with the hour, a cook, a waitress, and the player's own table. */
+/** Mama Africa, running: diners who come and go with the hour, a cook, a waitress, and the player's own table. */
+import { RESTAURANT } from '../city/listing'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { Color, Matrix4 } from 'three'
@@ -18,7 +19,7 @@ import type { Pt } from '../shared/geometry'
 import { browsing, daytime, player, useGame, view } from '../store'
 import { DISHES, buildDiner, buildDish, buildDoors } from './diner'
 import { seatAt } from './places'
-import type { Dish } from './diner'
+import type { Dish } from './rules'
 import { REST, wayTo } from './way'
 import { finishMeal, say, served, useLife, world } from './store'
 import { useDressed } from './dress'
@@ -86,7 +87,7 @@ function Room({ venue, solid, crowd }: { venue: Venue; solid: Material; crowd: M
     if (openDoor.current) openDoor.current.visible = open
     if (shutDoor.current) shutDoor.current.visible = !open
     if (gap >= 75) return
-    if (!open && inside && !view.shot && s.life) { world.put(venue.outside, [-venue.into[0], -venue.into[1]]); say('Mama Zola’s is open from 11:00 to 22:00.') }
+    if (!open && inside && !view.shot && s.life) { world.put(venue.outside, [-venue.into[0], -venue.into[1]]); say(`${RESTAURANT} is open from 11:00 to 22:00.`) }
     const now = `${s.life?.day ?? 0}/${Math.floor(daytime.minutes / 40)}`
     // A new sitting starts once the player is far enough away, or the place has shut.
     if (now !== c.filled && (c.filled === '' || gap > 30 || !open)) { c.filled = now; fill() }
@@ -114,7 +115,7 @@ function Room({ venue, solid, crowd }: { venue: Venue; solid: Material; crowd: M
     put(cook.current, venue.at(4.4 + Math.sin(c.clock * 0.21) * 0.5, 0, 7.75), [venue.into[0] * Math.cos(stir) * -1 + venue.along[0] * Math.sin(stir), venue.into[1] * Math.cos(stir) * -1 + venue.along[1] * Math.sin(stir)], open ? 1 : GONE)
 
     // The waitress brings the player's dish, then goes back.
-    const { order, seat } = s
+    const { seat } = s, order = s.panel === 'table' ? s.order : null
     if (order?.stage === 'cooking' && !c.carrying && c.back && c.at <= 0) {
       c.wait += dt
       if (c.wait > 1.2) { c.carrying = order.meal.dish ?? 'tea'; c.path = wayTo(TABLES[seat]); c.back = false; c.at = 0 }

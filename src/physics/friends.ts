@@ -4,6 +4,7 @@ import { MANY, NOBODY, packBody, packPieces } from '../friends/pieces'
 import type { Piece } from '../friends/pieces'
 import { shared, useFriends } from '../friends/shared'
 import { useLife } from '../life/store'
+import { jump } from '../player/jump'
 import { hands, me } from '../player/me'
 import { fall } from '../player/road'
 import { player } from '../store'
@@ -16,7 +17,7 @@ let wait = 0, ticks = 0, was: { x: number; y: number; z: number; facing: number 
 
 /** Changes whenever the body is drawn from another direction, so that friends don't blend the two. Below 2, only the hands are busy. */
 function partOf(now: typeof fall.now) {
-  const at = now ? (now.doll ? now : now.at) : hands.act && 1
+  const at = now ? (now.doll ? now : now.at) : (hands.act || jump.stage) && 1
   if (at !== last) { last = at; part = at === 1 ? 1 : at ? 2 + ((part + 1) % 120) : 0 }
   return part
 }
@@ -37,8 +38,8 @@ export function tellFriends(loose: Loose, dt: number) {
   ticks++
 
   const now = fall.now
-  if (now || hands.act) {
-    was = now ? { ...now.at } : { x: player.x, y: player.y + player.step, z: player.z, facing: player.facing }
+  if (now || hands.act || jump.stage) {
+    was = now ? { ...now.at } : { x: player.x, y: player.y + player.step + jump.up, z: player.z, facing: player.facing }
     send('body', packBody({ slot, area, ...was, part: partOf(now), last: false, moment: me.moment }))
   } else if (was) { send('body', packBody({ slot, area, ...was, x: player.x, z: player.z, part, last: true, moment: me.moment })); was = null; last = null }
 

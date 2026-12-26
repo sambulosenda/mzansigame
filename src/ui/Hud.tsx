@@ -152,6 +152,8 @@ function Menu({ goTo, lookAtSea }: Goes) {
             <li>There are three jobs: the coffee cart on Church Street, Auntie Joy’s stall on Greenmarket Square and Uncle Faiez’s taxi on Long Street. The last shifts start at {clock(STALL.lastStart)}.</li>
             <li>Eat before Food runs low, and sleep in your room from {clock(BEDTIME)}.</li>
             <li>Taxis stop at the blue signs. They cost {rand(FARE)} and save your legs.</li>
+            <li>There’s a longer story too: six chapters, from finding your feet to a home and a shop of your own. Tap Goals to see where you are. On a phone it’s under your money.</li>
+            <li>Chat to the people you work with. Each has a story, and good friends help you.</li>
             <li>For the sea, catch the Sea Point taxi at Long and Castle.</li>
           </ul>
         </>}
@@ -176,7 +178,7 @@ function Menu({ goTo, lookAtSea }: Goes) {
           <p>Surface scans and sky from <a className="underline" href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
           <p>Sounds, cut and mixed from recordings on Wikimedia Commons: {CREDITS.map((c, i) => <span key={c.page}>{i > 0 && '; '}<a className="underline" href={c.page}>{c.title}</a> by {c.by} (<LicenceLink of={c.licence} />)</span>)}.</p>
           <p>People made with <a className="underline" href="https://static.makehumancommunity.org">MakeHuman</a> (CC0). Their movement comes from <a className="underline" href="http://mocap.cs.cmu.edu">mocap.cs.cmu.edu</a>. That database was created with funding from NSF EIA-0196217.</p>
-          <p>Shop names are invented. Landmarks are simplified and not endorsed by their owners.</p>
+          <p>Places to eat on Long Street carry the names of the real ones, which belong to their owners. Their menus, prices and rooms here are invented, and none of them has endorsed this game. Other shop names are invented. Landmarks are simplified and not endorsed by their owners.</p>
         </div>
       </section>
     </div>
@@ -199,8 +201,8 @@ function MapChoice() {
 
 /** The code that brings this life to another phone. Only its fingerprint is kept, so it is made anew each time someone asks. */
 function BackCode() {
-  const purse = useFriends((s) => s.purse), [code, setCode] = useState(''), [state, setState] = useState<'' | 'asking' | 'failed' | 'copied'>('')
-  if (!purse) return null
+  const kept = useFriends((s) => s.mine?.kept), [code, setCode] = useState(''), [state, setState] = useState<'' | 'asking' | 'failed' | 'copied'>('')
+  if (!kept) return null
   const ask = async () => { setState('asking'); const c = await newBackCode(); setCode(c ?? ''); setState(c ? '' : 'failed') }
   const copy = () => navigator.clipboard?.writeText(code).then(() => setState('copied'), () => {})
   return (

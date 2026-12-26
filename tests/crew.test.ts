@@ -178,13 +178,13 @@ it('pays each job once, and pays people who leave halfway what they have made', 
   s.stall(0, 'start'); s.stall(1, 'start')
   let pay = 0
   while (s.get(0)!.shift) { pause(s, 1); pay = s.stall(0, { say: 'take' })!.pay ?? 0 }
-  expect(s.earnings()).toEqual([{ slot: 0, job: 'stall', amount: pay }])
-  expect(s.earnings()).toEqual([])
+  expect(s.changes()).toMatchObject([{ slot: 0, kind: 'wage', amount: pay, life: { cash: 150 + pay } }])
+  expect(s.changes()).toEqual([])
   const cut = s.stall(1, { say: 'take' })!.shift!.sales[0]
   s.leave(1)
   s.leave(1)
-  expect(s.earnings()).toEqual([{ slot: 1, job: 'stall', amount: cut }])
+  expect(s.changes()).toMatchObject([{ slot: 1, kind: 'wage', amount: cut, life: { cash: 150 + cut } }])
   // Nothing made, nothing paid.
   s.leave(0)
-  expect(s.earnings()).toEqual([])
+  expect(s.changes()).toEqual([])
 })

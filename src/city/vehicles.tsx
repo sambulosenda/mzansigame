@@ -8,6 +8,7 @@ import { wheelGeometry } from './loft'
 import type { Axles } from './loft'
 import { shade, shadeGeometry } from './moving'
 import { player } from '../store'
+import type { Fall } from '../physics/fall'
 
 /** One vehicle. The driver fills in where its axles are and how fast it goes; the rest is worked out here. */
 export type Unit = {
@@ -38,8 +39,13 @@ type Fleet = { units: Unit[]; axles: Axles; long: number; wide: number }
 const fleets = new Set<Fleet>()
 /** People from the crowd who are on a road with robots now. Drivers turning in give way to them. */
 export const afoot: [number, number][] = []
+/** People from the crowd who have been knocked over, until they are up again. */
+export const downed = new Set<Fall>()
+/** Something everyone nearby turns to look at. */
+export const stir = { x: 0, z: 0, left: 0 }
+export const look = (x: number, z: number, seconds = 2.6) => { Object.assign(stir, { x, z, left: seconds }) }
 /** Someone walking about near the player. `push` is what a shove does to them, in metres a second along x and z. */
-export type Passer = { x: number; z: number; dx: number; dz: number; speed: number; push: { x: number; z: number; /** Seconds since the last shove. */ since: number } }
+export type Passer = { x: number; z: number; dx: number; dz: number; speed: number; push: { x: number; z: number; /** Seconds since the last shove. */ since: number }; /** Knocked off their feet, at this many metres a second along x and z. */ knock: { x: number; z: number } | null; /** Never knocked over: older people only stagger. */ steady: boolean }
 export const passers = new Set<Passer>()
 /** The vehicles close to a point, for people to bump into. */
 export const traffic = (x: number, z: number, reach = 12) => [...fleets].flatMap(({ units, axles, long, wide }) => units.filter((u) => !u.away && Math.hypot(u.front.x - x, u.front.z - z) < reach).map((u) => {

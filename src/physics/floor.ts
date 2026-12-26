@@ -15,7 +15,7 @@ function create(city: City) {
     }
   }
   const onRoad = (x: number, z: number) => !!cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`)?.some(([a, b, w]) => { const q = nearestOnSegment([x, z], a, b); return (q[0] - x) ** 2 + (q[1] - z) ** 2 < w * w })
-  const floor = (x: number, z: number) => (city.venue?.holds(x, z) ? city.venue.floor : city.ground.heightAt(x, z) + (onRoad(x, z) ? ROAD : PAVEMENT))
+  const floor = (x: number, z: number) => (city.indoors(x, z)?.floor ?? city.ground.heightAt(x, z) + (onRoad(x, z) ? ROAD : PAVEMENT))
   return { onRoad, floor }
 }
 const known = new WeakMap<City, ReturnType<typeof create>>()

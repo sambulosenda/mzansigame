@@ -1,52 +1,51 @@
-/** Writes down what players earn. A payment that can't be saved is tried again until it is, and the player is told once it is safe. */
+/** Writes down what players earn and spend, and how they are. What can't be saved is tried again until it is, and the player is told once it is safe. */
 import { randomUUID } from 'node:crypto'
-import type { Job, Purse } from '../src/friends/protocol'
-import type { Payment } from './lives'
+import type { Kind, Life } from '../src/life/rules'
+import type { Change } from './lives'
 
 const FIRST_WAIT = 500, LONGEST = 10_000
 
-export function createBook(pay: (p: Payment) => Promise<number>, told: (life: string) => void, first = FIRST_WAIT) {
-  const cash = new Map<string, number>(), queues = new Map<string, Payment[]>(), busy = new Set<Promise<void>>(), /** Those who went before their last pay was saved. */ left = new Set<string>()
-  /** One at a time for each life, in the order they were earned. */
-  async function work(life: string, queue: Payment[]) {
+export function createBook(write: (c: Change) => Promise<void>, told: (life: string) => void, first = FIRST_WAIT) {
+  const queues = new Map<string, Change[]>(), busy = new Map<string, Promise<void>>()
+  /** One at a time for each life, in the order things happened. */
+  async function work(life: string, queue: Change[]) {
     for (let wait = first; queue.length;) {
       try {
-        cash.set(life, await pay(queue[0]))
+        await write(queue[0])
         queue.shift()
         wait = first
       } catch (e) {
-        console.error(`A payment isn't saved yet: ${(e as Error).message}`)
+        console.error(`A life isn't saved yet: ${(e as Error).message}`)
         await new Promise((done) => setTimeout(done, wait))
         wait = Math.min(LONGEST, wait * 2)
         continue
       }
-      if (!queue.length) queues.delete(life)
-      told(life)
-      if (!queue.length && left.delete(life)) cash.delete(life)
+      if (!queue.length) { queues.delete(life); busy.delete(life); told(life) }
     }
   }
+  const add = (next: Change) => {
+    const queue = queues.get(next.life)
+    if (queue) return void queue.push(next)
+    const started = [next]
+    queues.set(next.life, started)
+    busy.set(next.life, work(next.life, started))
+  }
+  /** Waits for something, but not for ever. True if it came. */
+  const within = async (what: Promise<unknown>, longest: number) => {
+    let timer: NodeJS.Timeout
+    const late = new Promise<false>((done) => { timer = setTimeout(done, longest, false) })
+    return Promise.race([what.then(() => true), late]).finally(() => clearTimeout(timer))
+  }
   return {
-    /** What a life had when its player arrived. If they were just here, the book already knows better. */
-    open(life: string, has: number) { left.delete(life); if (!cash.has(life)) cash.set(life, has) },
-    close(life: string) { if (queues.has(life)) left.add(life); else cash.delete(life) },
-    earn(life: string, kind: Job, amount: number) {
-      const next = { id: randomUUID(), life, kind, amount }, queue = queues.get(life)
-      if (queue) queue.push(next)
-      else {
-        const started = [next]
-        queues.set(life, started)
-        const done = work(life, started).finally(() => busy.delete(done))
-        busy.add(done)
-      }
-      told(life)
-    },
-    purse: (life: string): Purse => ({ cash: cash.get(life) ?? 0, saving: queues.has(life) }),
-    /** Waits for everything to be saved, but not for ever. True if it was. */
-    async settle(longest: number) {
-      const late = new Promise<void>((done) => { setTimeout(done, longest).unref() })
-      await Promise.race([Promise.all(busy), late])
-      return !queues.size
-    },
+    /** Money came in or went out. `state` is the life it left them with, so the two are saved together or not at all. */
+    pay(life: string, holder: string, state: Life, kind: Kind, amount: number) { add({ life, holder, state, payment: { id: randomUUID(), kind, amount } }) },
+    /** How someone is, now and then. Skipped while other things wait to be written, unless this is the `last` of them. */
+    note(life: string, holder: string, state: Life, last = false) { if (last || !queues.has(life)) add({ life, holder, state }) },
+    saving: (life: string) => queues.has(life),
+    /** Waits until everything about one life is written down. False if that takes too long. */
+    done: (life: string, longest: number) => within(busy.get(life) ?? Promise.resolve(), longest),
+    /** The same for everyone, before the server stops. */
+    settle: (longest: number) => within(Promise.all(busy.values()), longest),
   }
 }
 export type Book = ReturnType<typeof createBook>

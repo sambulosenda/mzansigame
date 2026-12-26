@@ -1,7 +1,7 @@
 /** What the maps show besides the streets: the places worth going to, the one picked, and the way there. */
 import { create } from 'zustand'
 import type { SpotId, Spot } from '../life/places'
-import { nightOpen } from '../life/nights'
+import { openNow } from '../life/nights'
 import type { Life } from '../life/rules'
 import type { Pt } from '../shared/geometry'
 
@@ -34,17 +34,19 @@ export type Sort = 'home' | 'work' | 'food' | 'shop' | 'taxi' | 'night'
 export function sortOf(id: SpotId): Sort {
   if (id === 'home' || id === 'dorm') return 'home'
   if (id === 'stall' || id === 'crew' || id === 'cart') return 'work'
-  if (id === 'cafe' || id === 'fruit' || id === 'eat' || id === 'braai') return 'food'
-  if (id === 'clothes' || id === 'furniture') return 'shop'
+  if (id.startsWith('food') || id === 'fruit' || id === 'eat' || id === 'braai') return 'food'
+  if (id === 'clothes' || id === 'furniture' || id === 'mine' || id === 'shop') return 'shop'
   return id === 'band' || id.startsWith('gallery') ? 'night' : 'taxi'
 }
 
 /** Places that do something for whoever isn't living a week here, such as someone playing with friends. */
 const ANYONE: SpotId[] = ['stall', 'crew', 'cart', 'eat', 'seapoint', 'town']
 /** Whether a place belongs on the map now. */
-export function onMap({ id }: Pick<Spot, 'id'>, life: Pick<Life, 'week' | 'day' | 'time' | 'lodging'> | null) {
-  if (id.startsWith('table')) return false
+export function onMap({ id }: Pick<Spot, 'id'>, life: Pick<Life, 'week' | 'day' | 'time' | 'lodging'> & { path?: { party: number; shop?: unknown } } | null) {
+  if (/^(table|till|seat)/.test(id)) return false
   if (!life) return ANYONE.includes(id)
   if (id === 'dorm') return life.lodging === 'dorm'
-  return id === 'braai' || sortOf(id) === 'night' ? nightOpen(life.week, life.day, life.time) : true
+  // The shop is no use to someone without a stall.
+  if (id === 'shop') return !!life.path?.shop
+  return id === 'braai' || sortOf(id) === 'night' ? openNow(life) : true
 }

@@ -1,64 +1,32 @@
-/** The inside of Mama Zola's: an open kitchen, mismatched chairs and windows onto the real street. */
+/** The inside of Mama Africa: an open kitchen, mismatched chairs and windows onto the real street. */
 import type { BufferGeometry } from 'three'
 import { Mesher, hex, shade } from '../city/mesher'
 import type { Rgb, V3 } from '../city/mesher'
 import { LAYER } from '../city/surfaces'
-import { BAYS, CHAIR, COUNTER, DOOR_BAY, HEAD, HIGH, POST, SIDE_BAYS, SILL, SKIN, TABLES } from '../city/venue'
+import { CHAIR, COUNTER, HIGH, SKIN, TABLES } from '../city/venue'
 import type { Venue } from '../city/venue'
+import { indoors } from './indoors'
+import type { Hole } from './indoors'
 
 const TEAL = hex(0x1f6f6b), OCHRE = hex(0xe2b052), WHITE = hex(0xece6d8), WOOD = hex(0x8a5f3c), DARK = hex(0x2a2622), STEEL = hex(0xb4b8bb), CLAY = hex(0xa8482e)
 const CHAIRS = [0x2f7f8c, 0xd98a2b, 0xb23a3a, 0x3f7a4d, 0xe6d9b8, 0x3c5a8a].map(hex), CLOTHS = [0xf2ede0, 0x9fc4c9, 0xe9b3a0, 0xf0d28a].map(hex)
-type Hole = [number, number, number, number]
 
 export function buildDiner(v: Venue) {
-  const m = new Mesher(), { at, wide, deep, bay } = v
-  const S0 = SKIN, S1 = wide - SKIN - 0.1, T0 = SKIN, T1 = deep - SKIN - 0.1, sideBay = deep / SIDE_BAYS
-  // Daylight from every window, worked out once and painted into the colours.
-  const panes = [
-    ...Array.from({ length: BAYS }, (_, k) => ({ p: [(k + 0.5) * bay, 2, T0] as V3, n: [0, 0, 1] as V3 })),
-    ...Array.from({ length: SIDE_BAYS - 1 }, (_, k) => ({ p: [S1, 2, (k + 0.5) * sideBay] as V3, n: [-1, 0, 0] as V3 })),
-  ]
-  const light = (s: number, y: number, t: number, n: V3) => {
-    let sum = 0.42
-    for (const w of panes) {
-      const d: V3 = [w.p[0] - s, w.p[1] - y, w.p[2] - t], len = Math.hypot(...d) || 1
-      const facing = (n[0] * d[0] + n[1] * d[1] + n[2] * d[2]) / len, out = -(w.n[0] * d[0] + w.n[1] * d[1] + w.n[2] * d[2]) / len
-      sum += (1.6 * Math.max(0, facing * 0.8 + 0.2) * Math.max(0.05, out)) / (len * len + 2.2)
-    }
-    // Corners gather shade.
-    const edge = (gap: number) => 0.72 + 0.28 * Math.min(1, Math.max(0, gap) / 0.7)
-    const near = [n[0] ? 1 : edge(Math.min(s - S0, S1 - s)), n[1] ? 1 : edge(Math.min(y, HIGH - y)), n[2] ? 1 : edge(Math.min(t - T0, T1 - t))]
-    return Math.min(0.95, sum) * near[0] * near[1] * near[2]
+  const { at, wide, deep } = v
+  const S0 = SKIN, S1 = wide - SKIN - 0.1, T0 = SKIN, T1 = deep - SKIN - 0.1
+  const shell = {
+    at, along: v.along, into: v.into, s0: S0, s1: S1, t0: T0, t1: T1, high: HIGH,
+    panes: [
+      ...v.front.map(({ s0, s1 }) => ({ p: [(s0 + s1) / 2, 2, T0] as V3, n: [0, 0, 1] as V3 })),
+      ...v.beside.slice(0, -1).map(({ s0, s1 }) => ({ p: [S1, 2, (s0 + s1) / 2] as V3, n: [-1, 0, 0] as V3 })),
+    ],
   }
-  /** A wall, floor or ceiling cut into small squares so the light can vary across it, with openings left out. */
-  const sheet = (from: V3, u: V3, w: V3, wideBy: number, highBy: number, colour: Rgb, layer: number, holes: Hole[] = []) => {
-    const n: V3 = [-(u[1] * w[2] - u[2] * w[1]), -(u[2] * w[0] - u[0] * w[2]), -(u[0] * w[1] - u[1] * w[0])]
-    const cuts = (len: number, edges: number[]) => {
-      const all = [0, len, ...edges.filter((x) => x > 0.001 && x < len - 0.001)].sort((a, b) => a - b).filter((x, i, l) => !i || x - l[i - 1] > 0.001)
-      return all.flatMap((x, i) => { if (!i) return [x]; const a = all[i - 1], k = Math.ceil((x - a) / 0.6); return Array.from({ length: k }, (_, j) => a + ((x - a) * (j + 1)) / k) })
-    }
-    const us = cuts(wideBy, holes.flatMap((h) => [h[0], h[2]])), vs = cuts(highBy, holes.flatMap((h) => [h[1], h[3]]))
-    const turned: V3 = [v.along[0] * n[0] + v.into[0] * n[2], n[1], v.along[1] * n[0] + v.into[1] * n[2]]
-    const put = (a: number, b: number) => {
-      const p: V3 = [from[0] + u[0] * a + w[0] * b, from[1] + u[1] * a + w[1] * b, from[2] + u[2] * a + w[2] * b]
-      return m.vertex(at(...p), turned, shade(colour, light(...p, n)), a, b, layer)
-    }
-    for (let i = 1; i < us.length; i++) for (let j = 1; j < vs.length; j++) {
-      const a = (us[i] + us[i - 1]) / 2, b = (vs[j] + vs[j - 1]) / 2
-      if (holes.some((h) => a > h[0] && a < h[2] && b > h[1] && b < h[3])) continue
-      const q = [put(us[i - 1], vs[j - 1]), put(us[i], vs[j - 1]), put(us[i], vs[j]), put(us[i - 1], vs[j])]
-      m.tri(q[0], q[1], q[2])
-      m.tri(q[0], q[2], q[3])
-    }
-  }
-  const box = (s: number, y: number, t: number, size: V3, colour: Rgb, layer: number = LAYER.plain) =>
-    m.box(at(s, y, t), v.along, size, shade(colour, 0.12 + 0.95 * light(s, y + size[1] / 2, t, [0, 1, 0])), 'fblrtu', layer)
-  const post = (s: number, y: number, t: number, low: number, top: number, high: number, colour: Rgb, layer: number = LAYER.plain, sides = 10) =>
-    m.column(at(s, y, t), low, top, high, shade(colour, 0.12 + 0.95 * light(s, y + high, t, [0, 1, 0])), sides, true, layer)
+  const { m, light, sheet, box, post } = indoors(shell)
 
   // Shell. Each wall is teal to waist height and ochre above.
-  const front: Hole[] = Array.from({ length: BAYS }, (_, k) => [S1 - (k + 1) * bay + POST, k === DOOR_BAY ? 0 : SILL, S1 - k * bay - POST, HEAD])
-  const side: Hole[] = Array.from({ length: SIDE_BAYS }, (_, k) => [deep - (k + 1) * sideBay + POST, SILL, deep - k * sideBay - POST, HEAD])
+  const openings = v.front.map((bay) => (bay.door.s0 === v.door.s0 ? bay.door : bay.window)), HEAD = v.door.y1
+  const front: Hole[] = openings.map((o) => [S1 - o.s1, o.y0, S1 - o.s0, o.y1])
+  const side: Hole[] = v.beside.map(({ window: o }) => [deep - o.s1, o.y0, deep - o.s0, o.y1])
   const DADO = 1.15
   const wall = (from: V3, u: V3, len: number, holes: Hole[] = []) => {
     sheet(from, u, [0, 1, 0], len, DADO, TEAL, LAYER.plaster, holes)
@@ -77,14 +45,14 @@ export function buildDiner(v: Venue) {
   rail(S0 + 0.02, (T0 + T1) / 2, [0.04, 0, T1 - T0])
   // Window sills and frames, seen from inside.
   const frame = hex(0xf0ebdd)
-  for (let k = 0; k < BAYS; k++) {
-    const a = k * bay + POST, b = (k + 1) * bay - POST, mid = (a + b) / 2, t = 0.27
-    if (k !== DOOR_BAY) box(mid, SILL - 0.05, T0 + 0.07, [b - a + 0.16, 0.05, 0.3], WHITE, LAYER.gloss)
-    if (k !== DOOR_BAY) for (const s of [a + 0.03, a + (b - a) / 3, b - (b - a) / 3, b - 0.03]) box(s, SILL, t, [0.055, HEAD - SILL, 0.05], frame, LAYER.gloss)
-    for (const y of k === DOOR_BAY ? [HEAD - 0.62, HEAD - 0.06] : [SILL, HEAD - 0.62, HEAD - 0.06]) box(mid, y, t, [b - a, 0.06, 0.05], frame, LAYER.gloss)
+  for (const { s0: a, s1: b, y0: SILL } of openings) {
+    const mid = (a + b) / 2, t = 0.27
+    if (SILL) box(mid, SILL - 0.05, T0 + 0.07, [b - a + 0.16, 0.05, 0.3], WHITE, LAYER.gloss)
+    if (SILL) for (const s of [a + 0.03, a + (b - a) / 3, b - (b - a) / 3, b - 0.03]) box(s, SILL, t, [0.055, HEAD - SILL, 0.05], frame, LAYER.gloss)
+    for (const y of SILL ? [SILL, HEAD - 0.62, HEAD - 0.06] : [HEAD - 0.62, HEAD - 0.06]) box(mid, y, t, [b - a, 0.06, 0.05], frame, LAYER.gloss)
   }
-  for (let k = 0; k < SIDE_BAYS; k++) {
-    const a = k * sideBay + POST, b = (k + 1) * sideBay - POST, s = wide - 0.27
+  for (const { window: { s0: a, s1: b, y0: SILL } } of v.beside) {
+    const s = wide - 0.27
     box(S1 - 0.07, SILL - 0.05, (a + b) / 2, [0.3, 0.05, b - a + 0.1], WHITE, LAYER.gloss)
     for (const t of [a + 0.03, a + (b - a) / 3, b - (b - a) / 3, b - 0.03]) box(s, SILL, t, [0.05, HEAD - SILL, 0.055], frame, LAYER.gloss)
     for (const y of [SILL, HEAD - 0.62, HEAD - 0.06]) box(s, y, (a + b) / 2, [0.05, 0.06, b - a], frame, LAYER.gloss)
