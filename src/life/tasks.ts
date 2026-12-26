@@ -3,7 +3,7 @@
  * They depend only on the week and the day, so everyone in the city has the same three.
  * What the player has done is a list of marks, added by the rules when it happens.
  */
-import { EATERIES } from '../city/listing'
+import { EATERIES, RESTAURANT } from '../city/listing'
 import type { Kitchen } from '../city/listing'
 import { isFirstThursday } from './nights'
 
@@ -31,8 +31,8 @@ const EAT: Choice[] = [
   task('Have vetkoek and mince', `${sells('buffet')}, by Longmarket Street`, ate('Vetkoek and mince')),
   task('Eat a roast mealie', 'Fruit stall on the square', ate('Roast mealie')),
   task('Drink a cold ginger beer', 'Fruit stall on the square', ate('Cold ginger beer')),
-  task('Share a pot of rooibos', 'Mama Zola’s, from 11:00', ate('Pot of rooibos')),
-  task('Try the malva pudding', 'Mama Zola’s, from 11:00', ate('Malva pudding and custard')),
+  task('Share a pot of rooibos', `${RESTAURANT}, from 11:00`, ate('Pot of rooibos')),
+  task('Try the malva pudding', `${RESTAURANT}, from 11:00`, ate('Malva pudding and custard')),
   task('Get three samoosas', `${sells('curry')}, from 10:00`, ate('Three samoosas')),
 ]
 const TOWN: Choice[] = [

@@ -1,4 +1,5 @@
 /** A building on the street that players can really walk into: open shopfronts, solid walls and furniture, and a floor of its own. */
+import { RESTAURANT } from './listing'
 import { inside } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import { WALL } from '../shared/format'
@@ -64,7 +65,7 @@ export function createVenue(near: Footprint[], ground: Ground) {
   return {
     ring: b.ring, wide, deep, floor, along, into, front, beside, door, flat, at,
     /** The building these walls and furniture take the place of. */
-    of: b, solids, serving: () => isOpen(), name: 'Mama Zola’s', high: HIGH,
+    of: b, solids, serving: () => isOpen(), name: RESTAURANT, high: HIGH,
     holds: (x: number, z: number) => {
       const dx = x - e.b[0], dz = z - e.b[1], s = dx * along[0] + dz * along[1], t = dx * into[0] + dz * into[1]
       return s > 0 && s < wide && t > 0 && t < deep

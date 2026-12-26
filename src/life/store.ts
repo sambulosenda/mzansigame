@@ -3,6 +3,7 @@ import { readFor } from '../shared/reading'
 import { create } from 'zustand'
 import { isOpen } from '../city/venue'
 import { EATERIES, isServing } from '../city/eateries'
+import { RESTAURANT } from '../city/listing'
 import type { Pt } from '../shared/geometry'
 import { browsing, daytime, player, useGame, view } from '../store'
 import type { Person } from '../friends/protocol'
@@ -113,7 +114,7 @@ type State = {
   focus: RoomSlot | null
   /** The place to eat the player is ordering in, as in EATERIES, or -1. */
   place: number
-  /** The table they are sitting at there or at Mama Zola's, or -1, and what is on its way to them. */
+  /** The table they are sitting at there or at Mama Africa, or -1, and what is on its way to them. */
   seat: number
   order: { meal: Meal; stage: 'cooking' | 'eating' } | null
   /** The gallery being visited, and which of its two pictures is in front of you. */
@@ -490,7 +491,7 @@ export function finishMeal() {
   const { life, panel, place } = get()
   if (panel === 'seat') {
     if (life && !isServing(EATERIES[place], life.time)) { closePanel(); say('They’re closing up. Come again!') }
-  } else if (life && !isOpen(life.time)) { closePanel(); say('Mama Zola’s is closing. Thank you, come again!') }
+  } else if (life && !isOpen(life.time)) { closePanel(); say(`${RESTAURANT} is closing. Thank you, come again!`) }
 }
 
 const SOLD = ['Sharp, I’ll take it.', 'Deal. Thank you!', 'Lovely. Can you wrap it for me?']
