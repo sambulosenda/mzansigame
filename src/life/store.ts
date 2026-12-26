@@ -256,7 +256,7 @@ function rideTo(to: Area) {
     if (!now) return
     const next = rules.rideFar(now)
     set({ life: grow.advance(to === 'seapoint' ? rules.seaAir(next) : next) })
-    say(to === 'seapoint' ? 'Sea Point. Breathe in that sea air! Taxis back to town stop here too.' : to === 'mountain' ? peak.closed(next) ?? `The lower cable station. Tickets are ${rules.rand(peak.TICKET)}, there and back.` : area === 'mountain' ? 'You got off at the top of Long Street.' : 'You got off at Long and Castle.')
+    say(to === 'seapoint' ? 'Sea Point. Breathe in that sea air! Taxis back to town stop here too.' : to === 'mountain' ? peak.closed(next) ?? `The lower cable station. Tickets are ${rules.rand(peak.TICKET)}, there and back.` : area === 'mountain' ? 'You got off at Long and Dorp.' : 'You got off at Long and Castle.')
   } }, near: null })
 }
 

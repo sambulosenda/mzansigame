@@ -106,7 +106,7 @@ export const BOOK: Page[] = [
     see('foot', 'The bottom of Long Street', 'Where it meets Strand Street'), see('flowers', 'The flower sellers', 'Trafalgar Place, off Adderley'), see('adderley', 'Adderley Street', 'At the corner of Hout Street'),
     see('georges', 'St George’s Mall', 'Where Longmarket Street crosses it'), see('garden', 'The gate of the Company’s Garden', 'Top of Adderley, where Wale Street begins'),
     see('bokaap', 'The painted houses of Bo-Kaap', 'Wale Street and Chiappini Street'), see('sea', 'Sea Point Promenade', 'By taxi from Long and Castle'),
-    see('table', 'The top of Table Mountain', 'By taxi from the top of Long, then the cable car'),
+    see('table', 'The top of Table Mountain', 'By taxi from Long and Dorp, then the cable car'),
   ] },
   { id: 'live', name: 'Only in Cape Town', gift: 'shirtNight', entries: [
     { id: 'gun', name: 'The noon gun', hint: 'Be outside at 12:00, but not on a Sunday' }, { id: 'live:wind', name: 'The south-easter', hint: 'Be out in the street on a windy day' },

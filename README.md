@@ -102,6 +102,25 @@ The Sea Point Promenade is a second place, reached by the Sea Point taxi at Long
 
 `#sea:-2995,-745,15,0.06` stands at a point (x, z, compass bearing, tilt) with no controls, for screenshots.
 
+## Table Mountain
+
+A third place, reached by the Table Mountain taxi at Long and Dorp (R12, 25 game minutes) or from the menu when just looking around. It is two spots in one: the lower cable station on Tafelberg Road and the top, joined by the cable car. `App.tsx` fetches `src/mountain` and `public/mountain` (about 1.4 MB on a phone, 2.3 MB on a computer, as sent) when someone goes there. It isn't open to friends yet: `AREAS` in `src/friends/protocol.ts` leaves it out.
+
+| What | Where |
+| --- | --- |
+| Land, sea bed, 34,000 homes, trees, lamps, pictures from space, paths and buildings | `pipeline/mountain.ts`, run with `PLACE=mountain npx tsx pipeline/mountain.ts` (add `top`, `ground`, `view` or `pictures` for a part) |
+| Everything seen from above | `src/mountain/view.ts`, `Vista.tsx` |
+| Ground and where people can walk | `src/mountain/load.ts`, `ground.ts` |
+| Paths, walls, lookouts, upper station, café | `src/mountain/top.ts`, `stone.ts`, `plants.ts`, `signs.ts` |
+| Lower station and ticket cabins | `src/mountain/lower.ts` |
+| The cable's line, the two cars and the turning floor | `src/mountain/cable.ts`, `Cableway.tsx` |
+| Dassies; the bench, the clock and the sounds | `src/mountain/Dassies.tsx`, `Day.tsx` |
+| Ticket, hours, wind and what a visit does for the player | `src/life/peak.ts` |
+
+The rules follow the real cableway in December: first car up 07:30, last up 20:00, last down 21:00, and closed on days when the south-easter blows (`forecast` in `src/life/weather.ts`). The ticket is R265, the 2026 price for South Africans. A ride takes 80 seconds instead of five minutes, and can be skipped.
+
+`#mountain:-1461,3896,255,0` stands at a point there (x, z, compass bearing, tilt) with no controls, for screenshots.
+
 ## The opening
 
 The start screen floats above Long Street with Table Mountain behind it: `src/player/Opening.tsx` glides the camera (`view.film`), and the player and their controls come in when someone starts. `index.html` shows a picture of the same view at once, before any of the game has loaded, and the game fades in over it. After changing the glide's first position, the kombis or anything else in that view, draw the pictures again with `npm run dev` going: `npx -p playwright node pipeline/opening.mjs`.
@@ -251,7 +270,7 @@ Walking, running, waiting, talking, sitting, eating and working are recordings o
 
 ## Map data licences
 
-Files in `public/city` are data, not code, and carry their sources' terms.
+Files in `public/city`, `public/seapoint` and `public/mountain` are data, not code, and carry their sources' terms.
 
 | File | Source | Licence |
 | --- | --- | --- |

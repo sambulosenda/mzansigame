@@ -144,7 +144,7 @@ function Action({ touch }: { touch: boolean }) {
     text = VERBS[near] ?? (near.startsWith('till') ? 'Order something' : /^(table|seat)/.test(near) ? 'Sit down' : near.startsWith('gallery') ? 'Look at the pictures' : 'Wait for a taxi')
     if (near === 'home' && life?.lodging === 'dorm') text = `Get your room back for ${rand(life ? rentOf(life) : RENT)}`
     if (near.startsWith('stop')) hint = Number(near.slice(4)) < 4 ? 'Goes up Long Street, then back down Loop' : 'Goes down Loop Street, then back up Long'
-    if (near === 'seapoint' || near === 'town') { text = near === 'town' ? `Taxi to Long Street for ${rand(Math.min(fare, life?.cash ?? fare))}` : `Taxi to Sea Point for ${rand(fare)}`; hint = near === 'town' ? `About ${FAR} minutes, back to ${area === 'mountain' ? 'the top of Long Street' : 'Long and Castle'}` : `The promenade and the beach, about ${FAR} minutes away` }
+    if (near === 'seapoint' || near === 'town') { text = near === 'town' ? `Taxi to Long Street for ${rand(Math.min(fare, life?.cash ?? fare))}` : `Taxi to Sea Point for ${rand(fare)}`; hint = near === 'town' ? `About ${FAR} minutes, back to ${area === 'mountain' ? 'Long and Dorp' : 'Long and Castle'}` : `The promenade and the beach, about ${FAR} minutes away` }
     if (near === 'mountain') { text = `Taxi to Table Mountain for ${rand(fare)}`; hint = (life && cableShut(life)) || `The cable car is ${rand(TICKET)} more, there and back` }
     if (near === 'up' && life) { text = cableShut(life) ? 'Read the notice' : `Cable car up for ${rand(TICKET)}`; hint = cableShut(life) ?? `Last car down at ${clock(LAST_DOWN)}` }
     if (near === 'down') { text = 'Cable car down'; hint = `Last car at ${clock(LAST_DOWN)}. Your ticket covers it` }

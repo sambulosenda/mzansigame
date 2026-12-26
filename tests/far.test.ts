@@ -21,7 +21,7 @@ const { arrived, getOff, landed, leaveArea, leave, lost, paused, skipRide, use, 
 const read = (name: string, from: string) => JSON.parse(readFileSync(`public/${from}/${name}.json`, 'utf8'))
 const files = (from: string) => ({ ground: read('ground', from), mountain: read('mountain', from), buildings: read('buildings', from), streets: read('streets', from), props: read('props', from) }) as never
 const town = readCity(files('city')), places = findPlaces(town), sea = readSeaPoint(files('seapoint'), read('shore', 'seapoint'))
-const ends: [string, City, Bay][] = [['Long and Castle', town, bayAt(places.loop, places.spot('seapoint').at, TOWN)], ['Sea Point', sea.city, bayAt(beachLanes(sea)[0], rank(sea).at, SEA)]]
+const ends: [string, City, Bay][] = [['Long and Castle', town, bayAt(places.loop, places.spot('seapoint').at, TOWN)], ['Long and Dorp', town, bayAt(places.loop, places.spot('mountain').at, TOWN)], ['Sea Point', sea.city, bayAt(beachLanes(sea)[0], rank(sea).at, SEA)]]
 
 /** The corners and sides of the taxi with its middle `d` along the lane. */
 function outline(bay: Bay, d: number) {
@@ -30,7 +30,7 @@ function outline(bay: Bay, d: number) {
   return [-2.7, -1.35, 0, 1.35, 2.7].flatMap((a) => [-0.9, 0.9].map((b): [number, number] => [x + dx * a - dz * b, z + dz * a + dx * b]))
 }
 
-describe.each(ends)('the far taxi at %s', (_, city, bay) => {
+describe.each(ends)('the far taxi at %s', (name, city, bay) => {
   it('pulls in and out without touching a parked car or going up the kerb', () => {
     const spot = bay.lane.path.sample(bay.d), cars = (city.away ?? parkedCars(city)).cars.filter((c) => Math.hypot(c.x - spot.x, c.z - spot.z) < 40)
     expect(cars.length).toBeGreaterThan(0)
@@ -42,7 +42,7 @@ describe.each(ends)('the far taxi at %s', (_, city, bay) => {
     }
   })
   it('leaves room at the sign to stand and walk past', () => {
-    const { at } = city === town ? places.spot('seapoint') : rank(sea), taxi = createCollider([{ ring: underTaxi(bay), top: 99 }])
+    const { at } = city === town ? places.spot(name === 'Long and Dorp' ? 'mountain' : 'seapoint') : rank(sea), taxi = createCollider([{ ring: underTaxi(bay), top: 99 }])
     expect(taxi.clear(...at, 0.8)).toBe(true)
     expect(Math.min(...underTaxi(bay).map((p) => Math.hypot(p[0] - at[0], p[1] - at[1])))).toBeLessThan(4)
   })

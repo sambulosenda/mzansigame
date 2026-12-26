@@ -40,7 +40,7 @@ export function sortOf(id: SpotId): Sort {
 }
 
 /** Places that do something for whoever isn't living a week here, such as someone playing with friends. */
-const ANYONE: SpotId[] = ['stall', 'crew', 'cart', 'eat', 'seapoint', 'mountain', 'town']
+const ANYONE: SpotId[] = ['stall', 'crew', 'cart', 'eat', 'seapoint', 'town']
 /** Whether a place belongs on the map now. */
 export function onMap({ id }: Pick<Spot, 'id'>, life: Pick<Life, 'week' | 'day' | 'time' | 'lodging'> & { path?: { party: number; shop?: unknown } } | null) {
   if (/^(table|till|seat)/.test(id)) return false
@@ -48,5 +48,5 @@ export function onMap({ id }: Pick<Spot, 'id'>, life: Pick<Life, 'week' | 'day' 
   if (id === 'dorm') return life.lodging === 'dorm'
   // The shop is no use to someone without a stall.
   if (id === 'shop') return !!life.path?.shop
-  return id === 'braai' || sortOf(id) === 'night' ? openNow(life) : true
+  return id === 'braai' || (sortOf(id) === 'night' && id !== 'bench') ? openNow(life) : true
 }

@@ -60,9 +60,9 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     const { d, wait } = loop.stops[0], a = loop.path.sample(d), p = loop.path.sample(d - 9), out = (wait[0] - a.x) * a.dz - (wait[1] - a.z) * a.dx
     return { at: city.collider.resolve(p.x + p.dz * out, p.z - p.dx * out, 0.4), face: [-p.dz, p.dx] as Pt }
   })()
-  /** Taxis up to the cable car wait just behind the stop at the top of the street. */
+  /** Taxis up to the cable car wait at Long and Dorp, in a gap between the parked cars. */
   const climb = (() => {
-    const { d, wait } = loop.stops[3], a = loop.path.sample(d), p = loop.path.sample(d - 15), out = (wait[0] - a.x) * a.dz - (wait[1] - a.z) * a.dx
+    const near = loop.path.sample(loop.stops[0].d), [x, z] = loop.stops[0].wait, p = loop.path.sample(loop.stops[1].d + 236), out = (x - near.x) * near.dz - (z - near.z) * near.dx
     return { at: city.collider.resolve(p.x + p.dz * out, p.z - p.dx * out, 0.4), face: [-p.dz, p.dx] as Pt }
   })()
   /** First Thursdays, in the Church Street mall. */
