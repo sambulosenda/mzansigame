@@ -4,7 +4,7 @@ import { CLOTH_FRAGMENT, CLOTH_VERTEX } from './cloth'
 import { FOLLOW, poses } from './poses'
 import { LAYER, LAYER_GAIN, LAYER_SCALE } from './surfaces'
 import type { Surfaces } from './surfaces'
-import { LIT, SKY, WIND } from './daylight'
+import { LIT, LIT_ROOMS, SKY, WIND } from './daylight'
 import { KOMBI, KOMBI_LIGHT } from './kombi'
 import { OWN_BELOW, OWN_STEP } from './livery'
 import { finish } from './finish'
@@ -18,7 +18,7 @@ const HELPERS = /* glsl */ `
   uniform sampler2DArray surfaceDetail;
   uniform samplerCube street;
   uniform float lamps, mains;
-  uniform vec4 roomAt, roomSize;
+  uniform vec4 roomAt[${LIT_ROOMS}], roomSize[${LIT_ROOMS}];
   uniform vec4 lit[${LIT}];
   varying vec2 vMetres;
   flat varying float vLayer;
@@ -152,7 +152,7 @@ const SURFACE = /* glsl */ `
     if (id == ${LAYER.slabs} || id == ${LAYER.brickPaving}) diffuseColor.rgb *= 0.78 + 0.34 * noise(vPlace.xz * 0.5);
     if (id == ${LAYER.iron}) surfaceRough = 0.55;
     if (id == ${LAYER.stickers}) { surfaceRough = 0.3; mirror = 1.0; }
-    if (id == ${LAYER.signsA} || id == ${LAYER.signsB}) glow = diffuseColor.rgb * 0.45 * lamps * mains;
+    if (id == ${LAYER.signsA} || id == ${LAYER.signsB} || id == ${LAYER.boardsA} || id == ${LAYER.boardsB}) glow = diffuseColor.rgb * 0.45 * lamps * mains;
   } else if (id == ${LAYER.gloss}) { surfaceRough = 0.3; mirror = 1.0; }
   else if (id == ${LAYER.metal}) { surfaceRough = 0.42; surfaceMetal = 0.7; }
   else if (id == ${LAYER.glow}) glow = diffuseColor.rgb * 1.6 * lamps * mains;
@@ -254,13 +254,17 @@ glow = room(vMetres, toward, shop);
         }
         ${walk?.fill ? 'if (fill > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.95, 0.88) * fill * (0.4 + 0.6 * saturate(dot(normal, normalize(vViewPosition + vec3(-0.5, 0.6, 0.0) * length(vViewPosition)))));' : ''}
         // Indoors, warm lamps burn day and night: pools of light under a row of shades, softer on walls and ceiling.
-        vec2 fromCorner = vPlace.xz - roomAt.xy, within = vec2(dot(fromCorner, roomAt.zw), dot(fromCorner, vec2(roomAt.w, -roomAt.z)));
-        if (roomSize.w > 0.0 && all(greaterThan(within, vec2(0.25))) && all(lessThan(within, roomSize.xy - 0.25)) && abs(vPlace.y - roomSize.z - 1.9) < 2.0) {
+        for (int i = 0; i < ${LIT_ROOMS}; i++) {
+          vec4 at = roomAt[i], size = roomSize[i];
+          if (size.w <= 0.0 || abs(vPlace.y - size.z - 2.1) > 2.3) continue;
+          vec2 fromCorner = vPlace.xz - at.xy, within = vec2(dot(fromCorner, at.zw), dot(fromCorner, vec2(at.w, -at.z)));
+          if (any(lessThan(within, vec2(-0.02, 0.25))) || any(greaterThan(within, size.xy + 0.02))) continue;
           vec3 up = inverseTransformDirection(normal, viewMatrix);
           vec2 cell = cos((within - vec2(2.0, 1.75)) * vec2(2.0944, 2.2));
           float pool = 0.75 + 0.25 * cell.x * cell.y;
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.76, 0.5) * roomSize.w * (0.62 + 0.5 * max(up.y, 0.0) * pool + 0.12 * up.y);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.76, 0.5) * size.w * (0.62 + 0.5 * max(up.y, 0.0) * pool + 0.12 * up.y);
           if (id == ${LAYER.glow}) glow = diffuseColor.rgb * 2.2;
+          break;
         }
         if (mirror > 0.0) {
           vec3 eye = normalize(vViewPosition);

@@ -96,8 +96,11 @@ export function pass(s: Life, minutes: number, effort = 0): Life {
   }
 }
 
-export type Meal = { name: string; price: number; food: number; energy: number; mood: number; /** Time it takes, ten unless it says so. */ minutes?: number; /** Can't be made without electricity. */ hot?: boolean; /** What it looks like on the plate. */ dish?: 'bobotie' | 'samp' | 'hake' | 'malva' | 'tea' }
+export type Meal = { name: string; price: number; food: number; energy: number; mood: number; /** Time it takes, ten unless it says so. */ minutes?: number; /** Can't be made without electricity. */ hot?: boolean; /** What it looks like on the plate. */ dish?: Dish }
+/** What can stand on a table: the first five at Mama Zola’s, the rest at the other places to eat. */
+export type Dish = 'bobotie' | 'samp' | 'hake' | 'malva' | 'tea' | 'cup' | 'glass' | 'plate' | 'salad' | 'sandwich' | 'cake' | 'breakfast' | 'burger' | 'chicken' | 'steak' | 'pizza' | 'wrap' | 'mezze' | 'injera' | 'sushi' | 'bowl' | 'curry' | 'bunny' | 'samoosas' | 'cone' | 'gatsby' | 'vetkoek'
 export const MENUS: Record<'cafe' | 'fruit' | 'table' | 'cooker' | 'braai', Meal[]> = {
+  // Sold up and down the street: `EATS` says where.
   cafe: [
     { name: 'Half a steak gatsby', price: 60, food: 60, energy: 4, mood: 8, hot: true },
     { name: 'Vetkoek and mince', price: 32, food: 34, energy: 2, mood: 4, hot: true },
@@ -358,7 +361,7 @@ export function sleep(s: Life, rough = false): Life {
 /** During load-shedding the café sells only what is already made. The restaurant has a generator, and the fruit stall cooks on coals. */
 export const canMake = (s: Life, meal: Meal) => !meal.hot || powerOn(s.week, s.day, s.time)
 
-/** The café and the fruit stall. */
+/** The fruit stall. */
 export const SHOPS = { opens: 7 * 60, closes: 21 * 60 }
 /** The clothes shop and the furniture shop. */
 export const STORES = { opens: 9 * 60, closes: 18 * 60 }

@@ -21,7 +21,7 @@ import { Patches, place } from '../city/moving'
 import { Figure, manned } from '../city/poses'
 import { robotClock } from '../city/robots'
 import { sight } from '../city/sight'
-import { Vehicles, afoot, newUnit } from '../city/vehicles'
+import { Vehicles, afoot, downed, newUnit } from '../city/vehicles'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { LAYER } from '../city/surfaces'
 import { distance } from '../shared/geometry'
@@ -37,7 +37,7 @@ import { createGuide } from './guide'
 import { FarTaxi } from './FarTaxi'
 import { Kombi, boardCab, cab } from './Kombi'
 import { Round } from './Round'
-import { findPlaces, nearestSpot, stopAt } from './places'
+import { eatingAt, findPlaces, nearestSpot, stopAt } from './places'
 import type { Places, Spot } from './places'
 import { Restaurant, dining } from './Restaurant'
 import { isPicture } from './art'
@@ -47,7 +47,10 @@ import { nightOpen } from './nights'
 import { FirstThursday, Hung } from './FirstThursday'
 import { ahead, buildPassing } from './route'
 import type { Lane } from './route'
-import { RENT, STALL, goal, hiring } from './rules'
+import { EATERIES, isServing } from '../city/eateries'
+import { EATS } from './eats'
+import { Eateries, guests } from './Eateries'
+import { RENT, STALL, canMake, goal, hiring, shopOpen } from './rules'
 import { aboard, arrived, board, did, hire, inRoom, rank, reachStop, save, say, tick, tripOf, useLife, world } from './store'
 import { Sound } from '../sound/Sound'
 import { TOWN, bayAt } from './bay'
@@ -61,6 +64,8 @@ const usable = (s: Spot) => {
   const { life } = useLife.getState()
   if (s.id === 'braai' || s.id === 'band' || s.id.startsWith('gallery')) return !!life && nightOpen(life.week, life.day, life.time)
   if (s.id === 'seapoint') return !shared.now
+  const eating = eatingAt(s.id)
+  if (eating) return isServing(EATERIES[eating.place]) && (eating.kind !== 'seat' || !guests.busy[eating.place]?.[eating.table])
   return s.id.startsWith('table') ? !dining.busy[Number(s.id.slice(5))] : s.id !== 'dorm' || life?.lodging === 'dorm'
 }
 
@@ -104,6 +109,7 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
       {playing && <Labels city={city} places={places} />}
       {(playing || heading) && <Pointer city={city} find={() => picked() ?? next()} />}
       <Restaurant city={city} solid={solid} crowd={crowd} />
+      <Eateries city={city} solid={solid} crowd={crowd} phone={assets.phone} />
       <Round city={city} places={places} crowd={crowd} />
       <Coffee city={city} solid={solid} crowd={crowd} />
       <FirstThursday city={city} places={places} solid={solid} crowd={crowd} phone={assets.phone} />
@@ -149,7 +155,15 @@ function targetOf(places: Places) {
   const { spot } = goal(life)
   if (spot === 'home') return places.spot(life.lodging === 'dorm' && life.cash < RENT ? 'dorm' : 'home')
   const here: Pt = [player.x, player.z], left = places.spots.filter((s) => s.id.startsWith('gallery') && !life.did.includes(s.id))
-  const options = spot === 'gallery' && left.length ? left : (spot === 'cafe' ? ['cafe', 'fruit'] as const : spot === 'shops' ? ['clothes', 'furniture'] as const : hiring(life.time)).map(places.spot)
+  if (spot === 'cafe') {
+    const inside = places.rooms.find((r) => r.holds(...here))
+    if (inside) return places.spot(`till${inside.index}`)
+    // Somewhere open that sells a proper meal they can pay for, or the fruit stall.
+    const fed = places.rooms.filter((r) => isServing(r.spec) && EATS[r.spec.kitchen].some((m) => m.food >= 20 && m.price <= life.cash && canMake(life, m)))
+    const open = [...(shopOpen(life.time) ? [places.spot('fruit')] : []), ...fed.map((r) => places.spot(`food${r.index}`))]
+    if (open.length) return open.reduce((best, s) => (distance(here, s.at) < distance(here, best.at) ? s : best))
+  }
+  const options = spot === 'gallery' && left.length ? left : (spot === 'cafe' ? ['fruit'] as const : spot === 'shops' ? ['clothes', 'furniture'] as const : hiring(life.time)).map(places.spot)
   return options.reduce((best, s) => (distance(here, s.at) < distance(here, best.at) ? s : best))
 }
 
@@ -272,8 +286,8 @@ function people(): [number, number][] {
   return view.shot || view.ride || view.film ? afoot : [[player.x, player.z], [player.x + me.vx * 0.7, player.z + me.vz * 0.7], ...afoot]
 }
 
-/** The player, while they lie in the road or get up. */
-const fallen = (): [number, number][] => (fall.now ? [[player.x, player.z]] : [])
+/** Whoever lies in the road or is getting up. */
+const fallen = (): [number, number][] => [...(fall.now ? [fall.now] : []), ...downed].map((f) => [f.x, f.z])
 
 const PAINTS = ['#c9ccd0', '#7d1f1c', '#22364f', '#e9e7e1', '#4b4f54', '#8d9aa3', '#1b1c1f', '#a5342a']
 /** Metres beyond which moving cars are not drawn. */
@@ -366,8 +380,8 @@ function Signs({ city, places, material }: { city: City; places: Places; materia
           m.box(at(0.02, 2.27), s.face, [0.014, 0.06, 0.26], BLUE)
           for (const w of [-0.1, 0.1]) m.box(at(w, 2.155), s.face, [0.012, 0.06, 0.07], WHITE)
         }
-      } else if (s.id === 'cafe' || s.id === 'dorm' || s.id === 'clothes' || s.id === 'furniture') {
-        const lean = 0.2, high = 0.95, c = hex(({ cafe: 0x24332c, clothes: 0x7a2347, furniture: 0x8a4b1f } as Record<string, number>)[s.id] ?? 0x274a66)
+      } else if (s.id === 'dorm' || s.id === 'clothes' || s.id === 'furniture') {
+        const lean = 0.2, high = 0.95, c = hex(({ clothes: 0x7a2347, furniture: 0x8a4b1f } as Record<string, number>)[s.id] ?? 0x274a66)
         m.block([x, y, z], side, 0.64, 0.4, high)
         for (const k of [-1, 1]) {
           const at = (t: number, up: number, off = 0): [number, number, number] => [x - s.face[0] * k * (lean * (1 - up / high) + off) + side[0] * t, y + up, z - s.face[1] * k * (lean * (1 - up / high) + off) + side[1] * t]
@@ -394,27 +408,25 @@ const staffed = () => useLife.getState().panel === 'stall' || useFriends.getStat
 function Sellers({ city, places, material }: { city: City; places: Places; material: Material }) {
   const mine = useLife((s) => s.panel === 'stall'), working = useFriends((s) => s.people.some((p) => p.job === 'stall')) || mine
   const ref = useRef<InstancedMesh>(null)
-  const { geometry, gait } = useMemo(() => manned(personGeometry('woman'), 3), []), figures = useMemo(() => [new Figure(1, 'talk2'), new Figure(5, 'wait0'), new Figure(9, 'serve')], [])
+  const { geometry, gait } = useMemo(() => manned(personGeometry('woman'), 2), []), figures = useMemo(() => [new Figure(1, 'talk2'), new Figure(5, 'wait0')], [])
   useFrame(() => figures.forEach((f, i) => { if (!i) f.rest(working ? 'wait0' : 'talk2'); f.draw(gait, i) }), -0.5)
   useEffect(() => {
     const mesh = ref.current
     if (!mesh) return
-    const m = new Matrix4(), cafe = places.spot('cafe'), by: Pt = [-cafe.face[1], cafe.face[0]]
+    const m = new Matrix4()
     const spots: [Pt, Pt, string][] = [
       [working ? places.work.at(-2.5, 0.2) : places.work.at(0.2, -0.55), places.work.out, '#7a4fa3'],
       [places.fruit.at(0, -0.55), places.fruit.out, '#2f8f83'],
-      [[cafe.at[0] - by[0] * 1.5 + cafe.face[0] * 0.2, cafe.at[1] - by[1] * 1.5 + cafe.face[1] * 0.2], [-cafe.face[0], -cafe.face[1]], '#f3efe6'],
     ]
-    boundsOf(city).add(`clerks ${working}`, spots.slice(0, 2).map(([p]) => person(...p)), () => staffed() === working)
-    boundsOf(city).add('cafe', [person(...spots[2][0])])
+    boundsOf(city).add(`clerks ${working}`, spots.map(([p]) => person(...p)), () => staffed() === working)
     spots.forEach(([[x, z], [dx, dz], colour], i) => {
-      mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + (i === 2 ? PAVEMENT : ROAD), z, dx, dz, 0.95))
+      mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + ROAD, z, dx, dz, 0.95))
       mesh.setColorAt(i, new Color(colour))
     })
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
   }, [working, city, places])
-  return <><instancedMesh ref={ref} args={[geometry, material, 3]} frustumCulled={false} /><Patches of={ref} count={3} size={[1, 0.9]} /><Driver city={city} places={places} material={material} /></>
+  return <><instancedMesh ref={ref} args={[geometry, material, 2]} frustumCulled={false} /><Patches of={ref} count={2} size={[1, 0.9]} /><Driver city={city} places={places} material={material} /></>
 }
 
 /** Uncle Faiez, who is looking for a gaatjie. During a round he is behind the wheel. */
@@ -480,12 +492,16 @@ export function Labels({ city, places }: { city: City; places: Pick<Places, 'spo
   useFrame((_, dt) => {
     if ((wait.current -= dt) > 0) return
     wait.current = 0.4
-    const next = places.spots.filter((s) => usable(s) && (city.venue?.holds(player.x, player.z) ? s.id.startsWith('table') && distance(s.at, [player.x, player.z]) < 6 : !s.id.startsWith('table') && distance(s.at, [player.x, player.z]) < reach))
+    const next = places.spots.filter((s) => {
+      if (!usable(s)) return false
+      const room = city.indoors(player.x, player.z), indoors = /^(table|till|seat)/.test(s.id)
+      return room ? indoors && room.holds(...s.at) && distance(s.at, [player.x, player.z]) < 6 : !indoors && distance(s.at, [player.x, player.z]) < reach
+    })
     if (next.length !== shown.length || next.some((s, i) => s !== shown[i])) setShown(next)
   })
   if (busy || photo) return null
   return shown.map((s) => (
-    <Html key={s.id} position={[s.at[0], s.id.startsWith('table') ? city.venue!.floor + 1.35 : city.ground.heightAt(...s.at) + 2.75, s.at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
+    <Html key={s.id} position={[s.at[0], (city.indoors(...s.at)?.floor ?? city.ground.heightAt(...s.at) + 1.4) + 1.35, s.at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
       <p className="rounded bg-ink/80 px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-white">{s.label}</p>
     </Html>
   ))
@@ -499,7 +515,7 @@ export function Pointer({ city, find }: { city: City; find: () => Spot | null })
     if (!g || !target) return
     const s = useLife.getState(), [x, z] = target.at
     g.visible = !s.panel && s.riding < 0 && !useGame.getState().photo
-    g.position.set(x, city.ground.heightAt(x, z) + 0.24, z)
+    g.position.set(x, (city.indoors(x, z)?.floor ?? city.ground.heightAt(x, z) + 0.2) + 0.04, z)
     g.rotation.y = clock.elapsedTime * 0.6
     if (beam.current) beam.current.visible = distance(target.at, [player.x, player.z]) > 6
   })

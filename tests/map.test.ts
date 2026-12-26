@@ -26,8 +26,8 @@ it('draws a way round the buildings to every place on the map, as long as the ar
 
 it('shows only places that are of use now', () => {
   const life = newLife(1), shown = (l: typeof life | null) => places.spots.filter((s) => onMap(s, l)).map((s) => s.id)
-  expect(shown(life)).toEqual(expect.arrayContaining(['home', 'cafe', 'stall', 'seapoint', 'stop0']))
-  expect(shown(life).some((id) => /^(dorm|table|gallery|band|braai)/.test(id))).toBe(false)
+  expect(shown(life)).toEqual(expect.arrayContaining(['home', 'food0', 'food19', 'fruit', 'stall', 'seapoint', 'stop0']))
+  expect(shown(life).some((id) => /^(dorm|table|till|seat|gallery|band|braai)/.test(id))).toBe(false)
   expect(shown({ ...life, lodging: 'dorm' })).toContain('dorm')
   // With friends there is no room or shop of your own.
   expect(shown(null).sort()).toEqual(['cart', 'crew', 'eat', 'seapoint', 'stall'])

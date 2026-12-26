@@ -34,7 +34,7 @@ export type Sort = 'home' | 'work' | 'food' | 'shop' | 'taxi' | 'night'
 export function sortOf(id: SpotId): Sort {
   if (id === 'home' || id === 'dorm') return 'home'
   if (id === 'stall' || id === 'crew' || id === 'cart') return 'work'
-  if (id === 'cafe' || id === 'fruit' || id === 'eat' || id === 'braai') return 'food'
+  if (id.startsWith('food') || id === 'fruit' || id === 'eat' || id === 'braai') return 'food'
   if (id === 'clothes' || id === 'furniture') return 'shop'
   return id === 'band' || id.startsWith('gallery') ? 'night' : 'taxi'
 }
@@ -43,7 +43,7 @@ export function sortOf(id: SpotId): Sort {
 const ANYONE: SpotId[] = ['stall', 'crew', 'cart', 'eat', 'seapoint', 'town']
 /** Whether a place belongs on the map now. */
 export function onMap({ id }: Pick<Spot, 'id'>, life: Pick<Life, 'week' | 'day' | 'time' | 'lodging'> | null) {
-  if (id.startsWith('table')) return false
+  if (/^(table|till|seat)/.test(id)) return false
   if (!life) return ANYONE.includes(id)
   if (id === 'dorm') return life.lodging === 'dorm'
   return id === 'braai' || sortOf(id) === 'night' ? nightOpen(life.week, life.day, life.time) : true

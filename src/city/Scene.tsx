@@ -2,8 +2,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import {
-  BackSide, Color, CubeCamera, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedMesh, LinearMipmapLinearFilter,
-  Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, Vector3, WebGLCubeRenderTarget,
+  BackSide, BoxGeometry, Color, CubeCamera, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedMesh, LinearMipmapLinearFilter,
+  Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, Vector3, WebGLCubeRenderTarget,
 } from 'three'
 import type { BufferGeometry, Group, Material, Texture } from 'three'
 import { STRIDE, daytime, player, useGame, view } from '../store'
@@ -43,12 +43,16 @@ import { RobotLights } from './RobotLights'
 import { MOST, OFF, crossingAt, crossingsOn, kerbAhead, strollTo } from './kerbs'
 import type { Crossing, Stroll } from './kerbs'
 import { manFor, robotClock, untilWalk } from './robots'
-import { afoot, passers, traffic } from './vehicles'
+import { afoot, downed, look, passers, stir, traffic } from './vehicles'
 import type { Passer } from './vehicles'
 import { clearOf, createLane, onWay, reachable, weave } from './weave'
 import type { Lane, Weaver } from './weave'
 import { fall } from '../player/road'
-import { KINDS } from '../physics/things'
+import { KINDS, byMosque } from '../physics/things'
+import { Fall } from '../physics/fall'
+import { flashing, rocking, settleParked } from './rocking'
+import { jump, shown as leaping } from '../player/jump'
+import { play } from '../sound/mixer'
 import { hands, me } from '../player/me'
 import { floorOf } from '../physics/floor'
 import { Loose } from '../physics/Loose'
@@ -296,10 +300,14 @@ function Parked({ city, material }: { city: City; material: Material }) {
   }, [city])
   useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.light.dispose(); k.blocky.dispose() }), [kinds])
   const full = useRef<(InstancedMesh | null)[]>([]), blocks = useRef<(InstancedMesh | null)[][]>(SHAPES.map(() => [])), distant = useRef<(InstancedMesh | null)[][]>(SHAPES.map(() => [])), last = useRef<Pt>([Infinity, 0])
+  const rock = useMemo(() => ({ slots: new Map<ParkedCar, [number, number]>(), m: new Matrix4(), turn: new Matrix4(), rang: new Map<ParkedCar, number>() }), []), lamps = useRef<InstancedMesh>(null)
+  const lamp = useMemo(() => ({ geometry: new BoxGeometry(0.2, 0.1, 0.16), material: new MeshBasicMaterial({ color: new Color(3.2, 1.25, 0.1) }) }), [])
+  useEffect(() => () => { lamp.geometry.dispose(); lamp.material.dispose(); rocking.clear() }, [lamp])
   useFrame(() => {
     if (Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 6) return
     last.current = [player.x, player.z]
     const m = new Matrix4(), paint = new Color()
+    rock.slots.clear()
     kinds.forEach(({ blocks: all, stance }, k) => {
       const near = full.current[k]
       let n = 0
@@ -308,6 +316,7 @@ function Parked({ city, material }: { city: City; material: Material }) {
         let far = 0, further = 0
         for (const s of spots) {
           const gap = Math.hypot(s.x - player.x, s.z - player.z), to = near && gap < CLOSE && n < NEAREST ? near : gap > DISTANT ? blocky : mesh, slot = to === near ? n++ : to === mesh ? far++ : further++
+          if (to === near) rock.slots.set(s, [k, slot])
           to?.setMatrixAt(slot, stand(m, city.ground, s.x, s.z, s.dx, s.dz, stance, ROAD))
           to?.setColorAt(slot, paint.set(s.colour))
         }
@@ -317,7 +326,28 @@ function Parked({ city, material }: { city: City; material: Material }) {
       if (near) finish(near, n)
     })
   }, -0.6)
-  return <><Shades city={city} kinds={kinds} />{kinds.map(({ geometry, light, blocky, blocks: all }, k) => (
+  // Those that were bumped rock on their springs, and flash and hoot if that set off the alarm.
+  useFrame((_, raw) => {
+    if (!lamps.current) return
+    let lit = 0
+    if (rocking.size) settleParked(Math.min(raw, 0.05))
+    for (const r of rocking.values()) {
+      const { car } = r, [k, slot] = rock.slots.get(car) ?? [-1, 0], mesh = full.current[k]
+      if (mesh) {
+        stand(rock.m, city.ground, car.x, car.z, car.dx, car.dz, kinds[k].stance, ROAD)
+        mesh.setMatrixAt(slot, rock.m.multiply(rock.turn.makeRotationX(r.roll)).multiply(rock.turn.makeRotationZ(-r.pitch)))
+        mesh.instanceMatrix.needsUpdate = true
+        if (flashing(r)) for (const f of [1.85, SHAPES[k] === 'sedan' ? -2.08 : -1.77]) for (const s of [-1, 1]) if (lit < LAMPS) lamps.current.setMatrixAt(lit++, rock.turn.makeTranslation(f, (f > 0 ? 0.55 : 0.72) + (SHAPES[k] === 'suv' ? 0.2 : 0), s * 0.64).premultiply(rock.m))
+      }
+      const beat = Math.floor(r.t / 1.4)
+      if (r.alarm > 0.4 && rock.rang.get(car) !== beat) { rock.rang.set(car, beat); play('alarm', { at: { x: car.x, y: player.y + 0.8, z: car.z }, near: 7, gain: 0.42, rate: 0.92 + (Math.abs(car.x) % 1) * 0.2 }) }
+      if (r.t < 0) { rocking.delete(car); rock.rang.delete(car) }
+    }
+    lamps.current.count = lit
+    lamps.current.visible = lit > 0
+    if (lit) lamps.current.instanceMatrix.needsUpdate = true
+  }, -0.55)
+  return <><Shades city={city} kinds={kinds} /><instancedMesh ref={lamps} args={[lamp.geometry, lamp.material, LAMPS]} frustumCulled={false} visible={false} />{kinds.map(({ geometry, light, blocky, blocks: all }, k) => (
     <Fragment key={SHAPES[k]}>
       <instancedMesh ref={(r) => { full.current[k] = r }} args={[geometry, material, NEAREST]} castShadow />
       {all.map((spots, b) => <instancedMesh key={b} ref={(r) => { blocks.current[k][b] = r }} args={[light, material, spots.length]} castShadow />)}
@@ -338,6 +368,8 @@ function Shades({ city, kinds }: { city: City; kinds: { stance: Stance; blocks: 
   return <primitive object={mesh} />
 }
 const NEAREST = 40
+/** Most indicators that flash at once. */
+const LAMPS = 16
 function finish(mesh: InstancedMesh, count: number) {
   mesh.count = count
   mesh.visible = count > 0
@@ -386,6 +418,8 @@ function mayGo(w: { d: number; way: number; back: number; waited: number; pace: 
   return go
 }
 
+/** Most passers-by off their feet at once, and how close something has to be for people to turn their heads. */
+const TUMBLES = 3, NOTICES = 15
 type Shown = { i: number; x: number; z: number; /** Metres from the camera. */ away: number }
 /** People with somewhere to be. Everyone has their own pace, line and stride, and steps aside for the player. */
 function Crowd({ city, material, path: long, walks, more, kind, seed, beyond }: { /** Metres beyond which walkers are drawn simply. */ beyond: number; city: City; material: Material; path: Path; walks: Walk[]; /** Only on computers. */ more: Walk[]; kind: PersonKind; seed: number }) {
@@ -404,32 +438,76 @@ function Crowd({ city, material, path: long, walks, more, kind, seed, beyond }: 
       /** The roads with robots on their way, how far from the kerb they wait, how long they have, and how much their legs are swinging. */
       roads: roadsOn(city, path, path === long ? Math.sign(side) * 7 : 0), back: 0.4 + r() * 1.5, waited: 0, swing: 1, lane: laneOf(city, path, path === long ? Math.sign(side) * 7 : 0), weaver: null as Weaver | null, stroll: { t: 0, d: from, walking: true } as Stroll,
       /** What bumping into them does, and how far it has moved them off their line. */
-      met: { x: NaN, z: 0, dx: 1, dz: 0, speed: 0, push: { x: 0, z: 0, since: 9 } } as Passer, offX: 0, offZ: 0 }
+      met: { x: NaN, z: 0, dx: 1, dz: 0, speed: 0, push: { x: 0, z: 0, since: 9 }, knock: null, steady: kind === 'elder' || kind === 'skirt' } as Passer, offX: 0, offZ: 0,
+      /** Knocked over, until they are up again. With friends the clock walks on without them, and `late` is how far they still have to make up. */
+      fell: null as Fall | null, late: 0, clock: { d: from } }
     })
     walkers.forEach((w, i) => w.figure.rest(waits(seed + i)))
     const levels = bodies((far) => personGeometry(kind, true, undefined, far), count)
     return { levels, walkers, shown: [] as Shown[] }
   }, [city, long, walks, more, along, street, count, kind, seed])
-  const bounds = useMemo(() => boundsOf(city), [city])
+  const bounds = useMemo(() => boundsOf(city), [city]), { floor } = useMemo(() => floorOf(city), [city])
   const m = useMemo(() => new Matrix4(), []), shirts = useMemo(() => walkers.map((_, i) => new Color(SHIRTS[(i * 3 + seed) % SHIRTS.length])), [walkers, seed])
   useEffect(() => () => levels.forEach((l) => { l.geometry.dispose(); l.lean.dispose() }), [levels])
-  useEffect(() => () => walkers.forEach((w) => passers.delete(w.met)), [walkers])
+  useEffect(() => () => walkers.forEach((w) => { passers.delete(w.met); if (w.fell) downed.delete(w.fell) }), [walkers])
   useFrame(({ camera }, raw) => {
     const meshes = [whole.current, plain.current], used = [0, 0], shaded = [0, 0]
     if (!meshes[0] || !meshes[1]) return
     const dt = Math.min(raw, 0.05), seen = sight(camera)
     shown.length = 0
-    if (kind === WALKERS[0]) afoot.length = 0
+    if (kind === WALKERS[0]) { afoot.length = 0; stir.left -= dt }
     walkers.forEach((w, i) => {
       const { path } = w
       let going = true
       // On a shared street everyone passes the same people, so where they are depends only on its clock.
       if (shared.now) {
         if (shared.seconds < w.stroll.t) w.stroll = { t: 0, d: w.from, walking: true }
-        const { d, walking } = strollTo(w.stroll, shared.seconds, w.roads, path.length, w.way, w.pace, w.back)
-        w.d = d
+        const was = w.clock, { d, walking } = strollTo(w.stroll, shared.seconds, w.roads, path.length, w.way, w.pace, w.back)
+        const on = (d - was.d) * w.way
+        if (w.fell && Math.abs(on) < 3) w.late += on
+        // They hurry a little until they are back where they would have been.
+        else w.late = Math.max(0, w.late - 0.6 * dt)
+        was.d = d
+        w.d = d - w.late * w.way
         going = walking
-      } else going = mayGo(w, dt)
+      } else if (!w.fell) going = mayGo(w, dt)
+      const { met } = w, { doing } = w.figure
+      if (met.knock) {
+        const { x: vx, z: vz } = met.knock
+        met.knock = null
+        // Nobody goes down by a mosque, and never a whole pavement at once.
+        if (!w.fell && downed.size < TUMBLES && !byMosque(city, [met.x, met.z])) {
+          downed.add(w.fell = new Fall(w.figure.posed, { x: met.x, y: floor(met.x, met.z), z: met.z, facing: Math.atan2(w.dx, -w.dz) }, met.dx * met.speed * 0.4 + vx, met.dz * met.speed * 0.4 + vz, false))
+          for (const b of w.fell.doll!.bodies) b.pass = 0.4
+          // The push comes in at the shoulders, so they go over rather than slide off.
+          for (const b of w.fell.doll!.bodies.slice(1, 3)) { b.vx += vx * 0.7; b.vz += vz * 0.7 }
+          passers.delete(met)
+          look(met.x, met.z)
+          play('thud', { at: { x: met.x, y: floor(met.x, met.z) + 0.6, z: met.z }, near: 4, gain: 0.35 })
+        } else if (!w.fell) Object.assign(met.push, { x: vx * 0.7, z: vz * 0.7, since: 0 })
+      }
+      if (w.fell) {
+        const { fell } = w
+        fell.update(dt, bounds.free, floor)
+        for (const b of fell.doll?.bodies ?? []) b.pass = Math.max(0, b.pass - dt)
+        const away = Math.hypot(fell.x - camera.position.x, fell.z - camera.position.z)
+        if (floorOf(city).onRoad(fell.x, fell.z)) afoot.push([fell.x, fell.z])
+        if (!fell.done && away < GONE) {
+          Object.assign(doing, { limp: fell.limp, slack: fell.slack, act: fell.act, lean: 0, bank: 0, sink: 0, look: 0 })
+          w.figure.stride(w.phase, 0, 0.6)
+          if (seen(fell.x, fell.z)) shown.push({ i, x: fell.x, z: fell.z, away })
+          return
+        }
+        downed.delete(fell)
+        w.fell = null
+        Object.assign(doing, { limp: null, slack: 0, act: null })
+        // From where they got up, back to their line over the next few steps.
+        const at = onWay(path, w.d), [lx, lz] = [at.x - at.dz * w.side, at.z + at.dx * w.side]
+        w.x = lx; w.z = lz; w.offX = fell.x - lx; w.offZ = fell.z - lz
+        w.dx = Math.sin(fell.at.facing); w.dz = -Math.cos(fell.at.facing); w.speed = w.swing = 0
+        met.push.x = met.push.z = 0; met.push.since = 0
+        w.weaver = null
+      }
       // Nobody can see them, so don't work out every step.
       if (w.rest-- > 0) { if (!shared.now && going) w.d += w.speed * w.way * dt; return }
       const at = onWay(path, w.d), px = player.x - w.x, pz = player.z - w.z, near = Math.hypot(px, pz), ahead = px * w.dx + pz * w.dz
@@ -461,18 +539,20 @@ function Crowd({ city, material, path: long, walks, more, kind, seed, beyond }: 
       w.x = x; w.z = z
       if (w.roads.length && crossingAt(w.roads, w.d, path.length)) afoot.push([x, z])
       // Only people who can be seen are drawn: not those far away, behind the camera or passing through a wall.
-      const { met } = w, { push } = met
+      const { push } = met
       let [ox, oz] = [x, z]
       push.since += dt
       if (push.since < 8) {
         // Shoved: they stagger off, and come back to their line over the next few steps.
-        const slow = Math.exp(-3.5 * dt), back = Math.exp(-0.9 * dt)
+        const slow = Math.exp(-3.5 * dt), back = Math.exp(-0.7 * dt)
         const nx = (w.offX + push.x * dt) * back, nz = (w.offZ + push.z * dt) * back
         if (bounds.fits(x + nx, z + nz, 0.3)) { w.offX = nx; w.offZ = nz } else { w.offX *= 0.9; w.offZ *= 0.9; push.x = push.z = 0 }
         push.x *= slow; push.z *= slow
         ox += w.offX; oz += w.offZ
       }
-      const { doing } = w.figure
+      // Whatever happens close by turns heads.
+      const tx = stir.x - x, tz = stir.z - z, sees = stir.left > 0 && Math.hypot(tx, tz) < NOTICES && Math.hypot(tx, tz) > 0.8 ? Math.atan2(tx * -w.dz + tz * w.dx, tx * w.dx + tz * w.dz) : 0
+      doing.look = (doing.look ?? 0) + (Math.max(-1.1, Math.min(1.1, sees)) - (doing.look ?? 0)) * Math.min(1, dt * 5)
       doing.lean = (push.x * w.dx + push.z * w.dz) * 0.2; doing.bank = (push.x * -w.dz + push.z * w.dx) * 0.2
       doing.sink = Math.min(0.4, Math.hypot(push.x, push.z) * 0.25)
       const cx = x - camera.position.x, cz = z - camera.position.z, away = Math.hypot(cx, cz)
@@ -485,9 +565,9 @@ function Crowd({ city, material, path: long, walks, more, kind, seed, beyond }: 
     // Nearest first, so that shadows can stop at those too far off to have one.
     shown.sort((a, b) => a.away - b.away)
     for (const { i, x, z, away } of shown) {
-      const w = walkers[i], k = away > beyond ? 1 : 0, slot = used[k]++
+      const w = walkers[i], { fell } = w, k = away > beyond ? 1 : 0, slot = used[k]++
       w.figure.draw(levels[k].gait, slot, i, away > 60 ? 4 : k ? 2 : 1)
-      meshes[k]!.setMatrixAt(slot, place(m, x, city.ground.heightAt(x, z) + PAVEMENT, z, w.dx, w.dz, w.size))
+      meshes[k]!.setMatrixAt(slot, fell ? place(m, fell.at.x, fell.at.y, fell.at.z, Math.sin(fell.at.facing), -Math.cos(fell.at.facing), w.size) : place(m, x, city.ground.heightAt(x, z) + PAVEMENT, z, w.dx, w.dz, w.size))
       meshes[k]!.setColorAt(slot, shirts[i])
       if (away < SHADED) shaded[k] = used[k]
     }
@@ -525,13 +605,16 @@ function Body({ city, material }: { city: City; material: Material }) {
     else figure.hands(STRIDE.wave.value ? 'wave' : undefined, true)
     figure.stride(STRIDE.phase.value, now ? 0 : STRIDE.swing.value, STRIDE.speed.value)
     pose.sink = now ? 0 : STRIDE.sink.value
-    pose.act = now ? now.act : hands.act
+    // A running jump keeps the legs of the run.
+    const hop = !now && !hands.act && jump.stage ? leaping(jump) : null
+    if (hop) Object.assign(leapt, hop, { arms: jump.run })
+    pose.act = now ? now.act : hands.act ?? (hop && leapt)
     pose.limp = now?.limp; pose.slack = now?.slack ?? 0
     pose.lean = s || now ? 0 : me.lean; pose.bank = s || now ? 0 : me.bank
     // Each foot finds its own height, so one can stand on the kerb and the other in the road.
     const sin = Math.sin(player.facing), cos = Math.cos(player.facing)
     for (const i of [0, 1]) {
-      const f = soles[i * 2], r = soles[i * 2 + 1], to = s || now || STRIDE.speed.value > 3 ? 0 : Math.max(-0.2, Math.min(0.2, floor(player.x + sin * f + cos * r, player.z - cos * f + sin * r) - y))
+      const f = soles[i * 2], r = soles[i * 2 + 1], to = s || now || STRIDE.speed.value > 3 || jump.stage === 'air' ? 0 : Math.max(-0.2, Math.min(0.2, floor(player.x + sin * f + cos * r, player.z - cos * f + sin * r) - y))
       feet[i] += Math.max(-1.6 * dt, Math.min(1.6 * dt, to - feet[i]))
     }
     pose.left = Math.abs(feet[0]) > 0.004 ? feet[0] : 0; pose.under = Math.abs(feet[1]) > 0.004 ? feet[1] : 0
@@ -540,12 +623,14 @@ function Body({ city, material }: { city: City; material: Material }) {
     me.posed = figure.posed
     if (s) place(m, ...s.at, ...s.face)
     else if (now) place(m, now.at.x, now.at.y, now.at.z, Math.sin(now.at.facing), -Math.cos(now.at.facing))
-    else place(m, player.x, y, player.z, sin, -cos)
+    else place(m, player.x, y + jump.up, player.z, sin, -cos)
     ref.current.setMatrixAt(0, m)
     ref.current.instanceMatrix.needsUpdate = true
   }, -0.5)
-  return <group visible={!bare}><instancedMesh ref={ref} args={[undefined, material, 1]} geometry={geometry} frustumCulled={false} /><Patches of={ref} count={1} size={[1, 0.9]} /></group>
+  return <group visible={!bare}><instancedMesh ref={ref} args={[undefined, material, 1]} geometry={geometry} frustumCulled={false} /><Patches of={ref} count={1} size={[1, 0.9]} lift={high} /></group>
 }
+const high = () => jump.up
+const leapt = { name: 'jump', at: 0, much: 0, arms: false }
 
 /** The cloud that lies on Table Mountain when the south-easter blows, spilling over the front edge. */
 function Tablecloth({ city }: { city: City }) {

@@ -4,16 +4,18 @@
  */
 import type { Pt } from '../shared/geometry'
 import { WALL } from '../shared/format'
+import { IMPERIAL } from './bays'
 import { roof } from './buildings'
 import type { Building } from './data'
-import { Face, bars, edgeOf, pane, pierced, shopBay, veranda, windowBay } from './kit'
+import { behind, plansOf } from './eateries'
+import { Face, bars, board, edgeOf, pane, pierced, shopBay, veranda, windowBay } from './kit'
 import type { Hole, Skin } from './kit'
 import { hex, shade } from './mesher'
 import type { Mesher, Rgb, V3 } from './mesher'
 import { LAYER } from './surfaces'
 
 const PURPLE = hex(0x624a7c), GREY = hex(0x8b8a92), SOOT = hex(0x2c2a2e), STONE = hex(0xc4a47c), RED = hex(0xb4574a), REDWOOD = hex(0x6e2428), SLATE = hex(0x57555a), DOME = hex(0xa9afb4), POST = hex(0xb5ab9c), DARK = hex(0x1f1d1c)
-const BAY = 3.2, ATTIC = 3.3
+const BAY = IMPERIAL.bay, ATTIC = 3.3
 
 type Line = [number, number][]
 /** Raised moulding following a line across the wall. */
@@ -86,10 +88,10 @@ export function imperial(m: Mesher, b: Building, heightAt: (x: number, z: number
   const wall: Skin = { colour: PURPLE, layer: LAYER.stucco, trim: GREY, frame: hex(0xb9b8b4) }, stone: Skin = { colour: STONE, layer: LAYER.sandstone, trim: RED, frame: hex(0xd8d2c2) }
 
   /** Round-headed window in the stone, with a painted surround. */
-  const arched = (f: Face, s0: number, s1: number, level: number, seed: number) => {
+  const arched = (f: Face, s0: number, s1: number, level: number, seed: number, open = false) => {
     const c = (s0 + s1) / 2, h: Hole = { l: c - 0.95, r: c + 0.95, b: level + 0.85, t: first - 0.75, deep: 0.35, arch: true }
     pierced(f, s0, s1, level, first, h, stone)
-    pane(f, h, -0.33, [s0, level, s1 - s0, first - level, seed, 3])
+    if (!open) pane(f, h, -0.33, [s0, level, s1 - s0, first - level, seed, 3])
     bars(f, h, -0.28, 3, 4, 0.05, stone.frame)
     const spring = h.t - 0.95 * 0.9, arc: Line = Array.from({ length: 11 }, (_, k) => { const t = Math.PI - (k / 10) * Math.PI; return [Math.cos(t) * 1.13, Math.sin(t) * 1.02] })
     for (let k = 0; k < 10; k++) {
@@ -119,22 +121,22 @@ export function imperial(m: Mesher, b: Building, heightAt: (x: number, z: number
       return f.panel(0, L, first, eaves, 0, PURPLE, LAYER.sashRow, [0, 0, Math.round(L / BAY), 2])
     }
     // Bays are counted away from the corner. The first piece is mostly behind the tower.
-    const start = 2.4, bays = Math.round((L - start) / BAY), wide = (L - start) / bays
+    const start = IMPERIAL.start, bays = Math.round((L - start) / BAY), wide = (L - start) / bays
     const span = (s0: number, s1: number): [number, number] => (i === long ? [L - s1, L - s0] : [s0, s1])
     const [a, z] = span(0, start)
     f.panel(a, z, floor, first, 0, STONE, LAYER.sandstone)
     f.panel(a, z, first, eaves, 0, PURPLE, LAYER.stucco)
     quatrefoil(f, (a + z) / 2, floor + 2.35, 1.75, RED, true)
     for (let k = 0; k < bays; k++) {
-      const [s0, s1] = span(start + k * wide, start + (k + 1) * wide), c = (s0 + s1) / 2, seed = i * 41 + k * 13
+      const [s0, s1] = span(start + k * wide, start + (k + 1) * wide), c = (s0 + s1) / 2, seed = i * 41 + k * 13, eatery = behind(b, i, c)
       if (i === long) {
         if (k % 4 === 0) {
           const h: Hole = { l: c - 0.6, r: c + 0.6, b: floor, t: floor + 3, deep: 0.4 }
           pierced(f, s0, s1, floor, first, h, stone)
-          f.panel(h.l, h.r, h.b, h.t, -0.38, DARK, LAYER.planks)
+          if (!eatery) f.panel(h.l, h.r, h.b, h.t, -0.38, DARK, LAYER.planks)
           for (const s of [-0.7, 0.7]) f.block(c + s - 0.12, c + s + 0.12, floor, floor + 3, 0, 0.08, shade(STONE, 1.15), 'flr', LAYER.stucco)
           f.block(c - 1, c + 1, floor + 3, floor + 3.25, 0, 0.22, shade(STONE, 1.15), 'flrtu', LAYER.stucco)
-        } else arched(f, s0, s1, floor, seed)
+        } else arched(f, s0, s1, floor, seed, !!eatery)
         windowBay(f, s0, s1, first, second, 'sash', wall, seed)
         if (k % 2) {
           // Every second bay is framed in grey from the stone up to the balcony.
@@ -145,7 +147,7 @@ export function imperial(m: Mesher, b: Building, heightAt: (x: number, z: number
         continue
       }
       if (k === 0) arched(f, s0, s1, floor, seed)
-      else shopBay(f, s0, s1, floor, first - 0.3, 'victorian', { ...stone, frame: REDWOOD }, k === 2 ? 1 : 0, seed, false)
+      else shopBay(f, s0, s1, floor, first - 0.3, 'victorian', { ...stone, frame: REDWOOD }, k === 2 ? 1 : 0, seed, false, !!eatery)
       const dark: Skin = { ...wall, trim: SOOT, frame: SOOT }
       windowBay(f, s0, s1, first, second, 'doors', dark, seed)
       if (k > 0 && k < bays - 1) { balconette(f, s0, s1, second, eaves, dark, SOOT, seed + 5); continue }
@@ -155,6 +157,8 @@ export function imperial(m: Mesher, b: Building, heightAt: (x: number, z: number
       gable(f, s0, s1, eaves)
     }
   })
+  // Names of the places to eat: over the door on Long Street, on the edge of the balcony round the corner.
+  if (detail) for (const p of plansOf(b)) board(new Face(m, edges[p.edge]), (p.row[p.from].s0 + p.row[p.to].s1) / 2, p.edge === long ? first - 0.98 : first - 0.62, 3.8, p.index, p.edge === long ? 0.24 : 2.42)
   roof(m, b.ring, eaves, hex(0xa9a49a))
 
   const f = new Face(m, edges[side])

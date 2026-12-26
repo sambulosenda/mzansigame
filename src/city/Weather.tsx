@@ -51,7 +51,7 @@ export function Weather({ city }: { city: City }) {
 
     const mesh = ref.current
     if (!mesh) return
-    const force = Math.max(0, WIND.strength.value - 0.22), indoors = !!city.venue?.holds(player.x, player.z)
+    const force = Math.max(0, WIND.strength.value - 0.22), indoors = !!city.indoors(player.x, player.z)
     mesh.visible = force > 0 && !indoors
     // Scraps stay where they are on the street while the player walks through them.
     const mx = player.x - kit.x, mz = player.z - kit.z, { way } = WIND

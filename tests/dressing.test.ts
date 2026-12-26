@@ -23,6 +23,12 @@ test('nothing stands in a wall, in another thing or by a mosque', () => {
   }
   solids.forEach((a, i) => solids.forEach((b, j) => { if (j > i && Math.hypot(a.ring[0][0] - b.ring[0][0], a.ring[0][1] - b.ring[0][1]) < 4 && a.ring.some((p) => inside(p, b.ring))) throw new Error(`${standing[i].name} in ${standing[j].name}`) }))
 })
+test('the way into every place to eat is clear', () => {
+  for (const room of city.rooms) for (const s of standing) {
+    expect(room.holds(s.x, s.z), `${s.name} in ${room.name}`).toBe(false)
+    expect(Math.hypot(s.x - room.outside[0], s.z - room.outside[1])).toBeGreaterThan(3)
+  }
+})
 test('it is worked out in pieces too short to feel', () => {
   const work = placeClutter(city)
   // The first two find what is there already, once, while the street is still being put up.

@@ -126,9 +126,9 @@ function Friend({ city, material, person }: Props & { person: Person }) {
     at.down = !!shown?.falling
     at.x = w.x
     at.z = w.z
-    const indoors = !!city.venue?.holds(w.x, w.z), ground = city.ground.heightAt(w.x, w.z)
+    const indoors = city.indoors(w.x, w.z), ground = city.ground.heightAt(w.x, w.z)
     if ((at.wait -= dt) < 0) { at.wait = 0.15; at.aim = onRoad(city, [w.x, w.z]) ? ROAD : PAVEMENT }
-    at.up += ((indoors ? city.venue!.floor - ground : at.aim) - at.up) * Math.min(1, dt * 14)
+    at.up += ((indoors ? indoors.floor - ground : at.aim) - at.up) * Math.min(1, dt * 14)
     const y = ground + at.up, facing = slack > 0.5 ? shown!.facing : w.facing, sx = w.x + ((shown?.x ?? w.x) - w.x) * slack, sy = y + ((shown?.y ?? y) - y) * slack, sz = w.z + ((shown?.z ?? w.z) - w.z) * slack
     mesh.setMatrixAt(0, place(m, sx, sy, sz, Math.sin(facing), -Math.cos(facing)))
     if (thing && !shown) {

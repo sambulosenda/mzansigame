@@ -252,6 +252,17 @@ def once(name, start, end, quick=1.0, yaw=None):
     return dict(clip=c, stride=0, seconds=n / RATE)
 
 
+def jump(name, start, end, quick):
+    """A jump on the spot. How high it goes is left to the game, so the lowest foot stays at the ground and the hips over the middle."""
+    made = once(name, start, end, quick)
+    c = made['clip']
+    up = np.maximum(0, c.ankle[..., 1].min(1) - 0.1)
+    c.hip[:, 1] -= up; c.ankle[..., 1] -= up[:, None]
+    middle = c.hip * [1, 0, 1]
+    c.hip = c.hip - middle; c.ankle = c.ankle - middle[:, None]
+    return made
+
+
 def arms_of(body, other, much=1.0, head=0.0):
     """`body` with the arms of another clip, held the same way against the chest."""
     n = len(body['clip'])
@@ -323,6 +334,8 @@ CLIPS = {
     'sit': sit, 'ride': loop('113_15', 2.7, 4.6, 1.5, sit=SEAT), 'eat': over_table(arms_of(sit, eat, 1, 0.5)), 'chat': over_table(dict(sit, clip=Clip(sit['clip'].q.copy(), sit['clip'].hip, sit['clip'].ankle))),
     # Getting up from the front and from the back, picking something up and throwing it.
     'upfront': once('140_01', 1.8, 4.7, 1.35), 'upback': once('140_09', 1.0, 4.7, 1.6), 'pickup': once('137_27', 5.2, 6.8, 1.3, np.radians(-50)), 'throw': once('113_24', 2.0, 3.5, 1.25, 0),
+    # Slowed down for more pictures. LEAVES and LANDS in src/player/jump.ts say when the feet leave the ground and come back.
+    'jump': jump('16_03', 1.2, 2.65, 0.6),
 }
 
 if __name__ == '__main__':

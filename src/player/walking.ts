@@ -2,6 +2,8 @@
 
 /** Metres a second gained each second: setting off, stopping, and while finding your feet after a shove. */
 const PULL = 9.5, STOP = 13, REEL = 3.4
+/** In the air there is nothing to push against, so a jump goes on the way it began. */
+const AIR = 1.8
 /** Never faster than this, or friends' streets would think you cheat. */
 const TOP = 6.3
 const ease = (a: number, b: number, v: number) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k) }
@@ -14,13 +16,14 @@ export type Around = {
   /** How hard it blows here, from 0 to 1, and where to. */ blow: number; way: { x: number; z: number }
   /** Someone standing still may still be nudged along. */ idle: boolean
   /** The water here: its height and its pull along x and z, and how deep they stand in it. */ sea: readonly [number, number, number] | null; deep: number
+  /** Both feet are off the ground. */ air?: boolean
 }
 
 /** How much slower a hill makes you, or a little faster on the way down. */
 export const hill = (climb: number) => (climb > 0 ? Math.max(0.55, 1 - climb * 1.9) : Math.min(1.08, 1 - climb * 0.6))
 
 /** Moves someone on and says how far, along x and z. */
-export function momentum(w: Walk, { dt, aim, hx, hz, climb, facing, blow, way, idle, sea, deep }: Around): [number, number] {
+export function momentum(w: Walk, { dt, aim, hx, hz, climb, facing, blow, way, idle, sea, deep, air }: Around): [number, number] {
   if (dt <= 0) return [0, 0]
   const along = hx * way.x + hz * way.z, gale = Math.max(0, blow - 0.2), wade = 1 - 0.62 * ease(0.05, 0.75, deep)
   // The south-easter slows you down when you walk into it, helps you along the other way, and pushes you off your line.
@@ -32,7 +35,7 @@ export function momentum(w: Walk, { dt, aim, hx, hz, climb, facing, blow, way, i
   if (fast > TOP) { tx *= TOP / fast; tz *= TOP / fast }
   w.reel = Math.max(0, w.reel - dt)
   let dx = tx - w.vx, dz = tz - w.vz
-  const gap = Math.hypot(dx, dz), most = (w.reel > 0 ? REEL : aim < 0.05 ? STOP : PULL) * dt
+  const gap = Math.hypot(dx, dz), most = (air ? AIR : w.reel > 0 ? REEL : aim < 0.05 ? STOP : PULL) * dt
   if (gap > most) { dx *= most / gap; dz *= most / gap }
   w.vx += dx; w.vz += dz
   if (aim < 0.05 && !drift && deep < 0.08 && Math.hypot(w.vx, w.vz) < 0.12) w.vx = w.vz = 0

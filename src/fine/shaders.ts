@@ -1,5 +1,6 @@
 /** What the high-quality look adds to the street's one material. All of it is behind `FINE`, which is on while the extra lights are. */
 import { ShaderChunk } from 'three'
+import { LIT_ROOMS } from '../city/daylight'
 import { LAYER } from '../city/surfaces'
 import type { FineParts } from '../city/finish'
 import { COLS, ROWS } from './bounce'
@@ -96,7 +97,13 @@ const SURFACE = /* glsl */ `
       surfaceNormal = normalize(surfaceNormal);
     }
   }
-  if (${walls}) {
+  // Rooms you can walk into are kept clean and painted.
+  bool indoors = false;
+  if (${walls}) for (int i = 0; i < ${LIT_ROOMS}; i++) {
+    vec2 c = vPlace.xz - roomAt[i].xy, w = vec2(dot(c, roomAt[i].zw), dot(c, vec2(roomAt[i].w, -roomAt[i].z)));
+    if (roomSize[i].w > 0.0 && abs(vPlace.y - roomSize[i].z - 2.1) < 2.3 && all(greaterThan(w, vec2(-0.05, 0.05))) && all(lessThan(w, roomSize[i].xy + 0.05))) indoors = true;
+  }
+  if (!indoors && (${walls})) {
     // Splashes and grime along the foot of a wall, and paint that has let go in patches.
     float ragged = noise(vMetres * vec2(1.7, 2.3) + vPlace.xz * 0.3), low = 1.0 - smoothstep(0.0, 0.35 + 0.75 * ragged, vOver);
     diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.45, 0.39), low * 0.75);

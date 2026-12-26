@@ -3,6 +3,8 @@
  * They depend only on the week and the day, so everyone in the city has the same three.
  * What the player has done is a list of marks, added by the rules when it happens.
  */
+import { EATERIES } from '../city/listing'
+import type { Kitchen } from '../city/listing'
 import { isFirstThursday } from './nights'
 
 export type Task = { text: string; /** Where or when, in a few words. */ hint: string; /** Any of these marks count. */ marks: string[]; /** How many different ones it takes. */ need: number }
@@ -23,14 +25,15 @@ const WORK: Choice[] = [
   task('Sell to at least four people at the stall', 'Greenmarket Square, 08:00 to 14:00', 'stall:good'),
   task('Finish a coffee shift without losing a customer', 'Church Street, 06:30 to 14:00', 'cart:good'),
 ]
+const sells = (kitchen: Kitchen) => EATERIES.find((e) => e.kitchen === kitchen)!.name
 const EAT: Choice[] = [
-  task('Eat half a steak gatsby', 'Corner café', ate('Half a steak gatsby')),
-  task('Have vetkoek and mince', 'Corner café', ate('Vetkoek and mince')),
+  task('Eat half a steak gatsby', `${sells('fish')}, from 09:00`, ate('Half a steak gatsby')),
+  task('Have vetkoek and mince', `${sells('buffet')}, by Longmarket Street`, ate('Vetkoek and mince')),
   task('Eat a roast mealie', 'Fruit stall on the square', ate('Roast mealie')),
   task('Drink a cold ginger beer', 'Fruit stall on the square', ate('Cold ginger beer')),
   task('Share a pot of rooibos', 'Mama Zola’s, from 11:00', ate('Pot of rooibos')),
   task('Try the malva pudding', 'Mama Zola’s, from 11:00', ate('Malva pudding and custard')),
-  task('Get three samoosas', 'Corner café', ate('Three samoosas')),
+  task('Get three samoosas', `${sells('curry')}, from 10:00`, ate('Three samoosas')),
 ]
 const TOWN: Choice[] = [
   task('Phone home', 'From your room', 'phone'),

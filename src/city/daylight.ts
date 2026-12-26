@@ -47,6 +47,8 @@ export function lightAt(minutes: number, noon: number) {
 
 /** Most lamps that light any one spot. The nearest ones to the player are used. */
 export const LIT = 10
+/** Rooms lit from inside at once. */
+export const LIT_ROOMS = 3
 
 /** The south-easter. In town it comes over the mountain and runs down the streets towards the harbour. */
 export const WIND = {
@@ -72,8 +74,8 @@ export const SKY = {
   /** 1 with the power on, 0 during load-shedding. */
   mains: { value: 1 },
   /** Position and strength of the nearest lamps. */
-  /** The lit room players can enter: a corner and direction along its front, then its width, depth, floor and brightness. */
-  roomAt: { value: new Vector4(0, 0, 1, 0) }, roomSize: { value: new Vector4() },
+  /** The lit rooms nearest the player that they can enter. For each, a corner and direction along its front, then its width, depth, floor and brightness. */
+  roomAt: { value: Array.from({ length: LIT_ROOMS }, () => new Vector4(0, 0, 1, 0)) }, roomSize: { value: Array.from({ length: LIT_ROOMS }, () => new Vector4()) },
   lit: { value: Array.from({ length: LIT }, () => new Vector4()) },
   exposure: { value: DAY.exposure },
 }
