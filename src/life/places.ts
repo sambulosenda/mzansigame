@@ -11,8 +11,9 @@ import type { EatRoom } from '../city/eateries'
 import { GALLERIES } from './nights'
 import { ACROSS, BAND, BOARD, BRAAI, HANGS, mallAt, wallAt } from './mall'
 import { STOPS, buildLoop } from './route'
+import type { Corner } from './moments'
 
-export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cart' | 'fruit' | 'eat' | 'clothes' | 'furniture' | 'mine' | 'shop' | 'braai' | 'band' | 'seapoint' | 'town' | `gallery${number}` | `table${number}` | `food${number}` | `till${number}` | `seat${number}_${number}` | `stop${number}`
+export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cart' | 'fruit' | 'eat' | 'clothes' | 'furniture' | 'mine' | 'shop' | 'braai' | 'band' | /** Whoever is waiting to talk to you. It moves. */ 'moment' | 'seapoint' | 'town' | `gallery${number}` | `table${number}` | `food${number}` | `till${number}` | `seat${number}_${number}` | `stop${number}`
 export type Spot = {
   id: SpotId
   label: string
@@ -67,7 +68,15 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     { id: 'braai', label: 'Boerie rolls', at: mallAt(BRAAI.s + 0.2, BRAAI.t + 1.6), face: [-ACROSS[0], -ACROSS[1]] },
     { id: 'band', label: 'Marimba band', at: mallAt(BAND.s, BAND.t - 2), face: ACROSS },
   ]
+  /** Where people who stop you stand, with their back to a wall or the square. */
+  const up = (d: number) => door(d), wall = wallAt(city.collider.solidAt, 34, 1)
+  const corners: Record<Corner, Pick<Spot, 'at' | 'face'>> = {
+    hout: up(494), shortmarket: up(574), longmarket: up(642), wale: up(797), dorp: up(886), pepper: up(1002), bloem: up(1086), green: up(1126),
+    square: { at: work.at(1, 8), face: work.out }, mall: { at: mallAt(34, wall - 0.9), face: ACROSS },
+  }
   const spots: Spot[] = [
+    // Moved to a corner when someone is there.
+    { id: 'moment', label: '', at: [...corners.wale.at], face: corners.wale.face },
     ...(venue ? [
       { id: 'eat', label: RESTAURANT, at: venue.outside, face: venue.into, reach: 0 } as Spot,
       ...TABLES.map(({ s, t }, i): Spot => ({ id: `table${i}`, label: 'Free table', at: venue.flat(s, t + (t > 6 ? -0.95 : 0.95)), face: venue.into, reach: 1.25 })),
@@ -108,7 +117,7 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
   ]
   /** Where a new player first stands: a short walk from the coffee cart, looking down Long Street. */
   const arrive = door(829)
-  return { loop, walls, sights, arrive, spots, rooms, music, work, fruit, own, spot: (id: SpotId) => spots.find((s) => s.id === id)! }
+  return { loop, corners, walls, sights, arrive, spots, rooms, music, work, fruit, own, spot: (id: SpotId) => spots.find((s) => s.id === id)! }
 }
 export type Places = ReturnType<typeof findPlaces>
 

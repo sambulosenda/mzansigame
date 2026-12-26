@@ -25,6 +25,7 @@ import * as rules from './rules'
 import { forecast, news } from './weather'
 import { NIGHT, TIP, isFirstThursday, isNightOut, isParty, openNow } from './nights'
 import { ALL, BONUS, isDone, tasksFor } from './tasks'
+import type { Moment, Part } from './moments'
 import { gunBetween } from '../sound/day'
 import type { Life, Meal } from './rules'
 
@@ -53,7 +54,7 @@ function readMe(): Look | null {
   } catch { return null }
 }
 
-export type Panel = 'room' | 'dorm' | 'till' | 'seat' | 'fruit' | 'stall' | 'table' | 'taxi' | 'coffee' | 'clothes' | 'wardrobe' | 'furniture' | 'decor' | 'cooker' | 'gallery' | 'braai' | 'today' | 'goals' | 'talk' | 'mine' | 'shop' | 'chapter' | null
+export type Panel = 'room' | 'dorm' | 'till' | 'seat' | 'fruit' | 'stall' | 'table' | 'taxi' | 'coffee' | 'clothes' | 'wardrobe' | 'furniture' | 'decor' | 'cooker' | 'gallery' | 'braai' | 'today' | 'goals' | 'talk' | 'mine' | 'shop' | 'chapter' | 'moment' | null
 
 /** Screens that show the player's own room. The furniture shop does too, so you see a thing in its place before you buy it. */
 const ROOM: Panel[] = ['room', 'wardrobe', 'decor', 'cooker', 'furniture']
@@ -128,12 +129,14 @@ type State = {
   picture: 0 | 1
   /** Who the player is talking to, and what they just said. `ask` is what they want from you. */
   talk: Talk | null
+  /** Whoever is waiting in the street to stop you, and which answer you gave, or -1. They stay until you have walked off. */
+  stranger: { moment: Moment; part: Part; said: number } | null
   /** A daily task that was just finished. */
   won: { text: string; id: number } | null
 }
 
 export const useLife = create<State>(() => ({
-  ready: false, area: 'town', journey: null, far: null, life: null, joint: null, saved: readSave(), me: readMe(), making: null, canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', place: -1, seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, talk: null, won: null,
+  ready: false, area: 'town', journey: null, far: null, life: null, joint: null, saved: readSave(), me: readMe(), making: null, canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', place: -1, seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, talk: null, stranger: null, won: null,
 }))
 const get = useLife.getState, set = useLife.setState
 
@@ -346,7 +349,7 @@ function close() {
   view.shot = null
   view.ride = false
   daytime.reset()
-  set({ life: null, joint: null, panel: null, place: -1, seat: -1, order: null, waiting: -1, hired: false, riding: -1, off: -1, taxiHere: false, near: null, shout: null, boarding: false, made: null, brewing: false, reply: '', trying: null })
+  set({ life: null, stranger: null, joint: null, panel: null, place: -1, seat: -1, order: null, waiting: -1, hired: false, riding: -1, off: -1, taxiHere: false, near: null, shout: null, boarding: false, made: null, brewing: false, reply: '', trying: null })
   useGame.getState().set({ started: false, menu: false, photo: false, hidden: false })
 }
 
@@ -441,6 +444,7 @@ export function use(id: SpotId) {
     apply(rules.visit(life, gallery))
     return set({ panel: 'gallery', gallery, picture: 0 })
   }
+  if (id === 'moment') return get().stranger?.said === -1 ? set({ panel: 'moment' }) : undefined
   if (id === 'braai') return set({ panel: 'braai' })
   if (id === 'band') {
     if (life.did.includes('band')) return say('“Shot, my friend! Stay for another one.”')
@@ -704,6 +708,15 @@ export function talkTo(id: PersonId) {
   const { life: next, part } = grow.chat(life, id), who = PEOPLE[id], told = next.path.people[id]!.told
   const asked = grow.favourOf(next, id)
   set({ panel: 'talk', talk: { id, lines: part ? part.text : [who.small[(life.week * 7 + life.day) % who.small.length]], ask: part?.favour?.text ?? asked?.text, part: part ? told : undefined } })
+  apply(next)
+}
+/** Answers whoever stopped you. */
+export function answerStranger(said: number) {
+  const { life, stranger } = get()
+  if (!life || !stranger || stranger.said >= 0) return
+  const next = grow.meet(life, stranger.moment.id, said, stranger.part)
+  if (next === life) return
+  set({ stranger: { ...stranger, said } })
   apply(next)
 }
 export function bringGift() {
