@@ -30,7 +30,7 @@ export function BodyChoices({ self, change }: { self: Self; change: (to: Partial
         </div>
       </div>
       <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label="Hair">
-        {HAIR[self.shape].map((h) => <button key={h.id} aria-pressed={self.hair === h.id} className={`h-11 rounded-full px-2.5 text-sm font-bold ${self.hair === h.id ? 'bg-ink text-white' : 'bg-slate-200'}`} onClick={() => change({ hair: h.id })}>{h.name}</button>)}
+        {HAIR[self.shape].map((h) => <button key={h.id} aria-pressed={self.hair === h.id} className={`h-11 rounded-full px-2.5 text-sm font-bold max-[400px]:px-1.5 max-[400px]:text-xs ${self.hair === h.id ? 'bg-ink text-white' : 'bg-slate-200'}`} onClick={() => change({ hair: h.id })}>{h.name}</button>)}
       </div>
     </>
   )
