@@ -9,6 +9,8 @@ export const NOISE = /* glsl */ `
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
   float layered(vec2 p) { return noise(p) * 0.5 + noise(p * 2.1 + 7.0) * 0.3 + noise(p * 4.7 + 3.0) * 0.2; }`
+/** Stone is measured from here, not from the middle of the town: that far out, rounding shows as a grid on whatever is close to the eye. Take it away before the graphics chip spreads positions over a face. */
+const MIDDLE = 'vec3(-1330.0, 1060.0, 3950.0)'
 /** `high` comes back as how far each point stands out, for the light to catch. */
 const SANDSTONE = /* glsl */ `
   vec3 facing(vec2 q, out float high) {
@@ -22,8 +24,8 @@ const SANDSTONE = /* glsl */ `
     return col;
   }
   /** Seen from the three sides, each fading into the next where a stone turns a corner. */
-  vec3 sandstone(vec3 at_, vec3 n, out float high) {
-    vec3 p = at_ - vec3(-1330.0, 1060.0, 3950.0), k = pow(abs(n) * vec3(1.0, 1.15, 1.0), vec3(9.0)), col = vec3(0.0);
+  vec3 sandstone(vec3 p, vec3 n, out float high) {
+    vec3 k = pow(abs(n) * vec3(1.0, 1.15, 1.0), vec3(9.0)), col = vec3(0.0);
     k = max(k / (k.x + k.y + k.z) - 0.04, 0.0); k /= k.x + k.y + k.z;
     float h; high = 0.0;
     if (k.y > 0.0) { col += facing(p.xz, h) * k.y; high += h * k.y; }
@@ -33,10 +35,11 @@ const SANDSTONE = /* glsl */ `
   }
   /** Small stones, one here and there. */
   float pebbles(vec2 p) { vec2 i = floor(p); float a = hash(i + 3.0), b = hash(i + 17.0); vec2 d = fract(p) - 0.3 - 0.4 * vec2(a, b); d = vec2(d.x * 0.8 + d.y * 0.6, d.y * 0.8 - d.x * 0.6) * vec2(1.0, 1.4 + b); return step(0.55, hash(i + 29.0)) * (1.0 - smoothstep(0.1 + 0.12 * a, 0.16 + 0.14 * a, length(d))); }
-  /** Leans the light by how a height changes across the screen. */
+  /** Leans the light by how a height changes across the screen. Seen edge-on it changes too fast to follow, and would sparkle. */
   vec3 leaning(vec3 n, vec3 seen, float high, float much) {
     vec3 dx = dFdx(seen), dy = dFdy(seen), r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1);
     vec3 grad = sign(det) * (dFdx(high) * r1 + dFdy(high) * r2);
+    much *= smoothstep(0.02, 0.14, abs(dot(n, normalize(seen))));
     return normalize(abs(det) * n - clamp(much * grad, -abs(det) * 1.5, abs(det) * 1.5));
   }`
 
@@ -44,9 +47,9 @@ const SANDSTONE = /* glsl */ `
 export function stoneMaterial() {
   const m = new MeshStandardMaterial({ roughness: 0.94, vertexColors: true })
   m.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace, vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = position; vUp = normal;').replace('#include <color_vertex>', 'vColor = vec4(color.rgb * color.rgb, 1.0);')
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying vec3 vPlace, vUp;\n${NOISE}\n${SANDSTONE}\nfloat high_;\nvoid main() {`)
-      .replace('#include <color_fragment>', 'diffuseColor.rgb = sandstone(vPlace, normalize(vUp), high_) * vColor.rgb * 2.0;')
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vNear, vUp;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvNear = position - ${MIDDLE}; vUp = normal;`).replace('#include <color_vertex>', 'vColor = vec4(color.rgb * color.rgb, 1.0);')
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying vec3 vNear, vUp;\n${NOISE}\n${SANDSTONE}\nfloat high_;\nvoid main() {`)
+      .replace('#include <color_fragment>', 'diffuseColor.rgb = sandstone(vNear, normalize(vUp), high_) * vColor.rgb * 2.0;')
       .replace('#include <normal_fragment_maps>', 'normal = leaning(normal, -vViewPosition, high_, 0.12 * (1.0 - smoothstep(4.0, 26.0, length(vViewPosition))));')
   }
   return m
@@ -76,15 +79,16 @@ export function closeUp(mask: CanvasTexture) {
   return (shader: WebGLProgramParametersWithUniforms) => {
     shader.uniforms.topMask = { value: mask }
     const must = (code: string, was: string, now: string) => { if (!code.includes(was)) throw new Error(`The ground shader no longer has ${was.slice(0, 50)}`); return code.replace(was, () => now) }
+    shader.vertexShader = must(must(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec3 vNear;'), '#include <project_vertex>', `vNear = transformed - ${MIDDLE};\n#include <project_vertex>`)
     let f = shader.fragmentShader
-    f = must(f, 'vec3 landMask;', `vec3 landMask; uniform sampler2D topMask; float high_ = 0.0, near_g = 0.0;\n${SANDSTONE}`)
+    f = must(f, 'vec3 landMask;', `vec3 landMask; uniform sampler2D topMask; varying vec3 vNear; float high_ = 0.0, near_g = 0.0;\n${SANDSTONE}`)
     f = must(f, '#include <color_fragment>', `
       { float far_ = length(vViewPosition); vec2 u_ = (vPlace.xz - vec2(${NEAR.x0.toFixed(1)}, ${NEAR.z0.toFixed(1)})) / vec2(${(NEAR.x1 - NEAR.x0).toFixed(1)}, ${(NEAR.z1 - NEAR.z0).toFixed(1)});
         float in_ = within(u_, 0.03) * smoothstep(1030.0, 1050.0, vPlace.y);
         near_g = max(in_ * (1.0 - 0.45 * smoothstep(120.0, 400.0, far_)), (1.0 - smoothstep(25.0, 90.0, far_)) * 0.9);
         if (near_g > 0.0) {
-          vec3 m_ = texture2D(topMask, clamp(u_, 0.0, 1.0)).rgb * in_; vec2 p_ = vPlace.xz - vec2(-1330.0, 3950.0); float hs_, wander = layered(p_ * 0.22), fine_ = layered(p_ * 3.1), grain = noise(p_ * 26.0);
-          vec3 stone_ = sandstone(vPlace, normalize(vUp), hs_);
+          vec3 m_ = texture2D(topMask, clamp(u_, 0.0, 1.0)).rgb * in_; vec2 p_ = vNear.xz; float hs_, wander = layered(p_ * 0.22), fine_ = layered(p_ * 3.1), grain = noise(p_ * 26.0);
+          vec3 stone_ = sandstone(vNear, normalize(vUp), hs_);
           float grit = noise(p_ * 63.0), pebble = pebbles(p_ * 7.0) + pebbles(p_ * 15.0 + 40.0) * 0.7;
           vec3 sand_ = mix(vec3(0.17, 0.148, 0.118), vec3(0.33, 0.3, 0.25), fine_ * 0.6 + wander * 0.4) * (0.62 + 0.3 * grain + 0.36 * grit);
           sand_ = mix(sand_, vec3(0.36, 0.34, 0.3) * (0.7 + 0.5 * grain), pebble * 0.7);
