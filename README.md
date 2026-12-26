@@ -121,6 +121,7 @@ A third place, reached by the Table Mountain taxi at Long and Dorp (R12, 25 game
 | Paths, walls, lookouts, upper station | `src/mountain/top.ts`, `stone.ts`, `plants.ts`, `signs.ts` |
 | The Summit Café: its room, door and windows. The till, tables and guests are the ones Long Street uses (`src/life/Eateries.tsx`) | `src/mountain/cafe.ts` |
 | People to talk to, once a day each, and what walkers say | `src/mountain/people.ts`, `standing.ts`, `Locals.tsx` |
+| Going on foot, for nothing: from Long Street when the taxi fare is missing, and up or down Platteklip Gorge | `WALK`, `cantClimb` and `ridesDown` in `src/life/peak.ts`, `climb` in `src/life/store.ts` |
 | Lower station and ticket cabins | `src/mountain/lower.ts` |
 | The cable's line, the two cars and the turning floor | `src/mountain/cable.ts`, `Cableway.tsx` |
 | Dassies; the bench, the clock and the sounds | `src/mountain/Dassies.tsx`, `Day.tsx` |

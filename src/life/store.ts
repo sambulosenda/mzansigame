@@ -263,7 +263,7 @@ function rideTo(to: Area) {
     if (!now) return
     const next = rules.rideFar(now)
     set({ life: grow.advance(to === 'seapoint' ? rules.seaAir(next) : next) })
-    say(to === 'seapoint' ? 'Sea Point. Breathe in that sea air! Taxis back to town stop here too.' : to === 'mountain' ? peak.closed(next) ?? `The lower cable station. Tickets are ${rules.rand(peak.TICKET)}, there and back.` : area === 'mountain' ? 'You got off at Long and Dorp.' : 'You got off at Long and Castle.')
+    say(to === 'seapoint' ? 'Sea Point. Breathe in that sea air! Taxis back to town stop here too.' : to === 'mountain' ? peak.closed(next) ?? `The lower cable station. Tickets are ${rules.rand(peak.TICKET)}, there and back. The steps up are free.` : area === 'mountain' ? 'You got off at Long and Dorp.' : 'You got off at Long and Castle.')
   } }, near: null })
 }
 
@@ -334,6 +334,38 @@ export function leaveCar() {
   say(up ? (first ? 'You’re on top of Table Mountain! Walk the paths, and look out for dassies.' : `You’re at the top. The last car down is at ${rules.clock(peak.LAST_DOWN)}.`) : 'Back at the lower station. The taxi to town stops down the road.')
   save()
 }
+/** Said as the black screen with the place's name lifts. */
+const sayAfter = (text: string) => { setTimeout(() => { if (get().life) say(text) }, 2200) }
+/** Up or down Platteklip Gorge on foot, which costs nothing but time and energy. */
+export function climb(way: 'up' | 'down') {
+  const { life, car } = get()
+  if (!life || car) return
+  const why = way === 'up' ? peak.cantClimb(life) : null
+  if (why) return say(why)
+  const id = ++ids, up = way === 'up', first = !life.path.seen.includes('live:gorge')
+  world.go(up ? 'down' : 'up')
+  set({ resting: false, near: null, dawn: { text: up ? 'Up Platteklip Gorge on foot' : 'Down Platteklip Gorge', id } })
+  setTimeout(() => { if (get().dawn?.id === id) set({ dawn: null }) }, 2600)
+  apply(up ? peak.climbedUp(life) : peak.climbedDown(life))
+  sayAfter(!up ? 'Down again, on shaky legs. The taxi to town stops down the road.' : first ? 'Two and a half hours of giant steps, and everyone coming down said “nearly there”. You did it!' : 'You’re at the top, on your own two feet.')
+}
+/** From Long Street to the lower station on foot, for whoever hasn't the taxi fare. */
+function walkThere() {
+  const { life } = get()
+  if (!life) return
+  const why = peak.cantWalk(life)
+  if (why) return say(`${why} A shift will earn you the taxi fare.`)
+  beforeRide = { life, at: [player.x, player.z] }
+  move('mountain', 'Walking up to the mountain', () => {
+    world.go('up')
+    const { life: now } = get()
+    if (!now) return
+    set({ life: grow.advance(peak.walkedThere(now)) })
+    sayAfter(`You walked up Kloof Nek Road. The steps to the top are free. The cable car is ${rules.rand(peak.TICKET)}.`)
+  }, () => { world.go('mountain'); say('The mountain wouldn’t load. Check your connection and try again.') })
+}
+/** What someone without the taxi fare is told. */
+const short = (life: Life) => `The fare is ${rules.rand(rules.fareOf(life))}, and you have ${rules.rand(life.cash)}. Work a shift to earn more.`
 /** Up from the bench. */
 export const stand = () => { if (get().resting) set({ resting: false }) }
 
@@ -480,10 +512,12 @@ export function use(id: SpotId) {
     if (id === 'furniture' && life.lodging === 'dorm') return say('You need a room of your own before you buy furniture.')
     return set({ panel: id, trying: null, focus: null })
   }
+  if (id === 'up' && peak.byFoot(life)) return climb('up')
+  if (id === 'down' && !peak.ridesDown(life)) return climb('down')
   if (id === 'up' || id === 'down') return rideCar(id)
   if (id === 'bench') return set({ resting: true, near: null })
   if (id === 'seapoint' || id === 'mountain' || id === 'town') {
-    if (id !== 'town' && life.cash < rules.fareOf(life)) return say(`The fare is ${rules.rand(rules.fareOf(life))}, and you have ${rules.rand(life.cash)}.`)
+    if (id !== 'town' && life.cash < rules.fareOf(life)) return id === 'mountain' ? walkThere() : say(short(life))
     return rideTo(id)
   }
   if (id.startsWith('gallery')) {
@@ -522,7 +556,7 @@ export function use(id: SpotId) {
     set({ hired: true, waiting: stopAt(0) })
     return say(rules.broke(life) ? 'Uncle Faiez sees you’re hungry and shares his roti. His taxi is on its way.' : 'You’re on. Uncle Faiez’s taxi is on its way.')
   }
-  if (life.cash < rules.fareOf(life)) return say(`The fare is ${rules.rand(rules.fareOf(life))}, and you have ${rules.rand(life.cash)}.`)
+  if (life.cash < rules.fareOf(life)) return say(short(life))
   set({ waiting: Number(id.slice(4)) })
 }
 

@@ -7,7 +7,7 @@ import type { Goal, Life } from '../life/rules'
 import { forecast } from '../life/weather'
 import { NIGHT, isNightOut, isParty, openNow } from '../life/nights'
 import { isDone, tasksFor } from '../life/tasks'
-import { aboard, open, rank, leaveCar, skipRide, stand, talkTo, use, useLife } from '../life/store'
+import { aboard, open, rank, leaveCar, skipRide, stand, climb, talkTo, use, useLife } from '../life/store'
 import { CHAPTERS, SPOTS, chapterOf, stepDone } from '../life/chapters'
 import { labelOf } from '../life/label'
 import { HOMES, bondOf, dayNumber } from '../life/path'
@@ -17,7 +17,7 @@ import { browsing, useGame } from '../store'
 import { readFor } from '../shared/reading'
 import { picked, useAtlas } from '../map/atlas'
 import { Coach, TIP } from './Coach'
-import { LAST_DOWN, TICKET, closed as cableShut } from '../life/peak'
+import { LAST_DOWN, TICKET, byFoot, cantClimb, cantWalk, climbed, closed as cableShut, ridesDown } from '../life/peak'
 import { LifePanel } from './LifePanel'
 import { PhoneTop } from './PhoneTop'
 import { useCompass } from './compass'
@@ -36,7 +36,7 @@ export function LifeHud({ touch }: { touch: boolean }) {
   const today = !life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Today’s tasks, ${done} of ${tasks.length} done`} onClick={(e) => { e.currentTarget.blur(); if (!aboard()) open('today') }}>Today {tasks.map((t) => <span key={t.text} aria-hidden="true" className={`size-3 rounded-full border-2 border-[#2e7d4f] ${isDone(t, life.did) ? 'bg-[#2e7d4f]' : ''}`} />)}</button>
   const goals = !life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Your goals, chapter ${Math.min(CHAPTERS.length, life.path.chapter + 1)} of ${CHAPTERS.length}`} onClick={(e) => { e.currentTarget.blur(); if (!aboard()) open('goals') }}>Goals {chapter && <span className="font-normal tabular-nums" aria-hidden="true">{chapter.steps.filter((s) => stepDone(life, s)).length} of {chapter.steps.length}</span>}</button>
   const events = <>{night && <span className="rounded bg-[#8c1f5c] px-2.5 py-1 text-white">{night}</span>}{news && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">{news}</span>}{windy && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">South-easter blowing</span>}</>
-  const to = useAtlas((s) => picked(s)), place = to && labelOf(to, life), next = goal(life), peak = useLife((s) => s.area === 'mountain'), watching = useLife((s) => !!s.car || s.resting), free = !place && (peak ? !aim : !!next.free), text = watching ? '' : place ?? (peak && !aim ? 'Enjoy the view' : aimed(next, aim)), lesson = !panel && !riding && !life.report && (isNew(life) ? <Coach touch={touch} last={touch ? 'Follow the arrow to the yellow light. Tap Run to go faster.' : 'Follow the arrow to the yellow light. Hold Shift to run, and press Space to jump.'} /> : touch && firstDay(life) && life.shiftsToday && !peeked ? <p role="status" className={TIP}>Tap your money to see your goals and today’s tasks.</p> : null)
+  const to = useAtlas((s) => picked(s)), place = to && labelOf(to, life), next = goal(life), peak = useLife((s) => s.area === 'mountain'), watching = useLife((s) => !!s.car || s.resting), free = !place && (peak ? !aim : !!next.free), text = watching ? '' : place ?? (peak && !aim ? 'Enjoy the view' : aimed(next, aim, life)), lesson = !panel && !riding && !life.report && (isNew(life) ? <Coach touch={touch} last={touch ? 'Follow the arrow to the yellow light. Tap Run to go faster.' : 'Follow the arrow to the yellow light. Hold Shift to run, and press Space to jump.'} /> : touch && firstDay(life) && life.shiftsToday && !peeked ? <p role="status" className={TIP}>Tap your money to see your goals and today’s tasks.</p> : null)
   return (
     <>
       {touch ? <PhoneTop life={life} target={panel ? '' : text} free={free} lesson={lesson} opened={() => { peeked = true }}>
@@ -78,9 +78,9 @@ export function LifeHud({ touch }: { touch: boolean }) {
 }
 
 /** Says which place the arrow means, so nobody has to guess what "a shift" is. */
-function aimed({ text, spot, id }: Goal, aim: SpotId | null) {
+function aimed({ text, spot, id }: Goal, aim: SpotId | null, life: Life) {
   if (aim === 'town') return 'Taxi back to Long Street'
-  if (aim === 'up') return 'Take the cable car up'
+  if (aim === 'up') return byFoot(life) ? 'Walk up the mountain' : 'Take the cable car up'
   if (aim === 'down') return 'The cable car down'
   if (aim === 'bench') return 'Watch the sun go down'
   if (id) return text
@@ -129,7 +129,7 @@ export const SKIP = 'min-h-12 rounded-full bg-white px-5 font-bold text-ink shad
 function Action({ touch }: { touch: boolean }) {
   const { near, waiting, hired, taxiHere, riding, off, nextStop, life, far, car, resting } = useLife(), rides = aboard() || resting, area = useLife((s) => s.area), fare = life ? fareOf(life) : FARE
   // What a place offers is said for a moment. What someone is waiting for stays.
-  let text = '', hint = '', act: (() => void) | null = null
+  let text = '', hint = '', act: (() => void) | null = null, walk = false
   if (far) { text = 'Skip the ride'; act = skipRide }
   else if (car) { text = 'Skip the ride'; act = leaveCar }
   else if (resting) { text = 'Stand up'; act = stand; hint = 'Time goes faster while you sit' }
@@ -145,9 +145,12 @@ function Action({ touch }: { touch: boolean }) {
     if (near === 'home' && life?.lodging === 'dorm') text = `Get your room back for ${rand(life ? rentOf(life) : RENT)}`
     if (near.startsWith('stop')) hint = Number(near.slice(4)) < 4 ? 'Goes up Long Street, then back down Loop' : 'Goes down Loop Street, then back up Long'
     if (near === 'seapoint' || near === 'town') { text = near === 'town' ? `Taxi to Long Street for ${rand(Math.min(fare, life?.cash ?? fare))}` : `Taxi to Sea Point for ${rand(fare)}`; hint = near === 'town' ? `About ${FAR} minutes, back to ${area === 'mountain' ? 'Long and Dorp' : 'Long and Castle'}` : `The promenade and the beach, about ${FAR} minutes away` }
-    if (near === 'mountain') { text = `Taxi to Table Mountain for ${rand(fare)}`; hint = (life && cableShut(life)) || `The cable car is ${rand(TICKET)} more, there and back` }
-    if (near === 'up' && life) { text = cableShut(life) ? 'Read the notice' : `Cable car up for ${rand(TICKET)}`; hint = cableShut(life) ?? `Last car down at ${clock(LAST_DOWN)}` }
+    if (near === 'mountain') { text = `Taxi to Table Mountain for ${rand(fare)}`; hint = (life && cableShut(life)) || `The cable car is ${rand(TICKET)} more, or walk up for free` }
+    if (near === 'mountain' && life && life.cash < fare) { text = 'Walk there, free'; hint = cantWalk(life) ?? `The taxi is ${rand(fare)}. On foot it’s an hour and 20 minutes` }
+    if (near === 'up' && life) { text = cableShut(life) ? 'Read the notice' : `Cable car up for ${rand(TICKET)}`; hint = cableShut(life) ?? `Last car down at ${clock(LAST_DOWN)}`; walk = !byFoot(life) && !cantClimb(life) }
+    if (near === 'up' && life && byFoot(life)) { text = 'Walk up, free'; hint = cantClimb(life) ?? `The cable car is ${rand(TICKET)}. The steps take two and a half hours` }
     if (near === 'down') { text = 'Cable car down'; hint = `Last car at ${clock(LAST_DOWN)}. Your ticket covers it` }
+    if (near === 'down' && life && climbed(life)) { const lift = ridesDown(life); text = lift ? 'Cable car down, free' : 'Walk down'; hint = lift ? 'The guide has kept you a place' : 'An hour and a half. At dusk, walkers ride down for free' }
     if (near === 'mine' && life?.path.shop) text = 'Your stall'
     if (near === 'shop' && life?.path.shop?.shop) text = 'Your shop'
     if (near === 'home' && life?.lodging === 'room') text = `Go to your ${HOMES[life.path.home].short}`
@@ -184,6 +187,7 @@ function Action({ touch }: { touch: boolean }) {
     <div ref={tall} className={`pointer-events-none absolute bottom-[max(2rem,env(safe-area-inset-bottom))] z-10 flex flex-col gap-2 ${touch && !rides ? 'right-5 max-w-[calc(100%-12.5rem)] short:max-w-[calc(100%-20rem)] items-end text-right' : 'inset-x-4 items-center text-center'}`}>
       {hint && <p key={hint} className={`rounded-lg bg-ink/80 px-3 py-1.5 text-sm font-semibold text-white ${touch && act && !rides ? 'note' : ''}`} style={{ animationDuration: `${readFor(hint)}ms` }}>{hint}</p>}
       {who && <button className={`${SKIP} pointer-events-auto`} onClick={(e) => { e.currentTarget.blur(); talkTo(who) }}>{chatted ? `Talk to ${PEOPLE[who].name} again` : `Talk to ${PEOPLE[who].name}`}{!touch && <kbd className="ml-3 rounded border border-ink/40 px-1.5 font-sans text-sm">T</kbd>}</button>}
+      {walk && <button className={`${SKIP} pointer-events-auto`} onClick={(e) => { e.currentTarget.blur(); climb('up') }}>Walk up, free</button>}
       {act && <button className={`${far || car || resting ? SKIP : BUTTON} pointer-events-auto text-lg`} onClick={(e) => { e.currentTarget.blur(); act!() }}>{text}{!touch && <kbd className="ml-3 rounded border border-ink/40 px-1.5 font-sans text-sm">E</kbd>}</button>}
     </div>
   )

@@ -36,7 +36,7 @@ export const LOCALS: Local[] = [
     ],
   },
   {
-    id: 'hiker', who: 'Riedewaan', kind: 'runner', colour: '#c8553d', pose: 'wait1', at: [-1437.5, 3900.5], from: 9 * 60, to: 17.5 * 60, call: 'You took the cable car, hey?',
+    id: 'hiker', who: 'Riedewaan', kind: 'runner', colour: '#c8553d', pose: 'wait1', at: [-1437.5, 3900.5], from: 9 * 60, to: 17.5 * 60, call: 'Cable car, or the steps?',
     lines: ['He came up Platteklip Gorge on foot. His legs are shaking, and he’s very proud of them.', '“Two and a half hours! My daughter did it in one and a half, and she’s already finished my sandwich.”'],
     replies: [
       { text: '“How bad is it really?”', then: ['“It’s only steps, my bru. But somebody made each step for a giant. And there’s no shade.”', '“Go early, take two litres of water, tell someone where you’re going. And then you’ll walk around up here like you own the place.”'], minutes: 7, mood: 8 },

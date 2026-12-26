@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Pt } from '../src/shared/geometry'
 import { distance } from '../src/shared/geometry'
 import { newLife } from '../src/life/rules'
-import { LAST_UP, RIDE_TIME, TICKET, closed, nextStop, tooWindy } from '../src/life/peak'
+import { CLIMB, LAST_UP, RIDE_TIME, SUNSET, TICKET, WALK, cantClimb, cantWalk, climbed, closed, nextStop, tooWindy, walkedThere } from '../src/life/peak'
 import { REACH } from '../src/life/places'
 import { FOOT_STATION, HANG, RIDE, TOP_STATION, along, ropeAt, turned } from '../src/mountain/cable'
 import { readMountain } from '../src/mountain/load'
@@ -22,7 +22,7 @@ import { daytime, player } from '../src/store'
 vi.stubGlobal('addEventListener', () => {})
 vi.stubGlobal('document', { hidden: false, addEventListener: () => {} })
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
-const { answerStranger, leaveCar, order, finishMeal, rideCar, talker, use, useLife, world } = await import('../src/life/store')
+const { arrived, climb, landed, answerStranger, leaveCar, order, finishMeal, rideCar, talker, use, useLife, world } = await import('../src/life/store')
 
 const read = (name: string) => JSON.parse(readFileSync(`public/mountain/${name}.json`, 'utf8'))
 const place = readMountain(read('ground'), read('top')), { city, top } = place, spots = peakSpots(place), built = buildTop(place, false), low = buildLower(place, spots, false), bounds = boundsOf(city)
@@ -144,14 +144,54 @@ describe('The cable car', () => {
     rideCar('down'); leaveCar(); rideCar('up'); leaveCar()
     expect(life().mood).toBeLessThan(once)
   })
-  it('stays shut in strong wind, out of hours and for empty pockets', () => {
-    for (const more of [{ day: windy }, { time: 7 * 60 }, { time: LAST_UP }, { cash: TICKET - 1 }]) {
+  it('stays shut in strong wind and out of hours', () => {
+    for (const more of [{ day: windy }, { time: 7 * 60 }, { time: LAST_UP }]) {
       start(more)
       use('up')
       expect(useLife.getState().car, JSON.stringify(more)).toBe(null)
       expect(useLife.getState().note?.text).toBeTruthy()
     }
     expect(closed({ week: 1, day: windy, time: 12 * 60 })).toMatch(/windy/)
+  })
+  it('lets anyone climb for nothing, and get down again', () => {
+    start({ cash: 10 })
+    const was = life()
+    use('up')
+    expect(useLife.getState().car).toBe(null)
+    expect([life().cash, life().time, went]).toEqual([10, was.time + WALK.up.minutes, ['down']])
+    expect(life().energy).toBeLessThan(was.energy - 20)
+    expect(life().mood).toBeGreaterThan(was.mood)
+    expect(life().path.seen).toEqual(expect.arrayContaining(['see:table', 'live:gorge']))
+    use('down')
+    expect([useLife.getState().car, life().cash, went]).toEqual([null, 10, ['down', 'up']])
+    // With no ticket, a car down is only for dusk or tired legs.
+    for (const more of [{ time: SUNSET.from }, { energy: 20 }]) { start({ cash: 10, did: ['climbed'], ...more }); use('down'); expect(useLife.getState().car).toBe('down') }
+    leaveCar()
+    expect(climbed(life())).toBe(false)
+    // Whoever has the money rides, but may climb if they like.
+    start(); climb('up')
+    expect([life().cash, useLife.getState().car]).toEqual([900, null])
+  })
+  it('says why nobody can climb now', () => {
+    for (const more of [{ day: windy }, { time: CLIMB.to + 1 }, { energy: 20 }, { food: 5 }]) {
+      start({ cash: 10, ...more })
+      use('up')
+      expect([life().time, went], JSON.stringify(more)).toEqual([more.time ?? 11 * 60, []])
+      expect(useLife.getState().note?.text).toBeTruthy()
+    }
+    // Whoever may leave town on foot can also climb once they are there, even at the edge of what is allowed.
+    for (const time of [7 * 60, CLIMB.to - WALK.there.minutes]) for (let energy = 0; energy <= 100; energy += 2) for (let food = 0; food <= 100; food += 5) { const s = { ...newLife(1), day: calm, time, energy, food }; if (!cantWalk(s)) expect(cantClimb(walkedThere(s)), `${time} ${energy} ${food}`).toBe(null) }
+  })
+  it('walks there from town with less than the taxi fare', () => {
+    start({ cash: 10 }); useLife.setState({ area: 'town' })
+    use('mountain')
+    expect(useLife.getState().journey?.to).toBe('mountain')
+    arrived('mountain'); landed()
+    expect([life().cash, life().time, went, useLife.getState().area]).toEqual([10, 11 * 60 + WALK.there.minutes, ['up'], 'mountain'])
+    start({ cash: 10, time: 18 * 60 }); useLife.setState({ area: 'town' })
+    use('mountain')
+    expect(useLife.getState().journey).toBe(null)
+    expect(useLife.getState().note?.text).toMatch(/Too late.*shift/)
   })
   it('always brings people down again', () => {
     start({ day: windy, time: 20.9 * 60, cash: 0 })
@@ -162,7 +202,8 @@ describe('The cable car', () => {
     expect(nextStop(life(), true)).toBe(null)
     expect(nextStop({ ...life(), time: 19 * 60 }, true)).toBe('bench')
     expect(nextStop({ ...life(), time: 20.6 * 60 }, true)).toBe('down')
-    expect(nextStop({ ...life(), cash: 20 }, false)).toBe('town')
+    expect(nextStop({ ...life(), cash: 20 }, false)).toBe('up')
+    expect(nextStop({ ...life(), cash: 20, time: 18 * 60 }, false)).toBe('town')
   })
   it('sells a meal in the café, and stamps the city book for it', () => {
     start({ food: 20 })
