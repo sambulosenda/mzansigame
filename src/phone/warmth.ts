@@ -15,7 +15,8 @@ export const WARMTH = {
       return sky * (1.0 - (0.85 * under + 0.3 * wall) * (1.0 - 0.7 * dark_)) + paving * (under * 0.58 + wall * 0.4) + across * wall * 0.6;
     }`,
   ambient: /* glsl */ `
-    #if NUM_DIR_LIGHTS > 0
+    // The taxi has light of its own inside.
+    #if NUM_DIR_LIGHTS > 0 && !defined(KOMBI)
     {
       vec3 n_ = inverseTransformDirection(normal, viewMatrix), was_ = irradiance;
       irradiance = warmed(irradiance, n_, directionalLights[0].color, max(0.0, inverseTransformDirection(directionalLights[0].direction, viewMatrix).y), dark);
