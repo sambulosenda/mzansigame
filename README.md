@@ -25,6 +25,8 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | Orders and tips at the coffee cart | `src/life/coffee.ts` |
 | Taxi loop up Long Street and down Loop Street, with seven stops | `src/life/route.ts`, `src/life/taxis.ts` |
 | The ride seen from inside the taxi: the cabin, the driver, the passengers and the glide forward | `src/city/kombi.ts`, `src/life/Kombi.tsx`, and `src/friends/Mate.tsx` for friends in the seats |
+| The taxi's shape, one outline for phones and computers. It is the real van's size: 5.38 m long, 1.88 m wide, 2.285 m high | `src/city/minibus.ts`, with the doorway, floor and lamps in `src/city/cab.ts` |
+| The taxi's stickers: tape, flag ribbon, plates, owners' names, slogans and route cards. Every name and plate is made up | `src/city/livery.ts` |
 | The Sea Point taxi: where it stands, how it pulls out and in | `src/life/bay.ts`, `src/life/FarTaxi.tsx` |
 | Adderley Street: the second loop of traffic, the walks, sellers and customers | `buildPassing` in `src/life/route.ts`, `src/city/walks.ts`, `src/city/Bystanders.tsx` |
 | How passers-by go round poles, trees and stalls | `src/city/weave.ts` |
@@ -47,6 +49,19 @@ Prices, wages, the wording and the taxi route are guesses. The PRD asks for paid
 Traffic, engines, hooters, crowds, birds, wind and the sea are real recordings from Wikimedia Commons. `src/sound/recordings.ts` lists each one with its author and licence, and `npm run city:sound` cuts them into `public/sound` (needs ffmpeg). Only public domain, CC0 and CC BY recordings are used, and the game's menu credits them. The tunes, footsteps and other small sounds are worked out in code (`src/sound/synth.ts`), which also stands in for any recording that fails to download. The big loops download when they are first heard, and not at all with the sound off.
 
 Mama Zola's, on the corner of Long and Church Street, is a restaurant you can walk into (11:00 to 22:00). `src/city/venue.ts` holds its walls and tables, `src/life/diner.ts` its inside, and `src/life/Restaurant.tsx` the people in it.
+
+## The maps
+
+The small round map in the corner turns with the view, so up is straight ahead. A tap, or M, opens the big one, where picking a place makes the yellow arrow and the blue line lead there instead of to the next goal. Both are drawn from the same street and building files as the 3D city, so there is nothing more to download.
+
+| What | Where |
+| --- | --- |
+| Drawing streets, buildings and names from above | `src/map/chart.ts` |
+| Which places show, the one picked, and the switch for the small map | `src/map/atlas.ts` |
+| The way there, a few times a second | `src/map/Wayfinder.tsx`, `trail` in `src/life/guide.ts` |
+| The two maps | `src/map/MiniMap.tsx`, `src/map/BigMap.tsx` |
+
+The small map copies a picture of the streets that is only drawn again every 45 metres. With friends, purple dots show where they are.
 
 ## Sea Point
 
@@ -81,7 +96,9 @@ VITE_PLAY_LINK=https://your-game.example npx vite build
 Computers get a richer picture on Long Street and the streets around it: light that bounces off walls and road, a sharp shadow round the player, reflections of the street in glass and puddles, wear and dirt, rounder cars, and a film-like finish. It lives in `src/fine`, which phones never download, and plugs into the street through `src/city/finish.ts`. Every shader change sits behind `FINE`, so phones draw exactly what they did before.
 
 - **Menu**: "High-quality look" and "Street just after rain" on computers. `?look=plain` starts without it, `?rain` starts wet.
-- **Slow computers**: `src/fine/Pace.tsx` lowers the resolution after four slow seconds in a row, then leaves out the lit air and on-screen reflections, then goes back to the ordinary look.
+- **Slow computers**: `src/pace.ts` starts with no more than about 2.6 million dots, then lowers the sharpness until pictures take 21 milliseconds, then leaves out the lit air, grass blades and on-screen reflections, and only below about 33 frames a second goes back to the ordinary look. If drawing less changes nothing (a battery saver, say), it gives everything back. What worked is remembered in the browser for a week. Phones use the same steps for sharpness. "Show frame rate" in the menu says what is being drawn.
+- **Far things**: moving vehicles are drawn in full within 45 metres and from a simpler shape beyond (`farCar`; on computers `src/fine/far.ts`, because `coarse` tears the detailed cars), parked cars get a third, blockier copy past 130, people and vehicles outside the picture are skipped (`src/city/sight.ts`), and moving shadows are drawn from the light bodies.
+- **Work spread over pictures**: detailed tiles take 3 milliseconds a picture to build, and the block that light bounces in takes 2.
 - **Where**: all of town and Sea Point. There the lawns grow blades of grass within 15 metres of the player (`src/fine/Grass.tsx`), and `src/fine/shore.ts` adds footprints and grains to the sand, broken foam, and reflections of what is on screen to the water.
 
 ## Testing a phone

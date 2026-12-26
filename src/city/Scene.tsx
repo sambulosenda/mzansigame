@@ -27,8 +27,8 @@ import { shared } from '../friends/shared'
 import { boundsOf } from '../player/bounds'
 import { strideTurn } from './gait'
 import { tripOf, useLife } from '../life/store'
-import { Figure, manned, openPoses, waits } from './poses'
-import { axlesOf, carGeometry, WALKERS, personGeometry } from './loft'
+import { Figure, bodies, manned, openPoses, waits } from './poses'
+import { axlesOf, carGeometry, farCar, WALKERS, personGeometry } from './loft'
 import type { PersonKind } from './loft'
 import { parkedCars } from './parked'
 import { Bystanders } from './Bystanders'
@@ -38,6 +38,7 @@ import type { Path } from './props'
 import type { Stance } from './moving'
 import type { ParkedCar } from './parked'
 import { buildFixtures, createPath } from './props'
+import { SHADED, shading, sight } from './sight'
 import { RobotLights } from './RobotLights'
 import { MOST, OFF, crossingAt, crossingsOn, kerbAhead, strollTo } from './kerbs'
 import type { Crossing, Stroll } from './kerbs'
@@ -130,31 +131,36 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
   )
 }
 
-/** At most one tile a frame is built in full, so walking stays smooth; the first frames build all at once. */
-const building = { frame: -1, warm: 0 }
+/** After the first sixty, tiles are built in full one at a time and a little each frame, so walking stays smooth. */
+const building = { warm: 0, now: null as object | null }
+/** Milliseconds of each picture spent on that. */
+const SPEND = 3
 
 /** Shows real windows, balconies and mouldings close up, and plain walls further away. */
 function Tile({ tile, city, solid, lace, reach }: { tile: NearTile; city: City; solid: Material; lace: Material; reach: number }) {
   const ref = useRef<Mesh>(null), trim = useRef<Mesh>(null)
-  const full = useRef<ReturnType<NearTile['close']> | null>(null)
+  const full = useRef<ReturnType<NearTile['close']> | null>(null), work = useRef<ReturnType<NearTile['closing']> | null>(null)
   const drop = () => {
     full.current?.solid.dispose()
     full.current?.lace?.dispose()
-    full.current = null
+    full.current = work.current = null
+    if (building.now === tile) building.now = null
   }
   useEffect(() => drop, [])
   useFrame(({ gl }) => {
     if (!ref.current || !trim.current) return
     const gap = Math.hypot(player.x - tile.x, player.z - tile.z) - tile.radius
     if (gap < reach && !full.current) {
-      const now = gl.info.render.frame
-      if (building.frame === now && building.warm > 60) return
-      building.frame = now
+      const warm = building.warm < 60
+      if (!warm && building.now && building.now !== tile) return
+      building.now = tile
+      full.current = (work.current ??= tile.closing())(warm ? Infinity : performance.now() + SPEND)
+      if (!full.current) return
+      building.now = work.current = null
       building.warm++
-      full.current = tile.close()
       boundsOf(city).add(`tile ${tile.x},${tile.z}`, full.current.footings)
       gl.shadowMap.needsUpdate = true
-    } else if (gap > reach * 1.4 && full.current) drop()
+    } else if (gap > reach * 1.4 && (full.current || work.current)) drop()
     const f = full.current
     ref.current.geometry = f ? f.solid : tile.away
     trim.current.visible = !!f?.lace
@@ -269,8 +275,10 @@ function Mirror({ street, size }: { street: { value: Texture | null }; size: num
 }
 
 const SHAPES = ['hatch', 'sedan', 'suv'] as const
-/** Metres within which a parked car is drawn in full, and a size below which its details are lost further out. */
-const CLOSE = 45, LOST = 0.2
+/** Metres within which a parked car is drawn in full. */
+const CLOSE = 45
+/** Metres beyond which it is only a few dots high, and the size of the details phones leave out there. Computers start from the far shape, which is already simple. */
+const DISTANT = 130, BLOCKY = 0.45
 
 /** Cars along the kerb: a light copy of each in blocks the camera can skip, and the full shape for the few beside the player. */
 function Parked({ city, material }: { city: City; material: Material }) {
@@ -282,11 +290,12 @@ function Parked({ city, material }: { city: City; material: Material }) {
     }
     return SHAPES.map((shape, k) => {
       const geometry = carGeometry(shape)
-      return { geometry, light: coarse(geometry, LOST), stance: axlesOf(shape), blocks: [...areas.values()].map((spots) => spots.filter((_, n) => n % SHAPES.length === k)).filter((b) => b.length) }
+      const light = farCar(shape)
+      return { geometry, light, blocky: extras.parts ? coarse(light, 0.2) : coarse(geometry, BLOCKY), stance: axlesOf(shape), blocks: [...areas.values()].map((spots) => spots.filter((_, n) => n % SHAPES.length === k)).filter((b) => b.length) }
     })
   }, [city])
-  useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.light.dispose() }), [kinds])
-  const full = useRef<(InstancedMesh | null)[]>([]), blocks = useRef<(InstancedMesh | null)[][]>(SHAPES.map(() => [])), last = useRef<Pt>([Infinity, 0])
+  useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.light.dispose(); k.blocky.dispose() }), [kinds])
+  const full = useRef<(InstancedMesh | null)[]>([]), blocks = useRef<(InstancedMesh | null)[][]>(SHAPES.map(() => [])), distant = useRef<(InstancedMesh | null)[][]>(SHAPES.map(() => [])), last = useRef<Pt>([Infinity, 0])
   useFrame(() => {
     if (Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 6) return
     last.current = [player.x, player.z]
@@ -295,22 +304,24 @@ function Parked({ city, material }: { city: City; material: Material }) {
       const near = full.current[k]
       let n = 0
       all.forEach((spots, b) => {
-        const mesh = blocks.current[k][b]
-        let far = 0
+        const mesh = blocks.current[k][b], blocky = distant.current[k][b]
+        let far = 0, further = 0
         for (const s of spots) {
-          const to = near && Math.hypot(s.x - player.x, s.z - player.z) < CLOSE && n < NEAREST ? near : mesh, slot = to === near ? n++ : far++
+          const gap = Math.hypot(s.x - player.x, s.z - player.z), to = near && gap < CLOSE && n < NEAREST ? near : gap > DISTANT ? blocky : mesh, slot = to === near ? n++ : to === mesh ? far++ : further++
           to?.setMatrixAt(slot, stand(m, city.ground, s.x, s.z, s.dx, s.dz, stance, ROAD))
           to?.setColorAt(slot, paint.set(s.colour))
         }
         if (mesh) finish(mesh, far)
+        if (blocky) finish(blocky, further)
       })
       if (near) finish(near, n)
     })
   }, -0.6)
-  return <><Shades city={city} kinds={kinds} />{kinds.map(({ geometry, light, blocks: all }, k) => (
+  return <><Shades city={city} kinds={kinds} />{kinds.map(({ geometry, light, blocky, blocks: all }, k) => (
     <Fragment key={SHAPES[k]}>
       <instancedMesh ref={(r) => { full.current[k] = r }} args={[geometry, material, NEAREST]} castShadow />
       {all.map((spots, b) => <instancedMesh key={b} ref={(r) => { blocks.current[k][b] = r }} args={[light, material, spots.length]} castShadow />)}
+      {all.map((spots, b) => <instancedMesh key={`far${b}`} ref={(r) => { distant.current[k][b] = r }} args={[blocky, material, spots.length]} castShadow />)}
     </Fragment>
   ))}</>
 }
@@ -375,11 +386,12 @@ function mayGo(w: { d: number; way: number; back: number; waited: number; pace: 
   return go
 }
 
+type Shown = { i: number; x: number; z: number; /** Metres from the camera. */ away: number }
 /** People with somewhere to be. Everyone has their own pace, line and stride, and steps aside for the player. */
 function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** Metres beyond which walkers are drawn simply. */ beyond: number; city: City; material: Material; path: Path; walks: Walk[]; kind: PersonKind; seed: number }) {
   const street = city.away ? 0 : 7, count = street + walks.reduce((n, w) => n + w.each, 0)
   const whole = useRef<InstancedMesh>(null), plain = useRef<InstancedMesh>(null)
-  const { levels, walkers, gaze } = useMemo(() => {
+  const { levels, walkers, shown } = useMemo(() => {
     const r = seeded(seed, 7), man = kind === 'man' || kind === 'jacket' || kind === 'elder' || kind === 'runner'
     // Long Street's pavements are measured from the middle of the road. The other walks are lines to follow as they are.
     const lines = [...Array.from({ length: street }, () => ({ path: long, wide: 0.5, pace: 1 })), ...walks.flatMap((w) => Array.from({ length: w.each }, () => ({ path: w.path, wide: w.wide ?? 0.5, pace: kind === 'runner' ? w.run ?? 1 : 1 })))]
@@ -393,18 +405,18 @@ function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** 
       met: { x: NaN, z: 0, dx: 1, dz: 0, speed: 0, push: { x: 0, z: 0, since: 9 } } as Passer, offX: 0, offZ: 0 }
     })
     walkers.forEach((w, i) => w.figure.rest(waits(seed + i)))
-    const levels = [false, true].map((far) => manned(personGeometry(kind, true, undefined, far), count))
-    return { levels, walkers, gaze: new Vector3() }
+    const levels = bodies((far) => personGeometry(kind, true, undefined, far), count)
+    return { levels, walkers, shown: [] as Shown[] }
   }, [city, long, walks, street, count, kind, seed])
   const bounds = useMemo(() => boundsOf(city), [city])
   const m = useMemo(() => new Matrix4(), []), shirts = useMemo(() => walkers.map((_, i) => new Color(SHIRTS[(i * 3 + seed) % SHIRTS.length])), [walkers, seed])
-  useEffect(() => () => levels.forEach((l) => l.geometry.dispose()), [levels])
+  useEffect(() => () => levels.forEach((l) => { l.geometry.dispose(); l.lean.dispose() }), [levels])
   useEffect(() => () => walkers.forEach((w) => passers.delete(w.met)), [walkers])
   useFrame(({ camera }, raw) => {
-    const meshes = [whole.current, plain.current], used = [0, 0]
+    const meshes = [whole.current, plain.current], used = [0, 0], shaded = [0, 0]
     if (!meshes[0] || !meshes[1]) return
-    camera.getWorldDirection(gaze)
-    const dt = Math.min(raw, 0.05)
+    const dt = Math.min(raw, 0.05), seen = sight(camera)
+    shown.length = 0
     if (kind === WALKERS[0]) afoot.length = 0
     walkers.forEach((w, i) => {
       const { path } = w
@@ -464,15 +476,23 @@ function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** 
       const cx = x - camera.position.x, cz = z - camera.position.z, away = Math.hypot(cx, cz)
       if (away < 40 && (!minds || spot)) { Object.assign(met, { x: ox, z: oz, dx: w.dx, dz: w.dz, speed: going ? w.speed : 0 }); passers.add(met) } else passers.delete(met)
       if (away > GONE * 1.4) w.rest = 30
-      if (away > GONE || cx * gaze.x + cz * gaze.z < -3 || (minds ? !spot : city.collider.solidAt(x, 0, z))) return
-      const k = away > beyond ? 1 : 0, slot = used[k]++
+      if (away > GONE || !seen(x, z) || (minds ? !spot : city.collider.solidAt(x, 0, z))) return
       w.figure.stride(w.phase, w.swing, Math.max(0.6, w.speed))
-      w.figure.draw(levels[k].gait, slot, i, away > 60 ? 4 : k ? 2 : 1)
-      meshes[k]!.setMatrixAt(slot, place(m, ox, city.ground.heightAt(ox, oz) + PAVEMENT, oz, w.dx, w.dz, w.size))
-      meshes[k]!.setColorAt(slot, shirts[i])
+      shown.push({ i, x: ox, z: oz, away })
     })
+    // Nearest first, so that shadows can stop at those too far off to have one.
+    shown.sort((a, b) => a.away - b.away)
+    for (const { i, x, z, away } of shown) {
+      const w = walkers[i], k = away > beyond ? 1 : 0, slot = used[k]++
+      w.figure.draw(levels[k].gait, slot, i, away > 60 ? 4 : k ? 2 : 1)
+      meshes[k]!.setMatrixAt(slot, place(m, x, city.ground.heightAt(x, z) + PAVEMENT, z, w.dx, w.dz, w.size))
+      meshes[k]!.setColorAt(slot, shirts[i])
+      if (away < SHADED) shaded[k] = used[k]
+    }
     meshes.forEach((mesh, k) => {
       mesh!.count = used[k]
+      // Nobody can tell a shadow of the light copy from one of the full body.
+      shading.set(mesh!, { shape: levels[k].lean, most: shaded[k] })
       mesh!.instanceMatrix.needsUpdate = true
       if (mesh!.instanceColor) mesh!.instanceColor.needsUpdate = true
     })

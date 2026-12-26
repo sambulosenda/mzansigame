@@ -8,9 +8,11 @@ import { CREW, shareOf } from '../life/gaatjie'
 import { DAYS, RENT, clock, rand } from '../life/rules'
 import { workBlock } from '../life/together'
 import { say as tell, skipRide, useLife } from '../life/store'
-import { daytime, useGame } from '../store'
+import { browsing, daytime, useGame } from '../store'
 import { Making, Paid } from './Cart'
 import { How, Living, lowOf, needOf } from './Living'
+import { compass } from '../life/compass'
+import { picked, useAtlas } from '../map/atlas'
 import { useCompass } from './compass'
 import { RoundDone, Working } from './Fares'
 import { Selling, StallDone } from './Selling'
@@ -34,7 +36,7 @@ const SHOWN = 9000
 const ROUND = 'pointer-events-auto min-h-12 rounded-full px-5 font-bold shadow-md'
 
 export function FriendsHud({ touch }: { touch: boolean }) {
-  const { people, slot, phase, code, leaves, near, by, bar, served, shift, rounds, done, mine: life } = useFriends(), panel = useLife((s) => s.panel), joint = useLife((s) => s.joint), working = !!panel, note = useLife((s) => s.note), [listed, setListed] = useState(() => !touch), menu = useGame((s) => s.menu), street = useGame((s) => s.street)
+  const { people, slot, phase, code, leaves, near, by, bar, served, shift, rounds, done, mine: life } = useFriends(), panel = useLife((s) => s.panel), joint = useLife((s) => s.joint), working = !!panel, note = useLife((s) => s.note), [listed, setListed] = useState(() => !touch), menu = useGame(browsing), street = useGame((s) => s.street)
   const [talking, setTalking] = useState(false), [copied, setCopied] = useState<'' | 'yes' | 'no'>(''), [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
   useEffect(() => { if (copied !== 'yes') return; const t = setTimeout(() => setCopied(''), 2500); return () => clearTimeout(t) }, [copied])
@@ -72,7 +74,7 @@ export function FriendsHud({ touch }: { touch: boolean }) {
   const mine = rounds.find((r) => r.crew.some((c) => c.slot === slot))
   // A friend whose taxi is still at the first stop, or on its way there, has room for more.
   const open = rounds.find((r) => r.crew.length < CREW && (!r.trip || (!r.trip.stop && !r.trip.moving))), host = open && people.find((p) => p.slot === open.crew[0].slot)
-  const link = inviteLink(code), day = DAYS[(daytime.day + 6) % 7]
+  const place = useAtlas((s) => picked(s)?.label), link = inviteLink(code), day = DAYS[(daytime.day + 6) % 7]
   // Phones open their own share sheet, with WhatsApp in it. Closing it is not a failure.
   const sendable = touch && !!navigator.share
   const send = () => navigator.share({ text: 'Come walk down Long Street with me', url: link }).catch((e: Error) => { if (e.name !== 'AbortError') void copy() })
@@ -96,8 +98,9 @@ export function FriendsHud({ touch }: { touch: boolean }) {
           {(!small || people.length < 2) && <button className={`pointer-events-auto w-full rounded-full bg-sun px-5 ${small ? 'mb-2 min-h-11 text-sm' : 'mt-2 min-h-12'} font-bold text-ink`} onClick={sendable ? send : copy}>{copied === 'yes' ? 'Link copied' : sendable ? 'Invite friends' : 'Copy link for friends'}</button>}
           {copied === 'no' && <input readOnly aria-label="Link for friends" value={link} className="pointer-events-auto mt-2 h-12 w-full rounded bg-white px-2 text-sm text-ink select-text" onFocus={(e) => e.target.select()} />}
         </div>
-        {want && !working && !onWay && !area && <Way text={want.text} way={doorWay[want.to]} far={by !== want.to} />}
-        {call && !want && !working && !onWay && <Way text={call} far={!near} />}
+        {want && !place && !working && !onWay && !area && <Way text={want.text} to={doorWay[want.to]} far={by !== want.to} />}
+        {call && !(want && !area) && !working && !onWay && <Way text={call} far={!near} />}
+        {place && !working && !onWay && <Way text={place} far to={compass} />}
         {note && <p key={note.id} role="status" className="note mt-2 w-fit rounded-lg bg-white px-3 py-1.5 text-sm font-semibold shadow">{note.text}</p>}
         {street && !working && <p key={touch ? street : ''} style={touch ? { animationDuration: '3.5s' } : undefined} className={`${touch ? 'note' : ''} mt-2 w-fit rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 text-sm font-bold text-white shadow`}>{street}</p>}
       </div>
@@ -135,8 +138,8 @@ export function FriendsHud({ touch }: { touch: boolean }) {
   )
 }
 /** About the taxi, or what the player needs most: an arrow to it from further off, and what it is doing. */
-function Way({ text, far, way = taxiWay }: { text: string; far: boolean; way?: typeof taxiWay }) {
-  const { arrow, gap } = useCompass(way)
+function Way({ text, far, to = taxiWay }: { text: string; far: boolean; to?: typeof taxiWay }) {
+  const { arrow, gap } = useCompass(to)
   return (
     <p role="status" className="mt-2 flex w-fit max-w-full items-center gap-1.5 rounded-xl bg-sun px-2.5 py-1.5 text-sm leading-tight font-semibold text-ink shadow">
       {far && <svg ref={arrow} viewBox="0 0 24 24" className="size-5 shrink-0" aria-hidden="true"><path d="M12 2l7 19-7-4.5L5 21z" fill="currentColor" /></svg>}

@@ -3,31 +3,37 @@ import { footings, person } from '../city/footing'
 /** Everything the day in the life adds to the street: taxis, stalls' people, signs, the pointer and the room. */
 import { Html } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { AdditiveBlending, Color, DoubleSide, DynamicDrawUsage, Matrix4, Vector3 } from 'three'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AdditiveBlending, Color, DoubleSide, DynamicDrawUsage, Matrix4 } from 'three'
 import type { BufferGeometry, Group, InstancedMesh, Material, Mesh } from 'three'
 import type { RefObject } from 'react'
 import type { Assets } from '../city/assets'
 import type { City } from '../city/data'
 import { strideTurn } from '../city/gait'
-import { axlesOf, cabinGeometry, carGeometry, DOORWAY, personGeometry, taxiDoorGeometry, taxiGeometry } from '../city/loft'
+import { DOORWAY, TAXI_LAMPS } from '../city/cab'
+import { ROUNDS, TO_SEA_POINT } from '../city/livery'
+import { axlesOf, carGeometry, farCar, personGeometry } from '../city/loft'
+import { cabinGeometry, taxiDoorGeometry, taxiGeometry } from '../city/minibus'
 
 import { Mesher, hex } from '../city/mesher'
 import { Headlights } from '../city/Lighting'
 import { Patches, place } from '../city/moving'
 import { Figure, manned } from '../city/poses'
 import { robotClock } from '../city/robots'
+import { sight } from '../city/sight'
 import { Vehicles, afoot, newUnit } from '../city/vehicles'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { LAYER } from '../city/surfaces'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
-import { STRIDE, daytime, input, player, useGame, view } from '../store'
+import { browsing, STRIDE, daytime, input, player, useGame, view } from '../store'
 import { Friends } from '../friends/Friends'
 import { DOORS, SERVER, freePost, onlooker, shared, useFriends } from '../friends/shared'
 import type { Door } from '../friends/shared'
 import { Coffee } from './CoffeeCart'
 import { compass } from './compass'
+import { Wayfinder } from '../map/Wayfinder'
+import { picked, useAtlas } from '../map/atlas'
 import { createGuide } from './guide'
 import { FarTaxi } from './FarTaxi'
 import { Kombi, boardCab, cab } from './Kombi'
@@ -64,7 +70,7 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
   const places = useMemo(() => findPlaces(city), [city]), guide = useMemo(() => createGuide(city), [city])
   const bay = useMemo(() => bayAt(places.loop, places.spot('seapoint').at, TOWN), [places])
   const doors = useMemo(() => Object.fromEntries(DOORS.map((d) => [d, places.spot(d)])) as Record<Door, Spot>, [places])
-  const playing = useLife((s) => !!s.life)
+  const playing = useLife((s) => !!s.life), heading = useAtlas((s) => !!s.to), next = useCallback(() => targetOf(places), [places])
 
   useEffect(() => {
     world.put = ([x, z], face, exact) => {
@@ -89,14 +95,15 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
       {SERVER && <Friends city={city} material={crowd} rank={places.spot('seapoint')} doors={doors} />}
       <Sound city={city} places={places} />
       <Taxis city={city} places={places} material={solid} />
-      <FarTaxi city={city} bay={bay} material={solid} />
+      <FarTaxi city={city} bay={bay} material={solid} signs={TO_SEA_POINT} />
       <Kombi solid={kombi} crowd={riders} />
       <Cars city={city} places={places} material={solid} />
       <Signs city={city} places={places} material={solid} />
       <Sellers city={city} places={places} material={crowd} />
-      {playing && <Clock guide={guide} places={places} />}
+      {playing && <Clock places={places} />}
+      <Wayfinder spots={places.spots} goal={next} guide={guide} />
       {playing && <Labels city={city} places={places} />}
-      {playing && <Pointer city={city} find={() => targetOf(places)} />}
+      {(playing || heading) && <Pointer city={city} find={() => picked() ?? next()} />}
       <Restaurant city={city} solid={solid} crowd={crowd} />
       <Round city={city} places={places} crowd={crowd} />
       <Coffee city={city} solid={solid} crowd={crowd} />
@@ -109,8 +116,8 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
 
 /** Game minutes in a real second. */
 export const RATE = 0.5
-/** Runs the clock. Also works out what is in reach and where the next goal is. */
-function Clock({ guide, places }: { guide: ReturnType<typeof createGuide>; places: Places }) {
+/** Runs the clock. Also works out what is in reach and what the next goal is. */
+function Clock({ places }: { places: Places }) {
   const wait = useRef(0), sinceSave = useRef(0)
   useFrame((_, raw) => {
     wait.current += Math.min(raw, 0.2)
@@ -131,11 +138,8 @@ function Clock({ guide, places }: { guide: ReturnType<typeof createGuide>; place
       useLife.setState({ waiting: -1, hired: false, taxiHere: false })
     }
     if (s.riding < 0) for (const v of places.sights) if (distance(here, v.at) < v.within) did(v.mark)
-    const target = targetOf(places)
-    const aim = target?.id ?? null
+    const aim = targetOf(places)?.id ?? null
     if (aim !== s.aim) useLife.setState({ aim })
-    // During a round the taxi keeps its own distance to the next stop here.
-    if (target && !s.life.trip) { const { at, gap } = guide(here, target.at); compass.gap = gap; compass.bearing = Math.atan2(at[0] - here[0], here[1] - at[1]) }
   })
   return null
 }
@@ -150,17 +154,20 @@ function targetOf(places: Places) {
   return options.reduce((best, s) => (distance(here, s.at) < distance(here, best.at) ? s : best))
 }
 
+const LIVERY = Array.from({ length: TAXIS }, (_, i) => ROUNDS[i % ROUNDS.length])
+
 /** Minibus taxis go round the loop, stop for the player when asked, and brake for anyone in the road. */
 function Taxis({ city, places, material }: { city: City; places: Places; material: Material }) {
   const { loop } = places
   const { stops, path } = loop
   const ref = useRef<InstancedMesh>(null), doors = useRef<InstancedMesh>(null), cabins = useRef<InstancedMesh>(null)
-  const { geometry, cabin, door, open, m, part, taxis, units } = useMemo(() => ({ geometry: taxiGeometry(true), cabin: cabinGeometry(), door: taxiDoorGeometry(), open: new Float32Array(TAXIS), m: new Matrix4(), part: new Matrix4(), taxis: startTaxis(loop), units: Array.from({ length: TAXIS }, newUnit) }), [loop])
+  const { geometry, distant, cabin, door, open, m, part, taxis, units } = useMemo(() => ({ geometry: taxiGeometry(true), distant: taxiGeometry(true, false, true), cabin: cabinGeometry(), door: taxiDoorGeometry(), open: new Float32Array(TAXIS), m: new Matrix4(), part: new Matrix4(), taxis: startTaxis(loop), units: Array.from({ length: TAXIS }, newUnit) }), [loop])
+  useEffect(() => () => { [geometry, distant, cabin, door].forEach((g) => g.dispose()) }, [geometry, distant, cabin, door])
   const last = useRef(0)
   useEffect(() => { driving.set(loop, taxis); return () => { driving.delete(loop) } }, [loop, taxis])
   useFrame((_, raw) => {
     // Opening the menu holds a ride where it is, like the clock.
-    const s = useLife.getState(), still = s.riding >= 0 && useGame.getState().menu, dt = still ? 0 : Math.min(raw, 0.05), { now } = shared
+    const s = useLife.getState(), still = s.riding >= 0 && browsing(), dt = still ? 0 : Math.min(raw, 0.05), { now } = shared
     // On a shared street the server drives, so everyone sees the same traffic.
     if (now) {
       robotClock.seconds = shared.seconds
@@ -253,7 +260,7 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
     }
     return () => { hull.mesh = null }
   }, [taxis, loop])
-  return <><Vehicles units={units} geometry={geometry} axles={AXLES} material={material} body={ref} shadow={[5.4, 1.84]} /><instancedMesh ref={cabins} args={[cabin, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><instancedMesh ref={doors} args={[door, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Headlights of={ref} units={units} nose={2.71} tail={-2.71} high={0.755} back={0.88} out={0.55} apart={0.09} /></>
+  return <><Vehicles units={units} geometry={geometry} distant={distant} axles={AXLES} material={material} body={ref} shadow={[5.4, 1.84]} liveries={LIVERY} /><instancedMesh ref={cabins} args={[cabin, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><instancedMesh ref={doors} args={[door, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Headlights of={ref} units={units} {...TAXI_LAMPS} /></>
 }
 
 /** The player is standing in the road just ahead of a vehicle with its nose at `nose`. */
@@ -274,11 +281,11 @@ const PAINTS = ['#c9ccd0', '#7d1f1c', '#22364f', '#e9e7e1', '#4b4f54', '#8d9aa3'
 const SEEN = 230
 type Shape = 'hatch' | 'sedan' | 'suv' | 'taxi'
 /** Where each shape's lamps are, and the size of its shadow. */
-const LAMPS: Record<Shape, { nose: number; tail: number; high: number; back: number; out: number; shadow: [number, number] }> = {
+const LAMPS: Record<Shape, { nose: number; tail: number; high: number; back: number; out: number; apart?: number; shadow: [number, number] }> = {
   hatch: { nose: 2.03, tail: -1.98, high: 0.555, back: 0.7, out: 0.47, shadow: [4.1, 1.72] },
   sedan: { nose: 2.03, tail: -2.28, high: 0.555, back: 0.7, out: 0.47, shadow: [4.1, 1.72] },
   suv: { nose: 2.03, tail: -1.98, high: 0.755, back: 0.9, out: 0.47, shadow: [4.1, 1.72] },
-  taxi: { nose: 2.71, tail: -2.71, high: 0.755, back: 0.88, out: 0.55, shadow: [5.4, 1.84] },
+  taxi: { ...TAXI_LAMPS, shadow: [5.4, 1.84] },
 }
 const CARS_ONLY: Shape[] = ['hatch', 'sedan', 'suv'], WITH_TAXIS: Shape[] = ['taxi', 'hatch', 'suv', 'sedan', 'hatch']
 
@@ -301,17 +308,16 @@ export function Traffic({ city, lane, count, shapes, material, together }: { cit
     const kinds = [...new Set(shapes)].map((shape) => {
       const mine = cars.map((_, i) => i).filter((i) => shapes[i % shapes.length] === shape), taxi = shape === 'taxi'
       return {
-        shape, mine, axles: axlesOf(shape), geometry: taxi ? taxiGeometry() : carGeometry(shape, true), door: taxi ? taxiDoorGeometry() : null,
-        units: mine.map(newUnit), paints: taxi ? undefined : mine.map((i) => PAINTS[i % PAINTS.length]), body: { current: null as InstancedMesh | null },
+        shape, mine, axles: axlesOf(shape), geometry: taxi ? taxiGeometry() : carGeometry(shape, true), distant: taxi ? taxiGeometry(true, false, true) : farCar(shape, true), door: taxi ? taxiDoorGeometry() : null,
+        units: mine.map(newUnit), paints: taxi ? undefined : mine.map((i) => PAINTS[i % PAINTS.length]), liveries: taxi ? mine.map((_, n) => ROUNDS[(n + 3) % ROUNDS.length]) : undefined, body: { current: null as InstancedMesh | null },
       }
     })
     return { cars, kinds }
   }, [lane, count, shapes])
-  useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.door?.dispose() }), [kinds])
+  useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.distant?.dispose(); k.door?.dispose() }), [kinds])
   useEffect(() => { driving.set(lane, cars); return () => { driving.delete(lane) } }, [lane, cars])
-  const gaze = useMemo(() => new Vector3(), [])
   useFrame(({ camera }, raw) => {
-    camera.getWorldDirection(gaze)
+    const seen = sight(camera)
     if (together && shared.now) shared.now.cars.forEach((t, i) => Object.assign(cars[i], { d: t.d, speed: t.speed }))
     else {
       const nose = (i: number) => (shapes[i % shapes.length] === 'taxi' ? 2.8 : 2.1), all = people()
@@ -319,9 +325,8 @@ export function Traffic({ city, lane, count, shapes, material, together }: { cit
     }
     for (const k of kinds) k.mine.forEach((i, n) => {
       const at = lane.path.sample(cars[i].d), u = k.units[n]
-      const x = at.x - camera.position.x, z = at.z - camera.position.z
-      // Nor are those well behind the camera.
-      u.away = Math.hypot(x, z) > SEEN || x * gaze.x + z * gaze.z < -12
+      // Nor are those outside the picture.
+      u.away = Math.hypot(at.x - camera.position.x, at.z - camera.position.z) > SEEN || !seen(at.x, at.z)
       if (!u.away) steer(u, lane, cars[i], city, k.axles)
     })
   }, -1.8)
@@ -329,9 +334,9 @@ export function Traffic({ city, lane, count, shapes, material, together }: { cit
     const { shadow, ...lamps } = LAMPS[k.shape]
     return (
       <Fragment key={k.shape}>
-        <Vehicles units={k.units} geometry={k.geometry} axles={k.axles} material={material} body={k.body} shadow={shadow} paints={k.paints} />
+        <Vehicles units={k.units} geometry={k.geometry} distant={k.distant} axles={k.axles} material={material} body={k.body} shadow={shadow} paints={k.paints} liveries={k.liveries} />
         {k.door && <Shut geometry={k.door} material={material} of={k.body} count={k.units.length} />}
-        <Headlights of={k.body} units={k.units} {...lamps} apart={0.09} />
+        <Headlights of={k.body} units={k.units} apart={0.09} {...lamps} />
       </Fragment>
     )
   })

@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react'
+import type { City } from '../city/data'
 import { finish } from '../city/finish'
+import { BigMap } from '../map/BigMap'
+import { MiniMap } from '../map/MiniMap'
+import { showMini, useAtlas } from '../map/atlas'
 import { setSound, soundOn } from '../sound/mixer'
 import { CREDITS, LICENCES } from '../sound/recordings'
 import type { Licence } from '../sound/recordings'
 import { stats, useGame } from '../store'
 import type { RideView } from '../store'
+import { tier } from '../pace'
 import { VIEWPOINTS } from '../viewpoints'
 import type { Viewpoint } from '../viewpoints'
 import { BEDTIME, FARE, RENT, STALL, clock, rand } from '../life/rules'
@@ -21,11 +26,17 @@ import { Photo, startPhoto } from './Photo'
 const ROUND = 'pointer-events-auto grid place-items-center rounded-full bg-white shadow-md'
 
 type Goes = { goTo: (v: Viewpoint) => void; /** Looks around Sea Point without playing. */ lookAtSea: () => void }
-export function Hud({ goTo, lookAtSea }: Goes) {
-  const { street, menu, photo, testing, stats: showStats, set } = useGame()
+export function Hud({ city, goTo, lookAtSea }: Goes & { city: City }) {
+  const { street, menu, map, photo, testing, stats: showStats, set } = useGame()
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
   const playing = useLife((s) => !!s.life), still = useLife((s) => !!s.panel || aboard(s) || !!s.life?.report)
   const friends = useFriends((s) => !!SERVER && s.phase !== 'off'), riding = useLife((s) => aboard(s) && tripOf(s)?.moving !== false)
+  const mini = useAtlas((s) => s.mini), busy = useLife((s) => !!s.panel || !!s.life?.report || !!s.journey || (!!s.far && s.far.leg !== 'wait'))
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => { const g = useGame.getState(); if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !g.menu && !g.map && !g.photo && !g.testing && !busy) g.set({ map: true }) }
+    addEventListener('keydown', press)
+    return () => removeEventListener('keydown', press)
+  }, [busy])
   if (testing) return <PhoneTest />
   if (photo) return <Photo friends={friends} />
   return (
@@ -36,7 +47,8 @@ export function Hud({ goTo, lookAtSea }: Goes) {
         {street && !playing && !friends
           ? <p className="rounded-md border-2 border-white bg-[#0b5d3b] px-4 py-1.5 text-lg font-bold text-white shadow-md" aria-live="polite">{street}</p>
           : <span />}
-        <div className={`relative z-20 flex gap-2 ${touch ? 'flex-row-reverse' : 'flex-col items-end'}`}>
+        <div className="relative z-20 flex flex-col items-end gap-2">
+        <div className={`flex gap-2 ${touch ? 'flex-row-reverse' : 'flex-col items-end'}`}>
           {touch
             ? <button className={`${ROUND} size-11`} aria-label="Menu" onClick={() => set({ menu: true })}><svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
             : <button className="pointer-events-auto h-12 rounded-full bg-white px-5 font-bold shadow-md" onClick={() => set({ menu: true })}>Menu</button>}
@@ -45,7 +57,10 @@ export function Hud({ goTo, lookAtSea }: Goes) {
             <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z" /><circle cx="12" cy="13" r="3.6" /></svg>
           </button>}
         </div>
+        {mini && !busy && !menu && !map && <MiniMap city={city} touch={touch} />}
+        </div>
       </div>
+      {map && !busy && <BigMap city={city} />}
       {showStats && <Speed />}
       {touch && !still && <Joystick />}
       {!still && !menu && <Hands touch={touch} friends={friends} />}
@@ -73,6 +88,7 @@ function ViewButton({ touch }: { touch: boolean }) {
 }
 
 function Speed() {
+  const sharp = useGame((s) => s.sharp), fine = useGame((s) => s.fine)
   const [, tick] = useState(0)
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 1000)
@@ -80,7 +96,7 @@ function Speed() {
   }, [])
   return (
     <p className="pointer-events-none absolute top-20 left-4 rounded-md bg-ink/80 px-3 py-2 text-sm text-white tabular-nums">
-      {stats.fps} frames a second<br />{stats.calls} draw calls<br />{stats.triangles.toLocaleString('en-ZA')} triangles
+      {stats.fps} frames a second, longest wait {stats.longest} ms<br />Drawn at {sharp} of {Math.round(devicePixelRatio * 100) / 100}, {fine ? (tier.level > 1 ? 'full high-quality look' : 'lighter high-quality look') : 'ordinary look'}<br />{stats.calls} draw calls<br />{stats.triangles.toLocaleString('en-ZA')} triangles
     </p>
   )
 }
@@ -108,6 +124,7 @@ function Menu({ goTo, lookAtSea }: Goes) {
           <input type="checkbox" className="size-5 accent-sea" checked={showStats} onChange={(e) => set({ stats: e.target.checked })} />
           Show frame rate
         </label>
+        <MapChoice />
         {finish.parts && <>
           <label className="flex h-12 items-center gap-3">
             <input type="checkbox" className="size-5 accent-sea" checked={fine} onChange={(e) => set({ fine: e.target.checked })} />
@@ -131,6 +148,7 @@ function Menu({ goTo, lookAtSea }: Goes) {
           <ul className="mt-2 list-disc space-y-1.5 pl-5 leading-snug text-slate-700">
             <li>Make {rand(RENT)} for the rent by Sunday night, and pay it in your room.</li>
             <li>The yellow arrow shows what to do next. Walk to the yellow light and tap the button that appears.</li>
+            <li>Tap the small map to see the whole area. Pick a place there and the arrow leads you to it.</li>
             <li>There are three jobs: the coffee cart on Church Street, Auntie Joy’s stall on Greenmarket Square and Uncle Faiez’s taxi on Long Street. The last shifts start at {clock(STALL.lastStart)}.</li>
             <li>Eat before Food runs low, and sleep in your room from {clock(BEDTIME)}.</li>
             <li>Taxis stop at the blue signs. They cost {rand(FARE)} and save your legs.</li>
@@ -161,6 +179,20 @@ function Menu({ goTo, lookAtSea }: Goes) {
           <p>Shop names are invented. Landmarks are simplified and not endorsed by their owners.</p>
         </div>
       </section>
+    </div>
+  )
+}
+
+/** The small map can be put away. The big one opens from here either way. */
+function MapChoice() {
+  const mini = useAtlas((s) => s.mini)
+  return (
+    <div className="flex h-12 items-center justify-between gap-3">
+      <label className="flex h-12 items-center gap-3">
+        <input type="checkbox" className="size-5 accent-sea" checked={mini} onChange={(e) => showMini(e.target.checked)} />
+        Mini map
+      </label>
+      <button className="h-11 rounded-lg bg-slate-200 px-4 font-semibold" onClick={() => useGame.getState().set({ menu: false, map: true })}>Open the map</button>
     </div>
   )
 }

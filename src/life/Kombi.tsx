@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { Color, DynamicDrawUsage, Matrix4, Quaternion, ShaderMaterial, Vector3 } from 'three'
 import type { Group, InstancedMesh, Material, Mesh, PerspectiveCamera } from 'three'
-import { DOORWAY, TAXI_FLOOR } from '../city/loft'
+import { DOORWAY, TAXI_FLOOR } from '../city/cab'
 import type { PersonKind } from '../city/loft'
 import { SKY } from '../city/daylight'
 import { finish } from '../city/finish'
@@ -13,7 +13,7 @@ import { DROP, seatedGeometry } from '../city/seated'
 import type { Unit } from '../city/vehicles'
 import { Mate } from '../friends/Mate'
 import { useFriends } from '../friends/shared'
-import { input, useGame, view } from '../store'
+import { browsing, input, useGame, view } from '../store'
 import { seated } from './gaatjie'
 import { aboard, matesOf, tripOf, useLife } from './store'
 
@@ -63,7 +63,7 @@ const world = new Matrix4()
 /** Works out whether the player is looking from inside number `i` of these taxis, once they are in place. `since` starts again with every ride. */
 export function boardCab(taxi: InstancedMesh | null, i: number, unit: Unit | null, facing: number, door: number, dt: number) {
   const inside = !!taxi && view.ride && useGame.getState().ride !== 'outside'
-  cab.since = !taxi ? 0 : useGame.getState().menu ? cab.since : cab.since + dt
+  cab.since = !taxi ? 0 : browsing() ? cab.since : cab.since + dt
   if (!inside) eyes.steady = false
   Object.assign(cab, { on: inside, unit, facing, door })
   KOMBI.open.value = door

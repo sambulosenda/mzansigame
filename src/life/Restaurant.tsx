@@ -15,7 +15,7 @@ import { CHAIR, TABLES, isOpen } from '../city/venue'
 import type { Venue } from '../city/venue'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
-import { daytime, player, useGame, view } from '../store'
+import { browsing, daytime, player, useGame, view } from '../store'
 import { DISHES, buildDiner, buildDish, buildDoors } from './diner'
 import { seatAt } from './places'
 import type { Dish } from './diner'
@@ -119,7 +119,7 @@ function Room({ venue, solid, crowd }: { venue: Venue; solid: Material; crowd: M
       c.wait += dt
       if (c.wait > 1.2) { c.carrying = order.meal.dish ?? 'tea'; c.path = wayTo(TABLES[seat]); c.back = false; c.at = 0 }
     } else if (order?.stage === 'eating') {
-      if (!useGame.getState().menu) c.wait += dt
+      if (!browsing()) c.wait += dt
       if (c.wait > 5) { c.wait = 0; finishMeal() }
     } else if (!order) { c.wait = 0; if (c.carrying) { c.carrying = null; c.back = true } }
     const legs = c.path.slice(1).map((p, i) => distance(p, c.path[i])), whole = legs.reduce((a, b) => a + b, 0)

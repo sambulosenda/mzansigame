@@ -22,6 +22,13 @@ export function manned<G extends BufferGeometry>(geometry: G, count: number) {
   return { geometry, gait }
 }
 
+/** The full body and the light copy for further off, each with a `lean` shape to draw its shadow from: the light one, posed the same. */
+export function bodies(make: (far: boolean) => BufferGeometry, count: number) {
+  const [whole, plain] = [make(false), make(true)], lean = plain.clone(), near = manned(whole, count), far = manned(plain, count)
+  lean.setAttribute('gait', near.gait)
+  return [{ ...near, lean }, { ...far, lean: far.geometry }]
+}
+
 /** Seconds it takes to go from one thing to another. */
 const FADE = 0.45
 

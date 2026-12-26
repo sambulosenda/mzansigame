@@ -38,13 +38,13 @@ export class Voxels {
 
   clear() { this.sum.fill(0) }
 
-  /** Adds every triangle of a shape that reaches into the block. `share` is how much of the area is solid, for railings and leaves. */
-  add(g: BufferGeometry, frame: Frame, tones: Tones, share = 1) {
+  /** Adds every triangle of a shape that reaches into the block. `share` is how much of the area is solid, for railings and leaves. `from` and `to` pick out some of its triangles, to spread the work over several pictures. */
+  add(g: BufferGeometry, frame: Frame, tones: Tones, share = 1, from = 0, to = Infinity) {
     const e = frame.matrix.elements, { sum } = this
     const pos = g.attributes.position.array, col = g.attributes.color.array, nor = g.attributes.normal.array, layer = g.attributes.layer?.array, index = g.index!.array
     const unit = nor instanceof Int8Array ? 1 / 127 : 1, step = 0.7
     const p = new Float64Array(9)
-    for (let i = 0; i < index.length; i += 3) {
+    for (let i = from * 3, end = Math.min(index.length, to * 3); i < end; i += 3) {
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, z0 = 1e9, z1 = -1e9
       for (let k = 0; k < 3; k++) {
         const v = index[i + k] * 3, x = pos[v], y = pos[v + 1], z = pos[v + 2]
@@ -78,10 +78,10 @@ export class Voxels {
     }
   }
 
-  /** Works out the finished cells. Inside buildings and under the ground everything is solid, so light can't leak through cracks. */
-  finish(frame: Frame, roofAt: (x: number, z: number) => number, heightAt: (x: number, z: number) => number) {
+  /** Works out the finished cells. Inside buildings and under the ground everything is solid, so light can't leak through cracks. `from` and `to` are the rows across to do now. */
+  finish(frame: Frame, roofAt: (x: number, z: number) => number, heightAt: (x: number, z: number) => number, from = 0, to = NZ) {
     const { sum, data } = this, at = new Vector3()
-    for (let z = 0; z < NZ; z++)
+    for (let z = from; z < to; z++)
       for (let x = 0; x < NX; x++) {
         at.set(x + 0.5, 0, z + 0.5).applyMatrix4(frame.inverse)
         const roof = roofAt(at.x, at.z), ground = heightAt(at.x, at.z), base = at.y

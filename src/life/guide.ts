@@ -94,7 +94,7 @@ export function createGuide(city: City) {
   }
 
   /** The next point to walk towards, and how far it is all the way. */
-  return function guide(from: Pt, to: Pt): { at: Pt; gap: number } {
+  function guide(from: Pt, to: Pt): { at: Pt; gap: number } {
     const straight = distance(from, to)
     if (straight < 3 || (straight < AHEAD && ahead(from, to))) return { at: to, gap: straight }
     const left = field(to), near = around(from).filter(({ i, d }) => d > 0.5 && left[i] < Infinity).sort((a, b) => a.d + left[a.i] - b.d - left[b.i])
@@ -105,4 +105,23 @@ export function createGuide(city: City) {
     const past = near.find(({ i }) => open(from, nodes[i].at, wall))
     return past ? { at: nodes[past.i].at, gap: past.d + left[past.i] } : { at: to, gap: straight }
   }
+
+  /** The whole way, beginning where the player stands. */
+  guide.trail = (from: Pt, to: Pt): Pt[] => {
+    const { at } = guide(from, to), line = [from, at]
+    if (at === to) return line
+    const left = field(to)
+    // From each point to the neighbour with the least still to go, which is always less than before.
+    for (let i = nodes.findIndex((n) => n.at === at); ; ) {
+      let best = -1, least = Infinity
+      for (const [j, far] of nodes[i].next) if (left[j] < left[i] && left[j] + far < least) { least = left[j] + far; best = j }
+      // From here the place itself is nearer than any neighbour.
+      if (best < 0 || least > left[i] + 1e-6) break
+      line.push(nodes[(i = best)].at)
+    }
+    line.push(to)
+    return line
+  }
+  return guide
 }
+export type Guide = ReturnType<typeof createGuide>

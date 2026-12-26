@@ -3,7 +3,7 @@ import { readFor } from '../shared/reading'
 import { create } from 'zustand'
 import { isOpen } from '../city/venue'
 import type { Pt } from '../shared/geometry'
-import { daytime, player, useGame, view } from '../store'
+import { browsing, daytime, player, useGame, view } from '../store'
 import type { Person } from '../friends/protocol'
 import { answer, barPay } from './coffee'
 import type { Cup } from './coffee'
@@ -339,7 +339,7 @@ function close() {
 }
 
 /** True while the clock should stand still. */
-export const paused = () => { const s = get(); return !s.life || !!s.panel || !!s.journey || !!s.far || !!s.life.report || useGame.getState().menu || useGame.getState().photo || document.hidden }
+export const paused = () => { const s = get(); return !s.life || !!s.panel || !!s.journey || !!s.far || !!s.life.report || browsing() || useGame.getState().photo || document.hidden }
 
 export function tick(minutes: number, running: boolean) {
   const { life, riding } = get()

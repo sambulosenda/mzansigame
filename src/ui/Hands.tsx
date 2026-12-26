@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { KINDS } from '../physics/things'
 import { hands, pickUp, putDown, throwIt } from '../player/me'
-import { useGame } from '../store'
+import { browsing, } from '../store'
 
 const ROUND = 'pointer-events-auto min-h-12 rounded-full bg-white px-5 font-bold text-ink shadow-md'
 const Key = ({ name }: { name: string }) => <kbd className="ml-3 rounded border border-ink/40 px-1.5 font-sans text-sm">{name}</kbd>
@@ -14,7 +14,7 @@ export function Hands({ touch, friends }: { touch: boolean; friends: boolean }) 
   useEffect(() => { const t = setInterval(() => setCan(now()), 120); return () => clearInterval(t) }, [])
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || useGame.getState().menu) return
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || browsing()) return
       if (e.code === 'KeyF') { if (hands.thing) throwIt(); else pickUp() }
       else if (e.code === 'KeyQ') putDown()
     }

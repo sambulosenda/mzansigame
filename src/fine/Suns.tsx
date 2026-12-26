@@ -5,6 +5,7 @@ import { DynamicDrawUsage, InstancedMesh, Mesh, MeshBasicMaterial, MeshDepthMate
 import type { DirectionalLight, Material, MeshStandardMaterial } from 'three'
 import { FOLLOW, poses } from '../city/poses'
 import { PATCH } from '../city/finish'
+import { shading } from '../city/sight'
 import { player } from '../store'
 
 /** Half the width each shadow covers, in metres, and its sharpness in dots. */
@@ -41,7 +42,7 @@ export function Suns() {
     dot.frustumCulled = false
     stage.add(dot)
     dot.onBeforeRender = () => kit.draw()
-    const kit = { draw: () => {}, stage, speck, eye, movers: [] as Mesh[], look: 0, at: new Vector3(Infinity), sun: new Vector3(), way: new Vector3(), x: new Vector3(), y: new Vector3(), aim: new Vector3() }
+    const kit = { draw: () => {}, stage, speck, eye, movers: [] as InstancedMesh[], was: [] as { shape: InstancedMesh['geometry']; count: number }[], look: 0, at: new Vector3(Infinity), sun: new Vector3(), way: new Vector3(), x: new Vector3(), y: new Vector3(), aim: new Vector3() }
     return kit
   }, [])
   useEffect(() => {
@@ -89,14 +90,18 @@ export function Suns() {
     point(m, MOVING, 8)
     // Drawn on its own, so the still street isn't drawn again.
     const { needsUpdate } = gl.shadowMap
-    for (const o of kit.movers) o.castShadow = true
+    kit.movers.forEach((o, i) => {
+      const { shape = o.geometry, most = o.count } = shading.get(o) ?? {}
+      kit.was[i] = { shape: o.geometry, count: o.count }
+      o.castShadow = true; o.geometry = shape; o.count = Math.min(o.count, most)
+    })
     m.shadow.needsUpdate = gl.shadowMap.needsUpdate = true
     kit.draw = () => gl.shadowMap.render([m], scene, kit.eye)
     const was = gl.getRenderTarget()
     gl.setRenderTarget(kit.speck)
     gl.render(kit.stage, kit.eye)
     gl.setRenderTarget(was)
-    for (const o of kit.movers) o.castShadow = false
+    kit.movers.forEach((o, i) => { o.castShadow = false; o.geometry = kit.was[i].shape; o.count = kit.was[i].count })
     gl.shadowMap.needsUpdate = needsUpdate
   }, -0.1)
   const box = (half: number, size: number) => ({

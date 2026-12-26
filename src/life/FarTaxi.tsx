@@ -5,11 +5,12 @@ import { DynamicDrawUsage, Matrix4 } from 'three'
 import type { InstancedMesh, Material } from 'three'
 import type { City } from '../city/data'
 import { Headlights } from '../city/Lighting'
-import { DOORWAY, cabinGeometry, taxiDoorGeometry, taxiGeometry } from '../city/loft'
+import { DOORWAY, TAXI_LAMPS } from '../city/cab'
+import { cabinGeometry, taxiDoorGeometry, taxiGeometry } from '../city/minibus'
 import { robotClock } from '../city/robots'
 import { Vehicles, newUnit } from '../city/vehicles'
 import { shared } from '../friends/shared'
-import { player, useGame } from '../store'
+import { browsing, player, } from '../store'
 import { boundsOf } from '../player/bounds'
 import { past, swing, underTaxi } from './bay'
 import type { Bay } from './bay'
@@ -30,9 +31,10 @@ const solid = new WeakSet<City>()
 /** Where it is, for the sound of it. */
 export const farTaxi = { x: 0, z: 0, speed: 0 }
 
-export function FarTaxi({ city, bay, material }: { city: City; bay: Bay; material: Material }) {
+export function FarTaxi({ city, bay, material, signs }: { city: City; bay: Bay; material: Material; /** Its row in `LIVERIES`: where the card behind the windscreen says it is going. */ signs: number }) {
   const body = useRef<InstancedMesh>(null), cabin = useRef<InstancedMesh>(null), door = useRef<InstancedMesh>(null)
-  const kit = useMemo(() => ({ shell: taxiGeometry(true), cabin: cabinGeometry(), door: taxiDoorGeometry(), units: [newUnit()], m: new Matrix4(), part: new Matrix4() }), [])
+  const going = useMemo(() => [signs], [signs])
+  const kit = useMemo(() => ({ shell: taxiGeometry(true), distant: taxiGeometry(true, false, true), cabin: cabinGeometry(), door: taxiDoorGeometry(), units: [newUnit()], m: new Matrix4(), part: new Matrix4() }), [])
   const at = useMemo(() => ({ t: { d: bay.d, speed: 0, halt: 0, last: -1, gave: -1, waited: 0 } as Taxi, leg: null as Far['leg'] | null, since: 0, stood: 0, open: 1, facing: 0 }), [bay])
   // Nobody walks through it while it stands there, and the camera stays out of it.
   useEffect(() => {
@@ -41,11 +43,11 @@ export function FarTaxi({ city, bay, material }: { city: City; bay: Bay; materia
     if (!solid.has(city)) city.walls.add(body)
     solid.add(city)
   }, [city, bay])
-  useEffect(() => () => { kit.shell.dispose(); kit.cabin.dispose(); kit.door.dispose(); cleared.clear() }, [kit])
+  useEffect(() => () => { kit.shell.dispose(); kit.distant.dispose(); kit.cabin.dispose(); kit.door.dispose(); cleared.clear() }, [kit])
   useFrame((_, raw) => {
     const { far, journey, waiting, life } = useLife.getState(), { t } = at, others = driving.get(bay.lane) ?? [], leg = far?.leg ?? null
     // The menu holds a ride where it is, unless friends are waiting at the other end.
-    const dt = far && useGame.getState().menu && !shared.now ? 0 : Math.min(raw, 0.05), behind = (o: Taxi) => ahead(bay.lane, o.d, t.d)
+    const dt = far && browsing() && !shared.now ? 0 : Math.min(raw, 0.05), behind = (o: Taxi) => ahead(bay.lane, o.d, t.d)
     if (leg !== at.leg) {
       Object.assign(at, { leg, since: 0, stood: 0, open: leg === 'on' ? 0 : 1 })
       Object.assign(t, { d: leg === 'on' ? bay.d - bay.from : bay.d, speed: leg === 'on' ? 9 : 0, gave: -1, waited: 0 })
@@ -93,10 +95,10 @@ export function FarTaxi({ city, bay, material }: { city: City; bay: Bay; materia
   }, -1.4)
   return (
     <>
-      <Vehicles units={kit.units} geometry={kit.shell} axles={TAXI_AXLES} material={material} body={body} shadow={[5.4, 1.84]} />
+      <Vehicles units={kit.units} geometry={kit.shell} distant={kit.distant} axles={TAXI_AXLES} material={material} body={body} shadow={[5.4, 1.84]} liveries={going} />
       <instancedMesh ref={cabin} args={[kit.cabin, material, 1]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
       <instancedMesh ref={door} args={[kit.door, material, 1]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} />
-      <Headlights of={body} units={kit.units} nose={2.71} tail={-2.71} high={0.755} back={0.88} out={0.55} apart={0.09} />
+      <Headlights of={body} units={kit.units} {...TAXI_LAMPS} />
     </>
   )
 }

@@ -1,6 +1,6 @@
 /** Sea Point Promenade: everything on it, and the small part of the day in the life that goes on while the player is there. */
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { DoubleSide, InstancedMesh, Matrix4, BufferAttribute, BufferGeometry, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
 import type { Material } from 'three'
 import type { Assets } from '../city/assets'
@@ -13,9 +13,10 @@ import { Stage } from '../city/Scene'
 import type { Own } from '../city/Scene'
 import { PAVEMENT } from '../city/streets'
 import { LAYER } from '../city/surfaces'
-import { compass } from '../life/compass'
+import { Wayfinder } from '../map/Wayfinder'
 import type { Spot } from '../life/places'
 import { SEA, bayAt } from '../life/bay'
+import { TO_TOWN } from '../city/livery'
 import { FarTaxi } from '../life/FarTaxi'
 import { Kombi } from '../life/Kombi'
 import type { Lane } from '../life/route'
@@ -36,7 +37,7 @@ import { strolls } from './strolls'
 
 export function Promenade({ place, assets }: { place: SeaPoint; assets: Assets }) {
   const { city, shore } = place
-  const spot = useMemo(() => rank(place), [place]), walks = useMemo(() => strolls(place), [place])
+  const spot = useMemo(() => rank(place), [place]), spots = useMemo(() => [spot], [spot]), goal = useCallback(() => spot, [spot]), walks = useMemo(() => strolls(place), [place])
   const lanes = useMemo(() => beachLanes(place), [place]), bay = useMemo(() => bayAt(lanes[0], spot.at, SEA), [lanes, spot])
   const built = useMemo(() => {
     const made = buildPromenade(place)
@@ -79,12 +80,13 @@ export function Promenade({ place, assets }: { place: SeaPoint; assets: Assets }
           <mesh geometry={built.island}><meshStandardMaterial color="#5d6350" roughness={1} side={DoubleSide} /></mesh>
           <mesh geometry={built.sign} material={mats.city} castShadow receiveShadow />
           <BeachRoad city={city} lanes={lanes} material={mats.city} />
-          <FarTaxi city={city} bay={bay} material={mats.city} />
+          <FarTaxi city={city} bay={bay} material={mats.city} signs={TO_TOWN} />
           <Kombi solid={mats.kombi} crowd={mats.riders} />
           <Gulls />
           <SeaSound shore={shore} />
           <Edge at={built.barriers} />
           {playing && <Clock spot={spot} />}
+          <Wayfinder spots={spots} goal={goal} />
           {playing && <Labels city={city} places={{ spots: [spot] }} />}
           {playing && <Pointer city={city} find={() => spot} />}
         </>
@@ -126,8 +128,6 @@ function Clock({ spot }: { spot: Spot }) {
     daytime.minutes = s.life.time
     const gap = distance([player.x, player.z], spot.at), near = gap < 3.2 ? 'town' : null
     if (near !== s.near || s.aim !== 'town') useLife.setState({ near, aim: 'town' })
-    compass.gap = gap
-    compass.bearing = Math.atan2(spot.at[0] - player.x, player.z - spot.at[1])
   })
   return null
 }

@@ -7,8 +7,9 @@ import { NIGHT, isFirstThursday, nightOpen } from '../life/nights'
 import { isDone, tasksFor } from '../life/tasks'
 import { aboard, open, rank, skipRide, use, useLife } from '../life/store'
 import { STOPS } from '../life/route'
-import { input, player, useGame } from '../store'
+import { browsing, input, player, useGame } from '../store'
 import { readFor } from '../shared/reading'
+import { picked, useAtlas } from '../map/atlas'
 import { LifePanel } from './LifePanel'
 import { PhoneTop } from './PhoneTop'
 import { useCompass } from './compass'
@@ -26,13 +27,13 @@ export function LifeHud({ touch }: { touch: boolean }) {
   const rent = life.rentPaid ? 'Rent paid' : low ? `Rent ${rand(RENT)} due Sunday` : 'Rent is ready to pay'
   const today = !life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Today’s tasks, ${done} of ${tasks.length} done`} onClick={(e) => { e.currentTarget.blur(); if (!aboard()) open('today') }}>Today {tasks.map((t) => <span key={t.text} aria-hidden="true" className={`size-3 rounded-full border-2 border-[#2e7d4f] ${isDone(t, life.did) ? 'bg-[#2e7d4f]' : ''}`} />)}</button>
   const events = <>{night && <span className="rounded bg-[#8c1f5c] px-2.5 py-1 text-white">{night}</span>}{news && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">{news}</span>}{windy && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">South-easter blowing</span>}</>
-  const text = aimed(goal(life), aim), lesson = !panel && !riding && !life.report && isNew(life) && <Coach touch={touch} />
+  const place = useAtlas((s) => picked(s)?.label), text = place ?? aimed(goal(life), aim), lesson = !panel && !riding && !life.report && isNew(life) && <Coach touch={touch} />
   return (
     <>
       {touch ? <PhoneTop life={life} target={panel ? '' : text} lesson={lesson}>
         <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
           <p className="w-full">{rent}</p>
-          <div className="grid w-full min-w-56 grid-cols-3 gap-3"><Need name="Food" value={life.food} /><Need name="Energy" value={life.energy} /><Need name="Mood" value={life.mood} /></div>
+          <div className="grid w-full grid-cols-3 gap-3"><Need name="Food" value={life.food} /><Need name="Energy" value={life.energy} /><Need name="Mood" value={life.mood} /></div>
           {!panel && today}{events}
           {!canSave && <p className="w-full">This browser won’t save your progress.</p>}
         </div>
@@ -93,7 +94,7 @@ function Coach({ touch }: { touch: boolean }) {
   const text = (touch ? ['Push the white circle to walk.', 'Drag the street to look around.', 'Follow the arrow to the yellow light. Tap Run to go faster.']
     : ['Hold W or the up arrow to walk.', 'Drag with the mouse to look around.', 'Follow the arrow to the yellow light. Hold Shift to run.'])[step]
   if (!text) return null
-  return <p key={step} role="status" className={touch ? 'max-w-[85%] rounded-lg bg-white px-3 py-1.5 text-sm leading-snug font-bold shadow' : 'pointer-events-none absolute inset-x-4 bottom-28 z-10 mx-auto w-fit rounded-xl bg-white px-4 py-3 text-lg leading-snug font-bold shadow-lg'}>{text}</p>
+  return <p key={step} role="status" className={touch ? 'max-w-[calc(100%-6.5rem)] rounded-lg bg-white px-3 py-1.5 text-sm leading-snug font-bold shadow' : 'pointer-events-none absolute inset-x-4 bottom-28 z-10 mx-auto w-fit rounded-xl bg-white px-4 py-3 text-lg leading-snug font-bold shadow-lg'}>{text}</p>
 }
 
 /** Below this a need is called low. */
@@ -151,7 +152,7 @@ function Action({ touch }: { touch: boolean }) {
   now.current = act
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
-      if ((e.code !== 'KeyE' && e.code !== 'Enter') || e.repeat || !now.current || useGame.getState().menu || e.target instanceof HTMLButtonElement) return
+      if ((e.code !== 'KeyE' && e.code !== 'Enter') || e.repeat || !now.current || browsing() || e.target instanceof HTMLButtonElement) return
       e.preventDefault()
       now.current()
     }
