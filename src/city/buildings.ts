@@ -8,6 +8,7 @@ import type { Pt } from '../shared/geometry'
 import { DRESS, bayCount, longestFront } from './bays'
 import type { Building, City } from './data'
 import { BOARDS, behind, plansOf } from './eateries'
+import { RESTAURANT } from './listing'
 import { addFlats } from './flats'
 import { finish } from './finish'
 import { addHero } from './heroes'
@@ -248,7 +249,7 @@ function addBuilding(ctx: Ctx, b: Building) {
     /** The names of the places to eat along this front. False where one of them takes the spot of the building's own sign. */
     const named = (y: number, o: number, most: number) => {
       const boards = eateries.filter((p) => p.edge === i).map((p) => ({ which: p.index, from: p.row[p.from].s0, to: p.row[p.to].s1 }))
-      if (venue && L === longest) boards.push({ which: BOARDS.indexOf('Mama Zola’s'), from: 0, to: L })
+      if (venue && (L === longest || (faces === WALL.longStreet && L > 6))) boards.push({ which: BOARDS.indexOf(RESTAURANT), from: 0, to: L })
       for (const { which, from, to } of boards) board(f, (from + to) / 2, y, Math.min(most, (to - from) * 0.8), which, o)
       // Under a balcony the big board can't be read from the pavement, so there is a small one over the door too.
       if (balconied) for (const { which, from, to } of boards) board(f, (from + to) / 2, first - 0.61, 2.9, which, 0.12)

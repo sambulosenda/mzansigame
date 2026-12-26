@@ -97,7 +97,7 @@ export function pass(s: Life, minutes: number, effort = 0): Life {
 }
 
 export type Meal = { name: string; price: number; food: number; energy: number; mood: number; /** Time it takes, ten unless it says so. */ minutes?: number; /** Can't be made without electricity. */ hot?: boolean; /** What it looks like on the plate. */ dish?: Dish }
-/** What can stand on a table: the first five at Mama Zola’s, the rest at the other places to eat. */
+/** What can stand on a table: the first five at Mama Africa, the rest at the other places to eat. */
 export type Dish = 'bobotie' | 'samp' | 'hake' | 'malva' | 'tea' | 'cup' | 'glass' | 'plate' | 'salad' | 'sandwich' | 'cake' | 'breakfast' | 'burger' | 'chicken' | 'steak' | 'pizza' | 'wrap' | 'mezze' | 'injera' | 'sushi' | 'bowl' | 'curry' | 'bunny' | 'samoosas' | 'cone' | 'gatsby' | 'vetkoek'
 export const MENUS: Record<'cafe' | 'fruit' | 'table' | 'cooker' | 'braai', Meal[]> = {
   // Sold up and down the street: `EATS` says where.

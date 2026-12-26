@@ -28,7 +28,7 @@ function walk(from: Pt, to: Pt): Pt {
   return p
 }
 
-describe('Mama Zola’s', () => {
+describe('Mama Africa', () => {
   it('lets you in through the open door, and nowhere else', () => {
     daytime.minutes = noon
     expect(venue.holds(...walk(venue.outside, venue.entrance))).toBe(true)

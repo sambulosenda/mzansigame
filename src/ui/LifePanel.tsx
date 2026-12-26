@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { paintPicture } from '../life/art'
-import { EATERIES } from '../city/listing'
+import { EATERIES, RESTAURANT } from '../city/listing'
 import { EATS } from '../life/eats'
 import { GALLERIES, PRINT, VISIT } from '../life/nights'
 import { BONUS, LIFT, isDone, progress, tasksFor } from '../life/tasks'
@@ -100,7 +100,7 @@ function Eatery({ sitting }: { sitting: boolean }) {
 function Table() {
   const coming = useLife((s) => s.order)
   return (
-    <Sheet title="Mama Zola’s" close={closePanel} closeLabel="Stand up">
+    <Sheet title={RESTAURANT} close={closePanel} closeLabel="Stand up">
       {coming ? (
         <p role="status" className="mt-3 pb-2 text-lg leading-snug">{coming.stage === 'cooking' ? <>“Coming right up, my darling.” Your <b>{coming.meal.name.toLowerCase()}</b> is on its way.</> : <>You take your time over the <b>{coming.meal.name.toLowerCase()}</b>.</>}</p>
       ) : <Menu meals={MENUS.table} choose={order} />}

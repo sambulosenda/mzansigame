@@ -1,4 +1,5 @@
 /** Where the player lives, works, eats and catches a taxi, placed on the real street. */
+import { RESTAURANT } from '../city/listing'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import type { City } from '../city/data'
@@ -66,7 +67,7 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
   ]
   const spots: Spot[] = [
     ...(venue ? [
-      { id: 'eat', label: 'Mama Zola’s', at: venue.outside, face: venue.into, reach: 0 } as Spot,
+      { id: 'eat', label: RESTAURANT, at: venue.outside, face: venue.into, reach: 0 } as Spot,
       ...TABLES.map(({ s, t }, i): Spot => ({ id: `table${i}`, label: 'Free table', at: venue.flat(s, t + (t > 6 ? -0.95 : 0.95)), face: venue.into, reach: 1.25 })),
     ] : []),
     // The other places to eat: the door, the till, and a chair at each table.

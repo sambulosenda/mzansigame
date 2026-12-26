@@ -25,7 +25,7 @@ export const EATS: Record<Kitchen, Meal[]> = {
     { name: 'Milk tart', price: 35, food: 16, energy: 4, mood: 10, dish: 'cake' },
   ],
   brunch: [
-    { name: 'Eggs, bacon and toast', price: 78, food: 50, energy: 6, mood: 11, hot, dish: 'breakfast' },
+    { name: 'Eggs, beef sausage and toast', price: 78, food: 50, energy: 6, mood: 11, hot, dish: 'breakfast' },
     { name: 'Fruit, yoghurt and muesli', price: 58, food: 32, energy: 8, mood: 8, dish: 'salad' },
     { name: 'Toasted cheese and tomato', price: 45, food: 32, energy: 2, mood: 6, hot, dish: 'sandwich' },
     COFFEE,
