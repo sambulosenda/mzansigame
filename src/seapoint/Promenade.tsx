@@ -16,6 +16,7 @@ import { LAYER } from '../city/surfaces'
 import { Wayfinder } from '../map/Wayfinder'
 import type { Spot } from '../life/places'
 import { SEA, bayAt } from '../life/bay'
+import { TO_TOWN } from '../city/livery'
 import { FarTaxi } from '../life/FarTaxi'
 import { Kombi } from '../life/Kombi'
 import type { Lane } from '../life/route'
@@ -79,7 +80,7 @@ export function Promenade({ place, assets }: { place: SeaPoint; assets: Assets }
           <mesh geometry={built.island}><meshStandardMaterial color="#5d6350" roughness={1} side={DoubleSide} /></mesh>
           <mesh geometry={built.sign} material={mats.city} castShadow receiveShadow />
           <BeachRoad city={city} lanes={lanes} material={mats.city} />
-          <FarTaxi city={city} bay={bay} material={mats.city} />
+          <FarTaxi city={city} bay={bay} material={mats.city} signs={TO_TOWN} />
           <Kombi solid={mats.kombi} crowd={mats.riders} />
           <Gulls />
           <SeaSound shore={shore} />

@@ -10,7 +10,10 @@ import type { RefObject } from 'react'
 import type { Assets } from '../city/assets'
 import type { City } from '../city/data'
 import { strideTurn } from '../city/gait'
-import { axlesOf, cabinGeometry, carGeometry, DOORWAY, personGeometry, taxiDoorGeometry, taxiGeometry } from '../city/loft'
+import { DOORWAY, TAXI_LAMPS } from '../city/cab'
+import { ROUNDS, TO_SEA_POINT } from '../city/livery'
+import { axlesOf, carGeometry, farCar, personGeometry } from '../city/loft'
+import { cabinGeometry, taxiDoorGeometry, taxiGeometry } from '../city/minibus'
 
 import { Mesher, hex } from '../city/mesher'
 import { Headlights } from '../city/Lighting'
@@ -91,7 +94,7 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
       {SERVER && <Friends city={city} material={crowd} rank={places.spot('seapoint')} work={work} />}
       <Sound city={city} places={places} />
       <Taxis city={city} places={places} material={solid} />
-      <FarTaxi city={city} bay={bay} material={solid} />
+      <FarTaxi city={city} bay={bay} material={solid} signs={TO_SEA_POINT} />
       <Kombi solid={kombi} crowd={riders} />
       <Cars city={city} places={places} material={solid} />
       <Signs city={city} places={places} material={solid} />
@@ -150,12 +153,15 @@ function targetOf(places: Places) {
   return options.reduce((best, s) => (distance(here, s.at) < distance(here, best.at) ? s : best))
 }
 
+const LIVERY = Array.from({ length: TAXIS }, (_, i) => ROUNDS[i % ROUNDS.length])
+
 /** Minibus taxis go round the loop, stop for the player when asked, and brake for anyone in the road. */
 function Taxis({ city, places, material }: { city: City; places: Places; material: Material }) {
   const { loop } = places
   const { stops, path } = loop
   const ref = useRef<InstancedMesh>(null), doors = useRef<InstancedMesh>(null), cabins = useRef<InstancedMesh>(null)
-  const { geometry, cabin, door, open, m, part, taxis, units } = useMemo(() => ({ geometry: taxiGeometry(true), cabin: cabinGeometry(), door: taxiDoorGeometry(), open: new Float32Array(TAXIS), m: new Matrix4(), part: new Matrix4(), taxis: startTaxis(loop), units: Array.from({ length: TAXIS }, newUnit) }), [loop])
+  const { geometry, distant, cabin, door, open, m, part, taxis, units } = useMemo(() => ({ geometry: taxiGeometry(true), distant: taxiGeometry(true, false, true), cabin: cabinGeometry(), door: taxiDoorGeometry(), open: new Float32Array(TAXIS), m: new Matrix4(), part: new Matrix4(), taxis: startTaxis(loop), units: Array.from({ length: TAXIS }, newUnit) }), [loop])
+  useEffect(() => () => { [geometry, distant, cabin, door].forEach((g) => g.dispose()) }, [geometry, distant, cabin, door])
   const last = useRef(0)
   useEffect(() => { driving.set(loop, taxis); return () => { driving.delete(loop) } }, [loop, taxis])
   useFrame((_, raw) => {
@@ -253,7 +259,7 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
     }
     return () => { hull.mesh = null }
   }, [taxis, loop])
-  return <><Vehicles units={units} geometry={geometry} axles={AXLES} material={material} body={ref} shadow={[5.4, 1.84]} /><instancedMesh ref={cabins} args={[cabin, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><instancedMesh ref={doors} args={[door, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Headlights of={ref} units={units} nose={2.71} tail={-2.71} high={0.755} back={0.88} out={0.55} apart={0.09} /></>
+  return <><Vehicles units={units} geometry={geometry} distant={distant} axles={AXLES} material={material} body={ref} shadow={[5.4, 1.84]} liveries={LIVERY} /><instancedMesh ref={cabins} args={[cabin, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><instancedMesh ref={doors} args={[door, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Headlights of={ref} units={units} {...TAXI_LAMPS} /></>
 }
 
 /** The player is standing in the road just ahead of a vehicle with its nose at `nose`. */
@@ -274,11 +280,11 @@ const PAINTS = ['#c9ccd0', '#7d1f1c', '#22364f', '#e9e7e1', '#4b4f54', '#8d9aa3'
 const SEEN = 230
 type Shape = 'hatch' | 'sedan' | 'suv' | 'taxi'
 /** Where each shape's lamps are, and the size of its shadow. */
-const LAMPS: Record<Shape, { nose: number; tail: number; high: number; back: number; out: number; shadow: [number, number] }> = {
+const LAMPS: Record<Shape, { nose: number; tail: number; high: number; back: number; out: number; apart?: number; shadow: [number, number] }> = {
   hatch: { nose: 2.03, tail: -1.98, high: 0.555, back: 0.7, out: 0.47, shadow: [4.1, 1.72] },
   sedan: { nose: 2.03, tail: -2.28, high: 0.555, back: 0.7, out: 0.47, shadow: [4.1, 1.72] },
   suv: { nose: 2.03, tail: -1.98, high: 0.755, back: 0.9, out: 0.47, shadow: [4.1, 1.72] },
-  taxi: { nose: 2.71, tail: -2.71, high: 0.755, back: 0.88, out: 0.55, shadow: [5.4, 1.84] },
+  taxi: { ...TAXI_LAMPS, shadow: [5.4, 1.84] },
 }
 const CARS_ONLY: Shape[] = ['hatch', 'sedan', 'suv'], WITH_TAXIS: Shape[] = ['taxi', 'hatch', 'suv', 'sedan', 'hatch']
 
@@ -301,13 +307,13 @@ export function Traffic({ city, lane, count, shapes, material, together }: { cit
     const kinds = [...new Set(shapes)].map((shape) => {
       const mine = cars.map((_, i) => i).filter((i) => shapes[i % shapes.length] === shape), taxi = shape === 'taxi'
       return {
-        shape, mine, axles: axlesOf(shape), geometry: taxi ? taxiGeometry() : carGeometry(shape, true), door: taxi ? taxiDoorGeometry() : null,
-        units: mine.map(newUnit), paints: taxi ? undefined : mine.map((i) => PAINTS[i % PAINTS.length]), body: { current: null as InstancedMesh | null },
+        shape, mine, axles: axlesOf(shape), geometry: taxi ? taxiGeometry() : carGeometry(shape, true), distant: taxi ? taxiGeometry(true, false, true) : farCar(shape, true), door: taxi ? taxiDoorGeometry() : null,
+        units: mine.map(newUnit), paints: taxi ? undefined : mine.map((i) => PAINTS[i % PAINTS.length]), liveries: taxi ? mine.map((_, n) => ROUNDS[(n + 3) % ROUNDS.length]) : undefined, body: { current: null as InstancedMesh | null },
       }
     })
     return { cars, kinds }
   }, [lane, count, shapes])
-  useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.door?.dispose() }), [kinds])
+  useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.distant?.dispose(); k.door?.dispose() }), [kinds])
   useEffect(() => { driving.set(lane, cars); return () => { driving.delete(lane) } }, [lane, cars])
   useFrame(({ camera }, raw) => {
     const seen = sight(camera)
@@ -327,9 +333,9 @@ export function Traffic({ city, lane, count, shapes, material, together }: { cit
     const { shadow, ...lamps } = LAMPS[k.shape]
     return (
       <Fragment key={k.shape}>
-        <Vehicles units={k.units} geometry={k.geometry} axles={k.axles} material={material} body={k.body} shadow={shadow} paints={k.paints} />
+        <Vehicles units={k.units} geometry={k.geometry} distant={k.distant} axles={k.axles} material={material} body={k.body} shadow={shadow} paints={k.paints} liveries={k.liveries} />
         {k.door && <Shut geometry={k.door} material={material} of={k.body} count={k.units.length} />}
-        <Headlights of={k.body} units={k.units} {...lamps} apart={0.09} />
+        <Headlights of={k.body} units={k.units} apart={0.09} {...lamps} />
       </Fragment>
     )
   })

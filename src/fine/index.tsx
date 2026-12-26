@@ -6,7 +6,8 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
 import { Color } from 'three'
 import { useGame } from '../store'
-import { corner, fineCar, fineTaxi, fineTaxiDoor } from './cars'
+import { fineCar } from './cars'
+import { farCar } from './far'
 import { Finish } from './Finish'
 import { Glow, tonesOf } from './Glow'
 import { Grass } from './Grass'
@@ -33,5 +34,5 @@ const Look: FineParts['Look'] = ({ city, assets, near, ground, fixtures, street 
 
 export function prepare() {
   joinShadows()
-  finish.parts = { uniforms: FINE, vertex: VERTEX, fragment: FRAGMENT, plain, shore, water, car: fineCar, taxi: fineTaxi, taxiDoor: fineTaxiDoor, corner, Look }
+  finish.parts = { uniforms: FINE, vertex: VERTEX, fragment: FRAGMENT, plain, shore, water, car: fineCar, farCar, Look }
 }

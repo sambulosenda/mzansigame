@@ -28,7 +28,7 @@ import { boundsOf } from '../player/bounds'
 import { strideTurn } from './gait'
 import { tripOf, useLife } from '../life/store'
 import { Figure, bodies, manned, openPoses, waits } from './poses'
-import { axlesOf, carGeometry, WALKERS, personGeometry } from './loft'
+import { axlesOf, carGeometry, farCar, WALKERS, personGeometry } from './loft'
 import type { PersonKind } from './loft'
 import { parkedCars } from './parked'
 import { Bystanders } from './Bystanders'
@@ -275,9 +275,9 @@ function Mirror({ street, size }: { street: { value: Texture | null }; size: num
 }
 
 const SHAPES = ['hatch', 'sedan', 'suv'] as const
-/** Metres within which a parked car is drawn in full, and a size below which its details are lost further out. */
-const CLOSE = 45, LOST = 0.2
-/** The same for cars so far off that they are only a few dots high. */
+/** Metres within which a parked car is drawn in full. */
+const CLOSE = 45
+/** Metres beyond which it is only a few dots high, and the size of the details phones leave out there. Computers start from the far shape, which is already simple. */
 const DISTANT = 130, BLOCKY = 0.45
 
 /** Cars along the kerb: a light copy of each in blocks the camera can skip, and the full shape for the few beside the player. */
@@ -290,7 +290,8 @@ function Parked({ city, material }: { city: City; material: Material }) {
     }
     return SHAPES.map((shape, k) => {
       const geometry = carGeometry(shape)
-      return { geometry, light: coarse(geometry, LOST), blocky: coarse(geometry, BLOCKY), stance: axlesOf(shape), blocks: [...areas.values()].map((spots) => spots.filter((_, n) => n % SHAPES.length === k)).filter((b) => b.length) }
+      const light = farCar(shape)
+      return { geometry, light, blocky: extras.parts ? coarse(light, 0.2) : coarse(geometry, BLOCKY), stance: axlesOf(shape), blocks: [...areas.values()].map((spots) => spots.filter((_, n) => n % SHAPES.length === k)).filter((b) => b.length) }
     })
   }, [city])
   useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.light.dispose(); k.blocky.dispose() }), [kinds])

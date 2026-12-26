@@ -25,6 +25,8 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | Orders and tips at the coffee cart | `src/life/coffee.ts` |
 | Taxi loop up Long Street and down Loop Street, with seven stops | `src/life/route.ts`, `src/life/taxis.ts` |
 | The ride seen from inside the taxi: the cabin, the driver, the passengers and the glide forward | `src/city/kombi.ts`, `src/life/Kombi.tsx`, and `src/friends/Mate.tsx` for friends in the seats |
+| The taxi's shape, one outline for phones and computers. It is the real van's size: 5.38 m long, 1.88 m wide, 2.285 m high | `src/city/minibus.ts`, with the doorway, floor and lamps in `src/city/cab.ts` |
+| The taxi's stickers: tape, flag ribbon, plates, owners' names, slogans and route cards. Every name and plate is made up | `src/city/livery.ts` |
 | The Sea Point taxi: where it stands, how it pulls out and in | `src/life/bay.ts`, `src/life/FarTaxi.tsx` |
 | Adderley Street: the second loop of traffic, the walks, sellers and customers | `buildPassing` in `src/life/route.ts`, `src/city/walks.ts`, `src/city/Bystanders.tsx` |
 | How passers-by go round poles, trees and stalls | `src/city/weave.ts` |
@@ -95,7 +97,7 @@ Computers get a richer picture on Long Street and the streets around it: light t
 
 - **Menu**: "High-quality look" and "Street just after rain" on computers. `?look=plain` starts without it, `?rain` starts wet.
 - **Slow computers**: `src/pace.ts` starts with no more than about 2.6 million dots, then lowers the sharpness until pictures take 21 milliseconds, then leaves out the lit air, grass blades and on-screen reflections, and only below about 33 frames a second goes back to the ordinary look. If drawing less changes nothing (a battery saver, say), it gives everything back. What worked is remembered in the browser for a week. Phones use the same steps for sharpness. "Show frame rate" in the menu says what is being drawn.
-- **Far things**: moving vehicles are drawn in full within 45 metres and from `coarse` copies beyond (`src/city/vehicles.tsx`), parked cars get a third, blockier copy past 130, people and vehicles outside the picture are skipped (`src/city/sight.ts`), and moving shadows are drawn from the light bodies.
+- **Far things**: moving vehicles are drawn in full within 45 metres and from a simpler shape beyond (`farCar`; on computers `src/fine/far.ts`, because `coarse` tears the detailed cars), parked cars get a third, blockier copy past 130, people and vehicles outside the picture are skipped (`src/city/sight.ts`), and moving shadows are drawn from the light bodies.
 - **Work spread over pictures**: detailed tiles take 3 milliseconds a picture to build, and the block that light bounces in takes 2.
 - **Where**: all of town and Sea Point. There the lawns grow blades of grass within 15 metres of the player (`src/fine/Grass.tsx`), and `src/fine/shore.ts` adds footprints and grains to the sand, broken foam, and reflections of what is on screen to the water.
 
