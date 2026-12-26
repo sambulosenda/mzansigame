@@ -1,4 +1,5 @@
-/** Mama Zola's, running: diners who come and go with the hour, a cook, a waitress, and the player's own table. */
+/** Mama Africa, running: diners who come and go with the hour, a cook, a waitress, and the player's own table. */
+import { RESTAURANT } from '../city/listing'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { Color, Matrix4 } from 'three'
@@ -86,7 +87,7 @@ function Room({ venue, solid, crowd }: { venue: Venue; solid: Material; crowd: M
     if (openDoor.current) openDoor.current.visible = open
     if (shutDoor.current) shutDoor.current.visible = !open
     if (gap >= 75) return
-    if (!open && inside && !view.shot && s.life) { world.put(venue.outside, [-venue.into[0], -venue.into[1]]); say('Mama Zola’s is open from 11:00 to 22:00.') }
+    if (!open && inside && !view.shot && s.life) { world.put(venue.outside, [-venue.into[0], -venue.into[1]]); say(`${RESTAURANT} is open from 11:00 to 22:00.`) }
     const now = `${s.life?.day ?? 0}/${Math.floor(daytime.minutes / 40)}`
     // A new sitting starts once the player is far enough away, or the place has shut.
     if (now !== c.filled && (c.filled === '' || gap > 30 || !open)) { c.filled = now; fill() }

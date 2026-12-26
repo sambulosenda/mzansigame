@@ -1,32 +1,32 @@
 # Places to eat on Long Street
 
-Each place to eat in the game stands where a real one of the same kind is. The table (`src/city/listing.ts`) holds invented names, because a real name or logo on a sign needs its owner's yes. To switch one to its real name, change it there: the sign, the menu and the map follow.
+Each place to eat in the game stands where the real one is and carries its real name. sam decided on real names on 26 December 2026. They are in plain lettering, without logos, and no owner has been asked yet. If an owner objects, change the name in `src/city/listing.ts`: the sign, the menu and the map follow. The credits in the game's menu say that the names belong to their owners and that nobody has endorsed the game.
 
 Looked up on 26 December 2026. Positions and kinds come from the places release 2026-12-16.0 of the [Overture Maps Foundation](https://overturemaps.org) (CDLA-Permissive-2.0; its records here come from Foursquare, Meta, Microsoft and AllThePlaces), matched by hand to the building outline and front.
 
-| In the game | Real place it stands for | Address | How sure |
-| --- | --- | --- | --- |
-| Cluck Corner | KFC | Long and Strand | Map data |
-| Flame & Bun | Burger King | 36 Long | Map data |
-| Castle Street Deli | Grand Deli Café | 38 Long | Map data and its own site [2] |
-| Mission Grill | Tiger's Milk | 44 Long | Map data |
-| Olive & Thyme | InFusion | 57 Long | Map data |
-| Hout Street Coffee | Langham House Coffees | 59B Long | Map data |
-| Addis Table | Madam Taitou | 77 Long | Map data and a listing [5] |
-| Purple Corner Coffee | Kamili | 29 Shortmarket, at Long | Map data and a listing [7] |
-| Little Wave Sushi | Ben Wei | 84 Long | Map data |
-| Plate & Scale | Village Buffet | 102 Long | Map data |
-| Masala Lane | Food Inn India | 156 Long | Map data and an article [1] |
-| Shawarma Stop | Shawarma House | 156 Long | Map data |
-| Mama Zola's | Mama Africa | 178 Long, at Pepper | Map data and an article [4] |
-| Gelato Bella Vista | Moro Gelato | 165 Long | Map data and a listing [6] |
-| Harbour Fish & Chips | Revelas | 205 Long | Map data |
-| Golden Crunch | Krispy King | 210 Long | Map data |
-| Peri-Peri Yard | Pedros | 217 Long | Map data |
-| Cedar & Lemon | GreenOlive | 219 Long | Map data |
-| Buiten Street Eatery | Lola's | 228 Long, at Buiten | Map data and a listing [8] |
-| Long Street Burgers | Steers | 263 Long | Map data |
-| The Burger Parlour | Royale Eatery | 273 Long | Map data and an article [3] |
+| Place | Address | How sure |
+| --- | --- | --- |
+| KFC | Long and Strand | Map data |
+| Burger King | 36 Long | Map data |
+| Grand Deli Café | 38 Long | Map data and its own site [2] |
+| Tiger's Milk | 44 Long | Map data |
+| InFusion | 57 Long | Map data |
+| Langham House Coffees | 59B Long | Map data |
+| Madam Taitou | 77 Long | Map data and a listing [5] |
+| Kamili | 29 Shortmarket, at Long | Map data and a listing [7] |
+| Ben Wei | 84 Long | Map data |
+| Village Buffet | 102 Long | Map data |
+| Food Inn India | 156 Long | Map data and an article [1] |
+| Shawarma House | 156 Long | Map data |
+| Mama Africa | 178 Long, at Pepper | Map data and an article [4] |
+| Moro Gelato | 165 Long | Map data and a listing [6] |
+| Revelas | 205 Long | Map data |
+| Krispy King | 210 Long | Map data |
+| Pedros | 217 Long | Map data |
+| GreenOlive | 219 Long | Map data |
+| Lola's | 228 Long, at Buiten | Map data and a listing [8] |
+| Steers | 263 Long | Map data |
+| Royale Eatery | 273 Long | Map data and an article [3] |
 
 "Map data" means a record with a confidence of 0.9 or more. Nobody has walked the street to check, so someone from Cape Town should.
 

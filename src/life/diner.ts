@@ -1,4 +1,4 @@
-/** The inside of Mama Zola's: an open kitchen, mismatched chairs and windows onto the real street. */
+/** The inside of Mama Africa: an open kitchen, mismatched chairs and windows onto the real street. */
 import type { BufferGeometry } from 'three'
 import { Mesher, hex, shade } from '../city/mesher'
 import type { Rgb, V3 } from '../city/mesher'
