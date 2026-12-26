@@ -1,6 +1,7 @@
-/** What happens when a car gets too close, and how a body stumbles, falls and gets up. Nothing here draws, so it can be tested. */
+/** What happens when a car gets too close, and the fall that follows. Nothing here draws, so it can be tested. */
 import type { Mover } from './bounds'
 import { RADIUS } from './bounds'
+import type { Fall } from '../physics/fall'
 
 /** A driver who had to brake hard, a stumble, and a proper fall. */
 export type Bump = 'miss' | 'clip' | 'knock'
@@ -36,20 +37,11 @@ export function look(w: Watch, x: number, z: number, cars: Mover[], dt: number):
   return { bump: 'miss', car }
 }
 
-/** Metres they are thrown. */
-export const THROWN = { clip: 0.7, knock: 1.7 }
-/** Seconds it takes, until they are on their feet again. */
-export const LASTS = { clip: 1.8, knock: 3.2 }
+/** Metres a second at which a car takes someone's feet from under them. Below it they only stagger. */
+export const TRIPS = 3.2
 
-const ease = (from: number, to: number, t: number) => { const k = Math.min(1, Math.max(0, (t - from) / (to - from))); return k * k * (3 - 2 * k) }
-/** A body `t` seconds after being hit: how far it leans over, in radians, how low it crouches and how far along it has been thrown, both from 0 to 1. */
-export function tumble(t: number, hard: boolean) {
-  if (hard) return { lean: 1.45 * (ease(0, 0.5, t) ** 1.5 - ease(1.5, 2.4, t)), sink: 0.45 * ease(0.05, 0.4, t) + 0.55 * ease(1.4, 2.1, t) - ease(2.3, 3.2, t), thrown: 1 - (1 - Math.min(1, t / 0.7)) ** 2 }
-  return { lean: 0.42 * (ease(0, 0.3, t) - ease(0.5, 1.1, t)), sink: 0.95 * (ease(0.05, 0.4, t) - ease(0.9, 1.8, t)), thrown: 1 - (1 - Math.min(1, t / 0.5)) ** 2 }
-}
-
-/** The fall going on now, or null. `dx, dz` is the way they were thrown. */
-export const fall: { now: { t: number; hard: boolean; dx: number; dz: number } | null } = { now: null }
+/** The fall going on now, or null. */
+export const fall: { now: Fall | null } = { now: null }
 /** The last thing a car did, for whoever makes the noise. */
 export const fright: { id: number; bump: Bump; x: number; z: number } = { id: 0, bump: 'miss', x: 0, z: 0 }
 

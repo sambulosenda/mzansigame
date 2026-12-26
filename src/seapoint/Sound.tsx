@@ -1,4 +1,5 @@
 /** What the promenade sounds like: the sea above all, then wind, gulls, traffic and the player's own feet. */
+import { me } from '../player/me'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { WIND } from '../city/daylight'
@@ -9,7 +10,8 @@ import { isReady, listen, muffle, play, prepare, running } from '../sound/mixer'
 import type { Voice } from '../sound/mixer'
 import type { SoundName } from '../sound/synth'
 import { STRIDE, daytime, input, player, useGame } from '../store'
-import { useLife } from '../life/store'
+import { farTaxi } from '../life/FarTaxi'
+import { aboard, useLife } from '../life/store'
 import type { Shore } from './load'
 
 export function SeaSound({ shore }: { shore: Shore }) {
@@ -17,7 +19,7 @@ export function SeaSound({ shore }: { shore: Shore }) {
   const step = useMemo(() => shore.wall.map((p, i): [Pt, Pt] => [shore.wall[Math.max(0, i - 1)], p]).slice(1), [shore])
   useEffect(() => {
     const all = voices.current, making = setInterval(() => { if (!prepare()) clearInterval(making) }, 80)
-    const stop = useLife.subscribe((s, was) => { if (s.life && was.life && s.life.cash < was.life.cash) play('pay', { gain: 0.5, indoors: true }) })
+    const stop = useLife.subscribe((s, was) => { if (s.life && was.life && s.life.cash < was.life.cash) play('pay', { gain: 0.5, indoors: true }); if (aboard(s) !== aboard(was)) play('slide', { gain: 0.7, indoors: true }) })
     return () => { clearInterval(making); stop(); all.forEach((v) => v.stop()); all.clear() }
   }, [])
   useFrame((_, raw) => {
@@ -27,14 +29,14 @@ export function SeaSound({ shore }: { shore: Shore }) {
     if (foot !== c.foot) {
       c.foot = foot
       const soft = !shore.onLand(player.x, player.z)
-      if (STRIDE.swing.value > 0.2) play((['step0', 'step1', 'step2', 'step3'] as const)[(foot * 7 + (foot >> 2)) & 3], { gain: soft ? 0.22 : 0.42 + 0.2 * STRIDE.swing.value, rate: (soft ? 0.62 : 0.94) + Math.random() * 0.12 })
+      if (STRIDE.swing.value > 0.2) play((['step0', 'step1', 'step2', 'step3'] as const)[(foot * 7 + (foot >> 2)) & 3], { gain: me.deep > 0.05 ? 0.06 : soft ? 0.22 : 0.42 + 0.2 * STRIDE.swing.value, rate: (soft ? 0.62 : 0.94) + Math.random() * 0.12 })
     }
     if ((c.next -= Math.min(raw, 0.2)) > 0) return
     const gone = 0.1 - c.next
     c.next = 0.1
     const started = useGame.getState().started, h = daytime.minutes / 60, blow = WIND.strength.value
     listen(d, { x: player.x, y: player.y + 1.7, z: player.z }, input.yaw)
-    muffle(d, started ? 1 : 0)
+    muffle(d, !started ? 0 : aboard() ? 0.6 : 1)
     if (!started) { all.forEach((v) => v.stop()); all.clear(); return }
     const keep = (id: string, name: SoundName, gain: number, more: Parameters<typeof play>[1] = {}) => {
       let v = all.get(id)
@@ -42,6 +44,9 @@ export function SeaSound({ shore }: { shore: Shore }) {
       v?.gain(gain, 0.3)
       return v
     }
+    const by = { x: farTaxi.x, y: player.y + 0.8, z: farTaxi.z }, engine = keep('far', 'engine', useLife.getState().far ? 0.7 : 0, { at: by, near: 5, fade: 1.5, rate: 0.8 })
+    engine?.rate(0.8 + farTaxi.speed * 0.085)
+    engine?.move(by)
     // The nearest stretch of surf, a little way out from the wall, and one either side of it.
     let best = Infinity, at: Pt = [player.x, player.z], u: Pt = [1, 0]
     for (const [a, b] of step) { const q = nearestOnSegment([player.x, player.z], a, b), gap = distance(q, [player.x, player.z]); if (gap < best) { best = gap; at = q; const l = distance(a, b) || 1; u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l] } }

@@ -8,7 +8,7 @@ import type { Pt } from '../shared/geometry'
 import type { Building, City } from './data'
 import { addFlats } from './flats'
 import { addHero } from './heroes'
-import { Face, awning, canopy, cornice, edgeOf, fascia, parapet, quoins, shopBay, sign, veranda, windowBay } from './kit'
+import { Face, awning, canopy, cornice, edgeOf, fascia, oriel, giantArch, parapet, quoins, shopBay, shutters, sign, veranda, windowBay } from './kit'
 import type { GableStyle, Iron, ShopStyle, Skin, WindowStyle } from './kit'
 import { addHouse, isHouse, paintHouses } from './bokaap'
 import { footings } from './footing'
@@ -109,10 +109,12 @@ type Ctx = {
 export type Look = {
   /** Shopfront paint, where it differs from the window frames. */
   shopFrame?: Rgb
+  /** Street-level walls covered in small tiles. */
+  tiled?: boolean
   skin: Skin; upper: WindowStyle; shop: ShopStyle; gable: GableStyle
   balconies: number; grand: boolean; canopy: boolean; awning: number; iron: Rgb; ironRoof: Rgb; sign: number
   /** How the balcony differs from the usual iron-lace veranda. */
-  porch?: Pick<Iron, 'rail' | 'open' | 'columns' | 'board'>
+  porch?: Pick<Iron, 'rail' | 'open' | 'columns' | 'pillars' | 'board'>
 }
 
 /** Decides once per building how it is dressed, so all its fronts match. */
@@ -179,7 +181,7 @@ function addBuilding(ctx: Ctx, b: Building) {
     const front = faces >= WALL.street
     const first = Math.min(level + streetStorey, top - 0.3)
     const storeys = portrait?.storeys ?? Math.max(1, Math.round((top - first) / storey)), high = (top - first) / storeys
-    const bays = Math.max(1, Math.round(L / bay)), wide = L / bays
+    const bays = (L === longest && portrait?.bays) || Math.max(1, Math.round(L / bay)), wide = L / bays
     if (!front || !detail) {
       const rows = Math.max(1, Math.round((top - level) / storey))
       f.panel(0, L, bottom, level, 0, colour, skin.layer, undefined, 0.75)
@@ -214,13 +216,20 @@ function addBuilding(ctx: Ctx, b: Building) {
         const door = kind === 'bokaap' && k === Math.floor(bays / 2)
         windowBay(f, s0, s1, level, first, door ? 'doors' : look.upper, skin, seed + k * 13)
       } else if (open) shopBay(f, s0, s1, level, first, look.shop, skin, faces === WALL.longStreet && k === DOOR_BAY ? 1 : 0, 0, false, true)
-      else shopBay(f, s0, s1, level, first, look.shop, look.shopFrame ? { ...skin, frame: look.shopFrame } : skin, k + (seed % 3), seed + k * 13, look.shop !== 'lobby' && (seed + k * 5) % 9 === 0)
+      else shopBay(f, s0, s1, level, first, look.shop, { ...skin, frame: look.shopFrame ?? skin.frame, ...(look.tiled && { colour: [1, 1, 1] as Rgb, layer: LAYER.mosaic }) }, k + (seed % 3), seed + k * 13, look.shop !== 'lobby' && (seed + k * 5) % 9 === 0)
+      if (portrait?.arches && L === longest) { giantArch(f, s0, s1, first, top, skin, seed + k * 17); continue }
       for (let s = 0; s < storeys; s++) {
         if (top - first < 1.6) { f.panel(s0, s1, first, top, 0, colour, skin.layer); break }
         const style = kind === 'victorian' && s < balconied ? 'doors' : look.upper
         windowBay(f, s0, s1, first + s * high, first + (s + 1) * high, style, skin, seed + k * 17 + s * 31)
+        if (portrait?.shutters && style === 'sash') shutters(f, s0, s1, first + s * high, first + (s + 1) * high, portrait.shutters)
+        if (portrait?.stripes && s === storeys - 1) {
+          const c = (s0 + s1) / 2, half = Math.min(1.15, wide * 0.46) * 1.05, y = first + s * high
+          for (let t = 0.12; t < 0.95; t += 0.2) for (const [a, b] of [[s0, c - half], [c + half, s1]]) f.block(a, b, y + t * high, y + (t + 0.1) * high, 0, 0.03, portrait.stripes, 'ftu', LAYER.stucco)
+        }
       }
     }
+    if (portrait?.oriels && L === longest) for (const at of portrait.oriels.at) oriel(f, at * L, portrait.oriels.wide, first + portrait.oriels.from * high, high, portrait.oriels.storeys, skin, seed + Math.round(at * 100))
     if (homes) {
       if (kind === 'bokaap') {
         parapet(f, top, 0.5, skin, look.grand && L > 5 ? 'curved' : 'none')
@@ -343,18 +352,26 @@ export function buildBuildings(city: City) {
   const roads = city.streets.filter((s) => s.kind !== 'foot')
   const kerb = (p: Pt) => Math.min(...roads.flatMap((s) => (Math.abs(s.line[0][0] - p[0]) + Math.abs(s.line[0][1] - p[1]) > 600 ? [] : s.line.slice(1).map((b, i) => distance(p, nearestOnSegment(p, s.line[i], b)) - s.width / 2))))
   const paint = paintHouses(city.near.filter((b) => isHouse(b, KINDS[b.k])), (b) => seeded(b.ring[0][0], b.ring[0][1])())
-  const tile = (list: Building[], detail: boolean) => {
+  /** Builds a tile a few buildings at a time, until the clock passes `until`. Gives it back once it is whole. */
+  const start = (list: Building[], detail: boolean) => {
     const m = new Mesher(detail), lace = new Mesher()
-    for (const b of list) addBuilding({ m, lace, detail, pavement, kerb, taken: (x, z) => city.collider.solidAt(x, 0, z), paint, heightAt: city.ground.heightAt }, b)
-    return { solid: m.build(), lace: lace.empty ? null : lace.build(), footings: footings(m.blocks, city.ground.heightAt, city.collider) }
+    let next = 0
+    return (until = Infinity) => {
+      do {
+        if (next === list.length) return { solid: m.build(), lace: lace.empty ? null : lace.build(), footings: footings(m.blocks, city.ground.heightAt, city.collider) }
+        addBuilding({ m, lace, detail, pavement, kerb, taken: (x, z) => city.collider.solidAt(x, 0, z), paint, heightAt: city.ground.heightAt }, list[next++])
+      } while (performance.now() < until)
+      return null
+    }
   }
+  const tile = (list: Building[], detail: boolean) => start(list, detail)()!
   // Full detail is heavy, so it is only built for a tile once the player gets close to it.
   const near = tiles(city.near, NEAR_TILE).map((list) => {
     const away = tile(list, false).solid
     const { center, radius } = away.boundingSphere!
     /** `shown` and `lace` are what is drawn now: plain walls, or the full shapes once the player is near. */
     const now: { shown: BufferGeometry; lace: BufferGeometry | null } = { shown: away, lace: null }
-    return { away, now, close: () => tile(list, true), x: center.x, z: center.z, radius }
+    return { away, now, close: () => tile(list, true), /** The same, spread over several pictures. */ closing: () => start(list, true), x: center.x, z: center.z, radius }
   })
   const far: BufferGeometry[] = tiles(city.far, 700).map((list) => {
     const m = new Mesher()

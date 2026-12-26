@@ -3,6 +3,7 @@ import type { Pt } from '../shared/geometry'
 import { seeded } from './buildings'
 import { STOPS } from '../life/route'
 import { cartRing } from './cart'
+import type { Solid } from './collider'
 import type { City } from './data'
 import { hasParking } from './layout'
 import { walkLine } from './props'
@@ -37,5 +38,5 @@ function find(city: City) {
     }, 5)
   }
   const ring = ({ x, z, dx, dz }: ParkedCar) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]): Pt => [x + dx * 2.05 * a - dz * 0.88 * b, z + dz * 2.05 * a + dx * 0.88 * b])
-  return { cars, solids: [...cars.map(ring), ...(city.away ? [] : [cartRing()]), ...flowerRings(city.props.flowers)].map((r) => ({ ring: r, top: 1e4 })) }
+  return { cars, solids: [...cars.map((c): Solid => ({ ring: ring(c), top: 1e4, car: true })), ...[...(city.away ? [] : [cartRing()]), ...flowerRings(city.props.flowers)].map((r): Solid => ({ ring: r, top: 1e4, lid: city.ground.heightAt(...r[0]) + 0.9 }))] }
 }

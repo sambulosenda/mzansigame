@@ -19,12 +19,10 @@ export type FineParts = {
   /** The beach, and the sea and pools. */
   shore: (shader: WebGLProgramParametersWithUniforms) => void
   water: (shader: WebGLProgramParametersWithUniforms) => void
-  /** Rounder cars and taxis. */
+  /** Rounder cars. */
   car: (shape: CarShape, moving: boolean) => BufferGeometry
-  taxi: () => BufferGeometry
-  taxiDoor: () => BufferGeometry
-  /** How far back a rounded corner is, `z` out from the middle of a car of half width `wide`. */
-  corner: (z: number, wide: number) => number
+  /** The same cars drawn simply, for far away. */
+  farCar: (shape: CarShape, moving: boolean) => BufferGeometry
   /** What the scene gains: bounced light, finer shadows and the finishing passes. */
   Look: ComponentType<{ city: City; assets: Assets; near: NearTile[]; ground: BufferGeometry[]; fixtures: { solid: BufferGeometry; leaves: BufferGeometry | null }[]; street: { value: Texture | null } }>
 }

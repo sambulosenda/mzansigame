@@ -2,21 +2,20 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { Color, Matrix4 } from 'three'
-import type { Group, InstancedMesh, Material, Mesh, Texture } from 'three'
-import type { Assets } from '../city/assets'
+import type { Group, InstancedMesh, Material, Mesh } from 'three'
 import { seeded } from '../city/buildings'
 import type { City } from '../city/data'
 import { strideTurn } from '../city/gait'
 import { personGeometry } from '../city/loft'
 import type { PersonKind } from '../city/loft'
-import { cityMaterial } from '../city/materials'
 import { place } from '../city/moving'
+import { Figure, manned } from '../city/poses'
 import { seatedGeometry } from '../city/seated'
 import { CHAIR, TABLES, isOpen } from '../city/venue'
 import type { Venue } from '../city/venue'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
-import { daytime, player, useGame, view } from '../store'
+import { browsing, daytime, player, useGame, view } from '../store'
 import { DISHES, buildDiner, buildDish, buildDoors } from './diner'
 import { seatAt } from './places'
 import type { Dish } from './diner'
@@ -37,23 +36,23 @@ const KEPT = [2, 9]
 
 const KINDS: PersonKind[] = ['man', 'bob', 'elder', 'woman', 'jacket', 'long', 'runner'], SHIRTS = ['#d9483b', '#f0b429', '#4a6fb5', '#f3efe6', '#7a4fa3', '#2f8f83', '#3b3f46', '#e07a9b']
 const SEATS = TABLES.flatMap((_, table) => [-1, 1].map((side) => ({ table, side }))), GONE = 0.0001
-export function Restaurant({ city, assets, street, solid, still }: { city: City; assets: Assets; street: { value: Texture | null }; solid: Material; still: Material }) {
-  return city.venue && <Room venue={city.venue} assets={assets} street={street} solid={solid} still={still} />
+export function Restaurant({ city, solid, crowd }: { city: City; solid: Material; crowd: Material }) {
+  return city.venue && <Room venue={city.venue} solid={solid} crowd={crowd} />
 }
 
-function Room({ venue, assets, street, solid, still }: { venue: Venue; assets: Assets; street: { value: Texture | null }; solid: Material; still: Material }) {
+function Room({ venue, solid, crowd }: { venue: Venue; solid: Material; crowd: Material }) {
   const all = useRef<Group>(null), openDoor = useRef<Mesh>(null), shutDoor = useRef<Mesh>(null)
   const people = useRef<(InstancedMesh | null)[]>([]), dishes = useRef<(InstancedMesh | null)[]>([]), me = useRef<InstancedMesh>(null), cook = useRef<InstancedMesh>(null), waiter = useRef<InstancedMesh>(null)
   const kit = useMemo(() => {
-    const stride = { phase: { value: 0 }, swing: { value: 0 }, speed: { value: 1.5 } }
     return {
-      room: buildDiner(venue), doors: [buildDoors(venue, true), buildDoors(venue, false)], bodies: KINDS.map((kind) => seatedGeometry(kind)), dishes: DISHES.map(buildDish),
-      cook: personGeometry('jacket'), waiter: personGeometry('skirt'), stride, walking: cityMaterial(assets.surfaces, street, {}, stride), m: new Matrix4(),
+      room: buildDiner(venue), doors: [buildDoors(venue, true), buildDoors(venue, false)], bodies: KINDS.map((kind) => manned(seatedGeometry(kind), SEATS.length)), dishes: DISHES.map(buildDish),
+      cook: manned(personGeometry('jacket'), 1), waiter: manned(personGeometry('skirt'), 1), m: new Matrix4(),
+      figures: { diners: SEATS.map((_, i) => new Figure(i * 5 + 1, 'eat')), cook: new Figure(1, 'stir'), waiter: new Figure(3, 'wait0'), me: new Figure(2, 'chat') },
     }
-  }, [venue, assets, street])
-  useEffect(() => () => { kit.walking.dispose(); [kit.room, ...kit.doors, ...kit.bodies, ...kit.dishes, kit.cook, kit.waiter].forEach((g) => g.dispose()) }, [kit])
-  const outfit = useDressed(), mine = useMemo(() => seatedGeometry('player', outfit), [outfit])
-  useEffect(() => () => mine.dispose(), [mine])
+  }, [venue])
+  useEffect(() => () => { [kit.room, ...kit.doors, ...kit.dishes, ...[...kit.bodies, kit.cook, kit.waiter].map((b) => b.geometry)].forEach((g) => g.dispose()) }, [kit])
+  const outfit = useDressed(), mine = useMemo(() => manned(seatedGeometry('player', outfit), 1), [outfit])
+  useEffect(() => () => mine.geometry.dispose(), [mine])
   const t = useRef({ filled: '', at: 0, back: true, wait: 0, clock: 0, carrying: null as Dish | null, path: [REST] as Pt[] })
 
   /** Decides who is in and what they are eating. Only done while nobody is there to see people vanish. */
@@ -93,21 +92,25 @@ function Room({ venue, assets, street, solid, still }: { venue: Venue; assets: A
     if (now !== c.filled && (c.filled === '' || gap > 30 || !open)) { c.filled = now; fill() }
     c.clock += dt
 
-    // Diners breathe and lean a little as they talk.
+    // Some eat while the others talk, turn about.
+    const draws = gap < 40
     people.current.forEach((mesh, k) => {
       if (!mesh) return
       let n = 0
       SEATS.forEach(({ table, side }, i) => {
         if (!seats.current[i].here || i % KINDS.length !== k) return
-        const { s: a, t: b } = TABLES[table], sway = Math.sin(c.clock * 0.7 + seats.current[i].turn) * 0.07, [x, y, z] = venue.at(a + side * CHAIR, 0, b)
+        const { s: a, t: b } = TABLES[table], [x, y, z] = venue.at(a + side * CHAIR, 0, b)
         const dx = -venue.along[0] * side, dz = -venue.along[1] * side
-        mesh.setMatrixAt(n++, place(kit.m, x, y, z, dx * Math.cos(sway) - dz * Math.sin(sway), dz * Math.cos(sway) + dx * Math.sin(sway), 0.97))
+        kit.figures.diners[i].rest(Math.sin(c.clock * 0.12 + seats.current[i].turn) > -0.2 ? 'eat' : 'chat')
+        if (draws) kit.figures.diners[i].draw(kit.bodies[k].gait, n, n, inside ? 1 : 3)
+        mesh.setMatrixAt(n++, place(kit.m, x, y, z, dx, dz, 0.97))
       })
       mesh.count = n
       mesh.instanceMatrix.needsUpdate = true
     })
     const put = (mesh: InstancedMesh, [x, y, z]: readonly [number, number, number], [dx, dz]: Pt, scale = 1) => { mesh.setMatrixAt(0, place(kit.m, x, y, z, dx, dz, scale)); mesh.instanceMatrix.needsUpdate = true }
-    const stir = Math.sin(c.clock * 0.5) * 0.5
+    const stir = Math.sin(c.clock * 0.3) * 0.25
+    if (draws) kit.figures.cook.draw(kit.cook.gait, 0)
     put(cook.current, venue.at(4.4 + Math.sin(c.clock * 0.21) * 0.5, 0, 7.75), [venue.into[0] * Math.cos(stir) * -1 + venue.along[0] * Math.sin(stir), venue.into[1] * Math.cos(stir) * -1 + venue.along[1] * Math.sin(stir)], open ? 1 : GONE)
 
     // The waitress brings the player's dish, then goes back.
@@ -116,7 +119,7 @@ function Room({ venue, assets, street, solid, still }: { venue: Venue; assets: A
       c.wait += dt
       if (c.wait > 1.2) { c.carrying = order.meal.dish ?? 'tea'; c.path = wayTo(TABLES[seat]); c.back = false; c.at = 0 }
     } else if (order?.stage === 'eating') {
-      if (!useGame.getState().menu) c.wait += dt
+      if (!browsing()) c.wait += dt
       if (c.wait > 5) { c.wait = 0; finishMeal() }
     } else if (!order) { c.wait = 0; if (c.carrying) { c.carrying = null; c.back = true } }
     const legs = c.path.slice(1).map((p, i) => distance(p, c.path[i])), whole = legs.reduce((a, b) => a + b, 0)
@@ -132,12 +135,15 @@ function Room({ venue, assets, street, solid, still }: { venue: Venue; assets: A
     const len = Math.hypot(...way) || 1, dir: Pt = [(venue.along[0] * way[0] + venue.into[0] * way[1]) / len, (venue.along[1] * way[0] + venue.into[1] * way[1]) / len]
     const at = venue.at(spot[0], 0, spot[1])
     put(waiter.current, at, dir, open ? 0.95 : GONE)
-    kit.stride.speed.value = pace
-    kit.stride.swing.value += ((moving ? 1 : 0) - kit.stride.swing.value) * Math.min(1, dt * 10)
-    if (moving) kit.stride.phase.value += strideTurn(pace * dt, pace)
+    const { waiter: she, me: self } = kit.figures, { phase, swing } = she.doing
+    she.stride(phase + (moving ? strideTurn(pace * dt, pace) : 0), swing + ((moving ? 1 : 0) - swing) * Math.min(1, dt * 8), pace)
+    she.hands(c.carrying ? 'carry' : undefined)
+    if (draws) she.draw(kit.waiter.gait, 0)
 
     // The player, and the plate that is carried in, set down and slowly emptied.
     const sitting = s.panel === 'table' && seat >= 0, seated = sitting ? seatAt(venue, seat) : null
+    self.rest(order?.stage === 'eating' ? 'eat' : 'chat')
+    if (sitting) self.draw(mine.gait, 0)
     if (seated) put(me.current, seated.chair, seated.way, 0.98)
     me.current.visible = sitting
     DISHES.forEach((dish, k) => {
@@ -166,11 +172,11 @@ function Room({ venue, assets, street, solid, still }: { venue: Venue; assets: A
       <mesh geometry={kit.room} material={solid} receiveShadow />
       <mesh ref={openDoor} geometry={kit.doors[0]} material={solid} receiveShadow />
       <mesh ref={shutDoor} geometry={kit.doors[1]} material={solid} receiveShadow />
-      {kit.bodies.map((g, k) => <instancedMesh key={k} ref={(r) => { people.current[k] = r }} args={[g, still, SEATS.length]} frustumCulled={false} />)}
+      {kit.bodies.map((g, k) => <instancedMesh key={k} ref={(r) => { people.current[k] = r }} args={[g.geometry, crowd, SEATS.length]} frustumCulled={false} />)}
       {kit.dishes.map((g, k) => <instancedMesh key={k} ref={(r) => { dishes.current[k] = r }} args={[g, solid, SEATS.length + 1]} frustumCulled={false} />)}
-      <instancedMesh ref={me} args={[undefined, still, 1]} geometry={mine} frustumCulled={false} />
-      <instancedMesh ref={cook} args={[kit.cook, still, 1]} frustumCulled={false} />
-      <instancedMesh ref={waiter} args={[kit.waiter, kit.walking, 1]} frustumCulled={false} />
+      <instancedMesh ref={me} args={[undefined, crowd, 1]} geometry={mine.geometry} frustumCulled={false} />
+      <instancedMesh ref={cook} args={[kit.cook.geometry, crowd, 1]} frustumCulled={false} />
+      <instancedMesh ref={waiter} args={[kit.waiter.geometry, crowd, 1]} frustumCulled={false} />
     </group>
   )
 }

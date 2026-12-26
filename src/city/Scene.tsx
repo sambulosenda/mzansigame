@@ -26,7 +26,9 @@ import { LifeWorld } from '../life/World'
 import { shared } from '../friends/shared'
 import { boundsOf } from '../player/bounds'
 import { strideTurn } from './gait'
-import { axlesOf, carGeometry, WALKERS, personGeometry } from './loft'
+import { tripOf, useLife } from '../life/store'
+import { Figure, bodies, manned, openPoses, waits } from './poses'
+import { axlesOf, carGeometry, farCar, WALKERS, personGeometry } from './loft'
 import type { PersonKind } from './loft'
 import { parkedCars } from './parked'
 import { Bystanders } from './Bystanders'
@@ -36,14 +38,21 @@ import type { Path } from './props'
 import type { Stance } from './moving'
 import type { ParkedCar } from './parked'
 import { buildFixtures, createPath } from './props'
+import { SHADED, shading, sight } from './sight'
 import { RobotLights } from './RobotLights'
 import { MOST, OFF, crossingAt, crossingsOn, kerbAhead, strollTo } from './kerbs'
 import type { Crossing, Stroll } from './kerbs'
 import { manFor, robotClock, untilWalk } from './robots'
-import { afoot, traffic } from './vehicles'
+import { afoot, passers, traffic } from './vehicles'
+import type { Passer } from './vehicles'
 import { clearOf, createLane, onWay, reachable, weave } from './weave'
 import type { Lane, Weaver } from './weave'
-import { fall, tumble } from '../player/road'
+import { fall } from '../player/road'
+import { KINDS } from '../physics/things'
+import { hands, me } from '../player/me'
+import { floorOf } from '../physics/floor'
+import { Loose } from '../physics/Loose'
+import { soles } from './skeleton'
 import { PAVEMENT, ROAD, buildGround, buildStreets } from './streets'
 
 const HAZE = '#b4cbe0'
@@ -53,12 +62,13 @@ export type Own = { ground: BufferGeometry[]; fixtures: { solid: BufferGeometry;
 const NONE: Own = { ground: [], fixtures: [] }
 
 /** A part of the city: its ground, buildings, light, weather and people. What is particular to one place goes in `children`. */
-export function Stage({ city, assets, walks, own = NONE, children }: { city: City; assets: Assets; /** Where people walk, other than along Long Street. */ walks: Walk[]; /** What only this place has, for light to bounce off. */ own?: Own; children: (kit: { mats: Mats; street: { value: Texture | null } }) => ReactNode }) {
+export function Stage({ city, assets, walks, own = NONE, children }: { city: City; assets: Assets; /** Where people walk, other than along Long Street. */ walks: Walk[]; /** What only this place has, for light to bounce off. */ own?: Own; children: (mats: Mats) => ReactNode }) {
   const meshes = useMemo(() => ({ ...buildBuildings(city), streets: city.away ? buildStreets(city.away.land, LAWN) : buildStreets(city), mountain: buildMountain(city.mountain), fixtures: buildFixtures(city) }), [city])
   /** What windows and paintwork reflect. Shared by every material, so it can be swapped in one place. */
   const street = useMemo<{ value: Texture | null }>(() => ({ value: null }), [])
   const mats = useMemo(() => materials(assets, street, !!city.away), [assets, street, city])
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats])
+  useFrame((_, dt) => openPoses(Math.min(dt, 0.05)), -10)
   const all = useRef<Group>(null)
   // Computers can have more light and finer shadows.
   const fine = useGame((s) => s.fine) && extras.parts
@@ -79,10 +89,11 @@ export function Stage({ city, assets, walks, own = NONE, children }: { city: Cit
       {meshes.near.map((t) => <Tile key={t.away.id} tile={t} city={city} solid={mats.city} lace={mats.lace} reach={assets.phone ? 60 : 110} />)}
       {meshes.far.map((g) => <mesh key={g.id} geometry={g} material={mats.city} />)}
       {meshes.fixtures.map((g) => <Fixtures key={g.solid.id} of={g} solid={mats.city} leaves={mats.leaves} />)}
-      {children({ mats, street })}
+      {children(mats)}
       <Parked city={city} material={mats.city} />
       <People city={city} walks={walks} material={mats.crowd} plain={assets.phone ? 16 : 28} />
-      <Body material={mats.player} />
+      <Loose city={city} material={mats.city} />
+      <Body city={city} material={mats.player} />
       <RobotLights city={city} lamps={SKY.lamps} />
       <Mirror street={street} size={assets.phone ? 128 : fine ? 512 : 256} />
       {fine ? <fine.Look city={city} assets={assets} near={meshes.near} ground={lit.ground} fixtures={lit.fixtures} street={street} /> : <Post phone={assets.phone} />}
@@ -96,7 +107,7 @@ const LAWN: [number, number, number] = [0.62, 1.3, 0.7]
 export type Mats = ReturnType<typeof materials>
 function materials(assets: Assets, street: { value: Texture | null }, seaSide: boolean) {
   const layered = (n: number) => cityMaterial(assets.surfaces, street, { polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 2 })
-  return { city: cityMaterial(assets.surfaces, street), kerb: layered(1), road: layered(2), paint: layered(3), lace: laceMaterial(), leaves: leafMaterial(), crowd: cityMaterial(assets.surfaces, street, {}, 'each'), player: cityMaterial(assets.surfaces, street, {}, STRIDE), rock: mountainMaterial(assets.aerial, assets.surfaces, seaSide) }
+  return { kombi: cityMaterial(assets.surfaces, street, {}, undefined, true), riders: cityMaterial(assets.surfaces, street, {}, {}, true), city: cityMaterial(assets.surfaces, street), kerb: layered(1), road: layered(2), paint: layered(3), lace: laceMaterial(), leaves: leafMaterial(), crowd: cityMaterial(assets.surfaces, street, {}, {}), player: cityMaterial(assets.surfaces, street, {}, { fill: STRIDE.fill }), rock: mountainMaterial(assets.aerial, assets.surfaces, seaSide) }
 }
 
 /** Long Street and the streets around it. */
@@ -104,15 +115,15 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
   const ground = useMemo(() => buildGround(city), [city]), walks = useMemo(() => buildWalks(city), [city])
   return (
     <Stage city={city} assets={assets} walks={walks}>
-      {({ mats, street }) => (
+      {(mats) => (
         <>
           <mesh rotation-x={-Math.PI / 2} position={[0, -1, -2000]}>
             <planeGeometry args={[40000, 40000]} />
             <meshStandardMaterial color="#1d4a63" roughness={0.25} />
           </mesh>
           <mesh geometry={ground} material={mats.city} receiveShadow />
-          <LifeWorld city={city} assets={assets} street={street} solid={mats.city} crowd={mats.crowd} />
-          <Bystanders city={city} assets={assets} street={street} />
+          <LifeWorld city={city} assets={assets} solid={mats.city} crowd={mats.crowd} kombi={mats.kombi} riders={mats.riders} />
+          <Bystanders city={city} material={mats.crowd} />
           <Tablecloth city={city} />
         </>
       )}
@@ -120,31 +131,36 @@ export function Scene({ city, assets }: { city: City; assets: Assets }) {
   )
 }
 
-/** At most one tile a frame is built in full, so walking stays smooth; the first frames build all at once. */
-const building = { frame: -1, warm: 0 }
+/** After the first sixty, tiles are built in full one at a time and a little each frame, so walking stays smooth. */
+const building = { warm: 0, now: null as object | null }
+/** Milliseconds of each picture spent on that. */
+const SPEND = 3
 
 /** Shows real windows, balconies and mouldings close up, and plain walls further away. */
 function Tile({ tile, city, solid, lace, reach }: { tile: NearTile; city: City; solid: Material; lace: Material; reach: number }) {
   const ref = useRef<Mesh>(null), trim = useRef<Mesh>(null)
-  const full = useRef<ReturnType<NearTile['close']> | null>(null)
+  const full = useRef<ReturnType<NearTile['close']> | null>(null), work = useRef<ReturnType<NearTile['closing']> | null>(null)
   const drop = () => {
     full.current?.solid.dispose()
     full.current?.lace?.dispose()
-    full.current = null
+    full.current = work.current = null
+    if (building.now === tile) building.now = null
   }
   useEffect(() => drop, [])
   useFrame(({ gl }) => {
     if (!ref.current || !trim.current) return
     const gap = Math.hypot(player.x - tile.x, player.z - tile.z) - tile.radius
     if (gap < reach && !full.current) {
-      const now = gl.info.render.frame
-      if (building.frame === now && building.warm > 60) return
-      building.frame = now
+      const warm = building.warm < 60
+      if (!warm && building.now && building.now !== tile) return
+      building.now = tile
+      full.current = (work.current ??= tile.closing())(warm ? Infinity : performance.now() + SPEND)
+      if (!full.current) return
+      building.now = work.current = null
       building.warm++
-      full.current = tile.close()
       boundsOf(city).add(`tile ${tile.x},${tile.z}`, full.current.footings)
       gl.shadowMap.needsUpdate = true
-    } else if (gap > reach * 1.4 && full.current) drop()
+    } else if (gap > reach * 1.4 && (full.current || work.current)) drop()
     const f = full.current
     ref.current.geometry = f ? f.solid : tile.away
     trim.current.visible = !!f?.lace
@@ -259,8 +275,10 @@ function Mirror({ street, size }: { street: { value: Texture | null }; size: num
 }
 
 const SHAPES = ['hatch', 'sedan', 'suv'] as const
-/** Metres within which a parked car is drawn in full, and a size below which its details are lost further out. */
-const CLOSE = 45, LOST = 0.2
+/** Metres within which a parked car is drawn in full. */
+const CLOSE = 45
+/** Metres beyond which it is only a few dots high, and the size of the details phones leave out there. Computers start from the far shape, which is already simple. */
+const DISTANT = 130, BLOCKY = 0.45
 
 /** Cars along the kerb: a light copy of each in blocks the camera can skip, and the full shape for the few beside the player. */
 function Parked({ city, material }: { city: City; material: Material }) {
@@ -272,11 +290,12 @@ function Parked({ city, material }: { city: City; material: Material }) {
     }
     return SHAPES.map((shape, k) => {
       const geometry = carGeometry(shape)
-      return { geometry, light: coarse(geometry, LOST), stance: axlesOf(shape), blocks: [...areas.values()].map((spots) => spots.filter((_, n) => n % SHAPES.length === k)).filter((b) => b.length) }
+      const light = farCar(shape)
+      return { geometry, light, blocky: extras.parts ? coarse(light, 0.2) : coarse(geometry, BLOCKY), stance: axlesOf(shape), blocks: [...areas.values()].map((spots) => spots.filter((_, n) => n % SHAPES.length === k)).filter((b) => b.length) }
     })
   }, [city])
-  useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.light.dispose() }), [kinds])
-  const full = useRef<(InstancedMesh | null)[]>([]), blocks = useRef<(InstancedMesh | null)[][]>(SHAPES.map(() => [])), last = useRef<Pt>([Infinity, 0])
+  useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.light.dispose(); k.blocky.dispose() }), [kinds])
+  const full = useRef<(InstancedMesh | null)[]>([]), blocks = useRef<(InstancedMesh | null)[][]>(SHAPES.map(() => [])), distant = useRef<(InstancedMesh | null)[][]>(SHAPES.map(() => [])), last = useRef<Pt>([Infinity, 0])
   useFrame(() => {
     if (Math.hypot(player.x - last.current[0], player.z - last.current[1]) < 6) return
     last.current = [player.x, player.z]
@@ -285,22 +304,24 @@ function Parked({ city, material }: { city: City; material: Material }) {
       const near = full.current[k]
       let n = 0
       all.forEach((spots, b) => {
-        const mesh = blocks.current[k][b]
-        let far = 0
+        const mesh = blocks.current[k][b], blocky = distant.current[k][b]
+        let far = 0, further = 0
         for (const s of spots) {
-          const to = near && Math.hypot(s.x - player.x, s.z - player.z) < CLOSE && n < NEAREST ? near : mesh, slot = to === near ? n++ : far++
+          const gap = Math.hypot(s.x - player.x, s.z - player.z), to = near && gap < CLOSE && n < NEAREST ? near : gap > DISTANT ? blocky : mesh, slot = to === near ? n++ : to === mesh ? far++ : further++
           to?.setMatrixAt(slot, stand(m, city.ground, s.x, s.z, s.dx, s.dz, stance, ROAD))
           to?.setColorAt(slot, paint.set(s.colour))
         }
         if (mesh) finish(mesh, far)
+        if (blocky) finish(blocky, further)
       })
       if (near) finish(near, n)
     })
   }, -0.6)
-  return <><Shades city={city} kinds={kinds} />{kinds.map(({ geometry, light, blocks: all }, k) => (
+  return <><Shades city={city} kinds={kinds} />{kinds.map(({ geometry, light, blocky, blocks: all }, k) => (
     <Fragment key={SHAPES[k]}>
       <instancedMesh ref={(r) => { full.current[k] = r }} args={[geometry, material, NEAREST]} castShadow />
       {all.map((spots, b) => <instancedMesh key={b} ref={(r) => { blocks.current[k][b] = r }} args={[light, material, spots.length]} castShadow />)}
+      {all.map((spots, b) => <instancedMesh key={`far${b}`} ref={(r) => { distant.current[k][b] = r }} args={[blocky, material, spots.length]} castShadow />)}
     </Fragment>
   ))}</>
 }
@@ -365,38 +386,37 @@ function mayGo(w: { d: number; way: number; back: number; waited: number; pace: 
   return go
 }
 
+type Shown = { i: number; x: number; z: number; /** Metres from the camera. */ away: number }
 /** People with somewhere to be. Everyone has their own pace, line and stride, and steps aside for the player. */
 function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** Metres beyond which walkers are drawn simply. */ beyond: number; city: City; material: Material; path: Path; walks: Walk[]; kind: PersonKind; seed: number }) {
   const street = city.away ? 0 : 7, count = street + walks.reduce((n, w) => n + w.each, 0)
   const whole = useRef<InstancedMesh>(null), plain = useRef<InstancedMesh>(null)
-  const { levels, walkers, gaze } = useMemo(() => {
+  const { levels, walkers, shown } = useMemo(() => {
     const r = seeded(seed, 7), man = kind === 'man' || kind === 'jacket' || kind === 'elder' || kind === 'runner'
     // Long Street's pavements are measured from the middle of the road. The other walks are lines to follow as they are.
     const lines = [...Array.from({ length: street }, () => ({ path: long, wide: 0.5, pace: 1 })), ...walks.flatMap((w) => Array.from({ length: w.each }, () => ({ path: w.path, wide: w.wide ?? 0.5, pace: kind === 'runner' ? w.run ?? 1 : 1 })))]
     const walkers = lines.map(({ path, wide, pace }) => {
       const from = r() * path.length, side = path === long ? (r() > 0.5 ? 1 : -1) * (6.6 + r() * 0.7) : (r() - 0.5) * wide
       return { path, rest: 0, from, d: from, side, way: r() > 0.5 ? 1 : -1, pace: (1.1 + r() * 0.45) * pace, speed: 1.2, size: (man ? 0.98 : 0.92) + r() * 0.08,
-      phase: r() * 6, drift: r() * 9, dodge: 0, x: NaN, z: 0, dx: 1, dz: 0,
+      figure: new Figure(seed * 11 + Math.floor(r() * 97), ''), phase: r() * 6, drift: r() * 9, dodge: 0, x: NaN, z: 0, dx: 1, dz: 0,
       /** The roads with robots on their way, how far from the kerb they wait, how long they have, and how much their legs are swinging. */
-      roads: roadsOn(city, path, path === long ? Math.sign(side) * 7 : 0), back: 0.4 + r() * 1.5, waited: 0, swing: 1, lane: laneOf(city, path, path === long ? Math.sign(side) * 7 : 0), weaver: null as Weaver | null, stroll: { t: 0, d: from, walking: true } as Stroll }
+      roads: roadsOn(city, path, path === long ? Math.sign(side) * 7 : 0), back: 0.4 + r() * 1.5, waited: 0, swing: 1, lane: laneOf(city, path, path === long ? Math.sign(side) * 7 : 0), weaver: null as Weaver | null, stroll: { t: 0, d: from, walking: true } as Stroll,
+      /** What bumping into them does, and how far it has moved them off their line. */
+      met: { x: NaN, z: 0, dx: 1, dz: 0, speed: 0, push: { x: 0, z: 0, since: 9 } } as Passer, offX: 0, offZ: 0 }
     })
-    const levels = [false, true].map((far) => {
-      const geometry = personGeometry(kind, true, undefined, far)
-      const gait = new InstancedBufferAttribute(new Float32Array(count * 4), 4)
-      gait.setUsage(DynamicDrawUsage)
-      geometry.setAttribute('gait', gait)
-      return { geometry, gait }
-    })
-    return { levels, walkers, gaze: new Vector3() }
+    walkers.forEach((w, i) => w.figure.rest(waits(seed + i)))
+    const levels = bodies((far) => personGeometry(kind, true, undefined, far), count)
+    return { levels, walkers, shown: [] as Shown[] }
   }, [city, long, walks, street, count, kind, seed])
   const bounds = useMemo(() => boundsOf(city), [city])
   const m = useMemo(() => new Matrix4(), []), shirts = useMemo(() => walkers.map((_, i) => new Color(SHIRTS[(i * 3 + seed) % SHIRTS.length])), [walkers, seed])
-  useEffect(() => () => levels.forEach((l) => l.geometry.dispose()), [levels])
+  useEffect(() => () => levels.forEach((l) => { l.geometry.dispose(); l.lean.dispose() }), [levels])
+  useEffect(() => () => walkers.forEach((w) => passers.delete(w.met)), [walkers])
   useFrame(({ camera }, raw) => {
-    const meshes = [whole.current, plain.current], used = [0, 0]
+    const meshes = [whole.current, plain.current], used = [0, 0], shaded = [0, 0]
     if (!meshes[0] || !meshes[1]) return
-    camera.getWorldDirection(gaze)
-    const dt = Math.min(raw, 0.05)
+    const dt = Math.min(raw, 0.05), seen = sight(camera)
+    shown.length = 0
     if (kind === WALKERS[0]) afoot.length = 0
     walkers.forEach((w, i) => {
       const { path } = w
@@ -439,46 +459,89 @@ function Crowd({ city, material, path: long, walks, kind, seed, beyond }: { /** 
       w.x = x; w.z = z
       if (w.roads.length && crossingAt(w.roads, w.d, path.length)) afoot.push([x, z])
       // Only people who can be seen are drawn: not those far away, behind the camera or passing through a wall.
+      const { met } = w, { push } = met
+      let [ox, oz] = [x, z]
+      push.since += dt
+      if (push.since < 8) {
+        // Shoved: they stagger off, and come back to their line over the next few steps.
+        const slow = Math.exp(-3.5 * dt), back = Math.exp(-0.9 * dt)
+        const nx = (w.offX + push.x * dt) * back, nz = (w.offZ + push.z * dt) * back
+        if (bounds.fits(x + nx, z + nz, 0.3)) { w.offX = nx; w.offZ = nz } else { w.offX *= 0.9; w.offZ *= 0.9; push.x = push.z = 0 }
+        push.x *= slow; push.z *= slow
+        ox += w.offX; oz += w.offZ
+      }
+      const { doing } = w.figure
+      doing.lean = (push.x * w.dx + push.z * w.dz) * 0.2; doing.bank = (push.x * -w.dz + push.z * w.dx) * 0.2
+      doing.sink = Math.min(0.4, Math.hypot(push.x, push.z) * 0.25)
       const cx = x - camera.position.x, cz = z - camera.position.z, away = Math.hypot(cx, cz)
+      if (away < 40 && (!minds || spot)) { Object.assign(met, { x: ox, z: oz, dx: w.dx, dz: w.dz, speed: going ? w.speed : 0 }); passers.add(met) } else passers.delete(met)
       if (away > GONE * 1.4) w.rest = 30
-      if (away > GONE || cx * gaze.x + cz * gaze.z < -3 || (minds ? !spot : city.collider.solidAt(x, 0, z))) return
-      const k = away > beyond ? 1 : 0, slot = used[k]++
-      levels[k].gait.setXYZW(slot, w.phase, w.swing, Math.max(0.6, w.speed), i)
+      if (away > GONE || !seen(x, z) || (minds ? !spot : city.collider.solidAt(x, 0, z))) return
+      w.figure.stride(w.phase, w.swing, Math.max(0.6, w.speed))
+      shown.push({ i, x: ox, z: oz, away })
+    })
+    // Nearest first, so that shadows can stop at those too far off to have one.
+    shown.sort((a, b) => a.away - b.away)
+    for (const { i, x, z, away } of shown) {
+      const w = walkers[i], k = away > beyond ? 1 : 0, slot = used[k]++
+      w.figure.draw(levels[k].gait, slot, i, away > 60 ? 4 : k ? 2 : 1)
       meshes[k]!.setMatrixAt(slot, place(m, x, city.ground.heightAt(x, z) + PAVEMENT, z, w.dx, w.dz, w.size))
       meshes[k]!.setColorAt(slot, shirts[i])
+      if (away < SHADED) shaded[k] = used[k]
+    }
+    meshes.forEach((mesh, k) => {
+      mesh!.count = used[k]
+      // Nobody can tell a shadow of the light copy from one of the full body.
+      shading.set(mesh!, { shape: levels[k].lean, most: shaded[k] })
+      mesh!.instanceMatrix.needsUpdate = true
+      if (mesh!.instanceColor) mesh!.instanceColor.needsUpdate = true
     })
-    levels.forEach(({ gait }, k) => {
-      const mesh = meshes[k]!
-      mesh.count = used[k]
-      gait.needsUpdate = mesh.instanceMatrix.needsUpdate = true
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-    })
-  })
+  }, -0.5)
   return [whole, plain].map((ref, k) => <Fragment key={k}><instancedMesh ref={ref} layers={WALKING} args={[levels[k].geometry, material, count]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Patches of={ref} count={count} size={[1, 0.9]} /></Fragment>)
 }
 
+/** What the player's hands and weight are doing while they stand. */
+function doing() {
+  const { panel } = useLife.getState()
+  return panel === 'coffee' ? 'serve' : panel === 'stall' ? 'talk2' : panel === 'taxi' && tripOf()?.moving === false ? 'talk1' : 'wait0'
+}
+
 /** The player's own body. */
-function Body({ material }: { material: Material }) {
+function Body({ city, material }: { city: City; material: Material }) {
   const ref = useRef<InstancedMesh>(null)
-  const bare = useGame((s) => s.bare || s.hidden)
-  const outfit = useDressed(), geometry = useMemo(() => personGeometry('player', true, outfit), [outfit])
+  // Before the start they are only seen while being made.
+  const making = useLife((s) => !!s.making), bare = useGame((s) => s.bare || s.hidden || (!s.started && !making))
+  const outfit = useDressed(), { geometry, gait } = useMemo(() => manned(personGeometry('player', true, outfit), 1), [outfit]), figure = useMemo(() => new Figure(2, 'wait0'), [])
   useEffect(() => () => geometry.dispose(), [geometry])
   const m = useMemo(() => new Matrix4(), [])
-  const { over, shift, axis } = useMemo(() => ({ over: new Matrix4(), shift: new Matrix4(), axis: new Vector3() }), [])
-  useFrame(() => {
+  const feet = useMemo(() => [0, 0], []), { floor } = useMemo(() => floorOf(city), [city])
+  useFrame((_, raw) => {
     if (!ref.current) return
-    const s = view.stand, { now } = fall, y = player.y + player.step
-    if (s) place(m, ...s.at, ...s.face)
-    else place(m, player.x, y, player.z, Math.sin(player.facing), -Math.cos(player.facing))
-    if (!s && now) {
-      // Tips over at the feet, the way they were thrown, and lies on the road rather than halfway into it.
-      const { lean } = tumble(now.t, now.hard)
-      over.makeRotationAxis(axis.set(now.dz, 0, -now.dx), lean).premultiply(shift.makeTranslation(player.x, y + 0.13 * Math.sin(lean), player.z)).multiply(shift.makeTranslation(-player.x, -y, -player.z))
-      m.premultiply(over)
+    figure.rest(doing())
+    const s = view.stand, now = s ? null : fall.now, y = player.y + player.step, pose = figure.doing, dt = Math.min(raw, 0.05)
+    if (hands.thing && (hands.stage === 'hold' || (hands.stage === 'throw' && !KINDS[hands.thing.kind].palm))) figure.hands('carry')
+    else figure.hands(STRIDE.wave.value ? 'wave' : undefined, true)
+    figure.stride(STRIDE.phase.value, now ? 0 : STRIDE.swing.value, STRIDE.speed.value)
+    pose.sink = now ? 0 : STRIDE.sink.value
+    pose.act = now ? now.act : hands.act
+    pose.limp = now?.limp; pose.slack = now?.slack ?? 0
+    pose.lean = s || now ? 0 : me.lean; pose.bank = s || now ? 0 : me.bank
+    // Each foot finds its own height, so one can stand on the kerb and the other in the road.
+    const sin = Math.sin(player.facing), cos = Math.cos(player.facing)
+    for (const i of [0, 1]) {
+      const f = soles[i * 2], r = soles[i * 2 + 1], to = s || now || STRIDE.speed.value > 3 ? 0 : Math.max(-0.2, Math.min(0.2, floor(player.x + sin * f + cos * r, player.z - cos * f + sin * r) - y))
+      feet[i] += Math.max(-1.6 * dt, Math.min(1.6 * dt, to - feet[i]))
     }
+    pose.left = Math.abs(feet[0]) > 0.004 ? feet[0] : 0; pose.under = Math.abs(feet[1]) > 0.004 ? feet[1] : 0
+    pose.keep = me.moment
+    figure.draw(gait, 0)
+    me.posed = figure.posed
+    if (s) place(m, ...s.at, ...s.face)
+    else if (now) place(m, now.at.x, now.at.y, now.at.z, Math.sin(now.at.facing), -Math.cos(now.at.facing))
+    else place(m, player.x, y, player.z, sin, -cos)
     ref.current.setMatrixAt(0, m)
     ref.current.instanceMatrix.needsUpdate = true
-  })
+  }, -0.5)
   return <group visible={!bare}><instancedMesh ref={ref} args={[undefined, material, 1]} geometry={geometry} frustumCulled={false} /><Patches of={ref} count={1} size={[1, 0.9]} /></group>
 }
 

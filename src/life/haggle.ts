@@ -48,7 +48,7 @@ export function meet(random: () => number, mood: number): Customer {
 }
 
 /** The price halfway between the last ask and their offer. */
-export const middle = (c: Customer) => Math.max(c.offer, five((c.ask + c.offer) / 2))
+export const middle = (c: Pick<Customer, 'ask' | 'offer'>) => Math.max(c.offer, five((c.ask + c.offer) / 2))
 
 /** Either a sale, a walk-off, or the same customer with a better offer. */
 export function answer(c: Customer, a: Answer): { sold: number } | { left: true } | { customer: Customer } {

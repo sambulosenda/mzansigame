@@ -9,7 +9,7 @@ import { player } from '../store'
 import { lawnsOf } from './lawns'
 import type { Tuft } from './lawns'
 import { plain } from './shaders'
-import { tier } from './tier'
+import { tier } from '../pace'
 import type { Tones } from './voxels'
 
 /** Metres grass is grown out to, tufts on each square metre, and metres walked before it is laid out again. */

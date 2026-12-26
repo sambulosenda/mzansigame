@@ -12,11 +12,13 @@ import { player } from '../store'
 import { createBounce } from './bounce'
 import { mainWay } from './measure'
 import { FINE } from './state'
-import { Voxels, frameAt } from './voxels'
+import { NZ, Voxels, frameAt } from './voxels'
 import type { Frame, Tones } from './voxels'
 
 /** Metres walked before the block is laid out again round the player, and the change in the sun's direction that is worth a new round. */
 const WALKED = 26, TURNED = 0.025
+/** Milliseconds of each picture spent on laying the block out again, and how much is done between looks at the clock: triangles, and rows of cells. */
+const SPEND = 2, SOME = 1500, FEW = 4
 
 /** What each surface gives back on average, from its own picture. */
 export function tonesOf({ surfaces }: Assets): Tones {
@@ -36,7 +38,7 @@ export function Glow({ city, assets, near, ground, fixtures }: { city: City; ass
   const kit = useMemo(() => {
     return { bounce: createBounce(assets), voxels: new Voxels(), tones: tonesOf(assets), along: mainWay(city) }
   }, [city, assets])
-  const job = useRef<{ frame: Frame; list: (() => void)[]; shown: string } | null>(null), had = useRef({ at: [Infinity, 0], sun: new Vector3(), shown: '', rounds: 0 })
+  const job = useRef<{ frame: Frame; list: (() => void)[]; next: number; shown: string } | null>(null), had = useRef({ at: [Infinity, 0], sun: new Vector3(), shown: '', rounds: 0 })
   useEffect(() => {
     const { ground: g } = city, t = new DataTexture(g.y, g.cols, g.rows, RedFormat, FloatType)
     t.minFilter = t.magFilter = NearestFilter
@@ -54,13 +56,15 @@ export function Glow({ city, assets, near, ground, fixtures }: { city: City; ass
       while (up < 48 && city.walls.solidAt(x, y + up + 1, z)) up += 2.4
       return up ? y + up : -Infinity
     }
+    const add = (g: BufferGeometry, tones_: Tones, share = 1) => Array.from({ length: Math.ceil(g.index!.count / 3 / SOME) }, (_, i) => () => voxels.add(g, frame, tones_, share, i * SOME, (i + 1) * SOME))
     return {
-      frame, shown: close.map((t) => t.now.shown.id).join(),
+      frame, next: 0, shown: close.map((t) => t.now.shown.id).join(),
       list: [
-        () => { voxels.clear(); for (const g of ground) voxels.add(g, frame, tones) },
-        ...fixtures.map((f) => () => { voxels.add(f.solid, frame, tones); if (f.leaves) voxels.add(f.leaves, frame, () => [0.55, 0.6, 0.45], 0.16) }),
-        ...close.map((t) => () => { voxels.add(t.now.shown, frame, tones); if (t.now.lace) voxels.add(t.now.lace, frame, () => [0.9, 0.9, 0.9], 0.4) }),
-        () => { voxels.finish(frame, roofAt, city.ground.heightAt) },
+        () => voxels.clear(),
+        ...ground.flatMap((g) => add(g, tones)),
+        ...fixtures.flatMap((f) => [...add(f.solid, tones), ...(f.leaves ? add(f.leaves, () => [0.55, 0.6, 0.45], 0.16) : [])]),
+        ...close.flatMap((t) => [...add(t.now.shown, tones), ...(t.now.lace ? add(t.now.lace, () => [0.9, 0.9, 0.9], 0.4) : [])]),
+        ...Array.from({ length: Math.ceil(NZ / FEW) }, (_, i) => () => { voxels.finish(frame, roofAt, city.ground.heightAt, i * FEW, Math.min(NZ, (i + 1) * FEW)) }),
       ],
     }
   }
@@ -78,9 +82,10 @@ export function Glow({ city, assets, near, ground, fixtures }: { city: City; ass
     }
     const j = job.current
     if (j) {
-      // On arriving somewhere the street is laid out at once. After that, one part a frame.
-      do j.list.shift()?.(); while (now && j.list.length)
-      if (j.list.length) return
+      // On arriving somewhere the street is laid out at once. After that, a little each frame.
+      const until = performance.now() + SPEND
+      while (j.next < j.list.length && (now || performance.now() < until)) j.list[j.next++]()
+      if (j.next < j.list.length) return
       was.at = [player.x, player.z]; was.shown = j.shown; was.sun.copy(way)
       job.current = null
       // The old place's light no longer matters after a jump. Otherwise it is finished first.

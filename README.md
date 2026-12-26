@@ -24,22 +24,44 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | Bargaining at the stall | `src/life/haggle.ts` |
 | Orders and tips at the coffee cart | `src/life/coffee.ts` |
 | Taxi loop up Long Street and down Loop Street, with seven stops | `src/life/route.ts`, `src/life/taxis.ts` |
+| The ride seen from inside the taxi: the cabin, the driver, the passengers and the glide forward | `src/city/kombi.ts`, `src/life/Kombi.tsx`, and `src/friends/Mate.tsx` for friends in the seats |
+| The taxi's shape, one outline for phones and computers. It is the real van's size: 5.38 m long, 1.88 m wide, 2.285 m high | `src/city/minibus.ts`, with the doorway, floor and lamps in `src/city/cab.ts` |
+| The taxi's stickers: tape, flag ribbon, plates, owners' names, slogans and route cards. Every name and plate is made up | `src/city/livery.ts` |
+| The Sea Point taxi: where it stands, how it pulls out and in | `src/life/bay.ts`, `src/life/FarTaxi.tsx` |
 | Adderley Street: the second loop of traffic, the walks, sellers and customers | `buildPassing` in `src/life/route.ts`, `src/city/walks.ts`, `src/city/Bystanders.tsx` |
 | How passers-by go round poles, trees and stalls | `src/city/weave.ts` |
 | Crossing the road: the green man, people waiting for him, near misses, falls and the clinic | `src/city/robots.ts`, `src/city/kerbs.ts`, `src/player/road.ts`, `src/life/knocks.ts` |
+| Loose things to kick, carry and throw, body falls, wind and waves: see [Physics](#physics) | `src/physics/`, `src/player/me.ts`, `src/player/walking.ts` |
+| Drivers looking ahead for people and crates | `lookOut` in `src/life/taxis.ts` |
 | Three small tasks a day, and First Thursdays on Church Street | `src/life/tasks.ts`, `src/life/nights.ts`, `src/life/FirstThursday.tsx` |
 | Room, stall, café and stops on the map | `src/life/places.ts` |
 | What the 3D scene adds | `src/life/World.tsx`, `src/life/room.ts` |
-| Clothes and furniture: what they cost and do | `src/life/things.ts` |
+| Clothes and furniture: what they cost and do; haircuts, skin tones and starting outfits | `src/life/things.ts` |
+| Creating a character before the first week or before joining friends | `src/ui/Creator.tsx`, `make` and `made` in `src/life/store.ts` |
 | Screens | `src/ui/LifeHud.tsx`, `src/ui/LifePanel.tsx` |
+
+Getting into a taxi starts you on the back seat, and the view glides forward to just behind the driver. The round button (or V) changes to the seat beside the driver, then to the street outside. Drag to look around. The Sea Point taxi stands at its sign. It drives off with you in it, the screen goes dark while the other place loads, and you drive the last stretch to the sign there. Either part can be skipped. Friends who ride together sit in the same taxi, and your seat is further back so you can see them.
 
 Progress is saved in the browser's local storage under `long-street-life`. `tests/life.test.ts` plays 200 simulated weeks per playing style to keep the week fair: bargaining well once a day or working two shifts makes rent, and losing the room is never a dead end.
 
 Prices, wages, the wording and the taxi route are guesses. The PRD asks for paid Capetonian reviewers before release.
 
-Everything you hear is worked out in code (`src/sound`), so there are no recordings to credit or download. The tunes are original.
+Traffic, engines, hooters, crowds, birds, wind and the sea are real recordings from Wikimedia Commons. `src/sound/recordings.ts` lists each one with its author and licence, and `npm run city:sound` cuts them into `public/sound` (needs ffmpeg). Only public domain, CC0 and CC BY recordings are used, and the game's menu credits them. The tunes, footsteps and other small sounds are worked out in code (`src/sound/synth.ts`), which also stands in for any recording that fails to download. The big loops download when they are first heard, and not at all with the sound off.
 
 Mama Zola's, on the corner of Long and Church Street, is a restaurant you can walk into (11:00 to 22:00). `src/city/venue.ts` holds its walls and tables, `src/life/diner.ts` its inside, and `src/life/Restaurant.tsx` the people in it.
+
+## The maps
+
+The small round map in the corner turns with the view, so up is straight ahead. A tap, or M, opens the big one, where picking a place makes the yellow arrow and the blue line lead there instead of to the next goal. Both are drawn from the same street and building files as the 3D city, so there is nothing more to download.
+
+| What | Where |
+| --- | --- |
+| Drawing streets, buildings and names from above | `src/map/chart.ts` |
+| Which places show, the one picked, and the switch for the small map | `src/map/atlas.ts` |
+| The way there, a few times a second | `src/map/Wayfinder.tsx`, `trail` in `src/life/guide.ts` |
+| The two maps | `src/map/MiniMap.tsx`, `src/map/BigMap.tsx` |
+
+The small map copies a picture of the streets that is only drawn again every 45 metres. With friends, purple dots show where they are.
 
 ## Sea Point
 
@@ -57,6 +79,10 @@ The Sea Point Promenade is a second place, reached by the Sea Point taxi at Long
 
 `#sea:-2995,-745,15,0.06` stands at a point (x, z, compass bearing, tilt) with no controls, for screenshots.
 
+## The opening
+
+The start screen floats above Long Street with Table Mountain behind it: `src/player/Opening.tsx` glides the camera (`view.film`), and the player and their controls come in when someone starts. `index.html` shows a picture of the same view at once, before any of the game has loaded, and the game fades in over it. After changing the glide's first position, the kombis or anything else in that view, draw the pictures again with `npm run dev` going: `npx -p playwright node pipeline/opening.mjs`.
+
 ## Photos
 
 The camera button turns the view round to the player. The picture is drawn sharper than the screen, cropped, and given the street's name (`src/ui/Photo.tsx`, `src/ui/picture.ts`). On the game's own website a phone can hand the picture and the play link to WhatsApp together. Inside another page, as on claude.ai, browsers forbid that, so players save or copy the picture and WhatsApp opens with the link written. For such a build, say where people can play:
@@ -70,7 +96,9 @@ VITE_PLAY_LINK=https://your-game.example npx vite build
 Computers get a richer picture on Long Street and the streets around it: light that bounces off walls and road, a sharp shadow round the player, reflections of the street in glass and puddles, wear and dirt, rounder cars, and a film-like finish. It lives in `src/fine`, which phones never download, and plugs into the street through `src/city/finish.ts`. Every shader change sits behind `FINE`, so phones draw exactly what they did before.
 
 - **Menu**: "High-quality look" and "Street just after rain" on computers. `?look=plain` starts without it, `?rain` starts wet.
-- **Slow computers**: `src/fine/Pace.tsx` lowers the resolution after four slow seconds in a row, then leaves out the lit air and on-screen reflections, then goes back to the ordinary look.
+- **Slow computers**: `src/pace.ts` starts with no more than about 2.6 million dots, then lowers the sharpness until pictures take 21 milliseconds, then leaves out the lit air, grass blades and on-screen reflections, and only below about 33 frames a second goes back to the ordinary look. If drawing less changes nothing (a battery saver, say), it gives everything back. What worked is remembered in the browser for a week. Phones use the same steps for sharpness. "Show frame rate" in the menu says what is being drawn.
+- **Far things**: moving vehicles are drawn in full within 45 metres and from a simpler shape beyond (`farCar`; on computers `src/fine/far.ts`, because `coarse` tears the detailed cars), parked cars get a third, blockier copy past 130, people and vehicles outside the picture are skipped (`src/city/sight.ts`), and moving shadows are drawn from the light bodies.
+- **Work spread over pictures**: detailed tiles take 3 milliseconds a picture to build, and the block that light bounces in takes 2.
 - **Where**: all of town and Sea Point. There the lawns grow blades of grass within 15 metres of the player (`src/fine/Grass.tsx`), and `src/fine/shore.ts` adds footprints and grains to the sand, broken foam, and reflections of what is on screen to the water.
 
 ## Testing a phone
@@ -79,26 +107,49 @@ Computers get a richer picture on Long Street and the streets around it: light t
 
 ## Playing with friends
 
-Up to eight people on one street with a private link. They see each other walk, run, wave and use ready-made phrases, with the same time, weather, taxis and passers-by. They can take the taxi to Sea Point together: it stands at Long and Castle, waits a minute for others (`WAITS` in `src/friends/protocol.ts`), and leaves sooner if everyone is in or someone taps Go now. They can work at the coffee cart side by side (`src/ui/Cart.tsx`), each with their own customers, and the list of who is here shows what everyone earned that day. The server runs those shifts (`cart` in `server/street.ts`): it picks the orders and works out the tips, and what each person earned that day is only for comparing, never saved. There is no typing, no real or saved money and no accounts. It is off unless the build is told where its server is, so the one-player game doesn't change.
+Up to eight people on one street with a private link. They see each other walk, run, wave and use ready-made phrases, with the same time, weather, taxis and passers-by. They can take the taxi to Sea Point together: it stands at Long and Castle, waits a minute for others (`WAITS` in `src/friends/protocol.ts`), and leaves sooner if everyone is in or someone taps Go now. They can work at the coffee cart side by side (`src/ui/Cart.tsx`), each with their own customers, and the list of who is here shows what everyone earned that day. They can sell at Auntie Joy's stall the same way (`src/ui/Selling.tsx`), and up to four can work one taxi round together (`src/ui/Fares.tsx`): anyone calls for passengers or tells the driver to go, the fares are shared out between them, and everyone earns the same share, less any extra change they gave out. The driver goes on by himself if a crew stands at a stop too long, so the taxis behind aren't stuck. The server runs all of this (`cart` and `stall` in `server/street.ts`, and `server/rounds.ts`): it makes up the customers and works out the pay. What people earn goes into a life the server keeps, if it has a database (see below). There is no typing, no real money and no sign-in. It is off unless the build is told where its server is, so the one-player game doesn't change.
 
 ```sh
 npm run friends:server                       # the server, on port 2567
 npm run friends:build                        # the game with friends switched on, in dist-friends/
 npx vite preview --outDir dist-friends       # open it, choose Play with friends
-npx tsx server/pretend.ts <street code> 7    # seven pretend players for that street
+npx tsx server/pretend.ts <street code> 7    # seven pretend players for that street (WORK=crew or WORK=stall puts them to work)
 ```
 
 | Part | Where |
 | --- | --- |
 | What is sent, the phrases and names, the shared clock | `src/friends/protocol.ts` |
 | The street the server runs: places, traffic, checks on what players send | `server/street.ts` |
+| Rounds in a taxi: who is in the crew, the stops, the fares and the pay | `server/rounds.ts` |
 | Connections and reconnecting (Colyseus) | `server/room.ts`, `server/index.ts` |
 | Smooth movement from ten updates a second | `src/friends/motion.ts` |
+| Falls, busy hands and loose things, and who looks after each thing | `src/friends/pieces.ts`, `src/friends/bodies.ts`, `src/physics/friends.ts`, `server/loose.ts` |
 | Friends' bodies and screens | `src/friends/Friends.tsx`, `src/ui/FriendsHud.tsx`, `src/ui/FriendsStart.tsx` |
 
 The server refuses anyone moving faster than a run, and any name, phrase or garment that isn't on the lists. It doesn't yet check walls, the minibuses that drive round Long Street can't be ridden, and the cars on Adderley Street and Beach Road are each player's own.
 
 Raise `VERSION` in `src/friends/protocol.ts` when the messages change, so a page from before is asked to refresh.
+
+### Keeping people's lives
+
+With `DATABASE_URL` set to a Postgres database, the server keeps each player's character and money, and makes its own tables in a schema called `game`. Without it, everything works but nothing is kept.
+
+- **No sign-in.** Joining a street for the first time starts a life with R150, and puts a secret key to it in a cookie the page's scripts can't read. The database holds only the key's fingerprint. The game and the server must share one web address for this.
+- **Another phone.** Menu, then "Get a come-back code". The code gives another browser a key of its own. A new code replaces the last one.
+- **Every payment is written once.** The amount and the new balance are saved together under a number made when the money was earned, so trying again after a failure never pays twice. The game says "Saved" only once that is done. If the server dies on the spot, a payment it hadn't yet called saved can be lost.
+- **One place at a time.** Joining with a life that is already on a street ends it there.
+- **The week played alone** stays in the browser, with its own money.
+
+| Part | Where |
+| --- | --- |
+| The tables, keys, codes and payments | `server/lives.ts` |
+| Trying payments again until they are saved | `server/book.ts` |
+| The web addresses under `/life` | `server/keeping.ts` |
+| The browser's side | `src/friends/life.ts` |
+
+`TEST_DATABASE_URL=postgres://… npm test` includes the tests that need a database, and `DATABASE_URL=postgres://… npx tsx server/crashtest.ts` kills the server ten times while people are being paid, then checks every balance (about two minutes). Use empty databases on your own machine for both.
+
+The connection to a database elsewhere is encrypted, but its certificate is only checked if `DATABASE_CA` holds the certificate it is signed with.
 
 ### Putting it online
 
@@ -127,6 +178,32 @@ The area is set in `pipeline/area.ts`. Behind a proxy, run fetch with `NODE_USE_
 
 `pipeline/people.py` makes the people in `public/people`: bodies, faces, hair and clothes from [MakeHuman](https://static.makehumancommunity.org), posed for the walk in `src/city/gait.ts` and packed into one small file and one picture. It needs MakeHuman's data folder, for example from Ubuntu's `makehuman-data` package (not committed), and Python with numpy, scipy, pillow and fast-simplification: `python3 pipeline/people.py path/to/makehuman/data`. Hats, braids, locs and natural hair are shaped in that file too. The weave and print of cloth, and curls, are drawn by the shader in `src/city/cloth.ts`, so they cost no download.
 
+### Physics
+
+A small engine of our own, instead of a physics library: it needs no extra download type and runs in well under a millisecond a frame. It works in steps of a sixtieth of a second, each cut into eight, and only on things within 48 metres that aren't lying still.
+
+| Part | Where |
+| --- | --- |
+| Boxes, balls, cones and limbs, joints, friction, wind and water | `src/physics/solver.ts` |
+| What lies about, what it weighs, and where it stands each morning (never by a mosque) | `src/physics/things.ts` |
+| What moves things: feet, cars, wind, the sea, friends | `src/physics/street.ts` |
+| Drawing, sounds, splashes and skid marks | `src/physics/Loose.tsx` |
+| A person who loses their footing: eleven limbs, joints that bend like people's, muscles that brace | `src/physics/ragdoll.ts` |
+| A whole fall, up to standing again with recorded motion | `src/physics/fall.ts` |
+| Building up speed, hills, the south-easter and wading | `src/player/walking.ts` |
+| Picking up, carrying and throwing, and its buttons | `src/player/me.ts`, `src/ui/Hands.tsx` |
+| The height and pull of the sea, matching the water's shader | `src/seapoint/waves.ts` |
+
+A car slower than `TRIPS` in `src/player/road.ts` only shoves; a faster one throws you. Falls are bloodless and everyone gets up. To add a thing, give it a weight, a shape and a `build` in `KINDS`, and place it in `scatter`. Everyone's list has to be the same and shorter than 255, because friends call things by their number in it; raise `VERSION` when it changes.
+
+With friends, whoever is nearest to a thing works out how it moves and tells the others ten times a second. The server only checks and remembers.
+
+### How people move
+
+Walking, running, waiting, talking, sitting, eating and working are recordings of real people from Carnegie Mellon University's motion capture library, in [Bruce Hahne's BVH version](https://github.com/meshula/cmu-mocap). `python3 pipeline/motion.py path/to/cmu-mocap/data` cuts the clips listed in that file, fits them to our bodies and writes `public/people/motion.json` (about 0.2 MB to download). The recordings themselves are not committed.
+
+`src/city/skeleton.ts` blends the clips for one person and keeps their feet from sliding, and `src/city/poses.ts` hands everyone's pose to the graphics card. To add a person, dress their shape with `manned`, give them a `Figure`, say what they are doing with `rest`, `stride` or `hands`, and call `draw` each frame. All people share the crowd material, so there is nothing else to set up. `src/city/gait.ts` only holds how long a stride is.
+
 ## How accurate it is
 
 - Streets and building outlines are OpenStreetMap's, placed to within a few centimetres of their mapped position.
@@ -145,6 +222,7 @@ Files in `public/city` are data, not code, and carry their sources' terms.
 | `ground.json`, `mountain.json` | Copernicus GLO-30, © DLR e.V. and Airbus Defence and Space GmbH, provided under COPERNICUS by the EU and ESA | Copernicus DEM licence |
 | `public/looks/aerial.jpg` | Contains modified Copernicus Sentinel data 2026 | Free with attribution |
 | Everything else in `public/looks` | [Poly Haven](https://polyhaven.com) | CC0 |
-| `public/people` | [MakeHuman](https://static.makehumancommunity.org) base mesh, faces, clothes and hair | CC0, by MakeHuman's current licence. The Debian package of version 1.1.1 describes it differently, so this is on the list for the legal check |
+| `public/people`, except `motion.json` | [MakeHuman](https://static.makehumancommunity.org) base mesh, faces, clothes and hair | CC0, by MakeHuman's current licence. The Debian package of version 1.1.1 describes it differently, so this is on the list for the legal check |
+| `public/people/motion.json` | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), created with funding from NSF EIA-0196217, converted by Bruce Hahne | Free for all uses, including in products that are sold. The recordings may not be resold by themselves |
 
 The credits screen is in the game's menu and must stay reachable.
