@@ -108,10 +108,12 @@ export const BOOK: Page[] = [
     see('foot', 'The bottom of Long Street', 'Where it meets Strand Street'), see('flowers', 'The flower sellers', 'Trafalgar Place, off Adderley'), see('adderley', 'Adderley Street', 'At the corner of Hout Street'),
     see('georges', 'St George’s Mall', 'Where Longmarket Street crosses it'), see('garden', 'The gate of the Company’s Garden', 'Top of Adderley, where Wale Street begins'),
     see('bokaap', 'The painted houses of Bo-Kaap', 'Wale Street and Chiappini Street'), see('sea', 'Sea Point Promenade', 'By taxi from Long and Castle'),
+    see('table', 'The top of Table Mountain', 'By taxi from Long and Dorp, then the cable car'),
   ] },
   { id: 'live', name: 'Only in Cape Town', gift: 'shirtNight', entries: [
     { id: 'gun', name: 'The noon gun', hint: 'Be outside at 12:00, but not on a Sunday' }, { id: 'live:wind', name: 'The south-easter', hint: 'Be out in the street on a windy day' },
     { id: 'live:dark', name: 'Load-shedding', hint: 'Be out in the street when the lights go' }, { id: 'live:dusk', name: 'Sunset at Sea Point', hint: 'Be on the promenade between 19:00 and 20:30' },
+    { id: 'live:peak', name: 'Sunset on Table Mountain', hint: 'The last car up is at 20:00, the last down at 21:00' }, { id: 'live:dassie', name: 'A dassie', hint: 'On top of Table Mountain. Walk up slowly' },
     { id: 'live:night', name: 'First Thursdays', hint: 'Every fourth Thursday, from 17:00' }, { id: 'band', name: 'The marimba band', hint: 'Tip them on a First Thursday' },
   ] },
   { id: 'art', name: 'Prints for your wall', gift: 'rugSea', entries: GALLERIES.flatMap((g) => g.pictures.map((p): Entry => ({ id: `own:${p.id}`, name: p.name, hint: `${p.artist}, at ${g.name} on a First Thursday` }))) },

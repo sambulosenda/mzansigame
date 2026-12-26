@@ -27,10 +27,10 @@ export const LIVERIES = [
   { owner: 'MAMA THANDI', ink: '#8a3aa0', slogan: 'THANK YOU MAMA', plate: 'CY 015·290', card: 'KHAYELITSHA' },
   { owner: 'Z.K. TOURS', ink: '#2f86c9', slogan: 'BLESSED & BUSY', plate: 'CA 058·871', card: 'HANOVER PARK' },
   { owner: 'OOM DAVEY', ink: '#c26a12', slogan: 'NO STRESS', plate: 'CF 032·047', card: 'SALT RIVER' },
-  { owner: 'SIYA & FAMILY', ink: '#23262b', slogan: 'EK SÊ', plate: 'CA 074·569', card: 'HOUT BAY' },
+  { owner: 'SIYA & FAMILY', ink: '#23262b', slogan: 'EK SÊ', plate: 'CA 074·569', card: 'KLOOF NEK' },
 ]
-/** The taxi to the seaside, the same one at the other end, and the rows for all the others. */
-export const TO_SEA_POINT = 1, TO_TOWN = 0, ROUNDS = [2, 3, 4, 5, 6, 7]
+/** The taxi over Kloof Nek to the cable car, the one to the seaside, the same one at the other end, and the rows for all the others. */
+export const TO_MOUNTAIN = 7, TO_SEA_POINT = 1, TO_TOWN = 0, ROUNDS = [2, 3, 4, 5, 6]
 
 const RED = '#d8232f', GREEN = '#0b7a4b', BLUE = '#1d3a94', YELLOW = '#f2b01e', BLACK = '#17181a', WHITE = '#ffffff', GLASS = '#0b0f12', TAPE = '#f2a400'
 

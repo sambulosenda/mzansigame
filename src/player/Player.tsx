@@ -85,7 +85,7 @@ export function Player({ city }: { city: City }) {
     const dt = Math.min(rawDelta, 0.05)
     // Standing still while the clock does: no strolling off with a menu open.
     const { photo } = useGame.getState(), held = photo || (!!useLife.getState().life && paused())
-    const out = !!view.shot || view.ride || !!view.film, { panel, riding } = useLife.getState(), working = !!panel || riding >= 0
+    const out = !!view.shot || view.ride || !!view.film || !!view.hold, { panel, riding } = useLife.getState(), working = !!panel || riding >= 0
     if (held || out) { me.vx = me.vz = me.reel = 0 }
     if (out) { if (fall.now) fall.now = null; if (hands.thing) letGo(); if (jump.stage) stop(jump) }
     const push = held || fall.now || out || busy() ? 0 : Math.min(1, Math.hypot(input.x, input.y))
@@ -205,7 +205,7 @@ export function Player({ city }: { city: City }) {
       return
     }
     // While fares are being counted the panel hides part of the road, so frame it the same way.
-    frame(camera as PerspectiveCamera, !!view.shot || (view.ride && useLife.getState().panel === 'taxi'), size.width, size.height, photo, cab.on, bare || look.calm ? 0 : Math.round(look.wider * 20) / 20)
+    frame(camera as PerspectiveCamera, !!view.shot || (view.ride && useLife.getState().panel === 'taxi'), size.width, size.height, photo, cab.on || !!view.hold, bare || look.calm ? 0 : Math.round(look.wider * 20) / 20)
     if (view.shot) {
       camera.position.set(...view.shot.eye)
       camera.lookAt(...view.shot.look)
@@ -213,6 +213,7 @@ export function Player({ city }: { city: City }) {
       STRIDE.fill.value = view.stand ? FILL / SKY.exposure.value : 0
       return
     }
+    if (view.hold) { view.hold(camera as PerspectiveCamera, dt); STRIDE.fill.value = 0; return }
     if (photo) {
       // The further back, the higher it aims, so the street and the mountain fill the space above.
       const base = player.y + player.step + 1.3 + lens.away * 0.11

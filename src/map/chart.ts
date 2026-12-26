@@ -22,7 +22,7 @@ export const named = (name: string) => name.replace('Saint ', 'St ')
 
 export function createChart(city: City) {
   const rings = (list: number[][]) => list.map((r) => shape(unpackRing(r) as Pt[]))
-  const blocks = [...city.near, ...city.far].map((b) => shape(b.ring as Pt[])), greens = rings(city.props.greens), squares = rings(city.props.squares), sands = (city.away?.sands.beaches ?? []).map(shape)
+  const blocks = [...[...city.near, ...city.far].map((b) => b.ring as Pt[]), ...(city.away?.outlines ?? [])].map(shape), greens = rings(city.props.greens), squares = rings(city.props.squares), sands = (city.away?.sands.beaches ?? []).map(shape)
   // Lanes and paths go under the roads they meet.
   const ways = (['foot', 'service', 'road'] as const).flatMap((kind) => city.streets.filter((s) => s.kind === kind).map((s): Way => ({ ...shape(s.line), width: s.width, colour: kind === 'road' ? ROAD : kind === 'foot' ? FOOT : LANE })))
   const signs = city.streets.filter((s) => s.name).map((s) => {
@@ -42,7 +42,7 @@ export function createChart(city: City) {
       ctx.fill()
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.fillStyle = city.away ? SEA : LAND
+    ctx.fillStyle = city.away && !city.away.wide ? SEA : LAND
     ctx.fillRect(0, 0, wide, high)
     ctx.setTransform(scale, 0, 0, scale, wide / 2 - x * scale, high / 2 - z * scale)
     if (city.away) { fill(sands, SAND); fill([shape(city.away.coast)], LAND) }

@@ -22,6 +22,7 @@ import { BOOK, JOBS, KIT, MAMA, RANKS, WEEKLY_PAY, isClose, rankOf, stampOf } fr
 import type { Kit, PersonId } from './path'
 import { PEOPLE } from './stories'
 import * as rules from './rules'
+import * as peak from './peak'
 import { forecast, news } from './weather'
 import { NIGHT, TIP, isFirstThursday, isNightOut, isParty, openNow } from './nights'
 import { ALL, BONUS, isDone, tasksFor } from './tasks'
@@ -33,13 +34,13 @@ const KEY = 'long-street-life'
 /** `by` is the tab that wrote it, so carrying on an unchanged week still tells other tabs about it. */
 type Save = { life: Life; at: Pt; /** The part of the city, Long Street unless it says so. */ area?: Area; by?: string }
 /** Parts of the city with a 3D world of their own. */
-export type Area = 'town' | 'seapoint'
+export type Area = 'town' | 'seapoint' | 'mountain'
 const TAB = Math.random().toString(36).slice(2)
 
 function readSave(): Save | null {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null'), life = rules.readLife(JSON.stringify(raw?.life ?? null))
-    return life && { life, at: Array.isArray(raw.at) && raw.at.length === 2 && raw.at.every(Number.isFinite) ? raw.at : [0, 0], ...(raw.area === 'seapoint' ? { area: raw.area } : {}) }
+    return life && { life, at: Array.isArray(raw.at) && raw.at.length === 2 && raw.at.every(Number.isFinite) ? raw.at : [0, 0], ...(raw.area === 'seapoint' || raw.area === 'mountain' ? { area: raw.area } : {}) }
   } catch { return null }
 }
 
@@ -67,7 +68,7 @@ type Journey = { to: Area; text: string; then: () => void; back: () => void; up:
  * The taxi to the other part of the city, once the player is in it: standing at the kerb while friends get in, driving off, and
  * pulling in at the far end. The screen is dark between the last two, because the road between isn't in the game.
  */
-export type Far = { leg: 'wait' | 'off' | 'on'; to: Area; text: string; /** The friends in it, or null when strangers fill the seats. */ mates: Person[] | null; /** Sees the player out at the far end. */ done: () => void; /** What to do when the other place can't be loaded. */ lost: () => void }
+export type Far = { leg: 'wait' | 'off' | 'on'; to: Area; /** Sea Point, where it isn't given. */ from?: Area; text: string; /** The friends in it, or null when strangers fill the seats. */ mates: Person[] | null; /** Sees the player out at the far end. */ done: () => void; /** What to do when the other place can't be loaded. */ lost: () => void }
 
 export type Talk = { id: PersonId; lines: string[]; ask?: string; /** This is a part of their story. */ part?: number }
 type State = {
@@ -77,6 +78,10 @@ type State = {
   area: Area
   journey: Journey | null
   far: Far | null
+  /** On the cable car, and which way it is going. */
+  car: 'up' | 'down' | null
+  /** Sitting on the bench at the edge, watching the sun go down. */
+  resting: boolean
   /** Null while looking around without playing. */
   life: Life | null
   /** The taxi round being worked with friends, and who else is in it. A round worked alone is part of the life. */
@@ -136,7 +141,7 @@ type State = {
 }
 
 export const useLife = create<State>(() => ({
-  ready: false, area: 'town', journey: null, far: null, life: null, joint: null, saved: readSave(), me: readMe(), making: null, canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', place: -1, seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, talk: null, stranger: null, won: null,
+  ready: false, area: 'town', journey: null, far: null, car: null, resting: false, life: null, joint: null, saved: readSave(), me: readMe(), making: null, canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', place: -1, seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, talk: null, stranger: null, won: null,
 }))
 const get = useLife.getState, set = useLife.setState
 
@@ -235,20 +240,26 @@ export function lost() {
   journey?.back()
 }
 
-/** Catches a taxi between Long Street and Sea Point. It is paid for on arrival, so closing the game halfway costs nothing. */
+const NAMED: Record<Area, string> = { town: 'Long Street', seapoint: 'Sea Point', mountain: 'Table Mountain' }
+/** The sign a taxi pulls in at. In town that depends on where it comes from. */
+const stopFor = (to: Area, from: Area = 'seapoint'): SpotId => (to === 'town' ? (from === 'mountain' ? 'mountain' : 'seapoint') : 'town')
+/** Which of the two taxis out of town this ride is. */
+export const routeOf = (far: Far): Area => (far.to === 'town' ? far.from ?? 'seapoint' : far.to)
+
+/** Catches a taxi between Long Street and another part of the city. It is paid for on arrival, so closing the game halfway costs nothing. */
 function rideTo(to: Area) {
-  const { life } = get()
+  const { life, area } = get()
   if (!life) return
-  beforeRide = { life, at: [player.x, player.z], ...(to === 'town' ? { area: 'seapoint' } : {}) }
-  const text = to === 'town' ? 'Back to Long Street' : 'To Sea Point', lost = () => say('The taxi couldn’t get through. Check your connection and try again.')
-  set({ far: { leg: 'off', to, text, mates: null, lost, done: () => {
+  beforeRide = { life, at: [player.x, player.z], ...(area === 'town' ? {} : { area }) }
+  const text = to === 'town' ? 'Back to Long Street' : `To ${NAMED[to]}`, lost = () => say('The taxi couldn’t get through. Check your connection and try again.')
+  set({ far: { leg: 'off', to, from: area, text, mates: null, lost, done: () => {
     // Down at the stop for the way back.
-    world.go(to === 'town' ? 'seapoint' : 'town')
+    world.go(stopFor(to, area))
     const { life: now } = get()
     if (!now) return
     const next = rules.rideFar(now)
     set({ life: grow.advance(to === 'seapoint' ? rules.seaAir(next) : next) })
-    say(to === 'seapoint' ? 'Sea Point. Breathe in that sea air! Taxis back to town stop here too.' : 'You got off at Long and Castle.')
+    say(to === 'seapoint' ? 'Sea Point. Breathe in that sea air! Taxis back to town stop here too.' : to === 'mountain' ? peak.closed(next) ?? `The lower cable station. Tickets are ${rules.rand(peak.TICKET)}, there and back.` : area === 'mountain' ? 'You got off at Long and Dorp.' : 'You got off at Long and Castle.')
   } }, near: null })
 }
 
@@ -257,7 +268,7 @@ export const tripOf = (s = get()) => s.life?.trip ?? s.joint?.trip ?? null
 /** The friends in the taxi with the player, on either kind of ride, or null when there are none to expect. */
 export const matesOf = (s = get()) => s.far?.mates ?? s.joint?.mates ?? null
 /** The player is in a taxi, on either kind of ride. */
-export const aboard = (s = get()) => s.riding >= 0 || !!s.far
+export const aboard = (s = get()) => s.riding >= 0 || !!s.far || !!s.car
 /** Back to walking, wherever they now stand. */
 export function alight() {
   if (!get().far) return
@@ -272,12 +283,12 @@ export function leaveArea(skip = false) {
   move(far.to, far.text, () => {
     // They may have left the game or the street while it was loading.
     if (get().far !== far) return
-    world.go(far.to === 'town' ? 'seapoint' : 'town')
+    world.go(stopFor(far.to, far.from))
     // Loading the place turned the view, so it starts again looking down the road.
     view.ride = false
     if (skip) getOff()
     else set({ far: { ...far, leg: 'on' } })
-  }, () => { alight(); world.go(far.to); far.lost() })
+  }, () => { alight(); world.go(far.to === 'town' ? 'town' : far.to as SpotId); far.lost() })
 }
 /** The taxi has pulled in at the other end. */
 export function getOff() {
@@ -293,6 +304,34 @@ export function skipRide() {
   if (leg === 'off') leaveArea(true)
   else if (leg === 'on') getOff()
 }
+
+/** Steps into the cable car. Paid for at the top, so closing the game halfway costs nothing. */
+export function rideCar(way: 'up' | 'down') {
+  const { life, area, car } = get()
+  if (!life || car) return
+  const why = way === 'up' ? peak.block(life) : null
+  if (why) return say(why)
+  beforeRide = { life, at: [player.x, player.z], area }
+  const id = ++ids
+  set({ car: way, resting: false, near: null, dawn: { text: way === 'up' ? 'Up Table Mountain' : 'Back down', id } })
+  setTimeout(() => { if (get().dawn?.id === id) set({ dawn: null }) }, 2600)
+}
+/** The doors open at the other end, or the player doesn't want to watch any longer. */
+export function leaveCar() {
+  const { car, life } = get()
+  if (!car) return
+  const id = ++ids, up = car === 'up', first = !!life && !life.path.seen.includes('see:table')
+  beforeRide = null
+  world.go(up ? 'down' : 'up')
+  set({ car: null, dawn: { text: up ? 'The top, 1 067 metres' : 'The lower station', id } })
+  setTimeout(() => { if (get().dawn?.id === id) set({ dawn: null }) }, 2600)
+  if (!life) return
+  set({ life: grow.advance(up ? peak.wentUp(life) : peak.wentDown(life)) })
+  say(up ? (first ? 'You’re on top of Table Mountain! Walk the paths, and look out for dassies.' : `You’re at the top. The last car down is at ${rules.clock(peak.LAST_DOWN)}.`) : 'Back at the lower station. The taxi to town stops down the road.')
+  save()
+}
+/** Up from the bench. */
+export const stand = () => { if (get().resting) set({ resting: false }) }
 
 /** Opens the character screen. It is in the player's room, which is on Long Street. */
 export const make = (look: Look) => move('town', 'Long Street', () => set({ making: look }))
@@ -312,12 +351,12 @@ export function made(look: Look, fresh: boolean) {
 export function begin(fresh: boolean) {
   const { saved } = get(), area = (!fresh && saved?.area) || 'town'
   // A week saved by the sea carries on there. If that can't be loaded, it carries on from the taxi stop in town.
-  if (get().area !== area) return move(area, area === 'town' ? 'Long Street' : 'Sea Point', () => begin(fresh), () => {
+  if (get().area !== area) return move(area, NAMED[area], () => begin(fresh), () => {
     if (!saved) return
     set({ saved: { life: saved.life, at: saved.at } })
     begin(false)
-    world.go('seapoint')
-    say('Sea Point didn’t load, so you’re back on Long Street.')
+    world.go(stopFor('town', area))
+    say(`${NAMED[area]} didn’t load, so you’re back on Long Street.`)
   })
   mine = false
   set({ elsewhere: false })
@@ -346,6 +385,7 @@ export function leave() {
 
 function close() {
   alight()
+  set({ car: null, resting: false })
   view.shot = null
   view.ride = false
   daytime.reset()
@@ -354,7 +394,7 @@ function close() {
 }
 
 /** True while the clock should stand still. */
-export const paused = () => { const s = get(); return !s.life || !!s.panel || !!s.journey || !!s.far || !!s.life.report || browsing() || useGame.getState().photo || document.hidden }
+export const paused = () => { const s = get(); return !s.life || !!s.panel || !!s.journey || !!s.far || !!s.car || !!s.life.report || browsing() || useGame.getState().photo || document.hidden }
 
 export function tick(minutes: number, running: boolean) {
   const { life, riding } = get()
@@ -374,7 +414,8 @@ export function bed(rough = false) {
   const { life } = get()
   if (!life) return
   const next = rules.sleep(life, rough), id = ++ids
-  set({ panel: null, place: -1, seat: -1, order: null, trying: null, waiting: -1, hired: false, taxiHere: false, dawn: { text: `${rules.DAYS[next.day - 1]}, ${rules.clock(next.time)}`, id } })
+  const from = get().area
+  set({ panel: null, resting: false, place: -1, seat: -1, order: null, trying: null, waiting: -1, hired: false, taxiHere: false, dawn: { text: `${rules.DAYS[next.day - 1]}, ${rules.clock(next.time)}`, id } })
   setTimeout(() => { if (get().dawn?.id === id) set({ dawn: null }) }, 2600)
   apply(next)
   const home = () => world.go(next.lodging === 'room' ? 'home' : 'dorm')
@@ -382,7 +423,7 @@ export function bed(rough = false) {
   else {
     // Asleep far from home. Were the game closed now, they would wake up here.
     beforeRide = { life: next, at: [player.x, player.z], area: get().area }
-    move('town', `${rules.DAYS[next.day - 1]}, ${rules.clock(next.time)}`, home, () => say('You slept on a bench by the sea.'))
+    move('town', `${rules.DAYS[next.day - 1]}, ${rules.clock(next.time)}`, home, () => say(from === 'mountain' ? 'You slept at the cable station.' : 'You slept on a bench by the sea.'))
   }
   say(`${nights[rough ? 'rough' : life.lodging]}${forecast(next.week, next.day).windy ? ' The south-easter is blowing today.' : ''}${isFirstThursday(next.week, next.day) ? ` It’s First Thursdays: the galleries on Church Street open at ${rules.clock(NIGHT.opens)}.` : ''}`)
   save()
@@ -435,8 +476,10 @@ export function use(id: SpotId) {
     if (id === 'furniture' && life.lodging === 'dorm') return say('You need a room of your own before you buy furniture.')
     return set({ panel: id, trying: null, focus: null })
   }
-  if (id === 'seapoint' || id === 'town') {
-    if (id === 'seapoint' && life.cash < rules.fareOf(life)) return say(`The fare is ${rules.rand(rules.fareOf(life))}, and you have ${rules.rand(life.cash)}.`)
+  if (id === 'up' || id === 'down') return rideCar(id)
+  if (id === 'bench') return set({ resting: true, near: null })
+  if (id === 'seapoint' || id === 'mountain' || id === 'town') {
+    if (id !== 'town' && life.cash < rules.fareOf(life)) return say(`The fare is ${rules.rand(rules.fareOf(life))}, and you have ${rules.rand(life.cash)}.`)
     return rideTo(id)
   }
   if (id.startsWith('gallery')) {
@@ -672,7 +715,7 @@ useLife.subscribe((s, was) => {
   const { outage } = forecast(life.week, life.day), what = news(life.week, life.day, old.time, life.time)
   if (!outage || !what) return
   // After this change has settled, so it isn't lost under the message of whatever moved the clock.
-  setTimeout(() => say(what === 'soon' ? `Load-shedding from ${rules.clock(outage.from)} to ${rules.clock(outage.to)}.` : what === 'off' ? `The power is off until ${rules.clock(outage.to)}. The robots are out too, so take care crossing.` : 'The power is back on.'))
+  setTimeout(() => say(what === 'soon' ? `Load-shedding from ${rules.clock(outage.from)} to ${rules.clock(outage.to)}.` : what === 'off' ? `The power is off until ${rules.clock(outage.to)}.${s.area === 'mountain' ? '' : ' The robots are out too, so take care crossing.'}` : 'The power is back on.'))
 })
 
 /** Notes something done today, such as reaching a place. */

@@ -16,10 +16,12 @@ export type Raster = {
 const UTM34S = '+proj=utm +zone=34 +south +datum=WGS84 +units=m'
 const utm = proj4('WGS84', UTM34S)
 
-export async function cutRaster(url: string, box: Bbox, isUtm: boolean, band = 0): Promise<Raster | null> {
-  const image = await (await fromUrl(url)).getImage()
-  const [ox, oy] = image.getOrigin()
-  const [rx, ry] = image.getResolution()
+/** `shrink` reads the smaller copy of the picture that is so many times coarser, where the file holds one. */
+export async function cutRaster(url: string, box: Bbox, isUtm: boolean, band = 0, shrink = 1): Promise<Raster | null> {
+  const tiff = await fromUrl(url), whole = await tiff.getImage()
+  let image = whole
+  if (shrink > 1) for (let i = 1, n = await tiff.getImageCount(); i < n; i++) { const o = await tiff.getImage(i); if (Math.round(whole.getWidth() / o.getWidth()) === shrink) image = o }
+  const [ox, oy] = whole.getOrigin(), [rx, ry] = whole.getResolution().map((v, i) => (v * (i ? whole.getHeight() : whole.getWidth())) / (i ? image.getHeight() : image.getWidth()))
   const corners = [[box.west, box.north], [box.east, box.north], [box.west, box.south], [box.east, box.south]]
     .map((c) => (isUtm ? utm.forward(c) : c))
   const xs = corners.map((c) => c[0]), ys = corners.map((c) => c[1])

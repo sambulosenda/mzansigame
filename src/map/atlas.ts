@@ -38,7 +38,7 @@ export function sortOf(id: SpotId): Sort {
   if (id === 'stall' || id === 'crew' || id === 'cart') return 'work'
   if (id.startsWith('food') || id === 'fruit' || id === 'eat' || id === 'braai') return 'food'
   if (id === 'clothes' || id === 'furniture' || id === 'mine' || id === 'shop') return 'shop'
-  return id === 'band' || id.startsWith('gallery') ? 'night' : 'taxi'
+  return id === 'bench' ? 'night' : id === 'band' || id.startsWith('gallery') ? 'night' : 'taxi'
 }
 
 /** Places that do something for whoever isn't living a week here, such as someone playing with friends. */
@@ -51,5 +51,5 @@ export function onMap({ id }: Pick<Spot, 'id'>, life: Pick<Life, 'week' | 'day' 
   if (id === 'moment') return !!life.path?.met && !!momentAt({ ...life, did: life.did ?? [], path: { party: life.path.party, met: life.path.met } })
   // The shop is no use to someone without a stall.
   if (id === 'shop') return !!life.path?.shop
-  return id === 'braai' || sortOf(id) === 'night' ? openNow(life) : true
+  return id === 'braai' || (sortOf(id) === 'night' && id !== 'bench') ? openNow(life) : true
 }

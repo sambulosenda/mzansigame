@@ -85,8 +85,8 @@ export function Stage({ city, assets, walks, own = NONE, children }: { city: Cit
       <fog attach="fog" args={[HAZE, 300, 26000]} />
       <Light city={city} assets={assets} />
       <Weather city={city} />
-      <Dome assets={assets} />
-      <mesh geometry={meshes.mountain} material={mats.rock} />
+      <Dome assets={assets} size={city.away?.wide ? 8 : 1} />
+      {!city.away?.wide && <mesh geometry={meshes.mountain} material={mats.rock} />}
       {meshes.streets.base.map((g) => <mesh key={g.id} geometry={g} material={mats.kerb} receiveShadow />)}
       {meshes.streets.top.map((g) => <mesh key={g.id} geometry={g} material={mats.road} receiveShadow />)}
       {meshes.streets.paint.map((g) => <mesh key={g.id} geometry={g} material={mats.paint} receiveShadow />)}
@@ -99,7 +99,7 @@ export function Stage({ city, assets, walks, own = NONE, children }: { city: Cit
       <Loose city={city} material={mats.city} />
       <Body city={city} material={mats.player} />
       <RobotLights city={city} lamps={SKY.lamps} />
-      <Mirror street={street} size={assets.phone ? 128 : fine ? 512 : 256} />
+      <Mirror street={street} size={assets.phone ? 128 : fine ? 512 : 256} far={city.away?.wide ? 200000 : 20000} />
       {fine ? <fine.Look city={city} assets={assets} near={meshes.near} ground={lit.ground} fixtures={lit.fixtures} street={street} /> : <Post phone={assets.phone} />}
     </group>
   )
@@ -197,7 +197,7 @@ function Fixtures({ of, solid, leaves }: { of: ReturnType<typeof buildFixtures>[
   )
 }
 
-function Dome({ assets }: { assets: Assets }) {
+function Dome({ assets, size }: { assets: Assets; size: number }) {
   const { geometry, material } = useMemo(() => ({
     geometry: new SphereGeometry(18000, 48, 24),
     material: new ShaderMaterial({
@@ -230,18 +230,18 @@ function Dome({ assets }: { assets: Assets }) {
         }`,
     }),
   }), [assets])
-  return <mesh geometry={geometry} material={material} renderOrder={-1} frustumCulled={false} />
+  return <mesh geometry={geometry} material={material} scale={size} renderOrder={-1} frustumCulled={false} />
 }
 
 /**
  * Photographs the street in all directions as the player walks, for glass and paint to reflect. The first picture is taken
  * at once; later ones take a side a frame, so walking never stalls while six views are drawn.
  */
-function Mirror({ street, size }: { street: { value: Texture | null }; size: number }) {
+function Mirror({ street, size, far }: { street: { value: Texture | null }; size: number; /** Metres it can see. */ far: number }) {
   const { gl, scene } = useThree()
   const last = useRef<Pt>([Infinity, 0])
   const shots = useRef(0), when = useRef(0), power = useRef(1), side = useRef(6)
-  const eyes = useMemo(() => [0, 1].map(() => new CubeCamera(0.5, 20000, new WebGLCubeRenderTarget(size, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter }))), [size])
+  const eyes = useMemo(() => [0, 1].map(() => new CubeCamera(0.5, far, new WebGLCubeRenderTarget(size, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter }))), [size, far])
   useEffect(() => () => eyes.forEach((e) => e.renderTarget.dispose()), [eyes])
   useFrame(() => {
     // Two pictures take turns, because a surface can't reflect the picture it is being drawn into.
@@ -391,6 +391,8 @@ function People({ city, walks, material, plain }: { city: City; walks: Walk[]; m
 const NOWHERE: Walk[] = []
 /** The layer walkers are drawn on. */
 const WALKING = 1
+/** Whatever stays out of the pictures taken for reflections goes in the same layer. */
+export const FAR_LAYER = WALKING
 /** Metres within which walkers mind what stands in their way. Further off nobody can tell. */
 const MINDS = 75
 /** Metres beyond which walkers are not drawn at all. */

@@ -1,9 +1,9 @@
 /** The one place that says which part of the city is built. */
-import { TERRAIN } from '../src/shared/terrain'
+import { MOUNTAIN_HORIZON, MOUNTAIN_VIEW, TERRAIN } from '../src/shared/terrain'
 
-/** `PLACE=seapoint` before a pipeline command works on the Sea Point Promenade instead of the city centre. */
-export const PLACE = process.env.PLACE === 'seapoint' ? 'seapoint' : 'city'
-export const RAW_DIR = PLACE === 'seapoint' ? 'data/raw-seapoint' : 'data/raw'
+/** `PLACE=seapoint` before a pipeline command works on the Sea Point Promenade instead of the city centre, and `PLACE=mountain` on the top of Table Mountain. */
+export const PLACE = process.env.PLACE === 'seapoint' || process.env.PLACE === 'mountain' ? process.env.PLACE : 'city'
+export const RAW_DIR = PLACE === 'city' ? 'data/raw' : `data/raw-${PLACE}`
 
 const BOXES = {
   city: {
@@ -18,7 +18,16 @@ const BOXES = {
     /** The rest of Sea Point and Green Point, up to the slope of Signal Hill. */
     backdrop: { west: 18.372, south: -33.93, east: 18.405, north: -33.898 },
   },
+  mountain: {
+    /** The lower cable station, the cliffs and the paths at the top. */
+    playable: { west: 18.395, south: -33.972, east: 18.432, north: -33.942 },
+    /** What can be told apart from up there: from Hout Bay's hills to the harbour, and from Camps Bay to Salt River. */
+    backdrop: MOUNTAIN_VIEW,
+  },
 }
+
+/** Everything further off than that, out to the far side of Table Bay and False Bay. */
+export const HORIZON = MOUNTAIN_HORIZON
 
 export const AREA = {
   overtureRelease: '2026-12-16.0',

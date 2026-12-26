@@ -25,13 +25,13 @@ import { Photo, startPhoto } from './Photo'
 
 const ROUND = 'pointer-events-auto grid place-items-center rounded-full bg-white shadow-md'
 
-type Goes = { goTo: (v: Viewpoint) => void; /** Looks around Sea Point without playing. */ lookAtSea: () => void }
-export function Hud({ city, goTo, lookAtSea }: Goes & { city: City }) {
+type Goes = { goTo: (v: Viewpoint) => void; /** Looks around Sea Point without playing. */ lookAtSea: () => void; /** The same from the top of Table Mountain. */ lookFromMountain: () => void }
+export function Hud({ city, goTo, lookAtSea, lookFromMountain }: Goes & { city: City }) {
   const { street, menu, map, photo, testing, stats: showStats, set } = useGame()
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
-  const playing = useLife((s) => !!s.life), still = useLife((s) => !!s.panel || aboard(s) || !!s.life?.report)
-  const friends = useFriends((s) => !!SERVER && s.phase !== 'off'), riding = useLife((s) => aboard(s) && tripOf(s)?.moving !== false)
-  const mini = useAtlas((s) => s.mini), busy = useLife((s) => !!s.panel || !!s.life?.report || !!s.journey || (!!s.far && s.far.leg !== 'wait'))
+  const playing = useLife((s) => !!s.life), still = useLife((s) => !!s.panel || aboard(s) || s.resting || !!s.life?.report)
+  const friends = useFriends((s) => !!SERVER && s.phase !== 'off'), riding = useLife((s) => aboard(s) && !s.car && tripOf(s)?.moving !== false)
+  const mini = useAtlas((s) => s.mini), busy = useLife((s) => !!s.panel || !!s.life?.report || !!s.journey || !!s.car || s.resting || (!!s.far && s.far.leg !== 'wait'))
   useEffect(() => {
     const press = (e: KeyboardEvent) => { const g = useGame.getState(); if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !g.menu && !g.map && !g.photo && !g.testing && !busy) g.set({ map: true }) }
     addEventListener('keydown', press)
@@ -64,7 +64,7 @@ export function Hud({ city, goTo, lookAtSea }: Goes & { city: City }) {
       {showStats && <Speed />}
       {touch && !still && <Joystick />}
       {!still && !menu && <Hands touch={touch} friends={friends} />}
-      {menu && <Menu goTo={goTo} lookAtSea={lookAtSea} />}
+      {menu && <Menu goTo={goTo} lookAtSea={lookAtSea} lookFromMountain={lookFromMountain} />}
     </>
   )
 }
@@ -101,7 +101,7 @@ function Speed() {
   )
 }
 
-function Menu({ goTo, lookAtSea }: Goes) {
+function Menu({ goTo, lookAtSea, lookFromMountain }: Goes) {
   const { stats: showStats, fine, rain, set } = useGame()
   const playing = useLife((s) => !!s.life), friends = useFriends((s) => !!SERVER && s.phase !== 'off')
   const [sound, setHeard] = useState(soundOn)
@@ -165,6 +165,7 @@ function Menu({ goTo, lookAtSea }: Goes) {
             </li>
           ))}
           <li><button className="min-h-12 w-full border-b border-slate-200 py-2 text-left" onClick={() => { lookAtSea(); close() }}>Sea Point Promenade</button></li>
+          <li><button className="min-h-12 w-full border-b border-slate-200 py-2 text-left" onClick={() => { lookFromMountain(); close() }}>The top of Table Mountain</button></li>
         </ul>}
         <button className={`${option} mt-4 w-full bg-slate-200`} onClick={() => set({ menu: false, bare: true })}>Hide controls for a screenshot</button>
         <p className="mt-1 text-sm text-slate-600">Tap the screen to bring them back.</p>
