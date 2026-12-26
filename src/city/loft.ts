@@ -245,6 +245,8 @@ export const WALKERS = Object.keys(LOOKS) as (keyof typeof LOOKS)[]
 export const EXTRAS = Object.keys(MORE) as (keyof typeof MORE)[]
 /** Who walks like a man, for how tall they are. */
 export const isMan = (kind: PersonKind) => kind === 'player' || { ...LOOKS, ...MORE }[kind].shape === 'man'
+/** Older people, who only stagger when someone runs into them. */
+export const isElder = (kind: PersonKind) => { const look: Look | null = kind === 'player' ? null : { ...LOOKS, ...MORE }[kind]; return !!look && (look.face === 'C' || !!look.grey) }
 
 /** The player's face, by skin tone. */
 const MINE: Face[] = ['A', 'A', 'B', 'D']

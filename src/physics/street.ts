@@ -11,7 +11,7 @@ import type { Fall } from './fall'
 import { floorOf } from './floor'
 import { STEP, advance, rotate } from './solver'
 import type { Body, Mover, Quat, V3, World } from './solver'
-import { KINDS, makeBody, scatter, standing } from './things'
+import { KINDS, SIZE, makeBody, scatter, standing } from './things'
 import type { Home, KindName } from './things'
 
 export type Thing = {
@@ -40,6 +40,15 @@ export function shelter(city: City, x: number, y: number, z: number) {
   return 1
 }
 
+/** The nearest place within two metres where something of this size fits, the same on every screen. */
+export function roomNear(fits: (x: number, z: number, r: number) => boolean, x: number, z: number, size: number): [number, number] | null {
+  for (let r = 0.1; r < 2; r += 0.1) for (let i = 0, n = Math.ceil(r * 16); i < n; i++) {
+    const a = (i / n) * Math.PI * 2, p: [number, number] = [x + Math.cos(a) * r, z + Math.sin(a) * r]
+    if (fits(...p, size)) return p
+  }
+  return null
+}
+
 export function createLoose(city: City) {
   const bounds = boundsOf(city), { floor } = floorOf(city)
   const place = ({ body, home }: Thing) => { const y = floor(home.x, home.z) + standing(KINDS[home.kind]) + home.up; body.put(home.x, y, home.z, [0, Math.sin(home.turn / 2), 0, Math.cos(home.turn / 2)]); body.asleep = true; body.held = false }
@@ -50,7 +59,19 @@ export function createLoose(city: City) {
     wind: (_x, y, _z) => { const low = Math.min(1, 0.55 + 0.3 * Math.max(0, y - player.y)); air[0] = WIND.way.x * gust * low; air[1] = WIND.way.z * gust * low; return [air[0], air[1]] },
     water: city.away ? (x, z) => city.away!.sea(x, z, WIND.time.value) : undefined,
   }
-  let owed = 0, gust = 0
+  let owed = 0, gust = 0, built = -1
+  // Fronts with pillars and planters go up as the player comes near, some of them where things already lie. Those move just clear of them.
+  const makeRoom = () => {
+    built = bounds.version()
+    for (const t of things) {
+      const { home, kind } = t
+      if (home.up || t.moved || t.told || bounds.fits(home.x, home.z, SIZE[kind] * 0.95)) continue
+      const above = things.filter((o) => o.home.up && !o.moved && Math.hypot(o.home.x - home.x, o.home.z - home.z) < 0.12), to = roomNear(bounds.fits, home.x, home.z, SIZE[kind])
+      if (!to) continue
+      const dx = to[0] - home.x, dz = to[1] - home.z
+      for (const o of [t, ...above]) { o.home = { ...o.home, x: o.home.x + dx, z: o.home.z + dz }; place(o) }
+    }
+  }
   const from = { x: player.x, z: player.z }
   const holding: { thing: Thing | null } = { thing: null }
 
@@ -73,6 +94,7 @@ export function createLoose(city: City) {
     home(t: Thing) { place(t); t.moved = false; t.told = null },
     /** Moves everything on. Says how far the player was pushed back by what they walked into. */
     step(dt: number, me: Me, blow: number): [number, number] {
+      if (built !== bounds.version()) makeRoom()
       gust = blow
       owed = Math.min(owed + dt, STEP * 3)
       const steps = Math.floor(owed / STEP)

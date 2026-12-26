@@ -8,25 +8,31 @@ export type Bump = 'miss' | 'clip' | 'knock'
 
 /** Metres a second at which a car does more than nudge, and at which it knocks you over. */
 const CLIP = 1.5, KNOCK = 5.5
+/** Metres a second at which a car takes someone's feet from under them. Below it they only stagger. */
+export const TRIPS = 3.2
 /** How fast and how close a car has to come for its driver to get a fright, in metres a second and metres. */
 const FRIGHT = 4, CLOSE = 2.6
-/** Seconds of peace after each one, so nobody is hit again while getting up. */
+/** Seconds before a driver gets another fright, or someone stumbles again. */
 const PEACE = 6
+/** Seconds in which nothing can knock someone over who has only just been hit. A near miss gives no such peace: the next car is still a car. */
+const GRACE = 1.5
 
-export type Watch = { /** Seconds until something can happen again. */ quiet: number; /** The car that nearly hit, and the seconds left to see whether it does. */ near: Mover['of'] | null; left: number }
-export const newWatch = (): Watch => ({ quiet: 0, near: null, left: 0 })
+export type Watch = { /** Seconds until something can happen again. */ quiet: number; /** Seconds until a car can knock them over again. */ grace: number; /** The car that nearly hit, and the seconds left to see whether it does. */ near: Mover['of'] | null; left: number }
+export const newWatch = (): Watch => ({ quiet: 0, grace: 0, near: null, left: 0 })
 
 /** Looks at the cars round someone at x, z. Returns what one of them just did, and which. */
 export function look(w: Watch, x: number, z: number, cars: Mover[], dt: number): { bump: Bump; car: Mover } | null {
-  if (w.quiet > 0) { w.quiet -= dt; w.near = null; return null }
+  const calm = w.quiet > 0
+  if (calm) { w.quiet -= dt; w.near = null }
+  if (w.grace > 0) { w.grace -= dt; return null }
   for (const m of cars) {
     const { speed = 0 } = m, f = (x - m.x) * m.dx + (z - m.z) * m.dz - m.long, s = Math.abs((z - m.z) * m.dx - (x - m.x) * m.dz) - m.wide
     // Only its nose does harm. Walking into its side is walking into a wall.
-    if (speed >= CLIP && s < RADIUS * 0.6 && f < RADIUS && f > -1.2) {
-      Object.assign(w, { quiet: PEACE, near: null })
+    if (speed >= (calm ? TRIPS : CLIP) && s < RADIUS * 0.6 && f < RADIUS && f > -1.2) {
+      Object.assign(w, { quiet: PEACE, grace: GRACE, near: null })
       return { bump: speed >= KNOCK ? 'knock' : 'clip', car: m }
     }
-    if (!w.near && speed > FRIGHT && s < RADIUS && f >= RADIUS && f < CLOSE) { w.near = m.of; w.left = 0.7 }
+    if (!calm && !w.near && speed > FRIGHT && s < RADIUS && f >= RADIUS && f < CLOSE) { w.near = m.of; w.left = 0.7 }
   }
   if (!w.near) return null
   const car = cars.find((m) => m.of === w.near)
@@ -36,9 +42,6 @@ export function look(w: Watch, x: number, z: number, cars: Mover[], dt: number):
   w.quiet = PEACE
   return { bump: 'miss', car }
 }
-
-/** Metres a second at which a car takes someone's feet from under them. Below it they only stagger. */
-export const TRIPS = 3.2
 
 /** The fall going on now, or null. */
 export const fall: { now: Fall | null } = { now: null }

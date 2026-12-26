@@ -28,7 +28,7 @@ import { boundsOf } from '../player/bounds'
 import { strideTurn } from './gait'
 import { tripOf, useLife } from '../life/store'
 import { Figure, bodies, manned, openPoses, waits } from './poses'
-import { axlesOf, carGeometry, farCar, isMan, WALKERS, personGeometry } from './loft'
+import { axlesOf, carGeometry, farCar, isElder, isMan, WALKERS, personGeometry } from './loft'
 import type { PersonKind } from './loft'
 import { parkedCars } from './parked'
 import { Bystanders } from './Bystanders'
@@ -442,7 +442,7 @@ function Crowd({ city, material, path: long, walks, more, kind, seed, beyond, ex
       /** The roads with robots on their way, how far from the kerb they wait, how long they have, and how much their legs are swinging. */
       roads: roadsOn(city, path, path === long ? Math.sign(side) * 7 : 0), back: 0.4 + r() * 1.5, waited: 0, swing: 1, lane: laneOf(city, path, path === long ? Math.sign(side) * 7 : 0), weaver: null as Weaver | null, stroll: { t: 0, d: from, walking: true } as Stroll,
       /** What bumping into them does, and how far it has moved them off their line. */
-      met: { x: NaN, z: 0, dx: 1, dz: 0, speed: 0, push: { x: 0, z: 0, since: 9 }, knock: null, steady: kind === 'elder' || kind === 'skirt' } as Passer, offX: 0, offZ: 0,
+      met: { x: NaN, z: 0, dx: 1, dz: 0, speed: 0, push: { x: 0, z: 0, since: 9 }, knock: null, steady: isElder(kind) } as Passer, offX: 0, offZ: 0,
       /** Knocked over, until they are up again. With friends the clock walks on without them, and `late` is how far they still have to make up. */
       fell: null as Fall | null, late: 0, clock: { d: from } }
     })

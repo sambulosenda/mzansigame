@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { roomNear } from '../src/physics/street'
 import { advance, Body, type Mover, type World } from '../src/physics/solver'
 
 const box = (m: number, x: number, y: number, z: number) => {
@@ -98,4 +99,11 @@ describe('a taxi', () => {
     expect(b.y - 0.15).toBeGreaterThan(2.2)
     expect(b.y - 0.15).toBeLessThan(2.35)
   })
+})
+
+it('moves something that a new wall was built through just clear of it, or leaves it', () => {
+  const wall = (x: number, _z: number, r: number) => Math.abs(x) > 0.3 + r
+  expect(roomNear(wall, 0.1, 5, 0.2)![0]).toBeGreaterThan(0.5)
+  expect(Math.hypot(roomNear(wall, 0.1, 5, 0.2)![0] - 0.1)).toBeLessThan(0.6)
+  expect(roomNear(() => false, 0, 0, 0.2)).toBeNull()
 })

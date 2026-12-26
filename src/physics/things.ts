@@ -135,7 +135,9 @@ const BUSY = ['Long Street', 'Church Street', 'Longmarket Street', 'Shortmarket 
 /** No rubbish within this many metres of a mosque. */
 const CLEAN = 15, MOSQUES = ['palmMosque', 'auwal', 'shafee', 'noor']
 export const byMosque = (city: City, p: Pt) => city.near.some(({ hero, ring }) => hero !== undefined && MOSQUES.includes(HEROES[hero]) && ring.some((a, i) => distance(p, nearestOnSegment(p, a, ring[(i + 1) % ring.length])) < CLEAN))
-const MOST = 170, SIZE: Record<KindName, number> = { crate: 0.3, carton: 0.27, cone: 0.26, bin: 0.42, ball: 0.12, can: 0.06, bottle: 0.08 }
+const MOST = 170
+/** Metres of room each needs round its middle. */
+export const SIZE: Record<KindName, number> = { crate: 0.3, carton: 0.27, cone: 0.26, bin: 0.42, ball: 0.12, can: 0.06, bottle: 0.08 }
 
 /** The same places for everyone, whatever they have seen of the street so far. */
 export function scatter(city: City): Home[] {

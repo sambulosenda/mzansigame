@@ -178,7 +178,7 @@ export function Player({ city }: { city: City }) {
     w.ground = level
     if (held) jump.asked = false
     else {
-      const hard = leap(jump, dt, { able: !out && !fall.now && !indoors && !working && !busy() && load < LIGHT && me.reel < 0.2, speed: Math.hypot(me.vx, me.vz), deep: me.deep, rise })
+      const hard = leap(jump, dt, { able: !out && !fall.now && !working && !busy() && load < LIGHT && me.reel < 0.2, speed: Math.hypot(me.vx, me.vz), deep: me.deep, rise })
       if (jump.stage === 'air' && off !== 'air') { w.hold = split(STRIDE.phase.value); play('step1', { gain: 0.5, indoors: true }) }
       if (hard) { jolt(0.14); play('step0', { gain: 0.8, rate: 0.85, indoors: true }); play('thud', { gain: 0.14, indoors: true }) }
     }

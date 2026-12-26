@@ -91,3 +91,16 @@ it('charges for the clinic, but never more than you have, and never keeps you pa
   expect(clipped({ ...s, energy: 6 }).energy).toBe(5)
   expect(sleep({ ...out, day: 7, rentPaid: true }).report?.clinic).toBe(CLINIC)
 })
+it('still knocks someone down who steps out again after a near miss, or stands in the road again after a fall', () => {
+  const w = newWatch(), drive = (from: number, speed: number, seconds: number) => {
+    const car = { x: from, z: 0, dx: 1, dz: 0, long: 2, wide: 0.9, speed, of: {} }, out: string[] = []
+    for (let t = 0; t < seconds; t += 1 / 60) { const hit = look(w, 0, 0, [car], 1 / 60); if (hit) out.push(hit.bump); car.x += car.speed / 60; car.speed = Math.max(0, car.speed - 7.5 / 60) }
+    return out
+  }
+  expect(drive(-7.8, 9, 2)).toEqual(['miss'])
+  // Only a moment later. No second fright, but a car is still a car.
+  expect(drive(-4, 9, 2)).toEqual(['knock'])
+  expect(drive(-4, 9, 1)).toEqual(['knock'])
+  // A slow one doesn't nag.
+  expect(drive(-2.6, 2.4, 1)).toEqual([])
+})

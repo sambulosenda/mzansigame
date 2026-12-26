@@ -262,7 +262,7 @@ A small engine of our own, instead of a physics library: it needs no extra downl
 
 A car slower than `TRIPS` in `src/player/road.ts` only shoves; a faster one throws you. Falls are bloodless and everyone gets up. To add a thing, give it a weight, a shape and a `build` in `KINDS`, and place it in `scatter`. Everyone's list has to be the same and shorter than 255, because friends call things by their number in it; raise `VERSION` when it changes.
 
-Running into someone at more than `BOWLS`, or hitting them with something heavy, puts them on the ground; older people and anyone near a mosque only stagger. The view does not shake or widen for people who asked their device for less movement.
+Running into someone at more than `BOWLS`, or hitting them with something heavy, puts them on the ground; older people (`isElder` in `src/city/loft.ts`) and anyone near a mosque only stagger. A near miss gives no protection: the next car can still knock you down (`GRACE` in `src/player/road.ts`). The view does not shake or widen for people who asked their device for less movement.
 
 With friends, whoever is nearest to a thing works out how it moves and tells the others ten times a second. The server only checks and remembers. Friends see each other jump and fall, but a passer-by who is knocked over and a car alarm are only on the screen of whoever did it.
 

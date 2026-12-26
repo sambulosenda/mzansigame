@@ -5,15 +5,21 @@ import { Color, DynamicDrawUsage, Matrix4 } from 'three'
 import type { InstancedMesh, Material } from 'three'
 import type { PersonKind } from '../city/loft'
 import { personGeometry } from '../city/loft'
+import type { City } from '../city/data'
+import { person } from '../city/footing'
 import { place } from '../city/moving'
 import { Figure, manned, waits } from '../city/poses'
 import type { V3 } from '../city/mesher'
+import { boundsOf } from '../player/bounds'
 import type { Pt } from '../shared/geometry'
 
 export type Stander = { at: V3; face: Pt; kind: PersonKind }
 const COATS = ['#c8553d', '#2f6f8f', '#d9a441', '#6d7f4c', '#e6e1d6', '#7a4d74', '#33475b', '#b9c4c9']
 
-export function Folk({ list, material, seen = () => true, seed = 0 }: { list: Stander[]; material: Material; seen?: () => boolean; seed?: number }) {
+export function Folk({ list, material, seen = () => true, seed = 0, on }: { list: Stander[]; material: Material; seen?: () => boolean; seed?: number; /** Where they stand on the ground, for nobody to walk through them. */ on?: City }) {
+  const standing = useRef(seen)
+  standing.current = seen
+  useEffect(() => { if (on) boundsOf(on).add(`folk ${seed}`, list.map(({ at }) => person(at[0], at[2])), () => standing.current()) }, [on, list, seed])
   const refs = useRef<(InstancedMesh | null)[]>([])
   const groups = useMemo(() => [...new Set(list.map((p) => p.kind))].map((kind) => { const mine = list.filter((p) => p.kind === kind); return { kind, mine: mine.map((p, i) => ({ ...p, figure: new Figure(seed + list.indexOf(p) * 5 + 2, waits(seed + list.indexOf(p) + i)) })), ...manned(personGeometry(kind, false), mine.length) } }), [list, seed])
   useEffect(() => { groups.forEach((g, k) => g.mine.forEach((p, i) => refs.current[k]?.setColorAt(i, new Color(COATS[(seed + list.findIndex((q) => q.at === p.at) * 3) % COATS.length])))); return () => groups.forEach((g) => g.geometry.dispose()) }, [groups, list, seed])
