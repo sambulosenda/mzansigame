@@ -15,13 +15,14 @@ const NOTES: Record<number, string> = { 100: 'bg-[#2f6db0] text-white', 50: 'bg-
 const NUMBERS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six']
 
 /** What the round came to. `detail` is how the money was shared, where that is known. */
-export function RoundDone({ pay, carried, detail, done, button, children }: { pay: number; carried: number; detail?: { takings: number; share: number; lost: number }; done: () => void; button: string; children?: ReactNode }) {
+export function RoundDone({ pay, carried, detail, done, button, children, raise = 0 }: { pay: number; /** What a promotion adds, already in `pay`. */ raise?: number; carried: number; detail?: { takings: number; share: number; lost: number }; done: () => void; button: string; children?: ReactNode }) {
   return (
     <Sheet title="Round done">
       <dl className="mt-3 grid grid-cols-[1fr_auto] gap-y-1.5 text-lg">
         <dt>{carried} passengers at {rand(FARE)}</dt><dd className="text-right tabular-nums">{detail && rand(detail.takings)}</dd>
         {detail && <><dt>Your share</dt><dd className="text-right tabular-nums">{rand(detail.share)}</dd></>}
         {!!detail?.lost && <><dt>Extra change you gave</dt><dd className="text-right tabular-nums">−{rand(detail.lost)}</dd></>}
+        {raise > 0 && <><dt>Extra for your promotion</dt><dd className="text-right tabular-nums">{rand(raise)}</dd></>}
         <dt className="font-extrabold">You earned</dt><dd className="text-right font-extrabold tabular-nums">{rand(pay)}</dd>
       </dl>
       {children}

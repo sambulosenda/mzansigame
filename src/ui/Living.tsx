@@ -2,22 +2,23 @@
 import { nameOf } from '../friends/protocol'
 import type { AtHome, Mine } from '../friends/protocol'
 import { useFriends } from '../friends/shared'
-import { DORM, MENUS, RENT, clock, rand } from '../life/rules'
-import { canTurnIn, isNight, nightsLeft, openToEat } from '../life/together'
-import type { Eatery } from '../life/together'
+import { DORM, RENT, SHOPS, clock, rand } from '../life/rules'
+import { canCook, canTurnIn, isNight, menuOf, nightsLeft, openToEat } from '../life/together'
+import type { EatAt } from '../life/together'
+import { NEW_PATH } from '../life/path'
 import { closePanel, useLife } from '../life/store'
-import { powerOn } from '../life/weather'
+import { EATERIES } from '../city/listing'
 import { daytime } from '../store'
 import { BUTTON, LOW, Need } from './LifeHud'
-import { FOOD, Menu, WeekReport, option } from './LifePanel'
+import { Menu, WeekReport, option } from './LifePanel'
 import { Sheet } from './Sheet'
 
 /** The need that is lowest on the player's mind, or nothing. */
 export const lowOf = (m: Mine) => (m.food < LOW ? 'Food' : m.energy < LOW ? 'Energy' : m.mood < LOW ? 'Mood' : '')
 /** What they had better do next, and where. */
-export function needOf(m: Mine, minutes: number): { text: string; to: 'cafe' | 'home' | 'dorm' } | null {
+export function needOf(m: Mine, minutes: number, till: boolean): { text: string; to: 'till' | 'fruit' | 'home' | 'dorm' } | null {
   const bed = m.lodging === 'dorm' ? 'dorm' : 'home'
-  if (m.food < LOW && m.cash >= 20 && openToEat(minutes)) return { text: 'Get something to eat', to: 'cafe' }
+  if (m.food < LOW && (till || (m.cash >= 15 && openToEat('fruit', minutes)))) return { text: 'Get something to eat', to: till ? 'till' : 'fruit' }
   if (m.energy < LOW || (isNight(minutes) && !m.slept)) return { text: 'Go home and sleep', to: bed }
   if (!m.rentPaid && nightsLeft(m.day) < 3 && m.cash >= RENT) return { text: 'Pay the rent', to: 'home' }
   return null
@@ -35,25 +36,25 @@ export function How({ mine }: { mine: Mine }) {
 }
 
 export function Living({ mine, live }: { mine: Mine; live: (what: AtHome) => void }) {
-  const panel = useLife((s) => s.panel), dawn = useLife((s) => s.dawn)
+  const panel = useLife((s) => s.panel), place = useLife((s) => s.place), dawn = useLife((s) => s.dawn)
   return (
     <>
-      {mine.report && (!panel || panel === 'room' || panel === 'dorm') ? <WeekReport report={mine.report} lodging={mine.lodging} done={() => live('read')} />
+      {mine.report && (!panel || panel === 'room' || panel === 'dorm') ? <WeekReport report={mine.report} lodging={mine.lodging} path={NEW_PATH} done={() => live('read')} />
         : mine.bed ? <Lying mine={mine} live={live} />
-          : panel === 'cafe' || panel === 'fruit' ? <Eating at={panel} mine={mine} live={live} />
+          : panel === 'till' || panel === 'fruit' ? <Eating at={panel === 'till' ? place : panel} mine={mine} live={live} />
             : panel === 'room' || panel === 'dorm' ? <Home dorm={panel === 'dorm'} mine={mine} live={live} /> : null}
       {dawn && <div key={dawn.id} className="dawn pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-black text-3xl font-bold text-white">{dawn.text}</div>}
     </>
   )
 }
 
-function Eating({ at, mine, live }: { at: Eatery; mine: Mine; live: (what: AtHome) => void }) {
-  const { day, minutes } = daytime, open = openToEat(minutes), power = powerOn(Math.ceil(day / 7), ((day - 1) % 7) + 1, minutes)
+function Eating({ at, mine, live }: { at: EatAt; mine: Mine; live: (what: AtHome) => void }) {
+  const { day, minutes } = daytime, open = openToEat(at, minutes), meals = menuOf(at)
   return (
-    <Sheet title={FOOD[at]} close={closePanel} closeLabel="Leave">
-      {open ? <Menu meals={MENUS[at]} cash={mine.cash} can={(meal) => !meal.hot || power} choose={(meal) => live({ eat: at, meal: MENUS[at].indexOf(meal) })} />
-        : <p className="mt-3 pb-2">They’re closed for the night. They open again at 07:00.</p>}
-      {open && <p role="status" className="mt-2 text-sm text-slate-600">You have {rand(mine.cash)}. Food {mine.food}, energy {mine.energy}, mood {mine.mood}.</p>}
+    <Sheet title={at === 'fruit' ? 'Fruit and snacks' : EATERIES[at].name} close={closePanel} closeLabel="Leave">
+      {open ? <Menu meals={meals} cash={mine.cash} food={mine.food} can={(meal) => canCook(meal, day, minutes)} choose={(meal) => live({ eat: at, meal: meals.indexOf(meal) })} />
+        : <p className="mt-3 pb-2">They’re closed for the night. They open again at {clock(at === 'fruit' ? SHOPS.opens : EATERIES[at].opens)}.</p>}
+      {open && <p role="status" className="mt-2 text-sm text-slate-600">You have {rand(mine.cash)}. Energy {mine.energy}, mood {mine.mood}.</p>}
     </Sheet>
   )
 }

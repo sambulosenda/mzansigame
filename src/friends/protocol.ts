@@ -3,7 +3,7 @@ import type { Bar, Cup, Made } from '../life/coffee'
 import type { Change, Trip } from '../life/gaatjie'
 import type { Answer, Customer } from '../life/haggle'
 import type { Life, Shift, Week } from '../life/rules'
-import type { Eatery } from '../life/together'
+import type { EatAt } from '../life/together'
 import type { Outfit, Self } from '../life/things'
 import { CARS, TAXIS } from '../life/taxis'
 
@@ -64,7 +64,7 @@ export type Mine = Pick<Life, 'cash' | 'food' | 'energy' | 'mood' | 'week' | 'da
   kept: boolean; saving: boolean
 }
 /** What a player asks to do in their own life. */
-export type AtHome = 'sleep' | 'rest' | 'up' | 'rent' | 'phone' | 'read' | { eat: Eatery; meal: number }
+export type AtHome = 'sleep' | 'rest' | 'up' | 'rent' | 'phone' | 'read' | { eat: EatAt; meal: number }
 /** They have slept. `rough` is dropping off where they stood, and `morning` is false when the street is still up. */
 export type Woke = { rough: boolean; morning: boolean }
 /** What the server answers about the life a browser has the key to. `elsewhere` is true when they last played with another browser. */

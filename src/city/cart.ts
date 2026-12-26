@@ -4,7 +4,8 @@ import type { Ground } from './ground'
 import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
 import { PAVEMENT } from './streets'
-import { LAYER } from './surfaces'
+import { BOARDS } from './listing'
+import { BOARDS_EACH, LAYER, boardLayer } from './surfaces'
 
 /** Middle of the cart, near the Long Street end of the mall, with its back to the wall. */
 const AT: Pt = [15, 27.7]
@@ -32,7 +33,8 @@ export function cartGeometry(ground: Ground) {
   for (const s of [-0.75, 0.75]) for (const k of [-1, 1]) wheel(m, p, s, 0.44 * k, k)
   for (const s of [-1.1, 1.1]) box(s, 0, 0.1, [0.06, 0.3, 0.06], DARK, LAYER.metal)
   // Name board on the front, then a chalk board of drinks at the end.
-  m.quad(p(-0.38, 0.42, 0.435), p(0.38, 0.42, 0.435), p(0.38, 0.61, 0.435), p(-0.38, 0.61, 0.435), [1, 1, 0.98], LAYER.signsA, [0.005, 0.754, 0.995, 0.996])
+  const which = BOARDS.indexOf('KAAP KOFFIE'), row = BOARDS_EACH - 1 - (which % BOARDS_EACH)
+  m.quad(p(-0.38, 0.45, 0.435), p(0.38, 0.45, 0.435), p(0.38, 0.577, 0.435), p(-0.38, 0.577, 0.435), [1, 1, 0.98], boardLayer(which), [0.004, (row + 0.02) / BOARDS_EACH, 0.996, (row + 0.98) / BOARDS_EACH])
   box(1.02, TOP, 0.2, [0.4, 0.5, 0.03], WOOD, LAYER.planks)
   m.quad(p(0.85, TOP + 0.03, 0.218), p(1.19, TOP + 0.03, 0.218), p(1.19, TOP + 0.47, 0.218), p(0.85, TOP + 0.47, 0.218), hex(0x20302a), LAYER.stucco)
   for (let i = 0; i < 6; i++) {

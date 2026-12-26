@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { unpackRing } from '../src/shared/format'
 import type { CityFile, GroundFile } from '../src/shared/format'
 import { createGround } from '../src/city/ground'
+import { createCollider } from '../src/city/collider'
 import { TABLES, createVenue, isOpen } from '../src/city/venue'
 import { distance } from '../src/shared/geometry'
 import type { Pt } from '../src/shared/geometry'
@@ -13,6 +14,7 @@ import { wayTo } from '../src/life/way'
 const read = <T,>(name: string): T => JSON.parse(readFileSync(`public/city/${name}.json`, 'utf8'))
 const near = read<CityFile>('buildings').near.map((b) => ({ ring: unpackRing(b.p), w: b.w, base: b.g / 10, height: b.h / 10 }))
 const venue = createVenue(near, createGround(read<GroundFile>('ground')))!
+const walls = createCollider([...near.filter((b) => b !== venue.of).map((b) => ({ ring: b.ring, top: b.base + b.height })), ...venue.solids])
 const noon = 13 * 60
 afterEach(() => { daytime.minutes = noon })
 
@@ -21,16 +23,16 @@ function walk(from: Pt, to: Pt): Pt {
   let p = from
   for (let i = 0; i < 400 && distance(p, to) > 0.1; i++) {
     const d = distance(p, to), k = Math.min(0.1, d) / d
-    p = venue.walls.resolve(p[0] + (to[0] - p[0]) * k, p[1] + (to[1] - p[1]) * k, 0.4)
+    p = walls.resolve(p[0] + (to[0] - p[0]) * k, p[1] + (to[1] - p[1]) * k, 0.4)
   }
   return p
 }
 
-describe('Mama Zola’s', () => {
+describe('Mama Africa', () => {
   it('lets you in through the open door, and nowhere else', () => {
     daytime.minutes = noon
     expect(venue.holds(...walk(venue.outside, venue.entrance))).toBe(true)
-    for (const s of [1.5, 4.5, 7.5, 10.5, 16.5]) expect(venue.holds(...walk(venue.flat(s, -1.1), venue.flat(s, 3.3))), `window at ${s}`).toBe(false)
+    for (const s of [1.5, 4.5, 7.5, 10.2, 16.5, 19]) expect(venue.holds(...walk(venue.flat(s, -1.1), venue.flat(s, 3.3))), `window at ${s}`).toBe(false)
   })
   it('shuts the door outside opening hours', () => {
     for (const [time, open] of [[10 * 60 + 59, false], [11 * 60, true], [21 * 60 + 59, true], [22 * 60, false]] as const) {
@@ -43,7 +45,7 @@ describe('Mama Zola’s', () => {
     daytime.minutes = noon
     // Spreads out from the door over a grid of quarter metres.
     const seen = new Set<string>(), queue: Pt[] = [[13.5, 1.5]]
-    const free = ([s, t]: Pt) => { const p = venue.flat(s, t); return distance(p, venue.walls.resolve(...p, 0.4)) < 0.01 }
+    const free = ([s, t]: Pt) => { const p = venue.flat(s, t); return distance(p, walls.resolve(...p, 0.4)) < 0.01 }
     while (queue.length) {
       const [s, t] = queue.pop()!
       for (const q of [[s + 0.25, t], [s - 0.25, t], [s, t + 0.25], [s, t - 0.25]] as Pt[]) {

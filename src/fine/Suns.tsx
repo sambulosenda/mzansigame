@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { DynamicDrawUsage, InstancedMesh, Mesh, MeshBasicMaterial, MeshDepthMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderTarget } from 'three'
 import type { DirectionalLight, Material, MeshStandardMaterial } from 'three'
 import { FOLLOW, poses } from '../city/poses'
+import { DIFFER } from './people'
 import { PATCH } from '../city/finish'
 import { shading } from '../city/sight'
 import { player } from '../store'
@@ -22,8 +23,8 @@ function posed(material: Material) {
   depth.onBeforeCompile = (shader) => {
     shader.uniforms.poses = { value: poses }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${FOLLOW}`)
-      .replace('#include <begin_vertex>', 'vec3 transformed = position, facing = normal; follow(transformed, facing, limb);')
+      .replace('#include <common>', `#include <common>\n${FOLLOW}\n${DIFFER}`)
+      .replace('#include <begin_vertex>', 'vec3 transformed = position, facing = normal; differ(transformed, int(gait.y + 0.5), limb); follow(transformed, facing, limb);')
   }
   depth.customProgramCacheKey = () => 'walkers-shadow'
   made.set(material, depth)

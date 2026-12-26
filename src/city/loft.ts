@@ -9,7 +9,7 @@ import { TONES } from '../life/things'
 import type { Cut, Dressed, Shape } from '../life/things'
 import { LAYER } from './surfaces'
 import { coarse } from './coarse'
-import { finish } from './finish'
+import { extra } from './finish'
 
 export type Paint = { colour: Rgb; layer?: number; uv?: [number, number] } | null
 
@@ -174,7 +174,8 @@ export type CarShape = 'hatch' | 'sedan' | 'suv'
 
 /** Car facing +x. White parts take each copy's own colour. Leave the wheels off a moving car, so they can turn. */
 export function carGeometry(shape: CarShape, moving = false) {
-  if (finish.parts) return finish.parts.car(shape, moving)
+  const finer = extra()
+  if (finer) return finer.car(shape, moving)
   const m = new Mesher(), up = shape === 'suv' ? 0.2 : 0
   const cabin: Station[] = shape === 'sedan'
     ? [[0.25, 0.86, 0.22, 0.91, 1.4, 0.6], [-0.5, 0.86, 0.22, 0.92, 1.45, 0.62], [-0.6, 0.86, 0.22, 0.92, 1.45, 0.62], [-1.15, 0.86, 0.22, 0.93, 1.38, 0.59], [-1.75, 0.84, 0.23, 0.95, 1.0, 0.66], [-2.15, 0.8, 0.26, 0.93, 0.97, 0.64], [-2.25, 0.72, 0.34, 0.8, 0.84, 0.6]]
@@ -204,7 +205,8 @@ export function carGeometry(shape: CarShape, moving = false) {
 
 /** A car for far away. The detailed ones can't be thinned out by `coarse`: their windows lie millimetres over the paint and would tear. */
 export function farCar(shape: CarShape, moving = false) {
-  if (finish.parts) return finish.parts.farCar(shape, moving)
+  const finer = extra()
+  if (finer) return finer.farCar(shape, moving)
   const full = carGeometry(shape, moving)
   if (moving) return full
   const light = coarse(full, 0.2)
@@ -212,8 +214,8 @@ export function farCar(shape: CarShape, moving = false) {
   return light
 }
 
-type Face = 'A' | 'B' | 'C' | 'D'
-type Look = { shape: Shape; /** Face C is an older person. */ face: Face; skin: number; hair: string; grey?: boolean; top: Cut['style'] | 'sweater'; legs: 'long' | 'shorts' | 'skirt'; hat?: Cut; bag?: number; shoes?: number }
+type Face = 'A' | 'B' | 'C' | 'D' | 'E' | 'F'
+type Look = { shape: Shape; /** Face C is an older person. */ face: Face; skin: number; hair: string; grey?: boolean; top: Cut['style'] | 'sweater' | 'suit' | 'blouse'; legs: 'long' | 'shorts' | 'skirt' | 'slacks'; hat?: Cut; felt?: number; bag?: number; shoes?: number }
 
 /** The people of the street. Shirts take each copy's own colour. */
 const LOOKS = {
@@ -226,9 +228,23 @@ const LOOKS = {
   runner: { shape: 'man', face: 'D', skin: 3, hair: 'short02', top: 'tee', legs: 'shorts', shoes: 0xe0ddd6 },
   long: { shape: 'woman', face: 'D', skin: 3, hair: 'long01', top: 'shirt', legs: 'long', bag: 0x5a3a28 },
 } satisfies Record<string, Look>
-export type PersonKind = keyof typeof LOOKS | 'player'
+/** More of them, whom only computers show: their faces and clothes are in `fine/people-more.json`. */
+const MORE = {
+  suit: { shape: 'man', face: 'F', skin: 0, hair: 'fade', top: 'suit', legs: 'slacks', shoes: 0x14120f },
+  office: { shape: 'woman', face: 'E', skin: 1, hair: 'bob01', top: 'blouse', legs: 'skirt', bag: 0x2a2420 },
+  locs: { shape: 'man', face: 'A', skin: 1, hair: 'locs', top: 'shirt', legs: 'long', bag: 0x4a4f3a },
+  uncle: { shape: 'man', face: 'E', skin: 2, hair: 'short04', grey: true, top: 'sweater', legs: 'slacks', felt: 0x4b4038, shoes: 0x3a2417 },
+  natural: { shape: 'woman', face: 'A', skin: 0, hair: 'coils', top: 'tee', legs: 'skirt', shoes: 0xe0ddd6 },
+  pony: { shape: 'woman', face: 'B', skin: 2, hair: 'ponytail01', top: 'tee', legs: 'long', bag: 0x7a3b2c, shoes: 0xe8e6e0 },
+  rows: { shape: 'man', face: 'F', skin: 1, hair: 'cornrows', top: 'sweater', legs: 'shorts', shoes: 0xe0ddd6 },
+} satisfies Record<string, Look>
+export type PersonKind = keyof typeof LOOKS | keyof typeof MORE | 'player'
 /** Everyone who can be met in the street. */
 export const WALKERS = Object.keys(LOOKS) as (keyof typeof LOOKS)[]
+/** Everyone else who can be met there on a computer. */
+export const EXTRAS = Object.keys(MORE) as (keyof typeof MORE)[]
+/** Who walks like a man, for how tall they are. */
+export const isMan = (kind: PersonKind) => kind === 'player' || { ...LOOKS, ...MORE }[kind].shape === 'man'
 
 /** The player's face, by skin tone. */
 const MINE: Face[] = ['A', 'A', 'B', 'D']
@@ -246,7 +262,7 @@ const HAIR: Record<string, number> = { fade: LAYER.coils, coils: LAYER.coils, af
 
 /** A walker facing +x, about 1.76 m tall. `far` gives the light copy for people a street away. */
 export function personGeometry(kind: PersonKind, bag = true, wear?: Dressed, far = false, sitting = false) {
-  const m = new Mesher(), look: Look = kind === 'player' ? { shape: 'man', face: 'A', skin: 1, hair: 'coils', top: 'tee', legs: 'long' } : LOOKS[kind]
+  const m = new Mesher(), look: Look = kind === 'player' ? { shape: 'man', face: 'A', skin: 1, hair: 'coils', top: 'tee', legs: 'long' } : { ...LOOKS, ...MORE }[kind]
   const shape = wear?.shape ?? look.shape, face = wear ? MINE[wear.skin] : look.face
   const skin = hex(TONES[wear?.skin ?? look.skin]), top = wear?.top.style ?? look.top, legs = wear?.legs.style ?? look.legs, shirt: Rgb = wear ? hex(wear.top.colour) : WHITE, trousers = wear ? hex(wear.legs.colour) : BLACK
   const hat = wear ? wear.hat : look.hat, covered = hat && hat.style !== 'none', { skin: SKIN } = LAYER
@@ -256,16 +272,20 @@ export function personGeometry(kind: PersonKind, bag = true, wear?: Dressed, far
   let hair = wear?.hair ?? look.hair
   // Big hair is cut close or tied down under a hat.
   if (covered && hair !== 'none' && hair !== 'fade') hair = hat.style === 'doek' ? 'none' : shape === 'man' ? 'fade' : 'under'
-  const worn: Worn[] = [], put = (piece: string, colour: Rgb, layer?: number) => { worn.push({ piece: `${shape}.${piece}`, colour, layer }) }
-  put(`head${face}`, skin, SKIN); put(`neck${face}`, skin, SKIN); put(`eyes${face}`, hex(0xe9e4dc), LAYER.eye); put('hands', skin, SKIN)
-  if (hair !== 'none') put(hair, look.grey && !wear ? hex(0x6d6964) : hex(HAIR[hair] ? 0x231c18 : 0x1f1712), HAIR[hair] ?? LAYER.hair)
+  const worn: Worn[] = [], put = (piece: string, colour: Rgb, layer?: number, more?: Partial<Worn>) => { worn.push({ piece: `${shape}.${piece}`, colour, layer, ...more }) }
+  put(`head${face}`, skin, SKIN); put(`neck${face}`, skin, SKIN, { slim: top === 'suit' ? 0.07 : 0 }); put(`eyes${face}`, hex(0xe9e4dc), LAYER.eye); put('hands', skin, SKIN)
+  if (hair !== 'none') put(hair, look.grey && !wear ? hex(0x6d6964) : hex(HAIR[hair] ? 0x231c18 : 0x1f1712), HAIR[hair] ?? LAYER.hair, { flat: !!look.felt && !wear })
   if (hair === 'under') put('fade', hex(0x231c18), LAYER.coils)
   if (covered) put(hat.style, hex(hat.colour), hat.style === 'doek' ? cloth('doek', LAYER.anyDoek) : CLOTH[hat.style])
-  if (top === 'jacket') { put('jacket', shirt, cloth('jacket', LAYER.anyJacket)); put('vest', hex(wear?.top.print?.[0] ?? 0xe9e4d8), wear ? LAYER.cotton : LAYER.anyVest) }
+  if (look.felt && !wear) put('fedora', hex(look.felt), LAYER.fleece)
+  if (top === 'suit') { put('suit', WHITE, LAYER.canvas); put('collar', hex(0xe4e2dc)) }
+  else if (top === 'blouse') put('blouse', shirt, LAYER.anyShirt)
+  else if (top === 'jacket') { put('jacket', shirt, cloth('jacket', LAYER.anyJacket)); put('vest', hex(wear?.top.print?.[0] ?? 0xe9e4d8), wear ? LAYER.cotton : LAYER.anyVest) }
   else if (top === 'hoodie' || top === 'sweater') put('sweater', shirt, wear ? LAYER.fleece : LAYER.anyKnit)
   else if (top === 'shirt') put('shirt', shirt, cloth('shirt', LAYER.anyShirt, wear?.top))
   else { put('tee', shirt, cloth(top, LAYER.anyTee)); put('arms', skin, SKIN); worn[worn.length - 1].tuck = sitting }
   if (legs === 'long') { put('jeans', trousers, below); put('ankles', hex(0x8d8a84), LAYER.cotton) }
+  else if (legs === 'slacks') { put('slacks', WHITE, LAYER.canvas, { slim: 0.022 }); put('ankles', hex(0x2a2a2e), LAYER.cotton) }
   else { put('legs', skin, SKIN); if (legs === 'shorts') put('shorts', trousers, wear ? LAYER.canvas : LAYER.anyTrousers); else skirt(m, trousers, cloth('skirt', LAYER.anySkirt, wear?.legs)) }
   put('shoes', hex(wear?.shoes.colour ?? look.shoes ?? 0x2e2925))
   const still: [number, number] = [0, 0]
@@ -276,5 +296,7 @@ export function personGeometry(kind: PersonKind, bag = true, wear?: Dressed, far
     // A pocket on the back of it.
     tube(m, [[-0.27, 1.06, 0, 0.01, 0.05], [-0.275, 1.09, 0, 0.035, 0.1], [-0.28, 1.2, 0, 0.035, 0.1], [-0.27, 1.24, 0, 0.01, 0.06]], shade(sack, 0.8), LAYER.canvas, 14, still)
   }
-  return dress(worn, m.build(), far)
+  const g = dress(worn, m.build(), far)
+  if (shape === 'man') extra()?.person.manly(g, !!look.grey && !wear)
+  return g
 }

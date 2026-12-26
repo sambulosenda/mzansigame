@@ -25,12 +25,28 @@ function follow(from: Pt, to: Pt) {
 }
 
 it('leads people who only follow the arrow to every place, from every place and from Bo-Kaap', () => {
-  const ends = places.spots.filter((s) => /^(home|dorm|cafe|clothes|furniture|stall|crew|cart|fruit|gallery\d)$/.test(s.id))
+  const ends = places.spots.filter((s) => /^(home|dorm|food\d+|clothes|furniture|stall|crew|cart|fruit|gallery\d)$/.test(s.id))
   const starts: Pt[] = [places.arrive.at, ...ends.map((s) => s.at), ...places.spots.filter((s) => s.id.startsWith('stop')).map((s) => s.at), [-392, -226], [-350, -176], [300, 30]]
   // Not from between the flower stalls: the gaps there are too tight for the arrow to pick a way, though people can.
   // From each, three of the places in turn.
   expect(starts.flatMap((a, i) => [0, 4, 8].map((k) => follow(a, ends[(i + k) % ends.length].at)).filter(Boolean))).toEqual([])
 }, 120000)
+
+it('never sends someone back the way they came because a parked car is in the way', () => {
+  // By a car near where new players start, and between the cars beside the square.
+  for (const [at, to] of [[[-89.1, 113.2], 'cart'], [[93, -18], 'cart'], [[96, -22], 'cart']] as [Pt, 'cart'][]) {
+    const { gap } = guide(at, places.spot(to).at), beside = [[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].map(([x, z]): Pt => [at[0] + x, at[1] + z]).filter((p) => bounds.clear(...p))
+    expect(gap - Math.min(...beside.map((p) => guide(p, places.spot(to).at).gap))).toBeLessThan(8)
+  }
+})
+
+it('leads from a door to the till, not back out into the street', () => {
+  const lost = places.rooms.flatMap((r) => {
+    const till = places.spot(`till${r.index}`).at, ways = [0.4, 0.8, 1.2, 1.6].flatMap((into) => [-0.4, 0, 0.4].map((side): Pt => [r.outside[0] + r.into[0] * into - r.into[1] * side, r.outside[1] + r.into[1] * into + r.into[0] * side])).filter((p) => bounds.clear(...p))
+    return ways.filter((p) => guide(p, till).gap > distance(p, till) + 6).map((p) => `${r.name} ${p.map((v) => v.toFixed(1))}`)
+  })
+  expect(lost).toEqual([])
+})
 
 it('starts a new player a short walk from a job that is open', () => {
   const life = newLife(1)

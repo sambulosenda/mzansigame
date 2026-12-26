@@ -1,9 +1,11 @@
 /** Everything loose in one part of the city, and what moves it: feet, cars, wind, the sea and each other. Nothing here draws. */
 import type { City } from '../city/data'
 import { WIND } from '../city/daylight'
-import { passers, traffic } from '../city/vehicles'
+import { bump } from '../city/rocking'
+import { downed, look, passers, traffic } from '../city/vehicles'
 import type { Passer } from '../city/vehicles'
 import { boundsOf } from '../player/bounds'
+import { jump } from '../player/jump'
 import { player } from '../store'
 import type { Fall } from './fall'
 import { floorOf } from './floor'
@@ -26,6 +28,8 @@ const NEAR = 48, HOME = 75
 export const GALE = 17
 /** Kilograms of a person who walks into something. */
 const HEFT = 72
+/** Metres a second and newton seconds at which something thrown takes a passer-by off their feet. */
+const FELLS = 3.6, WEIGHTY = 6
 
 export type Me = { vx: number; vz: number; /** Can be bumped into, and bump things. */ solid: boolean }
 
@@ -54,13 +58,15 @@ export function createLoose(city: City) {
     const person = (x: number, z: number, vx: number, vz: number, dx: number, dz: number): Mover => ({ kind: 'person', x, z, y: floor(x, z), dx, dz, long: 0.3, wide: 0.3, vx, vz, backX: 0, backZ: 0, mass: HEFT, took: 0 })
     const out: [Mover, Passer | null][] = []
     // From where they were to where they are now, so nothing is skipped over.
-    if (me.solid) out.push([{ ...person(from.x, from.z, (player.x - from.x) / dt, (player.z - from.z) / dt, Math.sin(player.facing), -Math.cos(player.facing)), own: true }, null])
+    if (me.solid) out.push([{ ...person(from.x, from.z, (player.x - from.x) / dt, (player.z - from.z) / dt, Math.sin(player.facing), -Math.cos(player.facing)), own: true, y: floor(from.x, from.z) + jump.up }, null])
     for (const p of passers) if (Math.hypot(p.x - player.x, p.z - player.z) < 26) out.push([person(p.x, p.z, p.dx * p.speed, p.dz * p.speed, p.dx, p.dz), p])
     return out
   }
 
   return {
     things, world, holding, doll,
+    /** Where a driver was hit by something and has a word to say about it, for whoever makes the noise. */
+    cross: null as { x: number; z: number } | null,
     /** How hard it blows on the player just now, in metres a second. */
     get gust() { return gust },
     /** Puts something back where it stood in the morning. */
@@ -77,8 +83,9 @@ export function createLoose(city: City) {
       const walking = people(me, steps * STEP), { fall } = doll
       from.x = player.x; from.z = player.z
       world.movers = [...cars.map((c) => c[0]), ...walking.map((p) => p[0])]
-      world.bodies = [...active.map((t) => t.body), ...(fall?.doll?.bodies ?? [])]
-      world.joints = fall?.doll?.joints ?? []
+      const dolls = [fall, ...downed].flatMap((f) => (f?.doll ? [f.doll] : []))
+      world.bodies = [...active.map((t) => t.body), ...dolls.flatMap((d) => d.bodies)]
+      world.joints = dolls.flatMap((d) => d.joints)
       // A gust gets under light things that lie still.
       if (gust > 6) for (const t of active) if (t.body.asleep && !t.body.held && gust * gust * 0.62 * t.body.sail > t.body.mass * 9.8 * t.body.grip * 0.55) t.body.wake()
       for (const t of active) if (t.body.asleep && world.water && t.moved) { const sea = world.water(t.body.x, t.body.z); if (sea && sea[0] > t.body.y - 0.08) t.body.wake() }
@@ -90,12 +97,20 @@ export function createLoose(city: City) {
         }
         if (t.told) follow(t, steps * STEP)
       }
-      for (let i = 0; i < steps; i++) { fall?.doll?.brace(STEP); advance(world) }
+      for (let i = 0; i < steps; i++) { for (const d of dolls) d.brace(STEP); advance(world) }
       // Bodies jolt the car, and people are stopped by what is too heavy to kick.
       for (const [m, { of }] of cars) if (m.took > 4) { of.pitchRate -= Math.min(0.55, m.took * 0.0035); of.rollRate += Math.min(0.3, m.took * 0.0016) }
+      for (const [m] of cars) if (m.took > 5 && (m.fast ?? 0) > 3 && !dolls.length) this.cross = { x: m.x, z: m.z }
+      // Parked cars rock too.
+      for (const b of world.bodies) {
+        if (b.hit < b.rocked) b.rocked = 0
+        if (b.hit > 1.4 && b.hit > b.rocked && !b.asleep && !b.held && b.solids.some((s) => s.car)) { b.rocked = b.hit; if (bump(city, b.x, b.z, b.hit, b.mass)) look(b.x, b.z) }
+      }
+      for (const d of dolls) for (const b of d.bodies) b.hit = 0
       let back: [number, number] = [0, 0]
       for (const [m, p] of walking) {
         if (!p) { back = [m.backX, m.backZ]; continue }
+        if ((m.fast ?? 0) > FELLS && m.took > WEIGHTY && !p.knock) { const l = Math.hypot(m.backX, m.backZ) || 1, v = Math.min(3.4, 1.3 + m.took * 0.07); p.knock = { x: (m.backX / l) * v, z: (m.backZ / l) * v } }
         if (m.took > 1.6 && p.push.since > 0.6) { const l = Math.hypot(m.backX, m.backZ) || 1, k = Math.min(1.8, m.took * 0.35); p.push.x = (m.backX / l) * k; p.push.z = (m.backZ / l) * k; p.push.since = 0 }
       }
       for (const t of active) {
@@ -150,7 +165,7 @@ function follow(t: Thing, dt: number) {
 }
 
 const known = new WeakMap<City, Loose>()
-export const looseIn = (city: City) => { const had = known.get(city) ?? createLoose(city); known.set(city, had); if (import.meta.env.DEV) Object.assign(globalThis, { __loose: had, __free: boundsOf(city).free }); return had }
+export const looseIn = (city: City) => { const had = known.get(city) ?? createLoose(city); known.set(city, had); if (import.meta.env.DEV) Object.assign(globalThis, { __loose: had, __free: boundsOf(city).free, __city: city }); return had }
 
 const F: V3 = [0, 0, 0]
 /** Where something in the player's hands is, in front of a body that stands at x, y, z. */

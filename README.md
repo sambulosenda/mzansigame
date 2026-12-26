@@ -11,7 +11,7 @@ npm test
 npm run build    # static files in dist/, works from any folder
 ```
 
-WASD or arrows to walk, Shift to run, drag to look. On a phone, use the thumb joystick and the Run button.
+WASD or arrows to walk, Shift to run, Space to jump, drag to look. On a phone, use the thumb joystick and the Run and Jump buttons.
 `#view-1` to `#view-10` open the fixed viewpoints with no controls, for screenshots and the recognition test (`src/viewpoints.ts`).
 
 ## A week on Long Street
@@ -34,10 +34,12 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | Loose things to kick, carry and throw, body falls, wind and waves: see [Physics](#physics) | `src/physics/`, `src/player/me.ts`, `src/player/walking.ts` |
 | Drivers looking ahead for people and crates | `lookOut` in `src/life/taxis.ts` |
 | Three small tasks a day, and First Thursdays on Church Street | `src/life/tasks.ts`, `src/life/nights.ts`, `src/life/FirstThursday.tsx` |
-| Room, stall, café and stops on the map | `src/life/places.ts` |
+| Room, stall, places to eat and stops on the map | `src/life/places.ts` |
 | What the 3D scene adds | `src/life/World.tsx`, `src/life/room.ts` |
 | Clothes and furniture: what they cost and do; haircuts, skin tones and starting outfits | `src/life/things.ts` |
 | Creating a character before the first week or before joining friends | `src/ui/Creator.tsx`, `make` and `made` in `src/life/store.ts` |
+| The first lessons on screen, alone and with friends | `src/ui/Coach.tsx` |
+| Things to work towards over weeks: see [Long-term goals](#long-term-goals) | `src/life/path.ts`, `src/life/chapters.ts`, `src/life/stories.ts`, `src/life/grow.ts` |
 | Screens | `src/ui/LifeHud.tsx`, `src/ui/LifePanel.tsx` |
 
 Getting into a taxi starts you on the back seat, and the view glides forward to just behind the driver. The round button (or V) changes to the seat beside the driver, then to the street outside. Drag to look around. The Sea Point taxi stands at its sign. It drives off with you in it, the screen goes dark while the other place loads, and you drive the last stretch to the sign there. Either part can be skipped. Friends who ride together sit in the same taxi, and your seat is further back so you can see them.
@@ -48,7 +50,24 @@ Prices, wages, the wording and the taxi route are guesses. The PRD asks for paid
 
 Traffic, engines, hooters, crowds, birds, wind and the sea are real recordings from Wikimedia Commons. `src/sound/recordings.ts` lists each one with its author and licence, and `npm run city:sound` cuts them into `public/sound` (needs ffmpeg). Only public domain, CC0 and CC BY recordings are used, and the game's menu credits them. The tunes, footsteps and other small sounds are worked out in code (`src/sound/synth.ts`), which also stands in for any recording that fails to download. The big loops download when they are first heard, and not at all with the sound off.
 
-Mama Zola's, on the corner of Long and Church Street, is a restaurant you can walk into (11:00 to 22:00). `src/city/venue.ts` holds its walls and tables, `src/life/diner.ts` its inside, and `src/life/Restaurant.tsx` the people in it.
+There are 21 places to eat that you can walk into, each where the real one is and under its real name ([docs/places-to-eat.md](docs/places-to-eat.md)). `src/city/listing.ts` is the list, `src/city/eateries.ts` fits a room behind each front, `src/life/eatery.ts` and `src/life/dishes.ts` build what is inside, `src/life/eats.ts` holds the menus, and `src/life/Eateries.tsx` the people.
+
+The biggest is Mama Africa, on the corner of Long and Pepper Street (11:00 to 22:00). `src/city/venue.ts` holds its walls and tables, `src/life/diner.ts` its inside, and `src/life/Restaurant.tsx` the people in it.
+
+### Long-term goals
+
+Only in a week played alone. A shared street doesn't have any of this yet.
+
+- **Six chapters** of four goals each (`chapters.ts`). `nextStep` tells the yellow arrow where to go once today's needs are met.
+- **A stall of your own** on Greenmarket Square, then a shop on Long Street. Buy goods, sell them yourself, or hire someone who sells while you do other things. Hired help can't lose you money: wages and rent come out of the day's takings, never out of your pocket (`trade` in `grow.ts`).
+- **Three homes** in the same building. If the bigger rent can't be paid, you go back to the first room before the dorm. The top floor can be bought, and then there is no more rent.
+- **Five people**, each with a story in five parts (`stories.ts`). One chat a day and one gift a week count. Close friends each give something small, such as free taxi rides.
+- **Raises** at each job, a **city book** of places, food and moments with a prize for each page that no shop sells, and **a new goal every week**.
+- A **street party** on Church Street at the end, never on an evening with load-shedding.
+
+What is kept is `path` in the saved life. Saves from before this start at chapter one, with their rents counted. `tests/goals.test.ts` plays 120 lives to the end. The middle one takes about 12 weeks when someone plays carefully, and about 23 when they play casually. These are simulated players, not real ones: `SHOW=1 npx vitest run tests/goals.test.ts` prints the week each chapter ends.
+
+The people, their stories, the prices and the wording are invented, and need the same Capetonian review.
 
 ## The maps
 
@@ -62,6 +81,8 @@ The small round map in the corner turns with the view, so up is straight ahead. 
 | The two maps | `src/map/MiniMap.tsx`, `src/map/BigMap.tsx` |
 
 The small map copies a picture of the streets that is only drawn again every 45 metres. With friends, purple dots show where they are.
+
+When the arrow would send someone back because a parked car or a doorway hides the way on, `guide` covers the ground round them in points and looks again. With nothing pressing to do (`free` in `goal`), there is no arrow, and the yellow label opens the day's tasks.
 
 ## Sea Point
 
@@ -93,12 +114,20 @@ VITE_PLAY_LINK=https://your-game.example npx vite build
 
 ## The high-quality look
 
-Computers get a richer picture on Long Street and the streets around it: light that bounces off walls and road, a sharp shadow round the player, reflections of the street in glass and puddles, wear and dirt, rounder cars, and a film-like finish. It lives in `src/fine`, which phones never download, and plugs into the street through `src/city/finish.ts`. Every shader change sits behind `FINE`, so phones draw exactly what they did before.
+Computers get a richer picture on Long Street and the streets around it: light that bounces off walls and road, a sharp shadow round the player, reflections of the street in glass and puddles, wear and dirt, rounder cars, and a film-like finish. It lives in `src/fine`, which phones never download, and plugs into the street through `src/city/finish.ts`. Every shader change sits behind `FINE`, so switching the look off gives back the ordinary picture.
+
+Phones have a lighter look of their own in `src/phone`, which computers never download: the new cars close up, furnished rooms behind windows (half the size, fewer steps), skin, beards and builds that differ, the mountain's cliffs, and warm light off the street guessed from which way a surface faces (`warmth.ts`) instead of followed. It adds about 0.15 MB to the download. `?look=plain` on a phone leaves it out, for comparing.
 
 - **Menu**: "High-quality look" and "Street just after rain" on computers. `?look=plain` starts without it, `?rain` starts wet.
 - **Slow computers**: `src/pace.ts` starts with no more than about 2.6 million dots, then lowers the sharpness until pictures take 21 milliseconds, then leaves out the lit air, grass blades and on-screen reflections, and only below about 33 frames a second goes back to the ordinary look. If drawing less changes nothing (a battery saver, say), it gives everything back. What worked is remembered in the browser for a week. Phones use the same steps for sharpness. "Show frame rate" in the menu says what is being drawn.
 - **Far things**: moving vehicles are drawn in full within 45 metres and from a simpler shape beyond (`farCar`; on computers `src/fine/far.ts`, because `coarse` tears the detailed cars), parked cars get a third, blockier copy past 130, people and vehicles outside the picture are skipped (`src/city/sight.ts`), and moving shadows are drawn from the light bodies.
 - **Work spread over pictures**: detailed tiles take 3 milliseconds a picture to build, and the block that light bounces in takes 2.
+- **Behind the windows**: twelve shops and four upstairs rooms, furnished and photographed in Blender by `pipeline/rooms.py`. Each is one picture and how far away every dot in it is, and `src/fine/rooms.ts` follows your line of sight into it. Which room is behind which window goes by where the window is.
+- **On the pavement**: plants, bags, boxes, tables, meters and manholes from `pipeline/clutter.py`, placed by `src/fine/dressing.ts` against walls, never by a mosque, a door or a stop. `src/fine/crowds.ts` adds people and `src/fine/walls.ts` drainpipes and air conditioners. Parked cars fill more bays. Friends on phones don't see any of these; everyone else on the street is in the same place for both.
+- **People**: `src/fine/people.ts` gives everyone a head and build a little their own, lets light into skin, wets eyes, shines hair and grows beards. Hats and hair go through the same sum as the head under them. Seven more kinds of people (`MORE` in `src/city/loft.ts`) walk and talk among the rest, and their faces, suits and hair are in `public/fine/people-more.json`. `public/fine/people.webp` is the ordinary sheet twice as sharp, with everything in the same place, so make both again whenever `pipeline/people.py` changes.
+- **Cars**: `src/fine/cars.ts` bends each shape from a few curves. Glass has its own surface (`LAYER.carGlass`): `src/fine/cabin.ts` follows your line of sight to seats, dashboard and wheel, and a driver on the right if the car is moving.
+- **Shop light**: shop windows give off light in the bounced light (`SHOP` in `src/fine/voxels.ts`), faintly by day and strongly at night, and none during load-shedding.
+- **Table Mountain**: `src/fine/cliffs.ts` shapes the cliffs, gullies and bush.
 - **Where**: all of town and Sea Point. There the lawns grow blades of grass within 15 metres of the player (`src/fine/Grass.tsx`), and `src/fine/shore.ts` adds footprints and grains to the sand, broken foam, and reflections of what is on screen to the water.
 
 ## Testing a phone
@@ -136,9 +165,10 @@ Everyone on a street has a life of their own there, worked out by the server (`s
 
 - **The clock is shared.** It never jumps for one person, so eating, resting and working take real time. Food, energy and mood run down as it goes.
 - **Work** tires people, needs food and energy, stops at 18:00 and is limited to three shifts between two nights. A shift counts from its start.
+- **Food** is sold at the fruit stall and at the till of every place to eat, with the same menus and hours as alone. Sitting down to eat isn't on shared streets yet.
 - **Night.** People can go to bed after 18:00 or when worn out. Once everyone is in bed, or has already slept, the street skips to 07:00. Someone who dropped off the line holds nobody up. If a friend stays up, sleepers wake rested after a minute.
 - **Rent** falls due after seven nights of your own, so days you don't play don't count. Without it you sleep in the dorm until you can pay a week up front.
-- Clothes, furniture, the restaurant, daily tasks and First Thursdays aren't on shared streets yet.
+- Clothes, furniture, the restaurant, daily tasks, First Thursdays and the long-term goals aren't on shared streets yet.
 
 ### Keeping people's lives
 
@@ -186,7 +216,7 @@ The area is set in `pipeline/area.ts`. Behind a proxy, run fetch with `NODE_USE_
 
 `pipeline/looks.ts` packs the scanned surfaces, sky and satellite picture into `public/looks`. `npm run city:phone` makes the smaller copies phones download, in `public/looks/phone`.
 
-`pipeline/people.py` makes the people in `public/people`: bodies, faces, hair and clothes from [MakeHuman](https://static.makehumancommunity.org), posed for the walk in `src/city/gait.ts` and packed into one small file and one picture. It needs MakeHuman's data folder, for example from Ubuntu's `makehuman-data` package (not committed), and Python with numpy, scipy, pillow and fast-simplification: `python3 pipeline/people.py path/to/makehuman/data`. Hats, braids, locs and natural hair are shaped in that file too. The weave and print of cloth, and curls, are drawn by the shader in `src/city/cloth.ts`, so they cost no download.
+`pipeline/people.py` makes the people in `public/people`: bodies, faces, hair and clothes from [MakeHuman](https://static.makehumancommunity.org), posed for the walk in `src/city/gait.ts` and packed into one small file and one picture. It needs MakeHuman's data folder, for example from Ubuntu's `makehuman-data` package (not committed), and Python with numpy, scipy, pillow and fast-simplification: `python3 pipeline/people.py path/to/makehuman/data`. With `fine` after it, it makes the sharper sheet and the extra people for computers in `public/fine`. Hats, braids, locs and natural hair are shaped in that file too. The weave and print of cloth, and curls, are drawn by the shader in `src/city/cloth.ts`, so they cost no download.
 
 ### Physics
 
@@ -201,12 +231,18 @@ A small engine of our own, instead of a physics library: it needs no extra downl
 | A person who loses their footing: eleven limbs, joints that bend like people's, muscles that brace | `src/physics/ragdoll.ts` |
 | A whole fall, up to standing again with recorded motion | `src/physics/fall.ts` |
 | Building up speed, hills, the south-easter and wading | `src/player/walking.ts` |
+| Jumping, on the spot and from a run | `src/player/jump.ts` |
+| Passers-by who are knocked over, and heads that turn | `Crowd` in `src/city/Scene.tsx` |
+| Parked cars that rock and set off their alarm | `src/city/rocking.ts`, `Parked` in `src/city/Scene.tsx` |
+| A view that trails, widens, swings round and shakes | `src/player/Player.tsx`, `jolt` in `src/player/me.ts` |
 | Picking up, carrying and throwing, and its buttons | `src/player/me.ts`, `src/ui/Hands.tsx` |
 | The height and pull of the sea, matching the water's shader | `src/seapoint/waves.ts` |
 
 A car slower than `TRIPS` in `src/player/road.ts` only shoves; a faster one throws you. Falls are bloodless and everyone gets up. To add a thing, give it a weight, a shape and a `build` in `KINDS`, and place it in `scatter`. Everyone's list has to be the same and shorter than 255, because friends call things by their number in it; raise `VERSION` when it changes.
 
-With friends, whoever is nearest to a thing works out how it moves and tells the others ten times a second. The server only checks and remembers.
+Running into someone at more than `BOWLS`, or hitting them with something heavy, puts them on the ground; older people and anyone near a mosque only stagger. The view does not shake or widen for people who asked their device for less movement.
+
+With friends, whoever is nearest to a thing works out how it moves and tells the others ten times a second. The server only checks and remembers. Friends see each other jump and fall, but a passer-by who is knocked over and a car alarm are only on the screen of whoever did it.
 
 ### How people move
 
@@ -231,8 +267,9 @@ Files in `public/city` are data, not code, and carry their sources' terms.
 | `buildings.json`, `streets.json`, `props.json` | OpenStreetMap contributors via Overture Maps; some outlines from Google and Microsoft; heights from the City of Cape Town and Google Open Buildings 2.5D Temporal | ODbL 1.0; City data under the City's open data terms |
 | `ground.json`, `mountain.json` | Copernicus GLO-30, © DLR e.V. and Airbus Defence and Space GmbH, provided under COPERNICUS by the EU and ESA | Copernicus DEM licence |
 | `public/looks/aerial.jpg` | Contains modified Copernicus Sentinel data 2026 | Free with attribution |
-| Everything else in `public/looks` | [Poly Haven](https://polyhaven.com) | CC0 |
-| `public/people`, except `motion.json` | [MakeHuman](https://static.makehumancommunity.org) base mesh, faces, clothes and hair | CC0, by MakeHuman's current licence. The Debian package of version 1.1.1 describes it differently, so this is on the list for the legal check |
+| `public/fine`, everything else in `public/looks` | [Poly Haven](https://polyhaven.com) | CC0 |
+| `public/people`, except `motion.json`, and `people*` in `public/fine` | [MakeHuman](https://static.makehumancommunity.org) base mesh, faces, clothes and hair | CC0, by MakeHuman's current licence. The Debian package of version 1.1.1 describes it differently, so this is on the list for the legal check |
+| `src/city/listing.ts` | Positions and kinds of places to eat: [Overture Maps Foundation](https://overturemaps.org) places, release 2026-12-16.0 | CDLA-Permissive-2.0 |
 | `public/people/motion.json` | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), created with funding from NSF EIA-0196217, converted by Bruce Hahne | Free for all uses, including in products that are sold. The recordings may not be resold by themselves |
 
 The credits screen is in the game's menu and must stay reachable.

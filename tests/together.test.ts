@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { createStreet } from '../server/street'
+import { EATERIES } from '../src/city/listing'
 import { readCity } from '../src/city/data'
 import { timeOn } from '../src/friends/protocol'
 import { findPlaces } from '../src/life/places'
 import type { SpotId } from '../src/life/places'
 import { DORM, RENT, newLife } from '../src/life/rules'
 import type { Life } from '../src/life/rules'
-import { live, workBlock } from '../src/life/together'
+import { feeds, live, workBlock } from '../src/life/together'
 
 const read = (n: string) => JSON.parse(readFileSync(`public/city/${n}.json`, 'utf8'))
 const places = findPlaces(readCity({ ground: read('ground'), mountain: read('mountain'), buildings: read('buildings'), streets: read('streets'), props: read('props') }))
@@ -23,16 +24,26 @@ const wait = (s: Street, seconds: number) => { for (let i = 0; i < seconds * 10;
 const clock = (s: Street) => timeOn(s.ms + s.company().skipped)
 
 describe('eating', () => {
+  const buffet = EATERIES.findIndex((e) => e.kitchen === 'buffet'), coffee = EATERIES.findIndex((e) => e.kitchen === 'coffee')
   it('sells food to whoever is there and can pay', () => {
-    const s = open({ cash: 40, food: 10 })
-    s.live(0, { eat: 'cafe', meal: 2 })
-    expect(s.mine(0).cash, 'too far away').toBe(40)
-    stand(s, 0, 'cafe')
-    for (const bad of [null, 'eat', {}, { eat: 'cafe' }, { eat: 'cafe', meal: 9 }, { eat: 'cafe', meal: -1 }, { eat: 'table', meal: 0 }, { eat: 'toString', meal: 0 }, { eat: 'fruit', meal: 0 }]) s.live(0, bad)
-    expect(s.mine(0).cash).toBe(40)
-    s.live(0, { eat: 'cafe', meal: 2 }); s.live(0, { eat: 'cafe', meal: 2 }); s.live(0, { eat: 'cafe', meal: 2 })
-    expect(s.mine(0)).toMatchObject({ cash: 0, food: 50 })
-    expect(s.changes().map((c) => [c.kind, c.amount, c.life.cash])).toEqual([['food', -20, 20], ['food', -20, 0]])
+    const s = open({ cash: 70, food: 10 })
+    s.live(0, { eat: buffet, meal: 1 })
+    expect(s.mine(0).cash, 'too far away').toBe(70)
+    stand(s, 0, `till${buffet}`)
+    for (const bad of [null, 'eat', {}, { eat: buffet }, { eat: buffet, meal: 9 }, { eat: buffet, meal: -1 }, { eat: 'table', meal: 0 }, { eat: 'toString', meal: 0 }, { eat: 99, meal: 0 }, { eat: -1, meal: 0 }, { eat: 0.5, meal: 0 }, { eat: coffee, meal: 0 }, { eat: 'fruit', meal: 0 }]) s.live(0, bad)
+    expect(s.mine(0).cash).toBe(70)
+    for (let i = 0; i < 3; i++) s.live(0, { eat: buffet, meal: 1 })
+    expect(s.mine(0)).toMatchObject({ cash: 6, food: 78 })
+    expect(s.changes().map((c) => [c.kind, c.amount, c.life.cash])).toEqual([['food', -32, 38], ['food', -32, 6]])
+    stand(s, 0, 'fruit')
+    s.get(0)!.life = { ...s.get(0)!.life, cash: 15 }
+    s.live(0, { eat: 'fruit', meal: 0 })
+    expect(s.mine(0).cash).toBe(0)
+  })
+  it('knows where a meal can be had for the money', () => {
+    expect(feeds(buffet, 40, 6, 720)).toBe(true)
+    expect(feeds(buffet, 20, 6, 720)).toBe(false)
+    expect(feeds(buffet, 400, 6, 23 * 60)).toBe(false)
   })
 })
 

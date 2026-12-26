@@ -7,7 +7,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import type { Assets } from '../city/assets'
 import { SKY } from '../city/daylight'
 import { FINE } from './state'
-import { NX, NY, NZ } from './voxels'
+import { NX, NY, NZ, SHOP } from './voxels'
 
 /** The grid is stored as a sheet of flat slices, `COLS` to a row. */
 export const COLS = 9, ROWS = Math.ceil(NY / COLS)
@@ -49,7 +49,7 @@ const SUNLIT = /* glsl */ `
 
 /** One direction, from every point at once. What the ray meets sends back sunlight, and light that had already bounced. */
 const GATHER = /* glsl */ `
-  uniform sampler2D sunlit, oldR, oldG, oldB, skies; uniform vec3 way, wayOut, sun, sunlight; uniform float share, again, skyPower; uniform vec3 haze;
+  uniform sampler2D sunlit, oldR, oldG, oldB, skies; uniform vec3 way, wayOut, sun, sunlight, shops; uniform float share, again, skyPower; uniform vec3 haze;
   layout(location = 0) out vec4 r; layout(location = 1) out vec4 g; layout(location = 2) out vec4 b;
   void main() {
     ivec3 c = cellHere(), last;
@@ -70,6 +70,8 @@ const GATHER = /* glsl */ `
       vec3 got = sunlight * max(dot(n, sun), 0.0) * texelFetch(sunlit, at, 0).r * 0.3183099 + max(l0 + l1 * 0.667, l0 * 0.15) * again;
       vec3 paint = cell.rgb * cell.rgb;
       light += clear * cell.a * mix(vec3(dot(paint, vec3(0.3, 0.6, 0.1))), paint, 0.75) * got;
+      // Shops light the pavement through their windows.
+      if (abs(cell.a * 255.0 - ${SHOP}.0) < 0.4) light += clear * shops;
       clear *= 1.0 - cell.a;
       if (clear < 0.03) break;
     }
@@ -129,7 +131,7 @@ export function createBounce(assets: Assets) {
   const lit = quad(SUNLIT, { cells: block, sun: { value: new Vector3() } })
   const gather = quad(GATHER, {
     cells: block, sunlit: { value: sunlit.texture }, oldR: { value: kept.textures[0] }, oldG: { value: kept.textures[1] }, oldB: { value: kept.textures[2] }, skies: { value: skies },
-    way: { value: new Vector3() }, wayOut: { value: new Vector3() }, sun: { value: new Vector3() }, sunlight: { value: new Vector3() }, share: { value: 1 / WAYS }, again: { value: 0 }, skyPower: { value: 1 }, haze: { value: new Vector3() },
+    way: { value: new Vector3() }, wayOut: { value: new Vector3() }, sun: { value: new Vector3() }, sunlight: { value: new Vector3() }, shops: { value: new Vector3() }, share: { value: 1 / WAYS }, again: { value: 0 }, skyPower: { value: 1 }, haze: { value: new Vector3() },
   }, true)
   const spread = quad(SPREAD, { cells: block, newR: { value: fresh.textures[0] }, newG: { value: fresh.textures[1] }, newB: { value: fresh.textures[2] } })
   const of = (q: FullScreenQuad) => (q.material as RawShaderMaterial).uniforms
@@ -167,6 +169,7 @@ export function createBounce(assets: Assets) {
         // One round is lit by one moment, however long it takes.
         u.sunlight.value.set(sunlight.r, sunlight.g, sunlight.b).multiplyScalar(power)
         u.skyPower.value = soft
+        u.shops.value.set(1, 0.74, 0.46).multiplyScalar(SKY.mains.value * (0.2 + 0.32 * SKY.lamps.value))
         u.haze.value.set(SKY.haze.value.r, SKY.haze.value.g, SKY.haze.value.b)
       }
       gl.autoClear = false

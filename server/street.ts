@@ -5,10 +5,10 @@ import { CARS, TAXIS, inRoad, lookOut, moveCars, moveTaxis, startCars, startTaxi
 import { powerOn } from '../src/life/weather'
 import { BASES, TOPS, barOver, barPay, hand, nextOrder, tipFor } from '../src/life/coffee'
 import type { Bar, Cup } from '../src/life/coffee'
-import { MENUS, RENT, WAKE, canMake, newLife, openShift, pay as payInto, payRent, sell, shiftOver, shiftPay, sleep } from '../src/life/rules'
+import { RENT, WAKE, newLife, openShift, pay as payInto, payRent, sell, shiftOver, shiftPay, sleep } from '../src/life/rules'
 import type { Kind, Life, Shift } from '../src/life/rules'
-import { EATS, NIGHT, canTurnIn, clockOn, eat, isNight, live, openToEat, phone, toll, workBlock } from '../src/life/together'
-import type { Post } from '../src/life/together'
+import { NIGHT, canCook, canTurnIn, clockOn, eat, isNight, live, menuOf, openToEat, phone, toll, workBlock } from '../src/life/together'
+import type { EatAt, Post } from '../src/life/together'
 import { FIRST, GOES, LAST, MINUTE, MOST, PHRASES, REACH, WAITS, WAVE, pack, timeOn } from '../src/friends/protocol'
 import type { AtCart, AtHome, AtStall, Company, JoinAsk, Mine, Person, Selling, Served, Sold, Woke } from '../src/friends/protocol'
 import { createLeft } from './loose'
@@ -136,7 +136,7 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
   const add = (all: number[] = []) => all.reduce((a, b) => a + b, 0)
   /** Has their hands free, and stands where that work is. */
   const free = (p: Player, at: 'cart' | 'stall') => { const [x, z] = spot(at).at; return !p.bar && !p.shift && !p.bed && !p.aboard && p.area === 0 && !rounds.riding(p.slot) && Math.hypot(p.x - x, p.z - z) <= REACH + 1 }
-  const beside = (p: Player, at: 'home' | 'dorm' | 'cafe' | 'fruit') => { const [x, z] = spot(at).at; return p.area === 0 && Math.hypot(p.x - x, p.z - z) <= REACH + 1 }
+  const beside = (p: Player, at: 'home' | 'dorm' | 'fruit' | `till${number}`) => { const [x, z] = spot(at).at; return p.area === 0 && Math.hypot(p.x - x, p.z - z) <= REACH + 1 }
   const riders = (area: number) => [...players.values()].filter((p) => p.area === area && p.aboard)
   /** Works out again when a part's taxi leaves, after someone got in or out, came or went. */
   const plan = (area: number) => {
@@ -195,8 +195,10 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
       } else if (what === 'rent') { if (beside(p, 'home') && !rentPaid) become(p, payRent(p.life), 'rent') }
       else if (what === 'phone') { if (bed) become(p, phone(p.life)) }
       else if (what && typeof what === 'object') {
-        const { eat: at, meal: n } = what as { eat?: unknown; meal?: unknown }, place = EATS.find((e) => e === at), meal = place && Number.isInteger(n) ? MENUS[place][n as number] : undefined
-        if (!place || !meal || !beside(p, place) || !openToEat(minutes) || cash < meal.price || !canMake({ ...p.life, week: Math.ceil(day / 7), day: ((day - 1) % 7) + 1, time: minutes }, meal)) return
+        const { eat: at, meal: n } = what as { eat?: unknown; meal?: unknown }, meal = Number.isInteger(n) ? menuOf(at)[n as number] : undefined
+        if (!meal) return
+        const place = at as EatAt
+        if (!beside(p, place === 'fruit' ? place : `till${place}`) || !openToEat(place, minutes) || cash < meal.price || !canCook(meal, day, minutes)) return
         become(p, eat(p.life, meal), 'food')
       }
     },
@@ -207,16 +209,16 @@ export function createStreet({ loop, spot }: Pick<Places, 'loop' | 'spot'>, part
     /** Where loose things were left, for someone who has just arrived. */
     left: (area: number) => left.all(area),
 
-    /** Lets someone in, side by side on the pavement at Long and Longmarket. Null when the street is full. */
+    /** Lets someone in, along the kerb at Long and Longmarket. Null when the street is full. */
     enter(ask: Partial<JoinAsk> | undefined, life: Life = newLife(0)): Player | null {
       let slot = 0
       while (players.has(slot)) slot++
       if (slot >= MOST) return null
-      const stop = loop.stops[1], at = loop.path.sample(stop.d), along = (slot - (MOST - 1) / 2) * 1.1 - 2
+      const stop = loop.stops[1], at = loop.path.sample(stop.d), along = slot * 1.5 - 5.5
       const p: Player = {
         ...readAsk(ask), slot, away: false, area: 0, aboard: false, bar: null, shift: null, life, bed: null, slept: false, fresh: false, told: ms, paid: 0, handed: -Infinity, x: stop.wait[0] + at.dx * along, z: stop.wait[1] + at.dz * along,
-        // Looking up the street, towards the mountain.
-        facing: Math.atan2(at.dx, -at.dz), speed: 0, room: 4, spoke: -Infinity,
+        // Looking up the street towards the mountain, but half turned to the road, so the friend ahead isn't in the way of it.
+        facing: Math.atan2(at.dx - at.dz * 0.7, -at.dz - at.dx * 0.7), speed: 0, room: 4, spoke: -Infinity,
       }
       players.set(slot, p)
       plan(0)

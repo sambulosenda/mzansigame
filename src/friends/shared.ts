@@ -20,10 +20,11 @@ export const taxiWay = { gap: 0, bearing: 0 }
 /** Where there is work: the coffee cart, the market stall, and Uncle Faiez, who is looking for a gaatjie. */
 export type Work = 'cart' | 'stall' | 'crew'
 /** Those, and where to eat and sleep. */
-export type Door = Work | 'home' | 'dorm' | 'cafe' | 'fruit'
-export const DOORS: Door[] = ['cart', 'stall', 'crew', 'home', 'dorm', 'cafe', 'fruit']
+export type Door = Work | 'home' | 'dorm' | 'fruit' | 'till'
+/** Each of those but the tills, of which there are many: `eat` in the store says which one is meant. */
+export const DOORS = ['cart', 'stall', 'crew', 'home', 'dorm', 'fruit'] as const satisfies Door[]
 /** The same for each of those. */
-export const doorWay = Object.fromEntries(DOORS.map((d) => [d, { gap: 0, bearing: 0 }])) as Record<Door, typeof taxiWay>
+export const doorWay = Object.fromEntries([...DOORS, 'till'].map((d) => [d, { gap: 0, bearing: 0 }])) as Record<Door, typeof taxiWay>
 
 type State = {
   phase: 'off' | 'joining' | 'on' | 'lost'
@@ -36,6 +37,8 @@ type State = {
   near: boolean
   /** Close enough to start work there, or to go in. */
   by: Door | null
+  /** The till in reach or, away from any, the nearest that has a bite the player can pay for. -1 when there is none. */
+  eat: number
   /** This player's shift at the coffee cart, and what came of the last thing they did there. The server decides both. */
   bar: Bar | null
   served: (Served & { id: number }) | null
@@ -54,7 +57,7 @@ type State = {
   life: Pick<LifeNow, 'cash'> | null
   mine: Mine | null
 }
-export const useFriends = create<State>(() => ({ phase: 'off', code: '', slot: -1, people: [], leaves: [0, 0], near: false, by: null, bar: null, served: null, shift: null, rounds: [], done: null, said: {}, error: '', keeping: 'down', life: null, mine: null }))
+export const useFriends = create<State>(() => ({ phase: 'off', code: '', slot: -1, people: [], leaves: [0, 0], near: false, by: null, eat: -1, bar: null, served: null, shift: null, rounds: [], done: null, said: {}, error: '', keeping: 'down', life: null, mine: null }))
 
 /** Where the server is. Empty, as in the one-player build, leaves the whole feature out. `/` means the address the game itself came from. */
 const SET: string = import.meta.env.VITE_FRIENDS_SERVER ?? ''

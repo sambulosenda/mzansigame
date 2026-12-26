@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { jump } from '../player/jump'
 import { input } from '../store'
 
 const REACH = 52
@@ -32,9 +33,15 @@ export function Joystick() {
     <>
     <button
       aria-pressed={run} onClick={() => setRun(!run)}
-      className={`absolute bottom-[calc(max(2rem,env(safe-area-inset-bottom))+10rem)] left-6 h-12 w-36 touch-none short:bottom-[max(2rem,env(safe-area-inset-bottom))] short:left-44 short:w-28 rounded-full border-2 font-bold ${run ? 'border-sun bg-sun text-ink' : 'border-white/60 bg-ink/45 text-white'}`}
+      className={`absolute bottom-[calc(max(2rem,env(safe-area-inset-bottom))+10rem)] left-6 h-12 w-[4.375rem] touch-none text-sm short:bottom-[max(2rem,env(safe-area-inset-bottom))] short:left-44 short:w-28 rounded-full border-2 font-bold ${run ? 'border-sun bg-sun text-ink' : 'border-white/60 bg-ink/45 text-white'}`}
     >
       {run ? 'Running' : 'Run'}
+    </button>
+    <button
+      onPointerDown={() => { jump.asked = true }} onClick={(e) => { if (!e.detail) jump.asked = true }}
+      className="absolute bottom-[calc(max(2rem,env(safe-area-inset-bottom))+10rem)] left-[6.125rem] h-12 w-[4.375rem] touch-none text-sm short:bottom-[calc(max(2rem,env(safe-area-inset-bottom))+3.5rem)] short:left-44 short:w-28 rounded-full border-2 border-white/60 bg-ink/45 font-bold text-white active:bg-sun active:text-ink"
+    >
+      Jump
     </button>
     <div
       ref={base} aria-label="Walk"

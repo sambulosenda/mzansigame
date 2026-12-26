@@ -30,11 +30,11 @@ import { GALLERIES, gathering } from './nights'
 import type { Places } from './places'
 import { useLife } from './store'
 
-const full = () => { const { life } = useLife.getState(); return life ? gathering(life.week, life.day, life.time) : 0 }
+const full = () => { const { life } = useLife.getState(); return life ? gathering(life) : 0 }
 
 export function FirstThursday({ city, places, solid, crowd, phone }: { city: City; places: Places; solid: Material; crowd: Material; phone: boolean }) {
   // Nothing here exists, or costs anything, on any other evening.
-  const on = useLife((s) => !!s.life && gathering(s.life.week, s.life.day, s.life.time) > 0)
+  const on = useLife((s) => !!s.life && gathering(s.life) > 0)
   return on && (
     <>
       <Show city={city} places={places} solid={solid} phone={phone} />

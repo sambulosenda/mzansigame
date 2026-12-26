@@ -1,6 +1,10 @@
 /** The rules of a week lived on a shared street, where the clock is the same for everyone. What rules.ts says about money, food and beds holds here too. */
+import { isServing } from '../city/eateries'
+import { EATERIES } from '../city/listing'
+import { EATS } from './eats'
 import * as rules from './rules'
-import type { Life, Meal, Week } from './rules'
+import type { Life, Meal } from './rules'
+import { powerOn } from './weather'
 
 export type Post = 'stall' | 'cart' | 'taxi'
 /** Work stops when people start going to bed. With only so many shifts to a day, each week holds about as much money as one played alone. */
@@ -40,11 +44,15 @@ export function eat(l: Life, meal: Meal): Life {
   return { ...t, food: clamp(t.food + meal.food), energy: clamp(t.energy + meal.energy), mood: clamp(t.mood + meal.mood) }
 }
 export const phone = (l: Life): Life => (l.phoned ? l : { ...l, phoned: true, mood: clamp(l.mood + 14) })
-/** Both places to eat, as far as a shared street has them. */
-export const EATS = ['cafe', 'fruit'] as const
-export type Eatery = (typeof EATS)[number]
-export const openToEat = rules.shopOpen
+/** The fruit stall, or one of the places in `EATERIES`, where people order at the till. */
+export type EatAt = 'fruit' | number
+/** What is sold there, or nothing if there is no such place. */
+export const menuOf = (at: unknown): Meal[] => (at === 'fruit' ? rules.MENUS.fruit : Number.isInteger(at) ? EATS[EATERIES[at as number]?.kitchen] ?? [] : [])
+export const openToEat = (at: EatAt, minutes: number) => (at === 'fruit' ? rules.shopOpen(minutes) : isServing(EATERIES[at], minutes))
+/** Whether something can be made at this hour on the shared street's day. */
+export const canCook = (meal: Meal, day: number, minutes: number) => !meal.hot || powerOn(Math.ceil(day / 7), ((day - 1) % 7) + 1, minutes)
+/** Somewhere with a proper bite for this much money, now. */
+export const feeds = (at: EatAt, cash: number, day: number, minutes: number) => openToEat(at, minutes) && menuOf(at).some((m) => m.food >= 20 && m.price <= cash && canCook(m, day, minutes))
 
 /** The nights left until rent is due, the next one included. */
 export const nightsLeft = (day: number) => 8 - day
-export type { Week }
