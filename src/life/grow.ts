@@ -7,6 +7,8 @@ import type { Life } from './rules'
 import { PEOPLE } from './stories'
 import { forecast } from './weather'
 import type { Favour, Part } from './stories'
+import { MOMENTS, affords, stopMark } from './moments'
+import type { Part as DayPart } from './moments'
 
 const step = (s: Life, path: Partial<Path>): Life => ({ ...s, path: { ...s.path, ...path } })
 const bond = (s: Life, id: PersonId, change: Partial<ReturnType<typeof bondOf>>): Life => step(s, { people: { ...s.path.people, [id]: { ...bondOf(s.path, id), ...change } } })
@@ -49,6 +51,14 @@ export function help(s: Life, id: PersonId): Life {
   if (!f || !canHelp(s, f)) return s
   const paid = f.price ? pay(s, 'things', -f.price) : s
   return bond({ ...step(paid, { helped: [...s.path.helped, id] }), mood: clamp(s.mood + 8) }, id, { heart: bondOf(s.path, id).heart + HEART.favour })
+}
+
+/** Answers someone who stopped you in the street. They remember which answer it was. */
+export function meet(s: Life, id: string, answer: number, part: DayPart): Life {
+  const r = MOMENTS.find((m) => m.id === id)?.replies[answer]
+  if (!r || !affords(s.cash, r) || s.did.includes(stopMark(part))) return s
+  const paid = r.cost ? pay(s, 'things', -r.cost) : s, t = pass(paid, r.minutes)
+  return mark({ ...step(t, { met: { ...s.path.met, [id]: [dayNumber(s), answer] } }), mood: clamp(t.mood + r.mood), food: clamp(t.food + (r.food ?? 0)), energy: clamp(t.energy + (r.energy ?? 0)) }, stopMark(part))
 }
 
 // The business

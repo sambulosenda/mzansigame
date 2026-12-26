@@ -16,6 +16,7 @@ import type { SpotId } from './places'
 import { ALL, BONUS, LIFT, ate, isDone, tasksFor } from './tasks'
 import { FIRST_DECOR, FIRST_OUTFIT, FIRST_SELF, canPutAway, cosiness, lift, thing, tidy } from './things'
 import type { Decor, Outfit, Self, Thing } from './things'
+import { CORNERS, momentAt } from './moments'
 import { forecast, powerOn } from './weather'
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -440,7 +441,9 @@ export function goal(s: Life): Goal {
   const next = nextStep(s)
   if (next && ready(s, next.spot)) return { text: next.step.text, spot: 'work', id: next.spot }
   if (s.time <= STALL.lastStart) return { text: 'Work another shift, or explore', spot: 'work' }
-  // Too late for work and too early for bed.
+  // Too late for work and too early for bed: time for whoever is about.
+  const about = momentAt(s)
+  if (about) return { text: `See what’s happening at ${CORNERS[about.moment.at]}`, spot: 'home', id: 'moment' }
   return { text: tasksFor(s.week, s.day).every((t) => isDone(t, s.did)) ? 'Free until evening: explore, or rest at home' : 'Free until evening', spot: 'home', free: true }
 }
 /** Something can be done there now: it is open, and what it takes is in your pocket. */

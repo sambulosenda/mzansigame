@@ -52,6 +52,7 @@ import { EATS } from './eats'
 import { Eateries, guests } from './Eateries'
 import { STALL, canMake, goal, hiring, rentOf, shopOpen } from './rules'
 import { Business, standsAt } from './Business'
+import { Moments, strangerAt } from './StreetMoments'
 import { labelOf } from './label'
 import { forecast } from './weather'
 import { aboard, arrived, board, did, hire, inRoom, rank, reachStop, save, say, tick, tripOf, useLife, world } from './store'
@@ -66,6 +67,7 @@ import { CARS, TAXIS, fleet, hull, inRoad, lookOut, moveCars, moveTaxis, start, 
 const usable = (s: Spot) => {
   const { life } = useLife.getState()
   if (s.id === 'mine') return !!life
+  if (s.id === 'moment') return useLife.getState().stranger?.said === -1
   // The shop to let is no use to someone without a stall, and new players begin right beside it.
   if (s.id === 'shop') return !!life?.path.shop
   if (s.id === 'braai' || s.id === 'band' || s.id.startsWith('gallery')) return !!life && openNow(life)
@@ -121,6 +123,7 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
       <FirstThursday city={city} places={places} solid={solid} crowd={crowd} phone={assets.phone} />
       <Shopper city={city} places={places} material={crowd} />
       <Business city={city} places={places} solid={solid} crowd={crowd} />
+      <Moments city={city} places={places} crowd={crowd} />
       <Camera city={city} places={places} material={solid} />
     </>
   )
@@ -509,7 +512,8 @@ export function Labels({ city, places }: { city: City; places: Pick<Places, 'spo
     if ((wait.current -= dt) > 0) return
     wait.current = 0.4
     const next = places.spots.filter((s) => {
-      if (!usable(s)) return false
+      // Someone waiting to talk calls out for themselves.
+      if (s.id === 'moment' || !usable(s)) return false
       const room = city.indoors(player.x, player.z), indoors = /^(table|till|seat)/.test(s.id)
       return room ? indoors && room.holds(...s.at) && distance(s.at, [player.x, player.z]) < 6 : !indoors && distance(s.at, [player.x, player.z]) < reach
     })
@@ -551,7 +555,7 @@ function Camera({ city, places, material }: { city: City; places: Places; materi
   const panel = useLife((s) => s.panel), focus = useLife((s) => s.focus), making = useLife((s) => !!s.making)
   const gl = useThree((s) => s.gl), phone = useThree((s) => s.size.height > s.size.width)
   const decor = useLife((s) => s.life?.decor) ?? FIRST_DECOR, trying = useLife((s) => s.trying)
-  const atHome = inRoom(panel) || making, atWork = panel === 'stall', own = useLife((s) => s.panel === 'stall' && !!s.life?.shift?.own), home = useLife((s) => s.life?.path.home ?? 0), dressing = panel === 'wardrobe' || making, atShop = panel === 'clothes', trading = panel === 'mine' || panel === 'shop' ? panel : null, facing = useLife((s) => (s.panel === 'talk' ? s.talk?.id ?? null : null))
+  const atHome = inRoom(panel) || making, atWork = panel === 'stall', own = useLife((s) => s.panel === 'stall' && !!s.life?.shift?.own), home = useLife((s) => s.life?.path.home ?? 0), dressing = panel === 'wardrobe' || making, atShop = panel === 'clothes', trading = panel === 'mine' || panel === 'shop' ? panel : null, facing = useLife((s) => (s.panel === 'talk' ? s.talk?.id ?? null : s.panel === 'moment' ? 'stranger' as const : null))
   // Only built while someone is in it.
   const room = useMemo(() => (atHome ? buildRoom(city, places.spot('home').at, furnished(decor, trying), home) : null), [atHome, city, places, decor, trying, home])
   useEffect(() => { gl.shadowMap.needsUpdate = true; return () => room?.geometry.dispose() }, [room, gl])
@@ -590,7 +594,7 @@ function Camera({ city, places, material }: { city: City; places: Places; materi
       view.shot = { eye: [eye[0], y + 1.55, eye[1]], look: [at[0], y + (phone ? 1.3 : 1.16), at[1]] }
     } else if (facing) {
       // Eye to eye with whoever is being talked to, over the counter or beside the door.
-      const { at, eye, up } = standsAt(city, places, facing), dx = at[0] - eye[0], dz = at[1] - eye[1], far = Math.hypot(dx, dz), side = phone ? 0 : 0.42 / far
+      const { at, eye, up } = facing === 'stranger' ? strangerAt(city, places) : standsAt(city, places, facing), dx = at[0] - eye[0], dz = at[1] - eye[1], far = Math.hypot(dx, dz), side = phone ? 0 : 0.42 / far
       useGame.getState().set({ hidden: true })
       // On a wide screen the words are on the right, so they stand on the left. On a phone they are above the words.
       view.shot = { eye: [eye[0], up + 1.55, eye[1]], look: [at[0] - dz * side, up + (phone ? 1.12 : 1.42), at[1] + dx * side] }
