@@ -8,21 +8,33 @@ import type { City } from './data'
 import type { Assets } from './assets'
 import type { NearTile } from './buildings'
 import type { CarShape } from './loft'
+import type { Face } from './kit'
+import type { Walk } from './walks'
+import type { Bystander } from './Bystanders'
 
 export type FineParts = {
   uniforms: Record<string, IUniform>
   /** Shader code. All of it sits behind `#if FINE`, so switching the look off gives back the ordinary one. */
   vertex: { head: string; main: string }
-  fragment: { head: string; surface: string; ambient: string; mirror: string; end: string }
+  fragment: { head: string; surface: string; ambient: string; mirror: string; /** What is behind glass, seen along `toward`. */ room: string; end: string }
   /** Bounced light for railings and leaves. */
   plain: (shader: WebGLProgramParametersWithUniforms) => void
   /** The beach, and the sea and pools. */
   shore: (shader: WebGLProgramParametersWithUniforms) => void
   water: (shader: WebGLProgramParametersWithUniforms) => void
+  /** Table Mountain. `rock` is the scan its cliffs are made of. */
+  mountain: (shader: WebGLProgramParametersWithUniforms, rock: number) => void
   /** Rounder cars. */
   car: (shape: CarShape, moving: boolean) => BufferGeometry
   /** The same cars drawn simply, for far away. */
   farCar: (shape: CarShape, moving: boolean) => BufferGeometry
+  /** Things on walls without a window, and rainwater pipes at the ends of street fronts. */
+  blankWall: (f: Face, s0: number, s1: number, y0: number, y1: number, storeys: number) => void
+  drainpipe: (f: Face, s: number, y0: number, y1: number, colour: [number, number, number]) => void
+  /** More people of each kind along Long Street, on other streets, and standing about. */
+  along: number
+  walks: (city: City) => Walk[]
+  talkers: (city: City) => Bystander[]
   /** What the scene gains: bounced light, finer shadows and the finishing passes. */
   Look: ComponentType<{ city: City; assets: Assets; near: NearTile[]; ground: BufferGeometry[]; fixtures: { solid: BufferGeometry; leaves: BufferGeometry | null }[]; street: { value: Texture | null } }>
 }

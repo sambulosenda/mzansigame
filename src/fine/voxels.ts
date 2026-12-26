@@ -4,10 +4,13 @@
  */
 import { Matrix4, Vector3 } from 'three'
 import type { BufferGeometry } from 'three'
+import { LAYER } from '../city/surfaces'
 import type { Pt } from '../shared/geometry'
 
 /** Cells along the street, upwards and across, and the size of one in metres. */
 export const NX = 160, NY = 36, NZ = 128, CELL = 1.2
+/** What the fourth number of a cell is when it is a shop window. It stops light like any wall. */
+export const SHOP = 254
 /** Rows of cells below the road. */
 const BELOW = 2
 
@@ -34,13 +37,15 @@ export type Tones = (layer: number) => readonly [number, number, number]
 export class Voxels {
   /** Red, green, blue and area gathered in each cell. */
   private sum = new Float32Array(NX * NY * NZ * 4)
+  /** How much of that is shop window, which lights the pavement in front of it. */
+  private shops = new Float32Array(NX * NY * NZ)
   readonly data = new Uint8Array(NX * NY * NZ * 4)
 
-  clear() { this.sum.fill(0) }
+  clear() { this.sum.fill(0); this.shops.fill(0) }
 
   /** Adds every triangle of a shape that reaches into the block. `share` is how much of the area is solid, for railings and leaves. `from` and `to` pick out some of its triangles, to spread the work over several pictures. */
   add(g: BufferGeometry, frame: Frame, tones: Tones, share = 1, from = 0, to = Infinity) {
-    const e = frame.matrix.elements, { sum } = this
+    const e = frame.matrix.elements, { sum, shops } = this
     const pos = g.attributes.position.array, col = g.attributes.color.array, nor = g.attributes.normal.array, layer = g.attributes.layer?.array, index = g.index!.array
     const unit = nor instanceof Int8Array ? 1 / 127 : 1, step = 0.7
     const p = new Float64Array(9)
@@ -61,7 +66,7 @@ export class Voxels {
       const area = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2
       if (area < 1e-5) continue
       const n1 = Math.min(400, Math.ceil(long / step)), n2 = Math.min(400, Math.ceil((area * 2) / long / step))
-      const v0 = index[i] * 3, tone = layer ? tones(layer[index[i]]) : tones(-1)
+      const v0 = index[i] * 3, id = layer ? layer[index[i]] : -1, tone = tones(id), shop = id === LAYER.shopGlass || id === LAYER.shopRow
       const r = (col[v0] / 255) ** 2 * tone[0], gg = (col[v0 + 1] / 255) ** 2 * tone[1], bl = (col[v0 + 2] / 255) ** 2 * tone[2]
       // Stands a wall a little way back into its building, so the air in front of it stays clear.
       const nx = nor[v0] * unit, nz = nor[v0 + 2] * unit, ox = -(e[0] * nx + e[8] * nz) * 0.4 * CELL, oz = -(e[2] * nx + e[10] * nz) * 0.4 * CELL, oy = -nor[v0 + 1] * unit * 0.3
@@ -73,6 +78,7 @@ export class Voxels {
           if (x < 0 || y < 0 || z < 0 || x >= NX || y >= NY || z >= NZ) continue
           const o = (z * NY * NX + y * NX + x) * 4
           sum[o] += r * w; sum[o + 1] += gg * w; sum[o + 2] += bl * w; sum[o + 3] += w
+          if (shop) shops[o / 4] += w
         }
       }
     }
@@ -80,7 +86,7 @@ export class Voxels {
 
   /** Works out the finished cells. Inside buildings and under the ground everything is solid, so light can't leak through cracks. `from` and `to` are the rows across to do now. */
   finish(frame: Frame, roofAt: (x: number, z: number) => number, heightAt: (x: number, z: number) => number, from = 0, to = NZ) {
-    const { sum, data } = this, at = new Vector3()
+    const { sum, shops, data } = this, at = new Vector3()
     for (let z = from; z < to; z++)
       for (let x = 0; x < NX; x++) {
         at.set(x + 0.5, 0, z + 0.5).applyMatrix4(frame.inverse)
@@ -89,7 +95,8 @@ export class Voxels {
           const o = (z * NY * NX + y * NX + x) * 4, w = sum[o + 3], up = base + (y + 0.5) * CELL
           if (w > 0) for (let k = 0; k < 3; k++) data[o + k] = Math.min(255, Math.sqrt(sum[o + k] / w) * 255)
           else data[o] = data[o + 1] = data[o + 2] = up < ground ? 110 : 90
-          data[o + 3] = up < ground || up < roof - CELL * 0.4 ? 255 : Math.min(255, Math.min(1, w * 1.1) * 255)
+          const solid = up < ground || up < roof - CELL * 0.4 ? 255 : Math.min(255, Math.min(1, w * 1.1) * 255)
+          data[o + 3] = shops[o / 4] > w * 0.3 && w > 0.2 ? SHOP : solid === SHOP ? SHOP - 1 : solid
         }
       }
     return data

@@ -7,6 +7,7 @@ import { distance, nearestOnSegment, orientedBox, signedArea } from '../shared/g
 import type { Pt } from '../shared/geometry'
 import type { Building, City } from './data'
 import { addFlats } from './flats'
+import { finish } from './finish'
 import { addHero } from './heroes'
 import { Face, awning, canopy, cornice, edgeOf, fascia, oriel, giantArch, parapet, quoins, shopBay, shutters, sign, veranda, windowBay } from './kit'
 import type { GableStyle, Iron, ShopStyle, Skin, WindowStyle } from './kit'
@@ -92,6 +93,9 @@ const faded = (c: Rgb, by: number): Rgb => {
   const grey = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1
   return c.map((v) => (v * 0.84 + grey * 0.16) * by) as Rgb
 }
+
+/** Metres from a road beyond which nobody sees what is screwed to a side wall. */
+const SEEN = 24
 
 type Ctx = {
   m: Mesher; lace: Mesher
@@ -188,7 +192,7 @@ function addBuilding(ctx: Ctx, b: Building) {
       if (b.height < 3.5) return f.panel(0, L, level, top, 0, colour, skin.layer)
       if (!front) {
         // Side walls: mostly blank, with a window here and there.
-        const every = offices ? 1 : 2.2
+        const every = offices ? 1 : 2.2, seen = !!finish.parts && detail && ctx.kerb([(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2]) < SEEN
         for (let k = 0; k < bays; k++) {
           const window = offices || (k * 7 + i) % Math.round(every) === 0
           if (window && detail && b.height > 4) {
@@ -197,6 +201,7 @@ function addBuilding(ctx: Ctx, b: Building) {
             continue
           }
           f.panel(k * wide, (k + 1) * wide, level, top, 0, window ? shade(colour, 0.95) : colour, window ? ROW[kind] : skin.layer, window ? [k, 0, k + 1, rows] : undefined)
+          if (!window && seen) finish.parts!.blankWall(f, k * wide, (k + 1) * wide, level, top, rows)
         }
         return
       }
@@ -230,6 +235,7 @@ function addBuilding(ctx: Ctx, b: Building) {
       }
     }
     if (portrait?.oriels && L === longest) for (const at of portrait.oriels.at) oriel(f, at * L, portrait.oriels.wide, first + portrait.oriels.from * high, high, portrait.oriels.storeys, skin, seed + Math.round(at * 100))
+    if (!offices && L > 4) finish.parts?.drainpipe(f, 0.16, level, top - 0.45, skin.trim)
     if (homes) {
       if (kind === 'bokaap') {
         parapet(f, top, 0.5, skin, look.grand && L > 5 ? 'curved' : 'none')

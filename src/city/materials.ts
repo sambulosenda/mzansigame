@@ -226,12 +226,17 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
           vec3 above = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
           mat3 f = mat3(normalize(cross(above, normal)), above, normal);
           vec3 look = -normalize(vViewPosition);
-          glow = room(vMetres, vec3(dot(look, f[0]), dot(look, f[1]), -dot(look, normal)), id == ${LAYER.shopGlass});
+          ${parts ? `vec3 toward = vec3(dot(look, f[0]), dot(look, f[1]), -dot(look, normal)); bool shop = id == ${LAYER.shopGlass};
+#if FINE
+${parts.fragment.room}
+#else
+glow = room(vMetres, toward, shop);
+#endif` : `glow = room(vMetres, vec3(dot(look, f[0]), dot(look, f[1]), -dot(look, normal)), id == ${LAYER.shopGlass});`}
           diffuseColor.rgb = vec3(0.012, 0.016, 0.016);
           roughnessFactor = 0.07;
           mirror = 1.0;
           // Old panes are never quite flat.
-          vec2 wave = vec2(noise(vMetres * vec2(5.0, 7.0)), noise(vMetres * vec2(6.0, 4.0) + 9.0)) - 0.5;
+          vec2 wave = vec2(noise(vMetres * vec2(5.0, 7.0)), noise(vMetres * vec2(6.0, 4.0) + 9.0)) - 0.5;${parts ? '\n#if FINE\nwave *= shop ? 0.12 : 0.6;\n#endif' : ''}
           normal = normalize(normal + (f[0] * wave.x + f[1] * wave.y) * 0.035);
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>

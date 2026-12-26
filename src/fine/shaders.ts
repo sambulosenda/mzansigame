@@ -3,6 +3,7 @@ import { ShaderChunk } from 'three'
 import { LAYER } from '../city/surfaces'
 import type { FineParts } from '../city/finish'
 import { COLS, ROWS } from './bounce'
+import { ROOMS } from './rooms'
 import { FINE } from './state'
 import { NX, NY, NZ } from './voxels'
 
@@ -67,6 +68,7 @@ const HEAD = /* glsl */ `
     float puddle = 0.0, shut = 1.0;
     ${BOUNCE}
     ${SCREEN}
+    ${ROOMS}
     /** Bends a reflection to where the houses opposite really stand, instead of treating them as endlessly far away. */
     vec3 boxed(vec3 way, vec3 place) {
       vec3 side = vec3(-boxWay.z, 0.0, boxWay.x), from = place - boxAt;
@@ -77,7 +79,6 @@ const HEAD = /* glsl */ `
       if (way.y < 0.0) far = min(far, max(0.2, (from.y + 2.45) / -way.y));
       return from + way * far;
     }
-    float ridges(vec2 p) { return 1.0 - abs(noise(p) * 2.0 - 1.0); }
   #endif`
 
 const walls = [LAYER.stucco, LAYER.plaster, LAYER.concrete, LAYER.brick, LAYER.sandstone].map((l) => `id == ${l}`).join(' || ')
@@ -104,14 +105,11 @@ const SURFACE = /* glsl */ `
       float worn = smoothstep(0.79, 0.8, patch_ + 0.13 * low), lip = smoothstep(0.775, 0.79, patch_ + 0.13 * low) - worn;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.38, 0.33) * (0.75 + 0.5 * noise(vMetres * 22.0)), worn * 0.8);
       diffuseColor.rgb *= 1.0 - 0.3 * lip;
-      // Hairline cracks.
-      float crack = smoothstep(0.985, 1.0, ridges(vMetres * vec2(0.8, 0.55) + noise(vMetres * 2.7) * 0.55 + 3.0)) * smoothstep(0.45, 0.7, noise(vMetres * 0.35 + 11.0));
-      diffuseColor.rgb *= 1.0 - 0.3 * crack;
     }
   }
   if (id == ${LAYER.asphalt} && vOver < 0.5) {
     vec2 p = vPlace.xz;
-    // Squares cut out for pipes and filled again, tar poured into cracks, oil under parked cars, and chewing gum.
+    // Squares cut out for pipes and filled again, oil under parked cars, and chewing gum.
     vec2 turned = vec2(p.x * 0.69 - p.y * 0.724, p.x * 0.724 + p.y * 0.69), block_ = floor(turned / vec2(7.0, 5.0)), in_ = turned - block_ * vec2(7.0, 5.0);
     float pick_ = hash(block_ + 3.0);
     if (pick_ > 0.8) {
@@ -121,9 +119,6 @@ const SURFACE = /* glsl */ `
       diffuseColor.rgb *= mix(1.0, pick_ > 0.9 ? 0.66 : 0.84, smoothstep(-w, w, d));
       diffuseColor.rgb *= 1.0 - 0.16 * (1.0 - smoothstep(0.018, 0.03 + w, abs(d)));
     }
-    float seam = smoothstep(0.984, 0.994, ridges(p * 0.23 + noise(p * 0.9) * 0.7)) * smoothstep(0.4, 0.55, noise(p * 0.11 + 20.0));
-    diffuseColor.rgb *= 1.0 - 0.38 * seam;
-    surfaceRough = mix(surfaceRough, 0.42, seam);
     float oil = smoothstep(0.66, 0.86, noise(p * 0.55 + 50.0) * 0.7 + noise(p * 2.6) * 0.3);
     diffuseColor.rgb *= 1.0 - 0.27 * oil;
     surfaceRough = mix(surfaceRough, 0.5, oil * 0.6);
@@ -166,11 +161,16 @@ const AMBIENT = /* glsl */ `
 
 const MIRROR = /* glsl */ `
   #if FINE
-    vec3 seen = textureLod(street, boxed(way, vPlace), surfaceRough * 6.0).rgb;
+    // What stands right against the glass is too near for the picture of the street to be right, so only its colour is used.
+    vec3 met = boxed(way, vPlace); float gap_ = length(met - (vPlace - boxAt));
+    vec3 seen = textureLod(street, met, max(max(surfaceRough * 6.0, 5.0 * (1.0 - smoothstep(1.5, 9.0, gap_))), 4.6 * smoothstep(0.02, 0.14, -way.y))).rgb;
+    // Under a balcony there is a ceiling where the picture has sky.
+    seen *= mix(1.0, min(1.0, shut * 1.6), smoothstep(-0.05, 0.45, way.y));
     // Only flat water and glass are smooth enough to show the street itself. Paint and polished wood show a blur of it.
-    if (surfaceRough < 0.4 && (wet > 0.01 && id < 17 || id == ${LAYER.glass} || id == ${LAYER.shopGlass})) {
+    if (surfaceRough < 0.4 && (wet > 0.01 && id < 17 || (id == ${LAYER.glass} || id == ${LAYER.shopGlass}) && facing < 0.75)) {
+      // Seen square on, a window shows its room far more than the street, so there it isn't worth looking.
       vec4 screen = onScreen(vPlace + inverseTransformDirection(normal, viewMatrix) * 0.03, way);
-      seen = mix(seen, screen.rgb, screen.w * (1.0 - smoothstep(0.2, 0.4, surfaceRough)));
+      seen = mix(seen, screen.rgb, screen.w * (1.0 - smoothstep(0.2, 0.4, surfaceRough)) * (id < 17 ? 1.0 : 1.0 - smoothstep(0.6, 0.75, facing)));
     }
     if (id == ${LAYER.glass} || id == ${LAYER.shopGlass}) { bounce_ = mix(0.13, 1.0, pow(1.0 - facing, 5.0)); glow *= id == ${LAYER.shopGlass} ? mix(0.5, 1.0, lamps) : 1.0; }
     if (id < 17) bounce_ = mix(0.02, 1.0, pow(1.0 - facing, 5.0)) * (1.0 - surfaceRough);
@@ -195,6 +195,7 @@ export const VERTEX = {
 export const FRAGMENT: FineParts['fragment'] = {
   // Sun on polished paint can be brighter than a picture can hold, which would leave black holes in reflections.
   end: `#if FINE\noutgoingLight = min(outgoingLight, vec3(30.0));\n#endif`,
+  room: 'glow = roomsOn > 0.5 ? inside(vMetres, toward, shop) : room(vMetres, toward, shop);',
   head: HEAD, surface: SURFACE, ambient: AMBIENT, mirror: MIRROR }
 
 /** Bounced light for railings and leaves, which have materials of their own. */

@@ -6,6 +6,7 @@ import { cartRing } from './cart'
 import type { Solid } from './collider'
 import type { City } from './data'
 import { hasParking } from './layout'
+import { finish } from './finish'
 import { walkLine } from './props'
 
 export const PAINTS = ['#f2f2ef', '#c9ccd0', '#8b9096', '#2b2f36', '#9e2b2b', '#2c4f7c', '#e8e4da', '#5a6a5c']
@@ -27,13 +28,15 @@ function find(city: City) {
     walkLine(s.line, 6.2, ([x, z], [dx, dz]) => {
       const r = seeded(x, z)
       for (const side of [-1, 1]) {
-        if (r() < 0.5) continue
+        // Computers have room for some of the bays left empty elsewhere.
+        const more = r() < 0.5 ? finish.parts && seeded(z + side, x) : r
+        if (!more || (more !== r && more() > 0.45)) continue
         const off = s.width / 2 - 1.05, px = x - dz * off * side, pz = z + dx * off * side
         // Keep corners clear.
         if (city.streets.some((o) => o.name !== s.name && o.kind !== 'service' && o.line.some((q) => Math.hypot(q[0] - px, q[1] - pz) < 13))) continue
         // Taxi stops too, or nobody could get to the door.
         if (STOPS.some(({ near }) => Math.hypot(near[0] - px, near[1] - pz) < 11)) continue
-        cars.push({ x: px, z: pz, dx, dz, colour: PAINTS[Math.floor(r() * PAINTS.length)] })
+        cars.push({ x: px, z: pz, dx, dz, colour: PAINTS[Math.floor(more() * PAINTS.length)] })
       }
     }, 5)
   }

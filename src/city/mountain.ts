@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, MeshStandardMaterial, Vector3 } from '
 import type { Texture } from 'three'
 import type { MountainFile } from '../shared/format'
 import { TERRAIN_BOX } from '../shared/terrain'
+import { finish } from './finish'
 import { LAYER } from './surfaces'
 import type { Surfaces } from './surfaces'
 
@@ -81,6 +82,7 @@ export function mountainMaterial(aerial: Texture, surfaces: Surfaces, seaSide = 
         vec3 bump = vec3(layered(face * vec2(0.035, 0.006) + 11.0) - 0.5, (layered(vec2(flank * 0.004, vPlace.y * 0.09)) - 0.5) * 0.6, layered(vPlace.zy * vec2(0.035, 0.006) + 5.0) - 0.5);
         bump += (vec3(layered(vPlace.xz * 0.04), 0.5, layered(vPlace.zx * 0.04 + 9.0)) - 0.5) * 0.5 * (1.0 - cliff);
         normal = normalize(normal + (viewMatrix * vec4(bump * 1.5, 0.0)).xyz);`)
+    if (!seaSide) finish.parts?.mountain(shader, LAYER.rock)
   }
   return material
 }

@@ -99,6 +99,10 @@ Computers get a richer picture on Long Street and the streets around it: light t
 - **Slow computers**: `src/pace.ts` starts with no more than about 2.6 million dots, then lowers the sharpness until pictures take 21 milliseconds, then leaves out the lit air, grass blades and on-screen reflections, and only below about 33 frames a second goes back to the ordinary look. If drawing less changes nothing (a battery saver, say), it gives everything back. What worked is remembered in the browser for a week. Phones use the same steps for sharpness. "Show frame rate" in the menu says what is being drawn.
 - **Far things**: moving vehicles are drawn in full within 45 metres and from a simpler shape beyond (`farCar`; on computers `src/fine/far.ts`, because `coarse` tears the detailed cars), parked cars get a third, blockier copy past 130, people and vehicles outside the picture are skipped (`src/city/sight.ts`), and moving shadows are drawn from the light bodies.
 - **Work spread over pictures**: detailed tiles take 3 milliseconds a picture to build, and the block that light bounces in takes 2.
+- **Behind the windows**: twelve shops and four upstairs rooms, furnished and photographed in Blender by `pipeline/rooms.py`. Each is one picture and how far away every dot in it is, and `src/fine/rooms.ts` follows your line of sight into it. Which room is behind which window goes by where the window is.
+- **On the pavement**: plants, bags, boxes, tables, meters and manholes from `pipeline/clutter.py`, placed by `src/fine/dressing.ts` against walls, never by a mosque, a door or a stop. `src/fine/crowds.ts` adds people and `src/fine/walls.ts` drainpipes and air conditioners. Parked cars fill more bays. Friends on phones don't see any of these; everyone else on the street is in the same place for both.
+- **Shop light**: shop windows give off light in the bounced light (`SHOP` in `src/fine/voxels.ts`), faintly by day and strongly at night, and none during load-shedding.
+- **Table Mountain**: `src/fine/cliffs.ts` shapes the cliffs, gullies and bush.
 - **Where**: all of town and Sea Point. There the lawns grow blades of grass within 15 metres of the player (`src/fine/Grass.tsx`), and `src/fine/shore.ts` adds footprints and grains to the sand, broken foam, and reflections of what is on screen to the water.
 
 ## Testing a phone
@@ -221,7 +225,7 @@ Files in `public/city` are data, not code, and carry their sources' terms.
 | `buildings.json`, `streets.json`, `props.json` | OpenStreetMap contributors via Overture Maps; some outlines from Google and Microsoft; heights from the City of Cape Town and Google Open Buildings 2.5D Temporal | ODbL 1.0; City data under the City's open data terms |
 | `ground.json`, `mountain.json` | Copernicus GLO-30, © DLR e.V. and Airbus Defence and Space GmbH, provided under COPERNICUS by the EU and ESA | Copernicus DEM licence |
 | `public/looks/aerial.jpg` | Contains modified Copernicus Sentinel data 2026 | Free with attribution |
-| Everything else in `public/looks` | [Poly Haven](https://polyhaven.com) | CC0 |
+| `public/fine`, everything else in `public/looks` | [Poly Haven](https://polyhaven.com) | CC0 |
 | `public/people`, except `motion.json` | [MakeHuman](https://static.makehumancommunity.org) base mesh, faces, clothes and hair | CC0, by MakeHuman's current licence. The Debian package of version 1.1.1 describes it differently, so this is on the list for the legal check |
 | `public/people/motion.json` | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), created with funding from NSF EIA-0196217, converted by Bruce Hahne | Free for all uses, including in products that are sold. The recordings may not be resold by themselves |
 
