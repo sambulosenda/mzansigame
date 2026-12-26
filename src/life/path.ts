@@ -5,6 +5,8 @@
 import { EATERIES } from '../city/listing'
 import type { SpotId } from './places'
 import { GALLERIES } from './nights'
+import { readMet } from './moments'
+import type { Met } from './moments'
 import type { Forecast } from './weather'
 
 /** Everything drawn at random goes through one of these, so a save can repeat it. */
@@ -164,8 +166,10 @@ export type Path = {
   goals: number
   /** The day of the player's own street party, counted from the start, or 0. */
   party: number
+  /** Who stopped you in the street, when, and what you answered. */
+  met: Met
 }
-export const NEW_PATH: Path = { chapter: 0, news: -1, rents: 0, work: { stall: 0, taxi: 0, cart: 0 }, home: 0, owned: false, shop: null, people: {}, helped: [], seen: [], pages: [], week: {}, ate: [], won: false, goals: 0, party: 0 }
+export const NEW_PATH: Path = { chapter: 0, news: -1, rents: 0, work: { stall: 0, taxi: 0, cart: 0 }, home: 0, owned: false, shop: null, people: {}, helped: [], seen: [], pages: [], week: {}, ate: [], won: false, goals: 0, party: 0, met: {} }
 
 export const dayNumber = (l: { week: number; day: number }) => (l.week - 1) * 7 + l.day
 export const NO_BOND: Bond = { heart: 0, told: 0, chat: 0, gift: 0 }
@@ -190,6 +194,6 @@ export function readPath(raw: unknown, week: number, chapters: number): Path {
     people: Object.fromEntries(PERSONS.filter((id) => people[id]).map((id) => [id, bond(people[id])])),
     helped: list(r.helped, (id) => PERSONS.includes(id)) as PersonId[], seen: list(r.seen, keeps), pages: list(r.pages, (id) => BOOK.some((p) => p.id === id)),
     week: Object.fromEntries((['shifts', 'sold', 'cups', 'riders', 'days', 'places', 'chats', 'earned'] as Count[]).filter((k) => whole(counts[k])).map((k) => [k, whole(counts[k])])),
-    ate: list(r.ate, keeps), won: r.won === true, goals: whole(r.goals), party: whole(r.party),
+    ate: list(r.ate, keeps), won: r.won === true, goals: whole(r.goals), party: whole(r.party), met: readMet(r.met),
   }
 }

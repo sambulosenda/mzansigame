@@ -15,16 +15,16 @@ import { MATE, matesNow } from './mates'
 
 const PICTURES: Record<Sort, string> = {
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', work: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16', food: 'M7 3v7M4.5 3v4.5a2.5 2.5 0 005 0V3M7 10v11M17 21V3q-4 2-4 9h4',
-  shop: 'M5 8h14l1 12H4zM9 8V6a3 3 0 016 0v2', taxi: 'M3 16V7h12l5 5v4zM3 12h17M10 7v5', night: 'M12 4l2.4 5.3 5.6.6-4.2 3.9 1.2 5.7-5-2.9-5 2.9 1.2-5.7L4 9.9l5.6-.6z',
+  shop: 'M5 8h14l1 12H4zM9 8V6a3 3 0 016 0v2', taxi: 'M3 16V7h12l5 5v4zM3 12h17M10 7v5', person: 'M12 4a3.5 3.5 0 110 7 3.5 3.5 0 010-7zM5 21c0-9 14-9 14 0', night: 'M12 4l2.4 5.3 5.6.6-4.2 3.9 1.2 5.7-5-2.9-5 2.9 1.2-5.7L4 9.9l5.6-.6z',
 }
-const COLOURS: Record<Sort, string> = { home: '#2e7d4f', work: '#13212b', food: '#c2541b', shop: '#6d4aa3', taxi: '#1f4f8f', night: '#8c1f5c' }
+const COLOURS: Record<Sort, string> = { home: '#2e7d4f', work: '#13212b', food: '#c2541b', shop: '#6d4aa3', taxi: '#1f4f8f', night: '#8c1f5c', person: '#0b6e78' }
 /** Points to the metre: the furthest out, the closest in, and the closest it opens at. */
 const FAR = 0.12, CLOSE = 5, OPENS = 1.2
 /** Points of screen between two pins below which only the more useful one shows. */
 const PIN = 30
 /** Points taken up by the buttons on the right. */
 const STRIP = 56
-const RANKS: Sort[] = ['home', 'work', 'food', 'night', 'shop', 'taxi']
+const RANKS: Sort[] = ['home', 'work', 'food', 'night', 'person', 'shop', 'taxi']
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
 type View = { x: number; z: number; scale: number }

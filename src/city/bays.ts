@@ -37,7 +37,7 @@ export function bayRow(b: Footprint, i: number, imperial: boolean): Bay[] {
   }
   if (imperial) {
     const n = Math.round((L - IMPERIAL.start) / IMPERIAL.bay), wide = (L - IMPERIAL.start) / n
-    if (Number(b.w[i]) !== WALL.longStreet) return Array.from({ length: n }, (_, k) => shop(IMPERIAL.start + k * wide, IMPERIAL.start + (k + 1) * wide, 4.3))
+    if (Number(b.w[i]) === WALL.longStreet) return Array.from({ length: n }, (_, k) => shop(IMPERIAL.start + k * wide, IMPERIAL.start + (k + 1) * wide, 4.3))
     return Array.from({ length: n }, (_, k) => { const s0 = k * wide, c = s0 + wide / 2; return { s0, s1: s0 + wide, window: { s0: c - 0.95, s1: c + 0.95, y0: 0.85, y1: 2.99 }, door: { s0: c - 0.6, s1: c + 0.6, y0: 0, y1: 3 } } })
   }
   const look = portraitOf(b), kind = look?.kind ?? KINDS[b.k ?? 1], n = bayCount(L, longestFront(b), kind, look?.bays), wide = L / n

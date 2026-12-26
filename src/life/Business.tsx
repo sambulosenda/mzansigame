@@ -53,11 +53,14 @@ export function standsAt(city: City, places: Places, id: PersonId): { at: Pt; up
   if (id === 'lindiwe') return { at: cartAt(-0.2, -0.85), up: cartFloor(city.ground), eye: cartAt(1.5, -0.7) }
   const door = places.spot('furniture'), { at: [x, z], face: [fx, fz] } = places.spot('crew'), adams = id === 'adams'
   const at = adams ? city.walls.resolve(...adamsAt(door), 0.35) : city.walls.resolve(x + fx * 1.5 + fz, z + fz * 1.5 - fx, 0.35), ahead = adams ? Math.atan2(-door.face[1], -door.face[0]) : Math.atan2(z - at[1], x - at[0])
-  // From in front of them, or as near to it as leaves no post in between.
+  return { at, up: heightAt(...at) + PAVEMENT, eye: before(city, at, ahead) }
+}
+/** Where to look at someone's face from: in front of them, or as near to it as leaves no post in between. */
+export function before(city: City, at: Pt, ahead: number): Pt {
   const from = (turn: number): Pt => [at[0] + Math.cos(ahead + turn) * 1.7, at[1] + Math.sin(ahead + turn) * 1.7], { fits } = boundsOf(city)
   const open = (turn: number) => { const [ex, ez] = from(turn); return [0.4, 0.55, 0.7, 0.85, 1].every((k) => fits(at[0] + (ex - at[0]) * k, at[1] + (ez - at[1]) * k, 0.16)) }
   const turn = [0.15, -0.15, 0.4, -0.4, 0.65, -0.65, 0.9, -0.9, 1.2, -1.2].find(open) ?? 0.15
-  return { at, up: heightAt(...at) + PAVEMENT, eye: from(turn) }
+  return from(turn)
 }
 
 /** Auntie Joy, Uncle Faiez, Lindiwe, Sis Nomvula and Mr Adams, in the colours they always wear. */
@@ -68,7 +71,7 @@ const helperIn = ({ path, day, time }: Life) => !!path.shop?.helper && day !== 7
 const adamsAt = ({ at, face }: { at: Pt; face: Pt }): Pt => [at[0] + face[1] * 1.5 + face[0] * 0.4, at[1] - face[0] * 1.5 + face[1] * 0.4]
 
 /** One person who stands and waits, and is only drawn when the player is near. */
-function Someone({ city, material, kind, colour, at, way, pose, id, raised, there }: { city: City; material: Material; kind: PersonKind; colour: string; at: Pt; way: Pt; pose: string; id: string; /** On a pavement rather than the square. */ raised?: boolean; there: () => boolean }) {
+export function Someone({ city, material, kind, colour, at, way, pose, id, raised, there }: { city: City; material: Material; kind: PersonKind; colour: string; at: Pt; way: Pt; pose: string; id: string; /** On a pavement rather than the square. */ raised?: boolean; there: () => boolean }) {
   const ref = useRef<InstancedMesh>(null), { geometry, gait } = useMemo(() => manned(personGeometry(kind), 1), [kind]), figure = useMemo(() => new Figure(id.length, pose), [id, pose])
   const [x, z] = useMemo(() => city.walls.resolve(...at, 0.35), [city, at[0], at[1]])
   useEffect(() => () => geometry.dispose(), [geometry])
