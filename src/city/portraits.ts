@@ -47,6 +47,16 @@ export type Portrait = {
   kind?: Kind
   /** A round-headed tower on the corner where the two street fronts meet, though the footprint has no cut there. The colour is its dome's. */
   turret?: Rgb
+  /** Slant-sided bay windows on the longest street front: where along it (0 to 1), how wide, from which upper floor, and over how many. */
+  oriels?: { at: number[]; wide: number; from: number; storeys: number }
+  /** Windows in a row along the longest street front, where the rules would pick another number. */
+  bays?: number
+  /** Louvred shutters in this colour beside the upper windows. */
+  shutters?: Rgb
+  /** Painted bands in this colour across the top floor. */
+  stripes?: Rgb
+  /** Tall arches, each through two floors, fill the longest street front in place of rows of windows. */
+  arches?: boolean
   /** Glass pyramid standing on the roof. */
   pyramid?: Rgb
 }
@@ -78,6 +88,26 @@ const PORTRAITS: Portrait[] = [
     at: [133, -164], height: 16.4, storeys: 3, pilasters: true, band: WHITE,
     look: { ...PLAIN, sign: 0, skin: skin(0x7b8286, 0xf3efe6), grand: true, ironRoof: hex(0x9aa09e) },
   },
+  { // 38 Long Street: dark pillars with white caps, beside the mission church.
+    at: [156, -200], wraps: true,
+    look: { ...PLAIN, sign: 7, skin: skin(0xb4b9bd, 0x2a2622), iron: hex(0x51484a), ironRoof: hex(0x70757a), shopFrame: hex(0x2f2827), porch: { pillars: WHITE, board: hex(0x8f979e) } },
+  },
+  { // 55 Long Street: blue-grey, with three arches through two floors.
+    at: [176, -160], height: 15, storeys: 2, bays: 3, arches: true,
+    look: { ...PLAIN, sign: 2, skin: skin(0x9fb0b4, 0xf0eee6), iron: hex(0xa9b4b6), porch: { open: true, rail: 'bars', pillars: weathered(hex(0xb9c3c4)), board: weathered(hex(0xb9c3c4)) } },
+  },
+  { // Pale blue front with dark blue bands, beside it.
+    at: [164.4, -153], height: 15.6, storeys: 3, bays: 5, band: hex(0x35689c),
+    look: { ...PLAIN, sign: 4, skin: skin(0xb4dbe6, 0x2f3a40, hex(0xc3e2ea)), iron: hex(0xa7cdd8), porch: { open: true, rail: 'none', columns: true, board: hex(0xb4d4dc) } },
+  },
+  { // Hout Street corner: shutters, a striped top floor and a red-roofed balcony.
+    at: [154.8, -142.3], height: 17, storeys: 4, bays: 3, shutters: hex(0x4a2d26), stripes: hex(0xb08f7c),
+    look: { ...PLAIN, sign: 0, skin: skin(0xecd2be, 0x3a2a24, hex(0xf0e2d4)), iron: hex(0xeee6da), ironRoof: weathered(hex(0x9c3a34)), shopFrame: hex(0x5a2a24), porch: { rail: 'solid', columns: true, board: weathered(hex(0x9a3530)) } },
+  },
+  { // Tall grey block of flats across Hout Street.
+    at: [138, -120], height: 31, storeys: 8,
+    look: { ...PLAIN, skin: skin(0xb9bdba, 0x33383a, hex(0xd6d8d3)), upper: 'casement', shop: 'modern', balconies: 0, canopy: true },
+  },
   { // Cameraland corner, 68 Long Street.
     at: [84, -108], height: 13, storeys: 2, wraps: true, gables: 3, corner: 'lantern',
     look: { ...PLAIN, sign: 5, skin: skin(0x5f5953, 0x2a2622), grand: true, gable: 'pediment', iron: BLACK, porch: { open: true, board: hex(0x4a443d) } },
@@ -86,9 +116,13 @@ const PORTRAITS: Portrait[] = [
     at: [65, -88], height: 13.4, storeys: 3, wraps: true, band: WHITE, dormers: hex(0x6d6258), corner: 'mansard',
     look: { ...PLAIN, sign: 1, skin: skin(0xa08c78, 0x3a2a20), grand: true, porch: { open: true, rail: 'bars' } },
   },
-  { // Ochre building with the dark two-storey veranda, next to Winchester House.
-    at: [47, -80], height: 13, storeys: 2,
-    look: { ...PLAIN, sign: 6, skin: skin(0xe6b656, 0x3a2a20, hex(0xe9cf8c)), balconies: 2, iron: hex(0x1f3d33), porch: { open: true }, ironRoof: hex(0x5b5f60) },
+  { // Old YWCA, 78 Long Street: yellow, with bay windows and grey-green iron.
+    at: [47, -80], height: 14.8, storeys: 3, pilasters: true, oriels: { at: [0.16, 0.84], wide: 3.4, from: 0, storeys: 2 },
+    look: { ...PLAIN, sign: 6, skin: skin(0xffc23a, 0x4a2a20, hex(0xe8cf9c)), grand: true, balconies: 2, iron: hex(0x5f7f78), shopFrame: hex(0x4a241c), porch: { open: true, board: hex(0xd99a74) } },
+  },
+  { // Low red and grey front squeezed in beside it.
+    at: [46, -66], height: 7.6, storeys: 1, crest: hex(0x8a8d90),
+    look: { ...PLAIN, sign: 3, skin: skin(0x8f9296, 0x2a2622, hex(0xb9bbbd)), upper: 'casement', shop: 'modern', shopFrame: weathered(hex(0xc4262c)), balconies: 0 },
   },
   { // Green building beside Windsor House.
     at: [85, -66], height: 11.5, storeys: 2,
@@ -101,6 +135,10 @@ const PORTRAITS: Portrait[] = [
   { // 134-136 Long Street, 1903.
     at: [-107, 101], height: 11, storeys: 2, gables: 1, dormers: SLATE,
     look: { ...PLAIN, sign: 6, skin: skin(0xe6d9b4, 0xf3efe6), gable: 'curved', iron: hex(0xe9e2cc), porch: { open: true, rail: 'bars', board: hex(0xe6dcc0) } },
+  },
+  { // 138 Long Street, next to the mosque: stone colour, with a solid balcony on round columns.
+    at: [-122, 98], height: 10.2, storeys: 1,
+    look: { ...PLAIN, sign: 0, skin: skin(0xc9bda9, 0x9a4f24, hex(0xd9d0c0)), upper: 'casement', shopFrame: BLACK, iron: hex(0xd3c9b8), porch: { open: true, rail: 'solid', columns: true, board: hex(0xcfc4b2) } },
   },
   { // Tyne Buildings, 140 Long Street.
     at: [-145, 142], height: 9.6, storeys: 1, wraps: true, gables: 1,
@@ -121,6 +159,10 @@ const PORTRAITS: Portrait[] = [
   { // 197 Long Street, 1895.
     at: [-193, 236], height: 8.6, storeys: 1, balustrade: true,
     look: { ...PLAIN, sign: 2, skin: skin(0x7a2a26, 0xf3efe6), gable: 'pediment', porch: { columns: true, board: hex(0x8a2f2a) }, ironRoof: hex(0x9aa09e) },
+  },
+  { // Clarke's Bookshop, 199 Long Street: small blue and maroon tiles under a concrete canopy. Its upper floor is invented.
+    at: [-205, 251], storeys: 1,
+    look: { ...PLAIN, sign: 1, skin: skin(0xd9dcd8, 0x55595a), upper: 'casement', shop: 'modern', shopFrame: hex(0x4a4d4c), tiled: true, balconies: 0, canopy: true },
   },
   { // Corner of Pepper Street, 178 Long Street.
     at: [-222, 227], height: 9, storeys: 1, wraps: true, crest: weathered(hex(0x8a2f2a)),
@@ -249,7 +291,7 @@ const PORTRAITS: Portrait[] = [
   },
 ]
 
-export const portraitOf = (b: Building) => PORTRAITS.find((p) => inside(p.at, b.ring))
+export const portraitOf = (b: Pick<Building, 'ring'>) => PORTRAITS.find((p) => inside(p.at, b.ring))
 
 const setBack = (e: Edge, by: number): Edge =>
   ({ ...e, a: [e.a[0] - e.out[0] * by, e.a[1] - e.out[1] * by], b: [e.b[0] - e.out[0] * by, e.b[1] - e.out[1] * by] })

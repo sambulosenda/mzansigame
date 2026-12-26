@@ -12,6 +12,8 @@ import type { Pt } from '../src/shared/geometry'
 
 const read = (name: string) => JSON.parse(readFileSync(`public/city/${name}.json`, 'utf8'))
 const city = readCity({ buildings: read('buildings'), ground: read('ground'), mountain: read('mountain'), props: read('props'), streets: read('streets') } as never)
+/** The step up into a place to eat, where the street falls away in front of its door. */
+const step = (x: number, y: number, z: number) => city.rooms.some((r) => y < r.floor + 0.05 && Math.min(distance([x, z], r.entrance), distance([x, z], r.outside)) < 2)
 const { ground } = city, bounds = boundsOf(city), places = findPlaces(city)
 const walkable = ([x, z]: Pt) => x > ground.x0 + 45 && x < ground.x1 - 45 && z > ground.z0 + 45 && z < ground.z1 - 45
 
@@ -25,7 +27,7 @@ function gaps(g: BufferGeometry) {
     const n = Math.min(40, Math.ceil(Math.max(...[[a, b], [b, c], [c, a]].map(([u, v]) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]))) / 0.5))
     for (let r = 0; r <= n; r++) for (let s = 0; s <= n - r; s++) {
       const [x, y, z] = [0, 1, 2].map((k) => a[k] + ((b[k] - a[k]) * r + (c[k] - a[k]) * s) / n), up = y - ground.heightAt(x, z)
-      if (up > 0.45 && up < 1.6 && bounds.clear(x, z)) out.add(`${Math.round(x)},${Math.round(z)}`)
+      if (up > 0.45 && up < 1.6 && bounds.clear(x, z) && !step(x, y, z)) out.add(`${Math.round(x)},${Math.round(z)}`)
     }
   }
   return [...out]

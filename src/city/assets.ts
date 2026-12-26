@@ -4,6 +4,7 @@ import {
   RGBAFormat, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3,
 } from 'three'
 import { readPeople } from './people'
+import { readMotion } from './skeleton'
 import { loadSurfaces } from './surfaces'
 
 /** Compass bearing of the sun: north-west, so the mountain's city face and one side of Long Street are lit. */
@@ -58,10 +59,16 @@ async function loadSky(from: string) {
   return { light, sun, turn: shift / width }
 }
 
-async function loadBodies() {
-  const response = await fetch('./people/people.json')
-  if (!response.ok) throw new Error(`people.json: ${response.status}`)
-  readPeople(await response.json())
+async function loadBodies(phone: boolean) {
+  const [people, motion, more] = await Promise.all(['people/people', 'people/motion', ...(phone ? [] : ['fine/people-more'])].map(async (name) => {
+    const response = await fetch(`./${name}.json`)
+    if (!response.ok) throw new Error(`${name}.json: ${response.status}`)
+    return response.json()
+  }))
+  readPeople(people)
+  // More faces, hair and clothes for computers.
+  if (more) readPeople(more)
+  readMotion(motion)
 }
 
 export async function loadAssets(progress: (done: number) => void) {
@@ -71,7 +78,7 @@ export async function loadAssets(progress: (done: number) => void) {
   const pictures = new TextureLoader()
   const [scans, sky, dome, aerial, people] = await Promise.all([
     loadSurfaces(phone ? 512 : 1024, (name) => `${from}/${name}.${type}`, progress), loadSky(from), pictures.loadAsync(`${from}/sky.${type}`), pictures.loadAsync(`${from}/aerial.${type}`),
-    pictures.loadAsync(`./people/people${phone ? '-phone' : ''}.webp`), loadBodies(),
+    pictures.loadAsync(phone ? './people/people-phone.webp' : './fine/people.webp'), loadBodies(phone),
   ])
   people.colorSpace = SRGBColorSpace
   people.flipY = false

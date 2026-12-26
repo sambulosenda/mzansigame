@@ -5,7 +5,7 @@ import { createLane, weave } from '../city/weave'
 import { footings } from '../city/footing'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, InstancedBufferAttribute, Matrix4, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three'
+import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, Matrix4, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three'
 import type { InstancedMesh, Material, Mesh, Points, Vector3 } from 'three'
 import type { City } from '../city/data'
 import { SKY } from '../city/daylight'
@@ -16,6 +16,8 @@ import { WALKERS, personGeometry } from '../city/loft'
 import { Mesher, hex, shade } from '../city/mesher'
 import type { Rgb, V3 } from '../city/mesher'
 import { Patches, place } from '../city/moving'
+import { Figure, bodies, talks, waits } from '../city/poses'
+import { shading } from '../city/sight'
 import { PAVEMENT } from '../city/streets'
 import { LAYER } from '../city/surfaces'
 import type { Pt } from '../shared/geometry'
@@ -23,16 +25,16 @@ import { player, useGame, view } from '../store'
 import { paintPicture } from './art'
 import { steamMaterial } from './CoffeeCart'
 import { ACROSS, ALONG, BAND, BOARD, BRAAI, HANGS, guests, mallAt } from './mall'
-import type { Guest } from './mall'
+import type { Guest, Role } from './mall'
 import { GALLERIES, gathering } from './nights'
 import type { Places } from './places'
 import { useLife } from './store'
 
-const full = () => { const { life } = useLife.getState(); return life ? gathering(life.week, life.day, life.time) : 0 }
+const full = () => { const { life } = useLife.getState(); return life ? gathering(life) : 0 }
 
 export function FirstThursday({ city, places, solid, crowd, phone }: { city: City; places: Places; solid: Material; crowd: Material; phone: boolean }) {
   // Nothing here exists, or costs anything, on any other evening.
-  const on = useLife((s) => !!s.life && gathering(s.life.week, s.life.day, s.life.time) > 0)
+  const on = useLife((s) => !!s.life && gathering(s.life) > 0)
   return on && (
     <>
       <Show city={city} places={places} solid={solid} phone={phone} />
@@ -235,22 +237,20 @@ function Guests({ city, places, material, phone }: { city: City; places: Places;
   return WALKERS.slice(0, kinds).map((_, k) => <Group key={k} kind={k} city={city} material={material} all={all} beyond={phone ? 12 : 22} />)
 }
 
+/** What those who aren't just standing about do. */
+const DOES: Partial<Record<Role, (i: number) => string>> = { talk: talks, play: () => 'drum', cook: () => 'stir' }
+
 /** Everyone of one build. They stand, talk, watch and stroll, and make room for the player. */
 function Group({ kind, city, material, all, beyond }: { kind: number; city: City; material: Material; all: Guest[]; beyond: number }) {
   const whole = useRef<InstancedMesh>(null), plain = useRef<InstancedMesh>(null)
   // Those who stroll go round the band, the braai and whatever else stands on the mall.
   const lane = useMemo(() => { const { fits, version } = boundsOf(city); return createLane(createPath([mallAt(0, 0), mallAt(70, 0)]), 0, fits, () => version() * 2 + (full() > 0 ? 1 : 0)) }, [city])
   const { people, levels, m, gaze } = useMemo(() => {
-    const people = all.map((g, i) => ({ ...g, i, here: null as boolean | null, phase: i * 1.7, pushS: 0, pushT: 0, wish: g.t, weaver: { off: g.t, aim: g.t, cell: -1 }, size: 0.93 + ((i * 5) % 7) * 0.012 })).filter((g) => g.i % WALKERS.length === kind)
-    const levels = [false, true].map((far) => {
-      const geometry = personGeometry(WALKERS[kind], false, undefined, far), gait = new InstancedBufferAttribute(new Float32Array(people.length * 4), 4)
-      gait.setUsage(DynamicDrawUsage)
-      geometry.setAttribute('gait', gait)
-      return { geometry, gait }
-    })
+    const people = all.map((g, i) => ({ ...g, i, figure: new Figure(i, DOES[g.role]?.(i) ?? waits(i)), here: null as boolean | null, phase: i * 1.7, pushS: 0, pushT: 0, wish: g.t, weaver: { off: g.t, aim: g.t, cell: -1 }, size: 0.93 + ((i * 5) % 7) * 0.012 })).filter((g) => g.i % WALKERS.length === kind)
+    const levels = bodies((far) => personGeometry(WALKERS[kind], false, undefined, far), people.length)
     return { people, levels, m: new Matrix4(), gaze: { x: 0, y: 0, z: 0 } as Vector3 }
   }, [all, kind])
-  useEffect(() => () => levels.forEach((l) => l.geometry.dispose()), [levels])
+  useEffect(() => () => levels.forEach((l) => { l.geometry.dispose(); l.lean.dispose() }), [levels])
   useFrame(({ camera, clock }, raw) => {
     const meshes = [whole.current, plain.current], used = [0, 0], dt = Math.min(raw, 0.05), now = clock.elapsedTime, much = full()
     if (!meshes[0] || !meshes[1]) return
@@ -263,7 +263,7 @@ function Group({ kind, city, material, all, beyond }: { kind: number; city: City
         g.s += g.ds * 1.15 * dt
         if (g.s > 67 || g.s < 3) { g.ds = -g.ds; g.s = Math.min(67, Math.max(3, g.s)) }
         g.phase = (g.phase + strideTurn((1.15 * dt) / g.size, 1.15)) % (Math.PI * 2)
-      } else if (g.role === 'play') g.phase = (now * 7.4 + g.i) % (Math.PI * 2)
+      }
       if (walks) g.t = weave(g.weaver, lane, g.s, Math.sign(g.ds), g.wish, 1.15 * dt)
       let [x, z] = mallAt(g.s + g.pushS, g.t + g.pushT)
       // Step out of the player's way, and drift back once they have passed.
@@ -277,20 +277,21 @@ function Group({ kind, city, material, all, beyond }: { kind: number; city: City
       if (!g.here || ahead < -3 || away > 120) continue
       // Nobody stands between you and the picture.
       if (looking && ahead > 0 && ahead < 4.5 && Math.abs(cx * gaze.z - cz * gaze.x) < 1.6) continue
-      const hears = g.role === 'listen' || g.role === 'play', sway = walks ? 0 : hears ? Math.sin(now * 3.7 + g.i) * 0.13 : Math.sin(now * 0.45 + g.i * 2.1) * 0.16
+      const hears = g.role === 'listen' || g.role === 'play', sway = walks ? 0 : hears ? Math.sin(now * 3.7 + g.i) * 0.08 : 0
       const ds = g.ds - g.dt * sway, dtt = g.dt + g.ds * sway, bob = hears ? Math.abs(Math.sin(now * 3.7 + g.i * 0.4)) * 0.018 : 0
       const k = away > beyond ? 1 : 0, slot = used[k]++
-      levels[k].gait.setXYZW(slot, g.phase, walks ? 1 : g.role === 'play' ? 0.55 : 0, 1.15, g.i)
+      g.figure.stride(g.phase, walks ? 1 : 0, 1.15)
+      g.figure.draw(levels[k].gait, slot, g.i, away > 50 ? 4 : k ? 2 : 1)
       meshes[k]!.setMatrixAt(slot, place(m, x, city.ground.heightAt(x, z) + PAVEMENT + bob, z, ALONG[0] * ds + ACROSS[0] * dtt, ALONG[1] * ds + ACROSS[1] * dtt, g.size))
       meshes[k]!.setColorAt(slot, SHIRTS[(g.i * 3 + kind) % SHIRTS.length])
     }
-    levels.forEach(({ gait }, k) => {
-      const mesh = meshes[k]!
-      mesh.count = used[k]
-      gait.needsUpdate = mesh.instanceMatrix.needsUpdate = true
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    meshes.forEach((mesh, k) => {
+      mesh!.count = used[k]
+      shading.set(mesh!, { shape: levels[k].lean })
+      mesh!.instanceMatrix.needsUpdate = true
+      if (mesh!.instanceColor) mesh!.instanceColor.needsUpdate = true
     })
-  })
+  }, -0.5)
   return [whole, plain].map((ref, k) => <group key={k}><instancedMesh ref={ref} args={[levels[k].geometry, material, people.length]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Patches of={ref} count={people.length} size={[1, 0.9]} /></group>)
 }
 

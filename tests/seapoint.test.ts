@@ -13,7 +13,7 @@ import { player } from '../src/store'
 vi.stubGlobal('addEventListener', () => {})
 vi.stubGlobal('document', { hidden: false, addEventListener: () => {} })
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
-const { arrived, landed, lost, move, use, useLife, world } = await import('../src/life/store')
+const { arrived, getOff, landed, leaveArea, lost, move, use, useLife, world } = await import('../src/life/store')
 
 const read = (name: string) => JSON.parse(readFileSync(`public/seapoint/${name}.json`, 'utf8'))
 const place = readSeaPoint({ buildings: read('buildings'), ground: read('ground'), mountain: read('mountain'), props: read('props'), streets: read('streets') } as never, read('shore'))
@@ -74,20 +74,23 @@ describe('Sea Point', () => {
 describe('Going to Sea Point', () => {
   beforeEach(() => {
     world.go = world.arrive = () => {}
-    useLife.setState({ area: 'town', journey: null, life: { ...newLife(1), time: 600 }, saved: null })
+    useLife.setState({ area: 'town', journey: null, far: null, life: { ...newLife(1), time: 600 }, saved: null })
   })
   it('charges one fare on arrival, and nothing when it fails to load', () => {
     const { cash } = useLife.getState().life!
     use('seapoint')
+    leaveArea()
     expect(useLife.getState().journey?.to).toBe('seapoint')
     expect(useLife.getState().life!.cash).toBe(cash)
     lost()
     expect(useLife.getState()).toMatchObject({ area: 'town', journey: null })
     expect(useLife.getState().life!.cash).toBe(cash)
     use('seapoint')
+    leaveArea()
     arrived('seapoint')
     arrived('seapoint')
     landed()
+    getOff()
     expect(useLife.getState()).toMatchObject({ area: 'seapoint', journey: null })
     expect(useLife.getState().life!.cash).toBe(cash - FARE)
   })
@@ -95,11 +98,13 @@ describe('Going to Sea Point', () => {
     const broke = { ...newLife(1), time: 600, cash: 3 }
     useLife.setState({ life: broke })
     use('seapoint')
-    expect(useLife.getState().journey).toBeNull()
+    expect(useLife.getState().far).toBeNull()
     useLife.setState({ area: 'seapoint' })
     use('town')
+    leaveArea()
     arrived('town')
     landed()
+    getOff()
     expect(useLife.getState().area).toBe('town')
     expect(useLife.getState().life!.cash).toBeGreaterThanOrEqual(0)
   })

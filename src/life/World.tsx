@@ -3,64 +3,82 @@ import { footings, person } from '../city/footing'
 /** Everything the day in the life adds to the street: taxis, stalls' people, signs, the pointer and the room. */
 import { Html } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { AdditiveBlending, Color, DoubleSide, DynamicDrawUsage, Matrix4, Vector3 } from 'three'
-import type { BufferGeometry, Group, InstancedMesh, Material, Mesh, Texture } from 'three'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AdditiveBlending, Color, DoubleSide, DynamicDrawUsage, Matrix4 } from 'three'
+import type { BufferGeometry, Group, InstancedMesh, Material, Mesh } from 'three'
 import type { RefObject } from 'react'
 import type { Assets } from '../city/assets'
 import type { City } from '../city/data'
 import { strideTurn } from '../city/gait'
-import { axlesOf, carGeometry, DOORWAY, personGeometry, taxiDoorGeometry, taxiGeometry } from '../city/loft'
-import type { Axles } from '../city/loft'
-import { cityMaterial } from '../city/materials'
+import { DOORWAY, TAXI_LAMPS } from '../city/cab'
+import { ROUNDS, TO_SEA_POINT } from '../city/livery'
+import { axlesOf, carGeometry, farCar, personGeometry } from '../city/loft'
+import { cabinGeometry, taxiDoorGeometry, taxiGeometry } from '../city/minibus'
+
 import { Mesher, hex } from '../city/mesher'
 import { Headlights } from '../city/Lighting'
 import { Patches, place } from '../city/moving'
+import { Figure, manned } from '../city/poses'
 import { robotClock } from '../city/robots'
-import { Vehicles, afoot, newUnit } from '../city/vehicles'
-import type { Unit } from '../city/vehicles'
+import { sight } from '../city/sight'
+import { Vehicles, afoot, downed, newUnit } from '../city/vehicles'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { LAYER } from '../city/surfaces'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
-import { STRIDE, daytime, input, player, useGame, view } from '../store'
+import { browsing, STRIDE, daytime, input, player, useGame, view } from '../store'
 import { Friends } from '../friends/Friends'
-import { SERVER, shared } from '../friends/shared'
+import { SERVER, freePost, onlooker, shared, useFriends } from '../friends/shared'
 import { Coffee } from './CoffeeCart'
 import { compass } from './compass'
+import { Wayfinder } from '../map/Wayfinder'
+import { picked, useAtlas } from '../map/atlas'
 import { createGuide } from './guide'
+import { FarTaxi } from './FarTaxi'
+import { Kombi, boardCab, cab } from './Kombi'
 import { Round } from './Round'
-import { findPlaces, nearestSpot, stopAt } from './places'
+import { eatingAt, findPlaces, nearestSpot, stopAt } from './places'
 import type { Places, Spot } from './places'
 import { Restaurant, dining } from './Restaurant'
 import { isPicture } from './art'
 import { buildRoom } from './room'
 import { FIRST_DECOR, furnished } from './things'
-import { nightOpen } from './nights'
+import { openNow } from './nights'
 import { FirstThursday, Hung } from './FirstThursday'
 import { ahead, buildPassing } from './route'
 import type { Lane } from './route'
-import { RENT, goal, hiring, shiftOver } from './rules'
-import { arrived, board, did, hire, inRoom, rank, reachStop, save, say, tick, useLife, world } from './store'
+import { EATERIES, isServing } from '../city/eateries'
+import { EATS } from './eats'
+import { Eateries, guests } from './Eateries'
+import { STALL, canMake, goal, hiring, rentOf, shopOpen } from './rules'
+import { Business, standsAt } from './Business'
+import { labelOf } from './label'
+import { forecast } from './weather'
+import { aboard, arrived, board, did, hire, inRoom, rank, reachStop, save, say, tick, tripOf, useLife, world } from './store'
 import { Sound } from '../sound/Sound'
-import { CARS, TAXIS, fleet, hull, inRoad, moveCars, moveTaxis, start, startTaxis } from './taxis'
-import type { Taxi } from './taxis'
+import { TOWN, bayAt } from './bay'
+import { TAXI_AXLES as AXLES, carry, driving, facing, steer } from './steer'
+import { obstacles } from '../physics/obstacles'
+import { me } from '../player/me'
+import { fall } from '../player/road'
+import { CARS, TAXIS, fleet, hull, inRoad, lookOut, moveCars, moveTaxis, start, startTaxis, waitFor } from './taxis'
 
-const walk = () => ({ phase: { value: 0 }, swing: { value: 0 }, speed: { value: 1.4 } })
-const STILL = walk(), SHOPPER = walk()
 const usable = (s: Spot) => {
   const { life } = useLife.getState()
-  if (s.id === 'braai' || s.id === 'band' || s.id.startsWith('gallery')) return !!life && nightOpen(life.week, life.day, life.time)
+  if (s.id === 'mine' || s.id === 'shop') return !!life
+  if (s.id === 'braai' || s.id === 'band' || s.id.startsWith('gallery')) return !!life && openNow(life)
   if (s.id === 'seapoint') return !shared.now
+  const eating = eatingAt(s.id)
+  if (eating) return isServing(EATERIES[eating.place]) && (eating.kind !== 'seat' || !guests.busy[eating.place]?.[eating.table])
   return s.id.startsWith('table') ? !dining.busy[Number(s.id.slice(5))] : s.id !== 'dorm' || life?.lodging === 'dorm'
 }
 
-export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; assets: Assets; street: { value: Texture | null }; solid: Material; crowd: Material }) {
+export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city: City; assets: Assets; solid: Material; crowd: Material; /** The same two, lit for the inside of a taxi. */ kombi: Material; riders: Material }) {
   // Worked out while the street loads, not when someone presses start.
   const places = useMemo(() => findPlaces(city), [city]), guide = useMemo(() => createGuide(city), [city])
-  const mats = useMemo(() => ({ still: cityMaterial(assets.surfaces, street, {}, STILL), shopper: cityMaterial(assets.surfaces, street, {}, SHOPPER) }), [assets, street])
-  useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats])
-  const playing = useLife((s) => !!s.life)
+  const bay = useMemo(() => bayAt(places.loop, places.spot('seapoint').at, TOWN), [places])
+  const work = useMemo(() => ({ cart: places.spot('cart'), stall: places.spot('stall'), crew: places.spot('crew') }), [places])
+  const playing = useLife((s) => !!s.life), heading = useAtlas((s) => !!s.to), next = useCallback(() => targetOf(places), [places])
 
   useEffect(() => {
     world.put = ([x, z], face, exact) => {
@@ -71,30 +89,36 @@ export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; 
     world.arrive = () => { const { at, face } = places.arrive; world.put(at, [face[1], -face[0]]) }
     world.go = (id) => {
       const s = places.spot(id)
-      // Come out of a door looking down the street, so the camera isn't pressed against the wall. The same goes for the coffee cart.
-      world.put(s.at, id === 'home' || id === 'dorm' || id === 'cart' ? [s.face[1], -s.face[0]] : [-s.face[0], -s.face[1]])
+      // Come out of a door looking down the street, so the camera isn't pressed against the wall. The same goes for the coffee cart, and for the taxi at the kerb.
+      world.put(s.at, id === 'home' || id === 'dorm' || id === 'cart' || id === 'mine' || id === 'shop' || id === 'seapoint' ? [s.face[1], -s.face[0]] : [-s.face[0], -s.face[1]])
     }
     shared.lengths = [places.loop.path.length, places.loop.cars.path.length]
+    shared.waits = places.loop.stops.map((s) => s.wait)
     arrived('town')
     return () => useLife.setState({ ready: false })
   }, [city, places])
 
   return (
     <>
-      {SERVER && <Friends city={city} assets={assets} street={street} rank={places.spot('seapoint')} cart={places.spot('cart')} />}
+      {SERVER && <Friends city={city} material={crowd} rank={places.spot('seapoint')} work={work} />}
       <Sound city={city} places={places} />
       <Taxis city={city} places={places} material={solid} />
+      <FarTaxi city={city} bay={bay} material={solid} signs={TO_SEA_POINT} />
+      <Kombi solid={kombi} crowd={riders} />
       <Cars city={city} places={places} material={solid} />
       <Signs city={city} places={places} material={solid} />
-      <Sellers city={city} places={places} material={mats.still} />
-      {playing && <Clock guide={guide} places={places} />}
+      <Sellers city={city} places={places} material={crowd} />
+      {playing && <Clock city={city} places={places} />}
+      <Wayfinder spots={places.spots} goal={next} guide={guide} />
       {playing && <Labels city={city} places={places} />}
-      {playing && <Pointer city={city} find={() => targetOf(places)} />}
-      <Restaurant city={city} assets={assets} street={street} solid={solid} still={mats.still} />
-      <Round city={city} places={places} crowdMaterial={crowd} still={mats.still} />
-      <Coffee city={city} solid={solid} crowd={crowd} still={mats.still} />
+      {(playing || heading) && <Pointer city={city} find={() => picked() ?? next()} />}
+      <Restaurant city={city} solid={solid} crowd={crowd} />
+      <Eateries city={city} solid={solid} crowd={crowd} phone={assets.phone} />
+      <Round city={city} places={places} crowd={crowd} />
+      <Coffee city={city} solid={solid} crowd={crowd} />
       <FirstThursday city={city} places={places} solid={solid} crowd={crowd} phone={assets.phone} />
-      <Shopper city={city} places={places} material={mats.shopper} />
+      <Shopper city={city} places={places} material={crowd} />
+      <Business city={city} places={places} solid={solid} crowd={crowd} />
       <Camera city={city} places={places} material={solid} />
     </>
   )
@@ -102,8 +126,8 @@ export function LifeWorld({ city, assets, street, solid, crowd }: { city: City; 
 
 /** Game minutes in a real second. */
 export const RATE = 0.5
-/** Runs the clock. Also works out what is in reach and where the next goal is. */
-function Clock({ guide, places }: { guide: ReturnType<typeof createGuide>; places: Places }) {
+/** Runs the clock. Also works out what is in reach and what the next goal is. */
+function Clock({ city, places }: { city: City; places: Places }) {
   const wait = useRef(0), sinceSave = useRef(0)
   useFrame((_, raw) => {
     wait.current += Math.min(raw, 0.2)
@@ -117,18 +141,20 @@ function Clock({ guide, places }: { guide: ReturnType<typeof createGuide>; place
     daytime.day = (s.life.week - 1) * 7 + s.life.day
     // A round moves on a stop at a time, so let the light catch up gently.
     daytime.minutes = s.life.trip && Math.abs(s.life.time - daytime.minutes) < 60 ? daytime.minutes + (s.life.time - daytime.minutes) * Math.min(1, dt * 0.35) : s.life.time
-    const near = s.riding < 0 ? nearestSpot(places, here, usable)?.id ?? null : null
+    const near = !s.far && s.riding < 0 ? nearestSpot(places, here, usable)?.id ?? null : null
     if (near !== s.near) useLife.setState({ near })
     if (s.waiting >= 0 && distance(here, s.hired ? places.spot('crew').at : places.loop.stops[s.waiting].wait) > (s.hired ? 11 : 5)) {
       if (s.hired) say('Uncle Faiez drove on without you.')
       useLife.setState({ waiting: -1, hired: false, taxiHere: false })
     }
-    if (s.riding < 0) for (const v of places.sights) if (distance(here, v.at) < v.within) did(v.mark)
-    const target = targetOf(places)
-    const aim = target?.id ?? null
+    if (s.riding < 0 && !s.far) {
+      for (const v of places.sights) if (distance(here, v.at) < v.within) did(v.mark)
+      // Weather only counts when you are out in it.
+      const { windy, outage } = forecast(s.life.week, s.life.day), { time } = s.life
+      if (!s.panel && !city.indoors(...here)) { if (windy && time > 9 * 60) did('live:wind'); if (outage && time >= outage.from && time < outage.to) did('live:dark') }
+    }
+    const aim = targetOf(places)?.id ?? null
     if (aim !== s.aim) useLife.setState({ aim })
-    // During a round the taxi keeps its own distance to the next stop here.
-    if (target && !s.life.trip) { const { at, gap } = guide(here, target.at); compass.gap = gap; compass.bearing = Math.atan2(at[0] - here[0], here[1] - at[1]) }
   })
   return null
 }
@@ -136,27 +162,45 @@ function Clock({ guide, places }: { guide: ReturnType<typeof createGuide>; place
 function targetOf(places: Places) {
   const { life } = useLife.getState()
   if (!life) return null
-  const { spot } = goal(life)
-  if (spot === 'home') return places.spot(life.lodging === 'dorm' && life.cash < RENT ? 'dorm' : 'home')
+  const { spot, id } = goal(life)
+  if (id) return places.spot(id)
+  if (spot === 'home') return places.spot(life.lodging === 'dorm' && life.cash < rentOf(life) ? 'dorm' : 'home')
   const here: Pt = [player.x, player.z], left = places.spots.filter((s) => s.id.startsWith('gallery') && !life.did.includes(s.id))
-  const options = spot === 'gallery' && left.length ? left : (spot === 'cafe' ? ['cafe', 'fruit'] as const : spot === 'shops' ? ['clothes', 'furniture'] as const : hiring(life.time)).map(places.spot)
+  if (spot === 'cafe') {
+    const inside = places.rooms.find((r) => r.holds(...here))
+    if (inside) return places.spot(`till${inside.index}`)
+    // Somewhere open that sells a proper meal they can pay for, or the fruit stall.
+    const fed = places.rooms.filter((r) => isServing(r.spec) && EATS[r.spec.kitchen].some((m) => m.food >= 20 && m.price <= life.cash && canMake(life, m)))
+    const open = [...(shopOpen(life.time) ? [places.spot('fruit')] : []), ...fed.map((r) => places.spot(`food${r.index}`))]
+    if (open.length) return open.reduce((best, s) => (distance(here, s.at) < distance(here, best.at) ? s : best))
+  }
+  const options = spot === 'gallery' && left.length ? left : (spot === 'cafe' ? ['fruit'] as const : spot === 'shops' ? ['clothes', 'furniture'] as const : hiring(life.time)).map(places.spot)
   return options.reduce((best, s) => (distance(here, s.at) < distance(here, best.at) ? s : best))
 }
+
+const LIVERY = Array.from({ length: TAXIS }, (_, i) => ROUNDS[i % ROUNDS.length])
 
 /** Minibus taxis go round the loop, stop for the player when asked, and brake for anyone in the road. */
 function Taxis({ city, places, material }: { city: City; places: Places; material: Material }) {
   const { loop } = places
   const { stops, path } = loop
-  const ref = useRef<InstancedMesh>(null), doors = useRef<InstancedMesh>(null)
-  const { geometry, door, open, m, part, taxis, units } = useMemo(() => ({ geometry: taxiGeometry(), door: taxiDoorGeometry(), open: new Float32Array(TAXIS), m: new Matrix4(), part: new Matrix4(), taxis: startTaxis(loop), units: Array.from({ length: TAXIS }, newUnit) }), [loop])
+  const ref = useRef<InstancedMesh>(null), doors = useRef<InstancedMesh>(null), cabins = useRef<InstancedMesh>(null)
+  const { geometry, distant, cabin, door, open, m, part, taxis, units } = useMemo(() => ({ geometry: taxiGeometry(true), distant: taxiGeometry(true, false, true), cabin: cabinGeometry(), door: taxiDoorGeometry(), open: new Float32Array(TAXIS), m: new Matrix4(), part: new Matrix4(), taxis: startTaxis(loop), units: Array.from({ length: TAXIS }, newUnit) }), [loop])
+  useEffect(() => () => { [geometry, distant, cabin, door].forEach((g) => g.dispose()) }, [geometry, distant, cabin, door])
   const last = useRef(0)
+  useEffect(() => { driving.set(loop, taxis); return () => { driving.delete(loop) } }, [loop, taxis])
   useFrame((_, raw) => {
     // Opening the menu holds a ride where it is, like the clock.
-    const s = useLife.getState(), still = s.riding >= 0 && useGame.getState().menu, dt = still ? 0 : Math.min(raw, 0.05), { now } = shared
+    const s = useLife.getState(), still = s.riding >= 0 && browsing(), dt = still ? 0 : Math.min(raw, 0.05), { now } = shared
     // On a shared street the server drives, so everyone sees the same traffic.
-    if (now) { robotClock.seconds = shared.seconds; taxis.forEach((t, i) => Object.assign(t, { d: now.taxis[i].d, speed: now.taxis[i].speed, halt: 0 })) }
+    if (now) {
+      robotClock.seconds = shared.seconds
+      taxis.forEach((t, i) => Object.assign(t, { d: now.taxis[i].d, speed: now.taxis[i].speed, halt: 0 }))
+      // A taxi with friends working in it keeps its door open at a stop.
+      for (const { taxi, trip } of useFriends.getState().rounds) if (trip && !trip.moving && taxis[taxi].speed < 0.05) Object.assign(taxis[taxi], { halt: 9, last: stopAt(trip.stop) })
+    }
     else robotClock.seconds += dt
-    const trip = s.riding >= 0 ? s.life?.trip : null
+    const trip = s.riding >= 0 ? tripOf(s) : null
     if (trip) {
       const t = taxis[s.riding], off = trip.moving ? stopAt(trip.stop + 1) : stopAt(trip.stop)
       // The taxi stands at the stop for as long as the round needs it to.
@@ -180,6 +224,7 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
       blocked: (i) => {
         return (stuck[i] = inTheWay(loop, taxis[i].d, 2.7))
       },
+      room: (i, dt) => Math.min(waitFor(loop, taxis[i], fallen()), lookOut(loop, taxis[i], 2.7, people(), obstacles, dt)),
     }, robotClock.seconds)
     taxis.forEach((t, i) => {
       steer(units[i], loop, t, city, AXLES)
@@ -187,16 +232,12 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
       const u = units[i], x = (u.front.x + u.back.x) / 2, z = (u.front.z + u.back.z) / 2
       fleet[i] = { x, z, speed: units[i].speed, halt: t.halt, blocked: !!stuck[i] }
       if (i !== s.riding) return
-      if (trip && !trip.moving) { last.current = Math.atan2(u.front.x - u.back.x, -(u.front.z - u.back.z)); return }
-      const facing = Math.atan2(u.front.x - u.back.x, -(u.front.z - u.back.z))
-      if (!view.ride) { view.ride = true; input.yaw = facing; input.pitch = 0.16; useGame.getState().set({ hidden: true }) }
-      else input.yaw += Math.atan2(Math.sin(facing - last.current), Math.cos(facing - last.current))
-      last.current = facing
-      Object.assign(player, { x, z, facing })
+      last.current = trip && !trip.moving ? facing(u) : carry(u, last.current)
     })
     const here = s.waiting >= 0 && taxis.some((t) => t.halt > 0 && t.last === s.waiting)
     if (here !== s.taxiHere) useLife.setState({ taxiHere: here })
-    if (trip) { if (trip.moving && s.off === stopAt(trip.stop + 1) && taxis[s.riding].halt > 0 && taxis[s.riding].last === s.off) reachStop() }
+    // With friends, the street says when the taxi has reached a stop.
+    if (trip) { if (!now && trip.moving && s.off === stopAt(trip.stop + 1) && taxis[s.riding].halt > 0 && taxis[s.riding].last === s.off) reachStop() }
     else if (s.riding >= 0 && s.off >= 0 && taxis[s.riding].halt > 0 && taxis[s.riding].last === s.off) {
       const p = path.sample(stops[s.off].d)
       taxis[s.riding].halt = 2.5
@@ -210,15 +251,19 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
   }, -2)
   // The sliding doors, once each taxi is in place.
   useFrame((_, raw) => {
-    if (!ref.current || !doors.current) return
-    const dt = Math.min(raw, 0.05)
+    if (!ref.current || !doors.current || !cabins.current) return
+    const dt = Math.min(raw, 0.05), { riding } = useLife.getState()
     taxis.forEach((t, i) => {
       open[i] = Math.min(1, Math.max(0, open[i] + (t.halt > 0.9 && t.speed === 0 ? dt : -dt) / 0.75))
       const k = open[i] * open[i] * (3 - 2 * open[i])
+      if (i === riding) boardCab(ref.current, i, units[i], last.current, k, dt)
       ref.current!.getMatrixAt(i, m)
+      // From inside, the player sees the finer seats and door in Kombi.tsx instead.
+      if (i === riding && cab.on) m.multiply(part.makeScale(0, 0, 0))
+      cabins.current!.setMatrixAt(i, m)
       doors.current!.setMatrixAt(i, m.multiply(part.makeTranslation(-DOORWAY.slide * k, 0, -DOORWAY.out * Math.min(1, open[i] * 5))))
     })
-    doors.current.instanceMatrix.needsUpdate = true
+    cabins.current.instanceMatrix.needsUpdate = doors.current.instanceMatrix.needsUpdate = true
   }, -1.4)
   useEffect(() => {
     hull.mesh = ref.current
@@ -239,36 +284,32 @@ function Taxis({ city, places, material }: { city: City; places: Places; materia
     }
     return () => { hull.mesh = null }
   }, [taxis, loop])
-  return <><Vehicles units={units} geometry={geometry} axles={AXLES} material={material} body={ref} shadow={[5.4, 1.84]} /><instancedMesh ref={doors} args={[door, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Headlights of={ref} units={units} nose={2.71} tail={-2.71} high={0.755} back={0.88} out={0.55} apart={0.09} /></>
+  return <><Vehicles units={units} geometry={geometry} distant={distant} axles={AXLES} material={material} body={ref} shadow={[5.4, 1.84]} liveries={LIVERY} /><instancedMesh ref={cabins} args={[cabin, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><instancedMesh ref={doors} args={[door, material, TAXIS]} frustumCulled={false} instanceMatrix-usage={DynamicDrawUsage} /><Headlights of={ref} units={units} {...TAXI_LAMPS} /></>
 }
 
-const AXLES = axlesOf('taxi')
-/** Puts a vehicle's axles on the road where its lane is. */
-function steer(u: Unit, lane: Lane, t: Taxi, city: City, axles: Axles) {
-  const put = (v: Vector3, d: number) => { const p = lane.path.sample(d); v.set(p.x, city.ground.heightAt(p.x, p.z) + ROAD, p.z) }
-  put(u.front, t.d + axles.front)
-  put(u.back, t.d + axles.back)
-  put(u.aim, t.d + axles.front + 3)
-  const x = (u.front.x + u.back.x) / 2, z = (u.front.z + u.back.z) / 2, long = Math.hypot(u.front.x - u.back.x, u.front.z - u.back.z) || 1
-  const sx = (-(u.front.z - u.back.z) / long) * axles.out, sz = ((u.front.x - u.back.x) / long) * axles.out
-  u.tip = city.ground.heightAt(x + sx, z + sz) - city.ground.heightAt(x - sx, z - sz)
-  u.speed = t.speed
-}
 /** The player is standing in the road just ahead of a vehicle with its nose at `nose`. */
 function inTheWay(lane: Lane, d: number, nose: number) {
-  return (!view.shot && !view.ride && inRoad(lane, d, nose, player.x, player.z)) || afoot.some(([x, z]) => inRoad(lane, d, nose, x, z))
+  return (!view.shot && !view.ride && !view.film && inRoad(lane, d, nose, player.x, player.z)) || afoot.some(([x, z]) => inRoad(lane, d, nose, x, z))
 }
+
+/** Everyone drivers should slow down for: where they are, and where the player is about to be. */
+function people(): [number, number][] {
+  return view.shot || view.ride || view.film ? afoot : [[player.x, player.z], [player.x + me.vx * 0.7, player.z + me.vz * 0.7], ...afoot]
+}
+
+/** Whoever lies in the road or is getting up. */
+const fallen = (): [number, number][] => [...(fall.now ? [fall.now] : []), ...downed].map((f) => [f.x, f.z])
 
 const PAINTS = ['#c9ccd0', '#7d1f1c', '#22364f', '#e9e7e1', '#4b4f54', '#8d9aa3', '#1b1c1f', '#a5342a']
 /** Metres beyond which moving cars are not drawn. */
 const SEEN = 230
 type Shape = 'hatch' | 'sedan' | 'suv' | 'taxi'
 /** Where each shape's lamps are, and the size of its shadow. */
-const LAMPS: Record<Shape, { nose: number; tail: number; high: number; back: number; out: number; shadow: [number, number] }> = {
+const LAMPS: Record<Shape, { nose: number; tail: number; high: number; back: number; out: number; apart?: number; shadow: [number, number] }> = {
   hatch: { nose: 2.03, tail: -1.98, high: 0.555, back: 0.7, out: 0.47, shadow: [4.1, 1.72] },
   sedan: { nose: 2.03, tail: -2.28, high: 0.555, back: 0.7, out: 0.47, shadow: [4.1, 1.72] },
   suv: { nose: 2.03, tail: -1.98, high: 0.755, back: 0.9, out: 0.47, shadow: [4.1, 1.72] },
-  taxi: { nose: 2.71, tail: -2.71, high: 0.755, back: 0.88, out: 0.55, shadow: [5.4, 1.84] },
+  taxi: { ...TAXI_LAMPS, shadow: [5.4, 1.84] },
 }
 const CARS_ONLY: Shape[] = ['hatch', 'sedan', 'suv'], WITH_TAXIS: Shape[] = ['taxi', 'hatch', 'suv', 'sedan', 'hatch']
 
@@ -291,23 +332,25 @@ export function Traffic({ city, lane, count, shapes, material, together }: { cit
     const kinds = [...new Set(shapes)].map((shape) => {
       const mine = cars.map((_, i) => i).filter((i) => shapes[i % shapes.length] === shape), taxi = shape === 'taxi'
       return {
-        shape, mine, axles: axlesOf(shape), geometry: taxi ? taxiGeometry() : carGeometry(shape, true), door: taxi ? taxiDoorGeometry() : null,
-        units: mine.map(newUnit), paints: taxi ? undefined : mine.map((i) => PAINTS[i % PAINTS.length]), body: { current: null as InstancedMesh | null },
+        shape, mine, axles: axlesOf(shape), geometry: taxi ? taxiGeometry() : carGeometry(shape, true), distant: taxi ? taxiGeometry(true, false, true) : farCar(shape, true), door: taxi ? taxiDoorGeometry() : null,
+        units: mine.map(newUnit), paints: taxi ? undefined : mine.map((i) => PAINTS[i % PAINTS.length]), liveries: taxi ? mine.map((_, n) => ROUNDS[(n + 3) % ROUNDS.length]) : undefined, body: { current: null as InstancedMesh | null },
       }
     })
     return { cars, kinds }
   }, [lane, count, shapes])
-  useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.door?.dispose() }), [kinds])
-  const gaze = useMemo(() => new Vector3(), [])
+  useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.distant?.dispose(); k.door?.dispose() }), [kinds])
+  useEffect(() => { driving.set(lane, cars); return () => { driving.delete(lane) } }, [lane, cars])
   useFrame(({ camera }, raw) => {
-    camera.getWorldDirection(gaze)
+    const seen = sight(camera)
     if (together && shared.now) shared.now.cars.forEach((t, i) => Object.assign(cars[i], { d: t.d, speed: t.speed }))
-    else moveCars(lane, cars, Math.min(raw, 0.05), (i) => inTheWay(lane, cars[i].d, shapes[i % shapes.length] === 'taxi' ? 2.8 : 2.1), robotClock.seconds)
+    else {
+      const nose = (i: number) => (shapes[i % shapes.length] === 'taxi' ? 2.8 : 2.1), all = people()
+      moveCars(lane, cars, Math.min(raw, 0.05), (i) => inTheWay(lane, cars[i].d, nose(i)), robotClock.seconds, (i, dt) => Math.min(waitFor(lane, cars[i], fallen()), lookOut(lane, cars[i], nose(i), all, obstacles, dt)))
+    }
     for (const k of kinds) k.mine.forEach((i, n) => {
       const at = lane.path.sample(cars[i].d), u = k.units[n]
-      const x = at.x - camera.position.x, z = at.z - camera.position.z
-      // Nor are those well behind the camera.
-      u.away = Math.hypot(x, z) > SEEN || x * gaze.x + z * gaze.z < -12
+      // Nor are those outside the picture.
+      u.away = Math.hypot(at.x - camera.position.x, at.z - camera.position.z) > SEEN || !seen(at.x, at.z)
       if (!u.away) steer(u, lane, cars[i], city, k.axles)
     })
   }, -1.8)
@@ -315,9 +358,9 @@ export function Traffic({ city, lane, count, shapes, material, together }: { cit
     const { shadow, ...lamps } = LAMPS[k.shape]
     return (
       <Fragment key={k.shape}>
-        <Vehicles units={k.units} geometry={k.geometry} axles={k.axles} material={material} body={k.body} shadow={shadow} paints={k.paints} />
+        <Vehicles units={k.units} geometry={k.geometry} distant={k.distant} axles={k.axles} material={material} body={k.body} shadow={shadow} paints={k.paints} liveries={k.liveries} />
         {k.door && <Shut geometry={k.door} material={material} of={k.body} count={k.units.length} />}
-        <Headlights of={k.body} units={k.units} {...lamps} apart={0.09} />
+        <Headlights of={k.body} units={k.units} apart={0.09} {...lamps} />
       </Fragment>
     )
   })
@@ -348,8 +391,8 @@ function Signs({ city, places, material }: { city: City; places: Places; materia
           m.box(at(0.02, 2.27), s.face, [0.014, 0.06, 0.26], BLUE)
           for (const w of [-0.1, 0.1]) m.box(at(w, 2.155), s.face, [0.012, 0.06, 0.07], WHITE)
         }
-      } else if (s.id === 'cafe' || s.id === 'dorm' || s.id === 'clothes' || s.id === 'furniture') {
-        const lean = 0.2, high = 0.95, c = hex(({ cafe: 0x24332c, clothes: 0x7a2347, furniture: 0x8a4b1f } as Record<string, number>)[s.id] ?? 0x274a66)
+      } else if (s.id === 'dorm' || s.id === 'clothes' || s.id === 'furniture' || s.id === 'shop') {
+        const lean = 0.2, high = 0.95, c = hex(({ clothes: 0x7a2347, furniture: 0x8a4b1f, shop: 0x2c2a28 } as Record<string, number>)[s.id] ?? 0x274a66)
         m.block([x, y, z], side, 0.64, 0.4, high)
         for (const k of [-1, 1]) {
           const at = (t: number, up: number, off = 0): [number, number, number] => [x - s.face[0] * k * (lean * (1 - up / high) + off) + side[0] * t, y + up, z - s.face[1] * k * (lean * (1 - up / high) + off) + side[1] * t]
@@ -370,41 +413,45 @@ function Signs({ city, places, material }: { city: City; places: Places; materia
   return <mesh geometry={geometry} material={material} castShadow receiveShadow />
 }
 
+/** The player is behind Auntie Joy's table, not their own. */
+const forJoy = (s: ReturnType<typeof useLife.getState>) => s.panel === 'stall' && !s.life?.shift?.own
+/** Someone is selling at the stall, whether the player or a friend. */
+const staffed = () => forJoy(useLife.getState()) || useFriends.getState().people.some((p) => p.job === 'stall')
 /** The people behind the counters. The stallholder steps aside while you work. */
 function Sellers({ city, places, material }: { city: City; places: Places; material: Material }) {
-  const working = useLife((s) => s.panel === 'stall')
+  const mine = useLife(forJoy), working = useFriends((s) => s.people.some((p) => p.job === 'stall')) || mine
   const ref = useRef<InstancedMesh>(null)
-  const geometry = useMemo(() => personGeometry('woman'), [])
+  const { geometry, gait } = useMemo(() => manned(personGeometry('woman'), 2), []), figures = useMemo(() => [new Figure(1, 'talk2'), new Figure(5, 'wait0')], [])
+  useFrame(() => figures.forEach((f, i) => { if (!i) f.rest(working ? 'wait0' : 'talk2'); f.draw(gait, i) }), -0.5)
   useEffect(() => {
     const mesh = ref.current
     if (!mesh) return
-    const m = new Matrix4(), cafe = places.spot('cafe'), by: Pt = [-cafe.face[1], cafe.face[0]]
+    const m = new Matrix4()
     const spots: [Pt, Pt, string][] = [
       [working ? places.work.at(-2.5, 0.2) : places.work.at(0.2, -0.55), places.work.out, '#7a4fa3'],
       [places.fruit.at(0, -0.55), places.fruit.out, '#2f8f83'],
-      [[cafe.at[0] - by[0] * 1.5 + cafe.face[0] * 0.2, cafe.at[1] - by[1] * 1.5 + cafe.face[1] * 0.2], [-cafe.face[0], -cafe.face[1]], '#f3efe6'],
     ]
-    boundsOf(city).add(`clerks ${working}`, spots.slice(0, 2).map(([p]) => person(...p)), () => (useLife.getState().panel === 'stall') === working)
-    boundsOf(city).add('cafe', [person(...spots[2][0])])
+    boundsOf(city).add(`clerks ${working}`, spots.map(([p]) => person(...p)), () => staffed() === working)
     spots.forEach(([[x, z], [dx, dz], colour], i) => {
-      mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + (i === 2 ? PAVEMENT : ROAD), z, dx, dz, 0.95))
+      mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + ROAD, z, dx, dz, 0.95))
       mesh.setColorAt(i, new Color(colour))
     })
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
   }, [working, city, places])
-  return <><instancedMesh ref={ref} args={[geometry, material, 3]} frustumCulled={false} /><Patches of={ref} count={3} size={[1, 0.9]} /><Driver city={city} places={places} material={material} /></>
+  return <><instancedMesh ref={ref} args={[geometry, material, 2]} frustumCulled={false} /><Patches of={ref} count={2} size={[1, 0.9]} /><Driver city={city} places={places} material={material} /></>
 }
 
 /** Uncle Faiez, who is looking for a gaatjie. During a round he is behind the wheel. */
 function Driver({ city, places, material }: { city: City; places: Places; material: Material }) {
-  const driving = useLife((s) => !!s.life?.trip)
+  const driving = useLife((s) => !!tripOf(s))
   const ref = useRef<InstancedMesh>(null)
-  const geometry = useMemo(() => personGeometry('jacket'), [])
+  const { geometry, gait } = useMemo(() => manned(personGeometry('jacket'), 1), []), figure = useMemo(() => new Figure(6, 'wait2'), [])
+  useFrame(() => { if (!driving) figure.draw(gait, 0) }, -0.5)
   useEffect(() => {
     if (!ref.current) return
     const { at, face } = places.spot('crew'), [x, z] = city.walls.resolve(at[0] + face[0] * 1.5 + face[1], at[1] + face[1] * 1.5 - face[0], 0.35)
-    boundsOf(city).add('driver', [person(x, z)], () => !useLife.getState().life?.trip)
+    boundsOf(city).add('driver', [person(x, z)], () => !tripOf())
     ref.current.setMatrixAt(0, place(new Matrix4(), x, city.ground.heightAt(x, z) + PAVEMENT, z, at[0] - x, at[1] - z))
     ref.current.setColorAt(0, new Color('#5d6b4a'))
     ref.current.instanceMatrix.needsUpdate = true
@@ -414,54 +461,61 @@ function Driver({ city, places, material }: { city: City; places: Places; materi
 
 const SHIRTS = ['#d9483b', '#f0b429', '#4a6fb5', '#f3efe6', '#e07a9b', '#3b3f46']
 
+/** Metres a second, up to the stall and away. */
+const PACE = 1.4
 /** Whoever is at the stall: walks up, argues, walks off. */
 function Shopper({ city, places, material }: { city: City; places: Places; material: Material }) {
   const men = useRef<InstancedMesh>(null), women = useRef<InstancedMesh>(null)
-  const shapes = useMemo(() => [personGeometry('man'), personGeometry('woman')], [])
+  const shapes = useMemo(() => [manned(personGeometry('man'), 6), manned(personGeometry('woman'), 6)], []), figure = useMemo(() => new Figure(8, 'talk0'), []), watched = useMemo(() => onlooker('stall', STALL.customers), [])
   const t = useRef({ who: -1, s: 0 }), m = useMemo(() => new Matrix4(), [])
   useFrame((_, raw) => {
-    const { life, panel } = useLife.getState(), shift = panel === 'stall' ? life?.shift : null, dt = Math.min(raw, 0.05)
+    const { life, panel } = useLife.getState(), shift = panel === 'stall' ? life?.shift ?? useFriends.getState().shift : watched(), dt = Math.min(raw, 0.05)
     if (!men.current || !women.current) return
-    const show = !!shift && !shiftOver(shift)
+    const show = !!shift && shift.served < STALL.customers
     if (show && t.current.who !== shift.served) t.current = { who: shift.served, s: 2.6 }
     if (!show) t.current.who = -1
     const step = t.current.s > 0
-    t.current.s = Math.max(0, t.current.s - dt * SHOPPER.speed.value)
-    SHOPPER.swing.value += ((step ? 1 : 0) - SHOPPER.swing.value) * Math.min(1, dt * 10)
-    if (step) SHOPPER.phase.value += strideTurn(SHOPPER.speed.value * dt, SHOPPER.speed.value)
+    t.current.s = Math.max(0, t.current.s - dt * PACE)
+    const { phase, swing } = figure.doing
+    figure.stride(phase + (step ? strideTurn(PACE * dt, PACE) : 0), swing + ((step ? 1 : 0) - swing) * Math.min(1, dt * 8), PACE)
     const who = t.current.who
     ;[men.current, women.current].forEach((mesh, kind) => {
-      const { work } = places
+      const work = life?.shift?.own ? places.own : places.work
       for (let i = 0; i < 6; i++) {
         const here = show && who === i && (who + (life?.day ?? 0)) % 2 === kind
         const [x, z] = work.at(-0.35 - t.current.s, 1.75), side = work.axis, dir: Pt = step ? side : [-work.out[0], -work.out[1]]
+        if (here) figure.draw(shapes[kind].gait, i)
         mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + ROAD, z, dir[0], dir[1], here ? 0.96 : 0.0001))
       }
       mesh.count = show ? who + 1 : 0
       mesh.instanceMatrix.needsUpdate = true
     })
-  })
+  }, -0.5)
   useEffect(() => {
     [men, women].forEach((r, k) => { for (let i = 0; i < 6; i++) r.current?.setColorAt(i, new Color(SHIRTS[(i * 2 + k) % 6])) })
   }, [])
-  return <>{shapes.map((g, k) => <instancedMesh key={k} ref={k ? women : men} args={[g, material, 6]} frustumCulled={false} />)}</>
+  return <>{shapes.map((g, k) => <instancedMesh key={k} ref={k ? women : men} args={[g.geometry, material, 6]} frustumCulled={false} />)}</>
 }
 
 /** Name tags over nearby places. */
 export function Labels({ city, places }: { city: City; places: Pick<Places, 'spots'> }) {
   const [shown, setShown] = useState<Spot[]>([])
-  const busy = useLife((s) => !!s.panel || s.riding >= 0 || !!s.life?.report), photo = useGame((s) => s.photo)
+  const busy = useLife((s) => !!s.panel || aboard(s) || !!s.life?.report), life = useLife((s) => s.life), photo = useGame((s) => s.photo)
   const wait = useRef(0), [reach] = useState(() => (matchMedia('(pointer: coarse)').matches ? 13 : 38))
   useFrame((_, dt) => {
     if ((wait.current -= dt) > 0) return
     wait.current = 0.4
-    const next = places.spots.filter((s) => usable(s) && (city.venue?.holds(player.x, player.z) ? s.id.startsWith('table') && distance(s.at, [player.x, player.z]) < 6 : !s.id.startsWith('table') && distance(s.at, [player.x, player.z]) < reach))
+    const next = places.spots.filter((s) => {
+      if (!usable(s)) return false
+      const room = city.indoors(player.x, player.z), indoors = /^(table|till|seat)/.test(s.id)
+      return room ? indoors && room.holds(...s.at) && distance(s.at, [player.x, player.z]) < 6 : !indoors && distance(s.at, [player.x, player.z]) < reach
+    })
     if (next.length !== shown.length || next.some((s, i) => s !== shown[i])) setShown(next)
   })
   if (busy || photo) return null
   return shown.map((s) => (
-    <Html key={s.id} position={[s.at[0], s.id.startsWith('table') ? city.venue!.floor + 1.35 : city.ground.heightAt(...s.at) + 2.75, s.at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
-      <p className="rounded bg-ink/80 px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-white">{s.label}</p>
+    <Html key={s.id} position={[s.at[0], (city.indoors(...s.at)?.floor ?? city.ground.heightAt(...s.at) + 1.4) + 1.35, s.at[1]]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
+      <p className="rounded bg-ink/80 px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-white">{labelOf(s, life)}</p>
     </Html>
   ))
 }
@@ -474,7 +528,7 @@ export function Pointer({ city, find }: { city: City; find: () => Spot | null })
     if (!g || !target) return
     const s = useLife.getState(), [x, z] = target.at
     g.visible = !s.panel && s.riding < 0 && !useGame.getState().photo
-    g.position.set(x, city.ground.heightAt(x, z) + 0.24, z)
+    g.position.set(x, (city.indoors(x, z)?.floor ?? city.ground.heightAt(x, z) + 0.2) + 0.04, z)
     g.rotation.y = clock.elapsedTime * 0.6
     if (beam.current) beam.current.visible = distance(target.at, [player.x, player.z]) > 6
   })
@@ -486,16 +540,18 @@ export function Pointer({ city, find }: { city: City; find: () => Spot | null })
   )
 }
 
+/** Where sellers stand along the stall's table, best first. */
+const POSTS = [0.15, 0.82, -0.52, 1.45, -1.2]
 /** Fixed camera positions for the room, the clothes shop and the stall. */
 function Camera({ city, places, material }: { city: City; places: Places; material: Material }) {
-  const panel = useLife((s) => s.panel), focus = useLife((s) => s.focus)
+  const panel = useLife((s) => s.panel), focus = useLife((s) => s.focus), making = useLife((s) => !!s.making)
   const gl = useThree((s) => s.gl), phone = useThree((s) => s.size.height > s.size.width)
   const decor = useLife((s) => s.life?.decor) ?? FIRST_DECOR, trying = useLife((s) => s.trying)
-  const atHome = inRoom(panel), atWork = panel === 'stall', dressing = panel === 'wardrobe', atShop = panel === 'clothes'
+  const atHome = inRoom(panel) || making, atWork = panel === 'stall', own = useLife((s) => s.panel === 'stall' && !!s.life?.shift?.own), home = useLife((s) => s.life?.path.home ?? 0), dressing = panel === 'wardrobe' || making, atShop = panel === 'clothes', trading = panel === 'mine' || panel === 'shop' ? panel : null, facing = useLife((s) => (s.panel === 'talk' ? s.talk?.id ?? null : null))
   // Only built while someone is in it.
-  const room = useMemo(() => (atHome ? buildRoom(city, places.spot('home').at, furnished(decor, trying)) : null), [atHome, city, places, decor, trying])
+  const room = useMemo(() => (atHome ? buildRoom(city, places.spot('home').at, furnished(decor, trying), home) : null), [atHome, city, places, decor, trying, home])
   useEffect(() => { gl.shadowMap.needsUpdate = true; return () => room?.geometry.dispose() }, [room, gl])
-  const aim = useRef<[number, number, number] | null>(null)
+  const aim = useRef<[number, number, number] | null>(null), front = useRef(0)
   if (room) aim.current = dressing ? room[phone ? 'tall' : 'stand'].look : panel === 'cooker' ? room.spots.cooker : (panel === 'decor' || panel === 'furniture') && focus ? room.spots[focus] : room.look
   const now = useRef(room)
   now.current = room
@@ -503,6 +559,9 @@ function Camera({ city, places, material }: { city: City; places: Places; materi
   useFrame((_, raw) => {
     if (!atHome || !view.shot || !aim.current) return
     const k = 1 - Math.exp(-Math.min(raw, 0.1) * 6)
+    // Dragging turns the player round, to see their hair and clothes from behind.
+    const stand = now.current?.[phone ? 'tall' : 'stand']
+    if (view.stand && stand) { const a = input.yaw - front.current, [x, z] = stand.face; view.stand.face = [x * Math.cos(a) - z * Math.sin(a), x * Math.sin(a) + z * Math.cos(a)] }
     view.shot.look.forEach((v, i) => { view.shot!.look[i] = v + (aim.current![i] - v) * k })
   }, -1.2)
   useEffect(() => {
@@ -510,27 +569,44 @@ function Camera({ city, places, material }: { city: City; places: Places; materi
     if (atHome && r) {
       useGame.getState().set({ hidden: !dressing })
       const stand = r[phone ? 'tall' : 'stand']
-      view.shot = dressing ? { eye: stand.eye, look: [...stand.look] } : { eye: r.eye, look: [...(aim.current ?? r.look)] }
+      // A phone has room for a closer look while choosing a face and hair.
+      const near = making && phone ? 0.22 : 0, eye = stand.eye.map((v, i) => v + (stand.look[i] - v) * near) as typeof stand.eye
+      view.shot = dressing ? { eye, look: [...stand.look] } : { eye: r.eye, look: [...(aim.current ?? r.look)] }
       view.stand = dressing ? { at: stand.at, face: stand.face } : null
       view.lamp = r.lamp
+      front.current = input.yaw
     } else if (atWork) {
-      const { work } = places, y = city.ground.heightAt(...work.at(0, 0)), eye = work.at(2.5, 3.5), look = work.at(-0.1, 0.55)
-      world.put(work.at(0.15, -0.5), work.out, true)
+      const work = own ? places.own : places.work, y = city.ground.heightAt(...work.at(0, 0)), eye = work.at(2.5, 3.5), look = work.at(-0.1, 0.55)
+      world.put(freePost(POSTS.map((s) => work.at(s, -0.5))), work.out, true)
       view.shot = { eye: [eye[0], y + 1.95, eye[1]], look: [look[0], y + 1.2, look[1]] }
     } else if (atShop) {
       // Out on the pavement beside the door, looking along the street.
       const { at, face } = places.spot('clothes'), way: Pt = [-face[1], face[0]], far = phone ? 3.7 : 2.5, eye: Pt = [at[0] + way[0] * far - face[0] * 0.7, at[1] + way[1] * far - face[1] * 0.7], y = city.ground.heightAt(...at)
       world.put(at, [eye[0] - at[0], eye[1] - at[1]])
       view.shot = { eye: [eye[0], y + 1.55, eye[1]], look: [at[0], y + (phone ? 1.3 : 1.16), at[1]] }
+    } else if (facing) {
+      // Eye to eye with whoever is being talked to, over the counter or beside the door.
+      const { at, eye, up } = standsAt(city, places, facing), dx = at[0] - eye[0], dz = at[1] - eye[1], far = Math.hypot(dx, dz), side = phone ? 0 : 0.42 / far
+      useGame.getState().set({ hidden: true })
+      // On a wide screen the words are on the right, so they stand on the left. On a phone they are above the words.
+      view.shot = { eye: [eye[0], up + 1.55, eye[1]], look: [at[0] - dz * side, up + (phone ? 1.12 : 1.42), at[1] + dx * side] }
+    } else if (trading) {
+      // The whole stall, or the front of the shop from over the road.
+      const { own } = places, { at, face } = places.spot('shop'), eye = trading === 'mine' ? own.at(phone ? 2.2 : 1.6, phone ? 4.4 : 4.6) : [at[0] - face[0] * 4.6 - face[1] * 2.4, at[1] - face[1] * 4.6 + face[0] * 2.4], look = trading === 'mine' ? own.at(phone ? 0 : 1.1, 0.4) : [at[0] + (phone ? 0 : -face[1] * 1.6), at[1] + (phone ? 0 : face[0] * 1.6)]
+      const y = city.ground.heightAt(look[0], look[1])
+      useGame.getState().set({ hidden: true })
+      view.shot = { eye: [eye[0], y + (trading === 'mine' ? 1.9 : 2.7), eye[1]], look: [look[0], y + (trading === 'mine' ? (phone ? 0.6 : 1.35) : phone ? 1.6 : 2.4), look[1]] }
     } else return
     gl.shadowMap.needsUpdate = true
     return () => {
       view.shot = view.lamp = view.stand = null
-      if (atWork && useLife.getState().life) world.go('stall')
+      if (atWork && useLife.getState().life) world.go(own ? 'mine' : 'stall')
+      // Clear of the customer, since a friend may still be selling.
+      else if (atWork && useFriends.getState().phase !== 'off') { const { work } = places; world.put(work.at(1.9, 2.6), [-work.axis[0], -work.axis[1]]) }
       useGame.getState().set({ hidden: useLife.getState().riding >= 0 })
       gl.shadowMap.needsUpdate = true
     }
-  }, [atHome, dressing, atWork, atShop, phone, places, city, gl])
+  }, [atHome, dressing, making, atWork, own, atShop, home, facing, trading, phone, places, city, gl])
   const hung = furnished(decor, trying).print
   return room && <><mesh geometry={room.geometry} material={material} castShadow receiveShadow />{isPicture(hung) && <Hung id={hung} at={room.frame} />}</>
 }

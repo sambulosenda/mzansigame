@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadAssets } from './city/assets'
 import type { Assets } from './city/assets'
 import { loadCity } from './city/data'
@@ -9,10 +9,13 @@ import type { Promenade } from './seapoint/Promenade'
 import { landed, lost, move, useLife, world } from './life/store'
 import { Scene } from './city/Scene'
 import { useKeyboard, useLook } from './player/controls'
+import { Opening } from './player/Opening'
 import { Player } from './player/Player'
 import { Trial } from './player/Trial'
 import { distance, nearestOnSegment } from './shared/geometry'
 import { toWorld } from './shared/projection'
+import { GOAL, createPace, recall, remember, sharpest, tier } from './pace'
+import type { Screen } from './pace'
 import { daytime, input, player, stats, useGame } from './store'
 import { Hud } from './ui/Hud'
 import { Intro } from './ui/Intro'
@@ -69,27 +72,68 @@ function Landing() {
 /** #sea:-2950,-800,320,0 stands anywhere at Sea Point, for screenshots. */
 const SEA = /^#sea:([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)$/
 
-/** Counts frames, and drops the resolution on phones that can't keep up. */
+/** Counts frames. */
 function Meter() {
-  const { gl, setDpr, setFrameloop } = useThree()
-  const state = useRef({ frames: 0, since: performance.now(), slow: 0, total: 0 })
+  const { gl, setFrameloop } = useThree()
+  const state = useRef({ frames: 0, since: performance.now(), last: performance.now(), longest: 0, total: 0 })
+  // A new viewpoint starts the count again.
+  useEffect(() => {
+    if (!LIMIT) return
+    const again = () => { state.current.total = 0; document.title = ''; setFrameloop('always') }
+    addEventListener('hashchange', again)
+    return () => removeEventListener('hashchange', again)
+  }, [setFrameloop])
   useFrame(() => {
     const s = state.current
     s.frames++
     // ?frames=20 stops after that many frames, for screenshots on machines with no graphics card.
     if (LIMIT && !useLife.getState().journey && ++s.total >= LIMIT) { setFrameloop('never'); document.title = 'still' }
     const now = performance.now(), gone = now - s.since
+    s.longest = Math.max(s.longest, now - s.last)
+    s.last = now
     if (gone < 1000) return
     stats.fps = Math.round((s.frames * 1000) / gone)
     stats.calls = gl.info.render.calls
     stats.triangles = gl.info.render.triangles
-    s.slow = stats.fps < 28 && gone < 2000 ? s.slow + 1 : 0
-    if (!LIMIT && s.slow >= 4 && gl.getPixelRatio() > 0.8) {
-      setDpr(Math.max(0.75, gl.getPixelRatio() * 0.8))
-      s.slow = 0
-    }
+    stats.longest = Math.round(s.longest)
+    s.longest = 0
     s.frames = 0
     s.since = now
+  })
+  return null
+}
+
+/** This screen, for working out how sharply to draw. */
+const screenNow = (phone: boolean): Screen => ({ wide: innerWidth, high: innerHeight, dots: devicePixelRatio, phone })
+
+/** Draws less sharply, and then leaves out the costliest extras, until the game moves smoothly. Counts from when the player starts, not while the start screen is up. */
+function Pacer({ phone }: { phone: boolean }) {
+  const last = useRef(0), started = useGame((s) => s.started), fine = useGame((s) => s.fine), area = useLife((s) => s.area)
+  const { width, height } = useThree((s) => s.size), points = useRef(width * height), chosen = useRef(fine)
+  const pace = useMemo(() => createPace({ sharp: useGame.getState().sharp, tier: tier.level, fine: useGame.getState().fine }, phone ? GOAL.phone : GOAL.computer), [phone])
+  useEffect(() => { pace.begin(pace.now) }, [pace, started, area])
+  // Another size of window, or a look picked in the menu, gets a full try. A phone's address bar sliding away doesn't count.
+  useEffect(() => {
+    const resized = Math.abs((width * height) / points.current - 1) > 0.2
+    if (!resized && fine === pace.now.fine) return
+    points.current = width * height
+    chosen.current = fine
+    tier.level = 3
+    const load = { sharp: sharpest(screenNow(phone), fine), tier: 3, fine }
+    pace.begin(load)
+    remember(screenNow(phone), null)
+    useGame.getState().set({ sharp: load.sharp })
+  }, [pace, phone, fine, width, height])
+  useFrame(() => {
+    const now = performance.now(), ms = now - last.current
+    last.current = now
+    if (LIMIT || !started || useLife.getState().journey) return
+    const next = pace.add(ms)
+    if (!next) return
+    tier.level = next.tier
+    // A look the player didn't turn off is tried again next time.
+    if (next.fine === chosen.current) remember(screenNow(phone), next)
+    useGame.getState().set({ sharp: next.sharp, fine: next.fine })
   })
   return null
 }
@@ -98,27 +142,41 @@ export function App() {
   const [city, setCity] = useState<City | null>(null)
   const [error, setError] = useState('')
   const [assets, setAssets] = useState<Assets | null>(null), [progress, setProgress] = useState(0)
-  const started = useGame((s) => s.started), bare = useGame((s) => s.bare), testing = useGame((s) => s.testing)
+  const started = useGame((s) => s.started), bare = useGame((s) => s.bare), testing = useGame((s) => s.testing), sharp = useGame((s) => s.sharp)
   const stage = useRef<HTMLDivElement>(null)
   // Other parts of the city are fetched when someone goes there, and Long Street stays up until they are.
   const area = useLife((s) => s.area), journey = useLife((s) => s.journey), [shore, setShore] = useState<Shore | null>(null), to = journey?.to, [dark, setDark] = useState(false)
+  const riding = useLife((s) => !!s.far)
   const at = dark && to && (to === 'town' || shore) ? to : area
   // The screen goes black first, because putting up the other place keeps the browser busy for a moment.
   useEffect(() => {
     if (!to) return setDark(false)
-    const wait = setTimeout(() => setDark(true), 80)
+    const wait = setTimeout(() => setDark(true), useLife.getState().far ? 450 : 80)
     return () => clearTimeout(wait)
   }, [to])
+  const coming = useRef<Promise<Shore> | null>(null), soon = useLife((s) => s.far?.to === 'seapoint')
   useEffect(() => {
-    if (to !== 'seapoint' || shore) return
-    import('./seapoint').then(async (part) => setShore({ place: await part.loadSeaPoint(), Promenade: part.Promenade })).catch(lost)
-  }, [to, shore])
+    if ((to !== 'seapoint' && !soon) || shore) return
+    // Fetched from the moment someone gets in, so the dark in the middle is short.
+    const get = (coming.current ??= import('./seapoint').then(async (part) => ({ place: await part.loadSeaPoint(), Promenade: part.Promenade })))
+    get.then(setShore).catch(() => { coming.current = null; if (to) lost() })
+  }, [to, soon, shore])
   useKeyboard()
   useLook(stage)
+  // Until the street is really drawn, the start screen shows a picture of the same view from index.html.
+  const [drawn, setDrawn] = useState(false), making = useLife((s) => !!s.making), begin = useCallback(() => { if (city) goTo(city, START) }, [city]), show = useCallback(() => setDrawn(true), [])
+  useEffect(() => {
+    if (!drawn && !started) return
+    const wait = setTimeout(() => document.getElementById('first')?.remove(), started ? 0 : 1500)
+    return () => clearTimeout(wait)
+  }, [drawn, started])
 
   const load = useCallback(() => {
     setError('')
-    Promise.all([loadCity(), loadAssets(setProgress)]).then(([c, a]) => {
+    // Computers get the high-quality look unless asked not to. Phones have a lighter one of their own.
+    const search = new URLSearchParams(location.search), look = search.get('look'), rich = !matchMedia('(pointer: coarse)').matches
+    const fine = rich ? import('./fine').then((f) => { f.prepare(); useGame.getState().set({ fine: look ? look !== 'plain' : recall(screenNow(false))?.fine ?? true, rain: search.has('rain') }) }).catch(() => {}) : look === 'plain' ? null : import('./phone').then((p) => p.prepare()).catch(() => {})
+    Promise.all([loadCity(), loadAssets(setProgress), fine]).then(([c, a]) => {
       goTo(c, START)
       openHash(c)
       const spot = SEA.exec(location.hash)?.slice(1).map(Number)
@@ -128,6 +186,9 @@ export function App() {
         input.pitch = spot[3]
         useGame.getState().set({ started: true, bare: true })
       })
+      const screen = screenNow(a.phone), { fine: on } = useGame.getState(), kept = LIMIT ? null : recall(screen)
+      if (kept?.fine === on) tier.level = kept.tier
+      useGame.getState().set({ sharp: kept?.fine === on ? kept.sharp : sharpest(screen, on) })
       setAssets(a)
       setCity(c)
     }).catch((e: Error) => setError(e.message))
@@ -142,23 +203,25 @@ export function App() {
 
   return (
     <div className="relative h-full font-sans text-ink">
-      <div ref={stage} className="absolute inset-0 isolate touch-none">
+      <div ref={stage} className={`absolute inset-0 isolate touch-none transition-opacity duration-1000 ${drawn || started ? '' : 'opacity-0'}`}>
         {city && assets && (
           <Canvas
-            shadows="percentage" dpr={[1, assets.phone ? 1.5 : 2]} flat
+            shadows="percentage" dpr={sharp} flat
             camera={{ fov: 62, near: 0.25, far: 20000 }} gl={{ antialias: false, powerPreference: 'high-performance' }}
           >
             {at === 'seapoint' && shore ? <shore.Promenade place={shore.place} assets={assets} /> : <Scene city={city} assets={assets} />}
             <Player key={at} city={at === 'seapoint' && shore ? shore.place.city : city} />
+            {!started && !making && at === 'town' && <Opening city={city} start={begin} drawn={show} />}
             {testing && at === 'town' && <Trial city={city} />}
             <Landing />
             <Meter />
+            <Pacer phone={assets.phone} />
           </Canvas>
         )}
       </div>
-      {started && !bare && city && <Hud goTo={(v) => move('town', '', () => goTo(city, v))} lookAtSea={() => move('seapoint', 'Sea Point', () => world.go('town'))} />}
+      {started && !bare && city && <Hud city={at === 'seapoint' && shore ? shore.place.city : city} goTo={(v) => move('town', '', () => goTo(city, v))} lookAtSea={() => move('seapoint', 'Sea Point', () => world.go('town'))} />}
       {!started && <Intro ready={!!city} progress={progress} error={error} retry={load} />}
-      {journey && <div className="absolute inset-0 z-50 flex items-center justify-center bg-black text-3xl font-bold text-white" role="status">{journey.text}</div>}
+      {journey && <div className={`${riding ? 'dusk ' : ''}absolute inset-0 z-50 flex items-center justify-center bg-black text-3xl font-bold text-white`} role="status">{journey.text}</div>}
       {bare && (
         <button
           className="absolute inset-0 opacity-0" aria-label="Show the controls again"

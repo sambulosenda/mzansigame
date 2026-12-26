@@ -2,19 +2,28 @@
 import { readFor } from '../shared/reading'
 import { create } from 'zustand'
 import { isOpen } from '../city/venue'
+import { EATERIES, isServing } from '../city/eateries'
+import { RESTAURANT } from '../city/listing'
 import type { Pt } from '../shared/geometry'
-import { daytime, player, useGame, view } from '../store'
-import { answer, barPay } from './coffee'
+import { browsing, daytime, player, useGame, view } from '../store'
+import type { Person } from '../friends/protocol'
+import { answer } from './coffee'
 import type { Cup } from './coffee'
-import { changeFor, tripPay } from './gaatjie'
+import { changeFor } from './gaatjie'
+import type { Change, Trip } from './gaatjie'
 import type { Answer } from './haggle'
-import { thing } from './things'
-import type { RoomSlot, Self } from './things'
-import { stopAt } from './places'
+import { FIRST_OUTFIT, FIRST_SELF, changed, thing, tidy } from './things'
+import type { Look, RoomSlot, Self } from './things'
+import { eatingAt, stopAt } from './places'
 import type { SpotId } from './places'
+import * as grow from './grow'
+import { chapterOf, stepDone } from './chapters'
+import { BOOK, JOBS, KIT, MAMA, RANKS, WEEKLY_PAY, isClose, rankOf, stampOf } from './path'
+import type { Kit, PersonId } from './path'
+import { PEOPLE } from './stories'
 import * as rules from './rules'
 import { forecast, news } from './weather'
-import { NIGHT, TIP, isFirstThursday, nightOpen } from './nights'
+import { NIGHT, TIP, isFirstThursday, isNightOut, isParty, openNow } from './nights'
 import { ALL, BONUS, isDone, tasksFor } from './tasks'
 import { gunBetween } from '../sound/day'
 import type { Life, Meal } from './rules'
@@ -33,7 +42,18 @@ function readSave(): Save | null {
   } catch { return null }
 }
 
-export type Panel = 'room' | 'dorm' | 'cafe' | 'fruit' | 'stall' | 'table' | 'taxi' | 'coffee' | 'clothes' | 'wardrobe' | 'furniture' | 'decor' | 'cooker' | 'gallery' | 'braai' | 'today' | null
+/** The character made in this browser, for before there is a week to keep it in, and for playing with friends without one. */
+const ME = 'long-street-me'
+function readMe(): Look | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ME) ?? 'null')
+    if (!raw?.self) return null
+    const { self, outfit } = tidy([], raw.outfit, raw.self, null)
+    return { self, outfit }
+  } catch { return null }
+}
+
+export type Panel = 'room' | 'dorm' | 'till' | 'seat' | 'fruit' | 'stall' | 'table' | 'taxi' | 'coffee' | 'clothes' | 'wardrobe' | 'furniture' | 'decor' | 'cooker' | 'gallery' | 'braai' | 'today' | 'goals' | 'talk' | 'mine' | 'shop' | 'chapter' | null
 
 /** Screens that show the player's own room. The furniture shop does too, so you see a thing in its place before you buy it. */
 const ROOM: Panel[] = ['room', 'wardrobe', 'decor', 'cooker', 'furniture']
@@ -42,15 +62,28 @@ export const inRoom = (panel: Panel) => ROOM.includes(panel)
 /** `then` puts the player down once the other place is there, and `back` picks up where they were if it can't be loaded. */
 type Journey = { to: Area; text: string; then: () => void; back: () => void; up: boolean }
 
+/**
+ * The taxi to the other part of the city, once the player is in it: standing at the kerb while friends get in, driving off, and
+ * pulling in at the far end. The screen is dark between the last two, because the road between isn't in the game.
+ */
+export type Far = { leg: 'wait' | 'off' | 'on'; to: Area; text: string; /** The friends in it, or null when strangers fill the seats. */ mates: Person[] | null; /** Sees the player out at the far end. */ done: () => void; /** What to do when the other place can't be loaded. */ lost: () => void }
+
+export type Talk = { id: PersonId; lines: string[]; ask?: string; /** This is a part of their story. */ part?: number }
 type State = {
   /** The 3D world is up and can move the player. */
   ready: boolean
   /** The part of the city that is up, and the trip to another one, shown over black until that one is up. */
   area: Area
   journey: Journey | null
+  far: Far | null
   /** Null while looking around without playing. */
   life: Life | null
+  /** The taxi round being worked with friends, and who else is in it. A round worked alone is part of the life. */
+  joint: { trip: Trip; mates: Person[] } | null
   saved: Save | null
+  /** The character made here, if any, and the one being made now. */
+  me: Look | null
+  making: Look | null
   /** False when the browser refuses to store anything. */
   canSave: boolean
   /** The week was opened in another tab, so this one stopped. */
@@ -85,20 +118,30 @@ type State = {
   trying: string | null
   /** The part of the room being changed, for the camera to turn to. */
   focus: RoomSlot | null
-  /** The restaurant table the player is sitting at, or -1, and what is on its way to them. */
+  /** The place to eat the player is ordering in, as in EATERIES, or -1. */
+  place: number
+  /** The table they are sitting at there or at Mama Africa, or -1, and what is on its way to them. */
   seat: number
   order: { meal: Meal; stage: 'cooking' | 'eating' } | null
   /** The gallery being visited, and which of its two pictures is in front of you. */
   gallery: number
   picture: 0 | 1
+  /** Who the player is talking to, and what they just said. `ask` is what they want from you. */
+  talk: Talk | null
   /** A daily task that was just finished. */
   won: { text: string; id: number } | null
 }
 
 export const useLife = create<State>(() => ({
-  ready: false, area: 'town', journey: null, life: null, saved: readSave(), canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, won: null,
+  ready: false, area: 'town', journey: null, far: null, life: null, joint: null, saved: readSave(), me: readMe(), making: null, canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', place: -1, seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, talk: null, won: null,
 }))
 const get = useLife.getState, set = useLife.setState
+
+const FIRST_LOOK: Look = { self: FIRST_SELF, outfit: FIRST_OUTFIT }
+/** How the player looks now. A week keeps its own look, because clothes are bought in it. */
+export const lookOf = (s = get()): Look => s.making ?? s.life ?? s.saved?.life ?? s.me ?? FIRST_LOOK
+/** This browser has a character already. */
+export const known = (s = get()) => !!(s.saved ?? s.me)
 
 let ids = 0
 /** Shows a message, and forgets it once it has faded, so it can't come back when the screen is redrawn. */
@@ -124,8 +167,8 @@ export function save() {
   // Another tab may have saved something newer before this one was told.
   const last = owner()
   if (mine && last && last !== TAB) return handOver()
-  const { riding, area, journey } = get()
-  const record: Save = (riding >= 0 || journey) && beforeRide ? beforeRide : { life, at: [player.x, player.z], ...(area === 'town' ? {} : { area }) }
+  const { area, journey } = get()
+  const record: Save = (aboard() || journey) && beforeRide ? beforeRide : { life, at: [player.x, player.z], ...(area === 'town' ? {} : { area }) }
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...record, by: TAB }))
     mine = true
@@ -136,7 +179,7 @@ function apply(next: Life) {
   const { life: old, panel } = get()
   // Work and meals move the clock on too, and may carry it past the noon gun. Out of doors, that counts.
   const heard = old && old.week === next.week && old.day === next.day && !inRoom(panel) && panel !== 'dorm' && gunBetween(next.day, old.time, next.time)
-  set({ life: heard ? rules.mark(next, 'gun') : next })
+  set({ life: grow.advance(heard ? rules.mark(next, 'gun') : next) })
   save()
 }
 
@@ -177,7 +220,7 @@ export function landed() {
   const { journey, life } = get()
   if (!journey?.up) return
   const id = ++ids
-  beforeRide = null
+  if (!get().far) beforeRide = null
   set({ journey: null, dawn: life ? { text: journey.text, id } : null })
   setTimeout(() => { if (get().dawn?.id === id) set({ dawn: null }) }, 2600)
   save()
@@ -194,15 +237,73 @@ function rideTo(to: Area) {
   const { life } = get()
   if (!life) return
   beforeRide = { life, at: [player.x, player.z], ...(to === 'town' ? { area: 'seapoint' } : {}) }
-  move(to, to === 'town' ? 'Back to Long Street' : 'To Sea Point', () => {
+  const text = to === 'town' ? 'Back to Long Street' : 'To Sea Point', lost = () => say('The taxi couldn’t get through. Check your connection and try again.')
+  set({ far: { leg: 'off', to, text, mates: null, lost, done: () => {
     // Down at the stop for the way back.
     world.go(to === 'town' ? 'seapoint' : 'town')
     const { life: now } = get()
     if (!now) return
     const next = rules.rideFar(now)
-    set({ life: to === 'seapoint' ? rules.seaAir(next) : next })
+    set({ life: grow.advance(to === 'seapoint' ? rules.seaAir(next) : next) })
     say(to === 'seapoint' ? 'Sea Point. Breathe in that sea air! Taxis back to town stop here too.' : 'You got off at Long and Castle.')
-  }, () => say('The taxi couldn’t get through. Check your connection and try again.'))
+  } }, near: null })
+}
+
+/** The round the player is working as a gaatjie, alone or with friends. */
+export const tripOf = (s = get()) => s.life?.trip ?? s.joint?.trip ?? null
+/** The friends in the taxi with the player, on either kind of ride, or null when there are none to expect. */
+export const matesOf = (s = get()) => s.far?.mates ?? s.joint?.mates ?? null
+/** The player is in a taxi, on either kind of ride. */
+export const aboard = (s = get()) => s.riding >= 0 || !!s.far
+/** Back to walking, wherever they now stand. */
+export function alight() {
+  if (!get().far) return
+  set({ far: null })
+  view.ride = false
+  useGame.getState().set({ hidden: false })
+}
+/** The taxi has left this part of the city behind, or the player doesn't want to watch it do so. */
+export function leaveArea(skip = false) {
+  const { far, journey } = get()
+  if (!far || journey) return
+  move(far.to, far.text, () => {
+    // They may have left the game or the street while it was loading.
+    if (get().far !== far) return
+    world.go(far.to === 'town' ? 'seapoint' : 'town')
+    // Loading the place turned the view, so it starts again looking down the road.
+    view.ride = false
+    if (skip) getOff()
+    else set({ far: { ...far, leg: 'on' } })
+  }, () => { alight(); world.go(far.to); far.lost() })
+}
+/** The taxi has pulled in at the other end. */
+export function getOff() {
+  const { far } = get()
+  if (!far) return
+  alight()
+  beforeRide = null
+  far.done()
+  save()
+}
+export function skipRide() {
+  const leg = get().far?.leg
+  if (leg === 'off') leaveArea(true)
+  else if (leg === 'on') getOff()
+}
+
+/** Opens the character screen. It is in the player's room, which is on Long Street. */
+export const make = (look: Look) => move('town', 'Long Street', () => set({ making: look }))
+/** Keeps the character. A saved week gets the new look too, unless it is about to be replaced. */
+export function made(look: Look, fresh: boolean) {
+  try { localStorage.setItem(ME, JSON.stringify(look)) } catch { /* It lasts until the page closes. */ }
+  set({ me: look, making: null })
+  if (fresh || !get().saved) return
+  try {
+    // Read again, and still signed by the tab that wrote it, so a week being played in another tab isn't disturbed.
+    const by = owner(), saved = readSave() ?? get().saved!, record = { ...saved, life: { ...saved.life, ...look } }
+    set({ saved: record })
+    localStorage.setItem(KEY, JSON.stringify({ ...record, by }))
+  } catch { set({ canSave: false }) }
 }
 
 export function begin(fresh: boolean) {
@@ -218,7 +319,7 @@ export function begin(fresh: boolean) {
   mine = false
   set({ elsewhere: false })
   if (fresh || !saved) {
-    set({ life: rules.newLife(Date.now()) })
+    set({ life: { ...rules.newLife(Date.now()), ...(get().me ?? FIRST_LOOK) } })
     world.arrive()
     say(`Your room is up the road. The rent, ${rules.rand(rules.RENT)}, is due on Sunday night.`)
   } else {
@@ -228,7 +329,7 @@ export function begin(fresh: boolean) {
       beforeRide = null
       set({ riding: rank.resume(stopAt(trip.stop)), off: -1 })
       crowd.stand(stopAt(trip.stop + (trip.moving ? 1 : 0)), trip.kerb)
-    } else if (shift || bar) world.go(bar ? 'cart' : 'stall')
+    } else if (shift || bar) world.go(bar ? 'cart' : shift?.own ? 'mine' : 'stall')
     else world.put(saved.at)
   }
   save()
@@ -241,23 +342,27 @@ export function leave() {
 }
 
 function close() {
+  alight()
   view.shot = null
   view.ride = false
   daytime.reset()
-  set({ life: null, panel: null, seat: -1, order: null, waiting: -1, hired: false, riding: -1, off: -1, taxiHere: false, near: null, shout: null, boarding: false, made: null, brewing: false, reply: '', trying: null })
+  set({ life: null, joint: null, panel: null, place: -1, seat: -1, order: null, waiting: -1, hired: false, riding: -1, off: -1, taxiHere: false, near: null, shout: null, boarding: false, made: null, brewing: false, reply: '', trying: null })
   useGame.getState().set({ started: false, menu: false, photo: false, hidden: false })
 }
 
 /** True while the clock should stand still. */
-export const paused = () => { const s = get(); return !s.life || !!s.panel || !!s.journey || !!s.life.report || useGame.getState().menu || useGame.getState().photo || document.hidden }
+export const paused = () => { const s = get(); return !s.life || !!s.panel || !!s.journey || !!s.far || !!s.life.report || browsing() || useGame.getState().photo || document.hidden }
 
 export function tick(minutes: number, running: boolean) {
   const { life, riding } = get()
   if (!life || paused()) return
   const next = rules.pass(life, minutes, running && riding < 0 ? minutes * 0.07 : 0)
-  set({ life: gunBetween(life.day, life.time, next.time) ? rules.mark(next, 'gun') : next })
+  set({ life: gunBetween(life.day, life.time, next.time) ? grow.advance(rules.mark(next, 'gun')) : next })
   if ((next.time >= rules.MIDNIGHT || next.energy <= 0) && riding < 0) bed(true)
 }
+
+/** Says so when a shift brought a promotion. */
+const promoted = (was: Life, now: Life) => { const up = JOBS.find((j) => rankOf(now.path.work[j.id]) > rankOf(was.path.work[j.id])); return up ? ` ${PEOPLE[up.boss].name} promotes you: ${RANKS[rankOf(now.path.work[up.id])].name}, ${Math.round(RANKS[rankOf(now.path.work[up.id])].raise * 100)}% more pay!` : '' }
 
 const nights: Record<'rough' | 'dorm' | 'room', string> = {
   rough: 'You were worn out and dropped off. Someone walked you home.', dorm: 'You slept badly in the dorm.', room: 'You slept well.',
@@ -266,7 +371,7 @@ export function bed(rough = false) {
   const { life } = get()
   if (!life) return
   const next = rules.sleep(life, rough), id = ++ids
-  set({ panel: null, seat: -1, order: null, trying: null, waiting: -1, hired: false, taxiHere: false, dawn: { text: `${rules.DAYS[next.day - 1]}, ${rules.clock(next.time)}`, id } })
+  set({ panel: null, place: -1, seat: -1, order: null, trying: null, waiting: -1, hired: false, taxiHere: false, dawn: { text: `${rules.DAYS[next.day - 1]}, ${rules.clock(next.time)}`, id } })
   setTimeout(() => { if (get().dawn?.id === id) set({ dawn: null }) }, 2600)
   apply(next)
   const home = () => world.go(next.lodging === 'room' ? 'home' : 'dorm')
@@ -307,13 +412,18 @@ export function use(id: SpotId) {
   if (!life) return
   if (id === 'home') {
     if (life.lodging === 'room') return set({ panel: 'room' })
-    if (life.cash < rules.RENT) return say(`Your old room costs ${rules.rand(rules.RENT)} up front. The dorm is just down the road.`)
+    if (life.cash < rules.rentOf(life)) return say(`Your old room costs ${rules.rand(rules.rentOf(life))} up front. The dorm is just down the road.`)
     apply(rules.payRent(life))
     set({ panel: 'room' })
     return say('You paid a week’s rent and got your room back.')
   }
   if (id === 'dorm') return life.lodging === 'dorm' ? set({ panel: 'dorm' }) : say('You have your own room up the road.')
-  if (id === 'cafe' || id === 'fruit') {
+  const eating = eatingAt(id)
+  if (eating) {
+    if (eating.kind === 'food' || !isServing(EATERIES[eating.place], life.time)) return
+    return set({ panel: eating.kind, place: eating.place, seat: eating.table, order: null })
+  }
+  if (id === 'fruit') {
     if (!rules.shopOpen(life.time)) return say('Closed. It opens from 07:00 to 21:00.')
     return set({ panel: id })
   }
@@ -323,7 +433,7 @@ export function use(id: SpotId) {
     return set({ panel: id, trying: null, focus: null })
   }
   if (id === 'seapoint' || id === 'town') {
-    if (id === 'seapoint' && life.cash < rules.FARE) return say(`The fare is ${rules.rand(rules.FARE)}, and you have ${rules.rand(life.cash)}.`)
+    if (id === 'seapoint' && life.cash < rules.fareOf(life)) return say(`The fare is ${rules.rand(rules.fareOf(life))}, and you have ${rules.rand(life.cash)}.`)
     return rideTo(id)
   }
   if (id.startsWith('gallery')) {
@@ -346,6 +456,8 @@ export function use(id: SpotId) {
     set({ panel: 'stall', reply: '' })
     return apply(rules.startShift(life))
   }
+  if (id === 'mine') return set({ panel: 'mine' })
+  if (id === 'shop') return life.path.shop ? set({ panel: 'shop' }) : say('A shop to let. You’d need a stall that’s doing well before you take this on.')
   if (id === 'cart') {
     const why = rules.shiftBlock(life, 'cart')
     if (why) return say(why)
@@ -359,14 +471,15 @@ export function use(id: SpotId) {
     set({ hired: true, waiting: stopAt(0) })
     return say(rules.broke(life) ? 'Uncle Faiez sees you’re hungry and shares his roti. His taxi is on its way.' : 'You’re on. Uncle Faiez’s taxi is on its way.')
   }
-  if (life.cash < rules.FARE) return say(`The fare is ${rules.rand(rules.FARE)}, and you have ${rules.rand(life.cash)}.`)
+  if (life.cash < rules.fareOf(life)) return say(`The fare is ${rules.rand(rules.fareOf(life))}, and you have ${rules.rand(life.cash)}.`)
   set({ waiting: Number(id.slice(4)) })
 }
 
 export function buy(meal: Meal) {
-  const { life } = get()
+  const { life, panel, place } = get()
   if (!life || life.cash < meal.price) return
-  apply(rules.eat(life, meal))
+  // Each place to eat has its own stamp in the city book.
+  apply(rules.eat(life, meal, panel === 'till' || panel === 'seat' ? stampOf(place) : panel === 'table' ? MAMA : undefined))
 }
 
 /** Buys over a counter. Eating takes time, so the shop may shut before there is time for more. */
@@ -374,14 +487,14 @@ export function shop(meal: Meal) {
   const before = get().life
   if (!before || !rules.canMake(before, meal)) return
   buy(meal)
-  const { life, panel } = get()
-  if (life && !(panel === 'braai' ? nightOpen(life.week, life.day, life.time) : rules.shopOpen(life.time))) { closePanel(); say('They’re closing up for the night.') }
+  const { life, panel, place } = get()
+  if (life && !(panel === 'braai' ? openNow(life) : panel === 'till' ? isServing(EATERIES[place], life.time) : rules.shopOpen(life.time))) { closePanel(); say('They’re closing up for the night.') }
 }
 
 /** At a table: ask for a dish, have it put down, and finish it. The bill is paid at the end. */
 export function order(meal: Meal) {
   const { life, order } = get()
-  if (life && !order && life.cash >= meal.price) set({ order: { meal, stage: 'cooking' } })
+  if (life && !order && life.cash >= meal.price && rules.canMake(life, meal)) set({ order: { meal, stage: 'cooking' } })
 }
 export const served = () => { const { order } = get(); if (order) set({ order: { ...order, stage: 'eating' } }) }
 export function finishMeal() {
@@ -389,29 +502,32 @@ export function finishMeal() {
   if (!order) return
   buy(order.meal)
   set({ order: null })
-  const { life } = get()
-  if (life && !isOpen(life.time)) { closePanel(); say('Mama Zola’s is closing. Thank you, come again!') }
+  const { life, panel, place } = get()
+  if (panel === 'seat') {
+    if (life && !isServing(EATERIES[place], life.time)) { closePanel(); say('They’re closing up. Come again!') }
+  } else if (life && !isOpen(life.time)) { closePanel(); say(`${RESTAURANT} is closing. Thank you, come again!`) }
 }
 
 const SOLD = ['Sharp, I’ll take it.', 'Deal. Thank you!', 'Lovely. Can you wrap it for me?']
 const BETTER = ['Hmm. What about', 'Too much for me. I can do', 'Come on, help me out:']
+/** What the customer says back. `served` is how many came before them. */
+export const haggleText = (result: { sold?: number; offer?: number }, good: number, served: number, /** At the player's own stall. */ own = false) =>
+  result.sold !== undefined ? `“${SOLD[served % 3]}” Sold for ${rules.rand(result.sold)}.${own ? '' : ` Your cut: ${rules.rand(rules.cut(good, result.sold))}.`}`
+    : result.offer !== undefined ? `“${BETTER[served % 3]} ${rules.rand(result.offer)}?”` : 'They shake their head and walk on.'
 export function serve(a: Answer) {
   const { life } = get(), out = life && rules.serve(life, a)
   if (!life || !out) return
-  const k = life.shift!.served % 3, { result } = out
-  set({
-    reply: 'sold' in result ? `“${SOLD[k]}” Sold for ${rules.rand(result.sold)}. Your cut: ${rules.rand(rules.cut(life.shift!.customer.good, result.sold))}.`
-      : 'left' in result ? 'They shake their head and walk on.' : `“${BETTER[k]} ${rules.rand(result.customer.offer)}?”`,
-  })
+  const { result } = out, { customer, served } = life.shift!
+  set({ reply: haggleText('customer' in result ? { offer: result.customer.offer } : 'sold' in result ? result : {}, customer.good, served, life.shift!.own) })
   apply(out.life)
 }
 export function finishShift() {
   const { life } = get()
   if (!life?.shift) return
-  const earned = rules.shiftPay(life.shift)
-  apply(rules.endShift(life))
+  const { own } = life.shift, next = rules.endShift(life)
   set({ panel: null, reply: '' })
-  say(`Shift done. You earned ${rules.rand(earned)}.`)
+  apply(next)
+  say(`${own ? 'Table packed away. You took' : 'Shift done. You earned'} ${rules.rand(next.cash - life.cash)}.${promoted(life, next)}`)
 }
 
 /** Starts the machine. The panel runs the dial and says where it was stopped. */
@@ -426,10 +542,10 @@ export function handCup(at: number) {
 export function finishBar() {
   const { life } = get()
   if (!life?.bar) return
-  const earned = barPay(life.bar)
-  apply(rules.endBar(life))
+  const next = rules.endBar(life)
   set({ panel: null, reply: '', made: null })
-  say(`Shift done. You earned ${rules.rand(earned)}.`)
+  apply(next)
+  say(`Shift done. You earned ${rules.rand(rules.lastPay(next))}.${promoted(life, next)}`)
 }
 
 /** The taxi has pulled up and you take the door. */
@@ -450,12 +566,16 @@ export function hire(taxi: number) {
 
 const people = (n: number) => (n === 1 ? 'One person' : `${['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen'][n] ?? n} people`)
 const SHOUTS = ['Kaap! Kaap! Kaap!', 'Kaap toe! Kaap toe!', 'Come, come, still space!', 'Last ones, let’s go!']
+/** What a gaatjie shouts, after this many calls at the same stop. */
+export const shoutFor = (calls: number) => SHOUTS[Math.min(calls, SHOUTS.length - 1)]
+export const calledText = (came: number[], left: number) => `${came.length ? `${people(came.reduce((a, b) => a + b, 0))} came over.` : 'Nobody came.'}${left ? ` ${people(left)} got tired of waiting and climbed out.` : ''}`
+export const changeText = (result: Change, owed: number, extra: number) =>
+  result === 'short' ? `“Hey, my change is short!” It should be ${rules.rand(owed)}.` : result === 'over' ? `You gave ${rules.rand(extra)} too much. It comes out of your share.` : '“Shot, thanks.” That’s right.'
+export const stopText = (off: number, gone: number, who = 'you') => [off ? `${people(off)} got off.` : '', gone ? `${people(gone)} gave up waiting while ${who} did the fares.` : ''].filter(Boolean).join(' ')
 export function callOut() {
   const { life, boarding } = get(), out = life && !boarding && rules.callOut(life)
   if (!life?.trip || !out) return
-  const came = out.came.reduce((a, b) => a + b, 0)
-  const bits = [came ? `${people(came)} came over.` : 'Nobody came.', ...(out.left ? [`${people(out.left)} got tired of waiting and climbed out.`] : [])]
-  set({ shout: { text: SHOUTS[Math.min(life.trip.calls, SHOUTS.length - 1)], id: ++ids }, reply: bits.join(' '), boarding: came > 0 })
+  set({ shout: { text: shoutFor(life.trip.calls), id: ++ids }, reply: calledText(out.came, out.left), boarding: out.came.length > 0 })
   if (out.left) crowd.out(out.left)
   crowd.come(out.came)
   apply(out.life)
@@ -475,10 +595,7 @@ export function handBack(amount: number) {
   const { life } = get(), hand = life?.trip?.hands[0], out = life && rules.handBack(life, amount)
   if (!life || !hand || !out) return
   const owed = changeFor(hand)
-  set({
-    reply: out.result === 'short' ? `“Hey, my change is short!” It should be ${rules.rand(owed)}.`
-      : out.result === 'over' ? `You gave ${rules.rand(amount - owed)} too much. It comes out of your share.` : '“Shot, thanks.” That’s right.',
-  })
+  set({ reply: changeText(out.result, owed, amount - owed) })
   apply(out.life)
 }
 
@@ -486,7 +603,7 @@ export function handBack(amount: number) {
 export function reachStop() {
   const { life } = get(), out = life && rules.reachStop(life)
   if (!out) return
-  set({ reply: [out.off ? `${people(out.off)} got off.` : '', out.gone ? `${people(out.gone)} gave up waiting while you did the fares.` : ''].filter(Boolean).join(' ') })
+  set({ reply: stopText(out.off, out.gone) })
   apply(out.life)
   crowd.out(out.off)
   if (out.gone) crowd.leave(out.gone)
@@ -495,12 +612,12 @@ export function reachStop() {
 export function finishTrip() {
   const { life } = get()
   if (!life?.trip) return
-  const earned = tripPay(life.trip), at = stopAt(life.trip.stop), next = rules.endTrip(life)
+  const at = stopAt(life.trip.stop), next = rules.endTrip(life)
   if (next.trip) return
   rank.drop(at)
   set({ panel: null, riding: -1, off: -1, reply: '', shout: null, boarding: false })
   apply(next)
-  say(`Round done. You earned ${rules.rand(earned)}.`)
+  say(`Round done. You earned ${rules.rand(rules.lastPay(next))}.${promoted(life, next)}`)
 }
 
 export const rent = () => { const { life } = get(); if (life) { apply(rules.payRent(life)); say('Rent paid for this week.') } }
@@ -509,10 +626,10 @@ export const nap = () => { const { life } = get(); if (life) { apply(rules.nap(l
 /** Leaves a screen. The wardrobe, the furniture and the cooker are in the room, so they lead back to it. */
 export const closePanel = () => {
   const { panel } = get()
-  set({ panel: panel === 'wardrobe' || panel === 'decor' || panel === 'cooker' ? 'room' : null, seat: -1, order: null, trying: null })
+  set({ panel: panel === 'wardrobe' || panel === 'decor' || panel === 'cooker' ? 'room' : null, place: -1, seat: -1, order: null, trying: null })
   save()
 }
-export const open = (panel: 'wardrobe' | 'decor' | 'cooker' | 'today') => set({ panel, trying: null, focus: null })
+export const open = (panel: 'wardrobe' | 'decor' | 'cooker' | 'today' | 'goals') => set({ panel, trying: null, focus: null })
 
 /** Looks at something before buying it. Things you own go straight on. */
 export function look(id: string) {
@@ -530,7 +647,7 @@ export function buyThing(id: string) {
   say(thing(id)!.kind === 'clothes' ? 'It suits you. You’re wearing it now.' : id.startsWith('art') ? 'Sold! It’s hanging over your bed.' : 'Sold. It’s waiting in your room.')
 }
 export const putAway = (id: string) => { const { life } = get(); if (life) apply(rules.putAway(life, id)) }
-export const setSelf = (self: Partial<Self>) => { const { life } = get(); if (life) apply({ ...life, self: { ...life.self, ...self } }) }
+export const setSelf = (self: Partial<Self>) => { const { life } = get(); if (life) apply({ ...life, self: changed(life.self, self) }) }
 export function cook(meal: Meal) {
   const { life } = get()
   if (life && rules.canMake(life, meal)) buy(meal)
@@ -538,7 +655,7 @@ export function cook(meal: Meal) {
 
 export function board(taxi: number) {
   const { life } = get()
-  if (!life || life.cash < rules.FARE) return
+  if (!life || life.cash < rules.fareOf(life)) return
   beforeRide = { life, at: [player.x, player.z] }
   set({ life: rules.boardTaxi(life), riding: taxi, waiting: -1, taxiHere: false, off: -1 })
   save()
@@ -569,10 +686,82 @@ useLife.subscribe((s, was) => {
       setTimeout(() => { if (get().won?.id === id) set({ won: null }) }, 9000)
     }
   }
-  if (!isFirstThursday(life.week, life.day)) return
+  if (!isNightOut(life)) return
   const passed = (at: number) => old.time < at && life.time >= at
-  if (passed(NIGHT.opens)) setTimeout(() => say('First Thursdays has started. Follow the music to Church Street!'))
+  if (isParty(life)) {
+    if (passed(NIGHT.opens)) setTimeout(() => say('Your party has started. Everyone’s on Church Street!'))
+    else if (passed(NIGHT.closes)) setTimeout(() => say('The last song. People hug you on their way home.'))
+  } else if (passed(NIGHT.opens)) setTimeout(() => say('First Thursdays has started. Follow the music to Church Street!'))
   else if (passed(NIGHT.closes)) setTimeout(() => say('The galleries are closing up. See you next month!'))
+})
+
+// People
+
+/** Stops to talk to someone. The first chat of the day may bring the next part of their story. */
+export function talkTo(id: PersonId) {
+  const { life } = get()
+  if (!life) return
+  const { life: next, part } = grow.chat(life, id), who = PEOPLE[id], told = next.path.people[id]!.told
+  const asked = grow.favourOf(next, id)
+  set({ panel: 'talk', talk: { id, lines: part ? part.text : [who.small[(life.week * 7 + life.day) % who.small.length]], ask: part?.favour?.text ?? asked?.text, part: part ? told : undefined } })
+  apply(next)
+}
+export function bringGift() {
+  const { life, talk } = get()
+  if (!life || !talk || !grow.canGive(life, talk.id)) return
+  set({ talk: { ...talk, lines: [PEOPLE[talk.id].giftThanks], part: undefined } })
+  apply(grow.give(life, talk.id))
+}
+export function doFavour() {
+  const { life, talk } = get(), favour = life && talk && grow.favourOf(life, talk.id)
+  if (!life || !talk || !favour) return
+  const next = grow.help(life, talk.id)
+  if (next === life) return
+  set({ talk: { id: talk.id, lines: [favour.thanks] } })
+  apply(next)
+}
+
+// The business and the home. Each says what happened, or does nothing when the rules say no.
+
+const deal = (change: (life: Life) => Life, text: string) => { const { life } = get(), next = life && change(life); if (!life || !next || next === life) return; apply(next); if (text) say(text) }
+export const openStall = () => deal(grow.openStall, 'The pitch is yours. There’s a first box of goods under the table.')
+export const openShop = () => deal(grow.openShop, 'The keys are yours. Someone to mind it starts tomorrow.')
+export const restock = (box: number) => deal((l) => grow.restock(l, box), '')
+export const improve = (id: Kit) => deal((l) => grow.improve(l, id), `${KIT.find((k) => k.id === id)!.name}: done.`)
+export const hireHelp = (on: boolean) => deal((l) => grow.hireHelp(l, on), '')
+export const paint = (to: { name?: number; paint?: number }) => deal((l) => grow.paint(l, to), '')
+export const moveUp = () => deal(grow.moveUp, 'You carried it all up the stairs. It took four trips.')
+export const buyHome = () => deal(grow.buyHome, 'It’s yours. No more rent, ever.')
+export const throwParty = () => deal(grow.throwParty, `The word is out: Church Street, from ${rules.clock(NIGHT.opens)}.`)
+/** Behind your own table for a shift. */
+export function sellOwn() {
+  const { life } = get()
+  if (!life) return
+  const why = rules.shiftBlock(life)
+  if (why) return say(why)
+  if (!life.path.shop?.stock) return say('There’s nothing on the table. Buy a box of goods first.')
+  set({ panel: 'stall', reply: '' })
+  apply(rules.startShift(life, true))
+}
+export function readChapter() {
+  const { life } = get()
+  if (!life) return
+  set({ panel: null })
+  apply(grow.readNews(life))
+}
+
+// Shows the end of a chapter as soon as nothing else is on the screen, and cheers for the smaller things.
+useLife.subscribe((s, was) => {
+  const { life } = s, old = was.life
+  if (life && life.path.news >= 0 && !s.panel && !life.report && !s.journey && !aboard(s) && !s.dawn) set({ panel: 'chapter' })
+  if (!life || !old || life.path === old.path) return
+  const cheer = (text: string) => { const id = ++ids; set({ won: { id, text } }); setTimeout(() => { if (get().won?.id === id) set({ won: null }) }, 9000) }
+  const page = BOOK.find((p) => life.path.pages.includes(p.id) && !old.path.pages.includes(p.id)), close = (Object.keys(PEOPLE) as PersonId[]).find((id) => isClose(life.path, id) && !isClose(old.path, id)), stamp = life.path.seen.find((m) => !old.path.seen.includes(m)), steps = chapterOf(life)?.steps.filter((x) => stepDone(life, x)) ?? []
+  if (page) cheer(`Your city book: “${page.name}” is full! Something is waiting ${thing(page.gift)?.kind === 'clothes' ? 'in your wardrobe' : 'in your room'}.`)
+  else if (life.path.won && !old.path.won) cheer(`Goal of the week reached! ${rules.rand(WEEKLY_PAY)} for you.`)
+  else if (close) cheer(PEOPLE[close].perk)
+  else if (life.path.chapter === old.path.chapter && steps.some((x) => !stepDone(old, x))) cheer(`Chapter ${life.path.chapter + 1}: ${steps.find((x) => !stepDone(old, x))!.text}. Done!`)
+  else if (stamp) { const entry = BOOK.flatMap((p) => p.entries).find((e) => e.id === stamp); if (entry) cheer(`New in your city book: ${entry.name}`) }
 })
 
 addEventListener('pagehide', save)

@@ -2,7 +2,7 @@
 import type { Pt } from '../shared/geometry'
 import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
-import { LAYER } from './surfaces'
+import { BOARDS_EACH, BOARD_SHAPE, LAYER, boardLayer } from './surfaces'
 
 export type Edge = { a: Pt; b: Pt; len: number; dir: Pt; out: Pt }
 export function edgeOf(ring: Pt[], i: number): Edge {
@@ -157,6 +157,25 @@ export function windowBay(f: Face, s0: number, s1: number, y0: number, y1: numbe
   }
 }
 
+/** Windows standing out from the wall on slanted sides, over one or more storeys, with a moulded cap. */
+export function oriel(f: Face, c: number, wide: number, y0: number, high: number, storeys: number, skin: Skin, seed: number) {
+  const { m } = f, deep = 0.75, l = c - wide / 2, r = c + wide / 2, y1 = y0 + high * storeys
+  const across = (s: number, o: number): Pt => { const p = f.at(s, 0, o); return [p[0], p[2]] }
+  const plan = [across(l, 0), across(l + deep, deep), across(r - deep, deep), across(r, 0)]
+  for (let i = 0; i < 3; i++) {
+    // An edge runs right to left as seen from the street.
+    const [b, a] = [plan[i], plan[i + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), dir: Pt = [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
+    const side = new Face(m, { a, b, len, dir, out: [dir[1], -dir[0]] })
+    for (let s = 0; s < storeys; s++) windowBay(side, 0, len, y0 + s * high, y0 + (s + 1) * high, 'sash', skin, seed + i * 11 + s * 23, false)
+    side.block(-0.05, len + 0.05, y1 - 0.12, y1 + 0.1, 0, 0.14, skin.trim, 'flrtu', LAYER.stucco)
+  }
+  const cap = plan.map(([x, z]): V3 => [x, y1 + 0.1, z]), foot = plan.map(([x, z]): V3 => [x, y0, z])
+  for (const k of [1, 2]) {
+    m.face(cap[0], cap[k], cap[k + 1], skin.trim, LAYER.stucco)
+    m.face(foot[0], foot[k + 1], foot[k], shade(skin.colour, 0.6), skin.layer)
+  }
+}
+
 export type ShopStyle = 'victorian' | 'modern' | 'arcade' | 'lobby'
 
 /** Street-level bay: glass over a low plinth, a set-back door in every third bay, pilasters and a name board. */
@@ -184,7 +203,9 @@ export function shopBay(f: Face, s0: number, s1: number, y0: number, y1: number,
     if (door && !open) f.block(h.l + 0.05, h.r - 0.05, h.b, h.b + 0.3, o - 0.03, o + 0.01, frame, 'ft', LAYER.gloss)
   }
   if (style === 'lobby') return
-  if (!door) f.block(h.l, h.r, y0, h.b, -0.05, 0.03, shade(frame, 0.8), 'ft', LAYER.gloss)
+  if (!door && skin.layer === LAYER.mosaic) f.panel(h.l, h.r, y0, h.b, 0.012, [1, 1, 1], LAYER.mosaic)
+  else if (!door) f.block(h.l, h.r, y0, h.b, -0.05, 0.03, shade(frame, 0.8), 'ft', LAYER.gloss)
+  if (skin.layer === LAYER.mosaic) return f.panel(s0, s0 + post, y0, head, 0.012, [1, 1, 1], LAYER.mosaic)
   // Pilaster with a little base and cap.
   f.block(s0 - post / 2, s0 + post, y0, head, 0, 0.07, trim, 'flr', LAYER.stucco)
   f.block(s0 - post / 2 - 0.03, s0 + post + 0.03, y0, y0 + 0.35, 0, 0.11, shade(trim, 0.85), 'flrt', LAYER.stucco)
@@ -264,6 +285,42 @@ function gableOn(f: Face, c: number, w: number, base: number, { colour, layer, t
   f.m.column(f.at(c, base + top + 0.34, -0.1), 0.17, 0.02, 0.24, trim, 8, false, LAYER.stucco)
 }
 
+/** Louvred shutters folded back either side of a sash window drawn by windowBay. */
+export function shutters(f: Face, s0: number, s1: number, y0: number, y1: number, colour: Rgb) {
+  const wide = Math.min(1.15, (s1 - s0) * 0.46), c = (s0 + s1) / 2, tall = y1 - y0, [b, t] = [y0 + tall * 0.24, y0 + tall * 0.82]
+  for (const side of [-1, 1]) {
+    const m = c + side * wide * 0.76
+    f.block(m - wide * 0.25, m + wide * 0.25, b, t, 0, 0.09, colour, 'flrtu', LAYER.gloss)
+    for (let y = b + 0.12; y < t - 0.1; y += 0.14) f.panel(m - wide * 0.19, m + wide * 0.19, y, y + 0.04, 0.094, shade(colour, 0.5), LAYER.gloss)
+  }
+}
+
+/** Tall round-headed recess running through two floors: a window in each, with a white panel between them. */
+export function giantArch(f: Face, s0: number, s1: number, y0: number, y1: number, skin: Skin, seed: number) {
+  const c = (s0 + s1) / 2, w = Math.min(1.05, (s1 - s0) * 0.32), tall = y1 - y0, { trim, frame } = skin
+  const h: Hole = { l: c - w, r: c + w, b: y0 + 0.5, t: y0 + tall * 0.74, deep: 0.22, arch: true }, spring = h.t - w * 0.9, o = -h.deep + 0.02
+  pierced(f, s0, s1, y0, y1, h, skin)
+  // Blind head, upper window, panel, lower window.
+  for (let k = 0; k < 8; k++) {
+    const at = (i: number) => { const a = (i / 8) * Math.PI; return f.at(c + Math.cos(a) * w, spring + Math.sin(a) * w * 0.9, o) }
+    f.m.face(f.at(c, spring, o), at(k), at(k + 1), skin.colour, skin.layer)
+  }
+  const mid = h.b + (spring - h.b) * 0.38, up = mid + (spring - h.b) * 0.24
+  f.panel(h.l, h.r, mid, up, o, trim, LAYER.stucco)
+  for (const [b, t, i] of [[h.b, mid, 0], [up, spring, 1]]) {
+    const g: Hole = { l: h.l, r: h.r, b, t, deep: h.deep }
+    pane(f, g, o, [s0, y0, s1 - s0, tall / 2, seed % 97, i])
+    bars(f, g, o + 0.035, 4, 3, 0.045, frame)
+  }
+  for (let k = 0; k < 10; k++) {
+    const at = (i: number, r: number, out: number) => { const a = (i / 10) * Math.PI; return f.at(c + Math.cos(a) * (w + r), spring + Math.sin(a) * (w * 0.9 + r), out) }
+    f.m.quad(at(k, 0, 0.09), at(k, 0.2, 0.09), at(k + 1, 0.2, 0.09), at(k + 1, 0, 0.09), trim, LAYER.stucco)
+    f.m.quad(at(k, 0.2, 0.09), at(k, 0.2, 0), at(k + 1, 0.2, 0), at(k + 1, 0.2, 0.09), trim, LAYER.stucco)
+  }
+  for (const s of [h.l - 0.1, h.r + 0.1]) f.block(s - 0.1, s + 0.1, h.b, spring, 0, 0.09, trim, 'flr', LAYER.stucco)
+  f.block(c - 0.13, c + 0.13, h.t - 0.02, h.t + 0.32, 0, 0.15, trim, 'flrtu', LAYER.stucco)
+}
+
 /** Row of upright bars or small stone posts. */
 export function balusters(f: Face, s0: number, s1: number, y0: number, y1: number, o: number, colour: Rgb, gap: number, thick: number) {
   const n = Math.max(1, Math.round((s1 - s0) / gap))
@@ -278,13 +335,15 @@ export type Iron = {
   open?: boolean
   /** Round masonry columns at street level in place of slim iron posts. */
   columns?: boolean
+  /** Square masonry pillars at street level, with caps and plinth lines in this colour. */
+  pillars?: Rgb
   /** Colour of the painted board along each deck, and of a solid balcony wall. */
   board?: Rgb
 }
 
 /** Iron veranda over the pavement: the thing people remember about Long Street. `grow` widens its outer edge at the left and right ends. */
 export function veranda(f: Face, lace: Mesher, street: number, storey: number, iron: Iron, groundAt: (p: V3) => number, grow: [number, number] = [0, 0]) {
-  const { posts, roof, tiers, deep, rail = 'lace', open = false, columns = false, board } = iron, L = f.len, { m } = f
+  const { posts, roof, tiers, deep, rail = 'lace', open = false, columns = false, pillars, board } = iron, L = f.len, { m } = f
   // Where it carries on round a corner, each end spreads so the two outer edges meet.
   const l = (o: number) => (-grow[0] * o) / deep, r = (o: number) => L + (grow[1] * o) / deep, l1 = l(deep), r1 = r(deep), wide = r1 - l1
   const bays = Math.max(1, Math.round(wide / 3.1)), top = street + storey * tiers - 0.35
@@ -293,7 +352,14 @@ export function veranda(f: Face, lace: Mesher, street: number, storey: number, i
   for (let i = 0; i <= bays; i++) {
     const s = Math.min(r1 - (grow[1] ? 0 : 0.12), Math.max(l1 + (grow[0] ? 0 : 0.12), l1 + (i * wide) / bays)), o = deep - 0.12
     const foot = f.at(s, 0, o), y = groundAt(foot) + 0.16
-    if (columns) {
+    if (pillars) {
+      const stand = (up: number, wide: number, high: number, colour: Rgb) => m.box([foot[0], up, foot[2]], f.along, [wide, high, wide], colour, 'fblrtu', LAYER.stucco)
+      stand(y, 0.56, 0.75, posts)
+      stand(y + 0.75, 0.62, 0.1, pillars)
+      stand(y + 0.85, 0.42, street - y - 1.6, posts)
+      stand(street - 0.75, 0.52, 0.12, pillars)
+      stand(street - 0.63, 0.64, 0.16, pillars)
+    } else if (columns) {
       m.column([foot[0], y, foot[2]], 0.21, 0.21, 0.35, posts, 8, true, LAYER.stucco)
       m.column([foot[0], y + 0.35, foot[2]], 0.15, 0.125, street - y - 0.75, posts, 8, false, LAYER.stucco)
       m.column([foot[0], street - 0.4, foot[2]], 0.13, 0.22, 0.2, posts, 8, false, LAYER.stucco)
@@ -355,6 +421,13 @@ export function awning(f: Face, y: number, colour: Rgb, striped: boolean) {
     m.face(f.at(s, y - 0.75, deep), f.at(s, y, 0.02), f.at(s, y - 0.75, 0.02), shade(colour, 0.8), LAYER.stucco)
     m.face(f.at(s, y - 0.75, deep), f.at(s, y - 0.75, 0.02), f.at(s, y, 0.02), shade(colour, 0.8), LAYER.stucco)
   }
+}
+
+/** Name board of a place to eat, by its row in BOARDS. */
+export function board(f: Face, c: number, y: number, wide: number, which: number, o = 0.13) {
+  const high = wide / BOARD_SHAPE, i = which % BOARDS_EACH
+  f.block(c - wide / 2, c + wide / 2, y, y + high, Math.max(0, o - 0.12), o - 0.01, hex(0x2a2622), 'lrtu')
+  f.panel(c - wide / 2, c + wide / 2, y, y + high, o, [1, 1, 0.98], boardLayer(which), [0.004, (BOARDS_EACH - 1 - i) / BOARDS_EACH + 0.002, 0.996, (BOARDS_EACH - i) / BOARDS_EACH - 0.002])
 }
 
 export function sign(f: Face, y: number, wide: number, which: number, o = 0.13) {

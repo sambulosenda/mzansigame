@@ -5,6 +5,7 @@ import {
 import type { Surfaces } from '../city/surfaces'
 import { LAYER } from '../city/surfaces'
 import { WIND } from '../city/daylight'
+import { finish } from '../city/finish'
 import { toWorld } from '../shared/projection'
 import type { Shore } from './load'
 
@@ -89,6 +90,7 @@ export function shoreMaterial(surfaces: Surfaces) {
       .replace('#include <normal_fragment_maps>', `
         vec3 rough = mix(vec3(grit.x, 0.0, grit.y) * 0.9 + vec3(noise(p * 1.7) - 0.5, 0.0, noise(p * 1.7 + 31.0) - 0.5) * 1.1, vec3(noise(p * 2.6) - 0.5, 0.0, noise(p * 2.6 + 17.0) - 0.5) * 0.45 * (1.0 - wet), isSand);
         normal = normalize(normal + (viewMatrix * vec4(rough, 0.0)).xyz);`)
+    finish.parts?.shore(shader)
   }
   return material
 }
@@ -219,6 +221,7 @@ export function buildSea(shore: Shore) {
         lie = upright(lie);
         vec3 normal = normalize((viewMatrix * vec4(normalize(vec3(lie.x * (1.0 - flat_) - slope.x, max(lie.y, 0.2), lie.z * (1.0 - flat_) - slope.y)), 0.0)).xyz), nonPerturbedNormal = normal;`)
       .replace('void main() {', 'vec3 upright(vec3 n) { return n.y < 0.0 ? -n : n; }\nvoid main() {')
+    finish.parts?.water(shader)
   }
   return { geometry, material, dispose: () => { texture.dispose(); small.dispose(); geometry.dispose(); material.dispose() } }
 }
@@ -238,6 +241,7 @@ export function poolMaterial() {
         float net = pow(1.0 - abs(sin(bent.x * 4.6 + sin(bent.y * 3.9)) * sin(bent.y * 5.0 + sin(bent.x * 3.5))), 4.0);
         diffuseColor.rgb *= 0.9 + 0.28 * net;`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(ripple(vSpot).x * 0.022, 0.0, ripple(vSpot).y * 0.022, 0.0)).xyz);')
+    finish.parts?.water(shader)
   }
   return material
 }

@@ -51,6 +51,12 @@ All are on Wikimedia Commons. The first table is the Long Street, Cape Town cate
 | [Wiener Building.JPG](https://commons.wikimedia.org/wiki/File:Wiener_Building.JPG) | Discott | CC BY-SA 3.0 | 2012-09-15 |
 | [Wikimania 2018, Cape Town (P1050981).jpg](https://commons.wikimedia.org/wiki/File:Wikimania_2018,_Cape_Town_(P1050981).jpg) | Matti Blume | CC BY-SA 4.0 | 2018-07-23 |
 | [Windsor House Long St CT jeh.jpg](https://commons.wikimedia.org/wiki/File:Windsor_House_Long_St_CT_jeh.jpg) | Jim.henderson | CC BY-SA 4.0 | 2018-07-15 |
+| [Old YWCA Building, 78 Long Street, Cape Town.JPG](https://commons.wikimedia.org/wiki/File:Old_YWCA_Building,_78_Long_Street,_Cape_Town.JPG) | Ossewa | CC BY-SA 3.0 | 2012-09-22 |
+| [Old YWCA Building, 78 Long Street, Cape Town detail1.JPG](https://commons.wikimedia.org/wiki/File:Old_YWCA_Building,_78_Long_Street,_Cape_Town_detail1.JPG) | Ossewa | CC BY-SA 3.0 | 2012-09-22 |
+| [Noor El Hamedia Mosque corner of Long and Dorp Street.jpg](https://commons.wikimedia.org/wiki/File:Noor_El_Hamedia_Mosque_corner_of_Long_and_Dorp_Street.jpg) | Marushka2025 | CC BY-SA 4.0 | 2026-03-28 |
+| [Exterior of Clarke's Bookshop June 2026.jpg](https://commons.wikimedia.org/wiki/File:Exterior_of_Clarke%27s_Bookshop_June_2026.jpg) | Nick-D | CC BY-SA 4.0 | 2026-06-08 |
+| [Purple Turtle 2.jpg](https://commons.wikimedia.org/wiki/File:Purple_Turtle_2.jpg) | HelenOnline | CC BY-SA 3.0 | 2014-04-23 |
+| [Cape Town in July 2018 - 241.jpg](https://commons.wikimedia.org/wiki/File:Cape_Town_in_July_2018_-_241.jpg) | Jnanaranjan sahu | CC BY-SA 4.0 | 2018-07-21 |
 
 ## Greenmarket Square photos
 
@@ -90,7 +96,8 @@ Found by searching Commons on 23 December 2026. Licences are as Commons listed t
 | Old YMCA, 44 Long | Old YMCA Building; Wikimania 2018 (P1050981) | Sure: beside the museum |
 | Cameraland corner, 68 Long | DSC00281 Capetown | Sure: street sign in shot |
 | Winchester House, 72-74 Long | DSC00281 Capetown | Sure |
-| Ochre building next to it | DSC00281 Capetown | Sure of the place, seen at an angle |
+| Old YWCA, 78 Long, next to it | Old YWCA Building, and its detail | Sure: number in the title, Winchester House beside it |
+| Low red and grey front beside the YWCA | Old YWCA Building | Sure of the place. Only its right-hand end is in the photo, so the rest is read from that |
 | Windsor House and the green building beside it | Windsor House Long St CT | Likely: order of buildings and "81 on Long" sign next door |
 | 134-136 Long | 134-136 Long Street | Likely: width and order |
 | Tyne Buildings, 140 Long | Tyne Building | Sure |
@@ -103,6 +110,12 @@ Found by searching Commons on 23 December 2026. Licences are as Commons listed t
 | Blue Lodge, 206-208 Long | Cape Town, Blue Lodge | Sure |
 | Carnival Court, 259 Long | Cranfords, Carnival Court (1988); Long Street (Cape Town) 2026 | Sure |
 | Three bars by Orphan Lane | Long Street 20200401 131931 and 140233 | Likely: order seen from the map tag |
+| Noor el Hamedia Mosque, Long and Dorp (`mosques.ts`) | Noor El Hamedia Mosque | Sure of the Long Street front: the map marks its minaret there. The Dorp Street side is not in the photo, so it is plain |
+| 138 Long | Noor El Hamedia Mosque | Sure of the place. Only its left end is in the photo |
+| Clarke's, 199 Long | Exterior of Clarke's Bookshop June 2026 | Sure of the shopfront and the red front beside it. The upper floor is invented |
+| Imperial Hotel, 29 Shortmarket, corner of Long (`imperial.ts`) | Purple Turtle 2 | Sure: address on the photo's page. The photo shows the corner and the bays next to it; the rest of both fronts repeats them. Purple is the paint of 2014 |
+| 55 Long, the pale blue front and the shuttered Hout Street corner beside it, and the grey flats across Hout Street | Cape Town in July 2018 - 241 | Likely: the camera position, the number 55 and the order of the fronts all fit. Heights are judged from the photo. The flats' stepped-back top floors are left out |
+| 38 Long, Castle Street corner | Cape Town in July 2018 - 241 | Sure of the dark pillars with white caps. The floors above are not in the photo and are invented |
 | Palm Tree Mosque, 185 Long (`heroes.ts`) | Palm Tree Mosque, 1988 and 2012 | Sure |
 
 Murals, lettering and shop names are not copied. Heights come from photographs where the measured height is wrong for the street front.
@@ -223,7 +236,7 @@ Houses are repainted often, so colours are of the year of the photo, mostly 2007
 
 **For someone from Bo-Kaap to check before launch**
 
-- How both mosques are shown. The plaque on the Auwal Mosque is blank, nobody can go in, and no stall stands within 30 metres. Masjid Boorhaanol Islam and Nurul Islam are plain buildings for now, without their minarets.
+- How the three mosques are shown, the Noor el Hamedia Mosque on Long Street among them. The plaques on it and on the Auwal Mosque are blank, nobody can go in, and no stall stands within 30 metres. Masjid Boorhaanol Islam and Nurul Islam are plain buildings for now, without their minarets.
 - Which house has which colour, and whether people mind their own home being recognisable.
 - Which streets are cobbled.
 - Whether there should be a call to prayer, and whether music, parties or taxi hooting should keep away from the mosques or stop at prayer times.
@@ -253,13 +266,27 @@ The wall, beaches, steps, pools, kiosks, car park, lawns, trees, benches and out
 
 ## No usable photo yet
 
-These stretches are still dressed by the rules for the street. Real fronts cover about a fifth of the Long Street frontage.
+These stretches are still dressed by the rules for the street. Real fronts cover about a third of the Long Street frontage above Strand Street.
 
-- Sea end down to Hout Street, except three fronts above Strand Street, the museum and the old YMCA.
+- Sea end down to Hout Street, except three fronts above Strand Street, 38 Long, the museum, the old YMCA, and 55 Long to the Hout Street corner.
 - Both sides from Longmarket Street to Wale Street.
-- East side from Wale Street to the Palm Tree Mosque.
+- East side from Wale Street to Dorp Street, and from there to the Palm Tree Mosque.
 - West side from the Blue Lodge to the top of the street.
 - The top of the street by the Baths: 305 Long is photographed, but its footprint is not confirmed.
 - Around Greenmarket Square: the cafés in the middle, and the corners towards Long Street.
 
 Other sources: Panoramax has no pictures here. Mapillary needs an access token, so it is unchecked.
+
+## Minibus taxis
+
+Used for the shape, fittings and markings of the taxis in `src/city/minibus.ts` and `src/city/livery.ts`. Toyota's names and badges, real owners, telephone numbers and plates are left out.
+
+| Photo | Licence | Used for |
+|---|---|---|
+| [SouthAfricanMinibus.jpg](https://commons.wikimedia.org/wiki/File:SouthAfricanMinibus.jpg) | CC BY-SA 4.0 | A taxi photographed in Sea Point: windows, tape, flag ribbon, lamps, bumper, wheels and lettering |
+| [2016 Toyota HiAce (KDH223R) Commuter](https://commons.wikimedia.org/wiki/File:2016_Toyota_HiAce_(KDH223R)_Commuter_Super_LWB_van,_Black_%26_White_13_MAXI_(2018-11-22)_01.jpg) | See its page | The front of the same van |
+| [Minibus Taxis in Khayelitsha, South Africa.JPG](https://commons.wikimedia.org/wiki/File:Minibus_Taxis_in_Khayelitsha,_South_Africa.JPG) | See its page | Stickers on the bonnet, and plates |
+| [Hot midday break for Thohoyandou's taxis.jpg](https://commons.wikimedia.org/wiki/File:Hot_midday_break_for_Thohoyandou%27s_taxis.jpg) | See its page | Owners' names and slogans on the back |
+| [Taxi in Transit, Urban Mobility Ritual.jpg](https://commons.wikimedia.org/wiki/File:Taxi_in_Transit,_Urban_Mobility_Ritual.jpg) | CC BY-SA 4.0 | The emergency exit lettering |
+
+The size comes from Toyota's leaflet. The flag ribbon and the number on the roof follow the draft national rules for minibus taxis of 2014. No photo showed a roof, so where the number sits is a guess, and so is the wording of the names, slogans and route cards.

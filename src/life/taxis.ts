@@ -28,8 +28,44 @@ export type Demand = {
   /** Taxi the player is in, or -1, and the stop where they asked to get off, or -1. */
   riding: number
   off: number
+  /** On a street with friends: taxis with gaatjies in them, and the stop each is heading for. */
+  rounds?: ReadonlyMap<number, number>
   /** True when someone is standing in the road in front of this taxi. */
   blocked: (i: number) => boolean
+  /** Metres this taxi's driver may still roll before someone, or something, further up the road. */
+  room?: (i: number, dt: number) => number
+}
+
+type Spot = readonly [number, number]
+/** How far drivers look ahead, how far from someone they like to stop, and how long they sit behind a crate before nudging it out of the way. */
+const LOOK = 30, CLEAR = 2.6, PATIENCE = 3.5, NUDGE = 6
+/** Metres from the nose of a vehicle to where it should stop for the first of these spots on its lane, or Infinity. */
+export function roomTo(lane: Pick<Lane, 'path'>, d: number, nose: number, spots: Iterable<Spot>, clear = CLEAR) {
+  let room = Infinity
+  const at = lane.path.sample(d), here: Spot = [at.x, at.z]
+  for (const [x, z] of spots) {
+    if (Math.hypot(x - here[0], z - here[1]) > nose + LOOK) continue
+    // Follow the lane, because the road bends.
+    for (let k = 0; k < nose + LOOK; k += 2) {
+      const p = lane.path.sample(d + k), f = (x - p.x) * p.dx + (z - p.z) * p.dz
+      if (f < -1 || f > 1.05 || Math.abs((x - p.x) * p.dz - (z - p.z) * p.dx) > 1.5) continue
+      room = Math.min(room, Math.max(0, k + f - nose - clear))
+      break
+    }
+  }
+  return room
+}
+const patience = new WeakMap<Taxi, { waited: number; nudging: number }>()
+/** Waits for people as long as it takes. Things in the road are waited for a little, then pushed aside at a crawl. */
+export function lookOut(lane: Pick<Lane, 'path'>, t: Taxi, nose: number, people: Iterable<Spot>, things: Iterable<Spot>, dt: number) {
+  const first = roomTo(lane, t.d, nose, people), thing = roomTo(lane, t.d, nose, things, 1.2)
+  let mood = patience.get(t)
+  if (thing === Infinity && !mood) return first
+  if (!mood) patience.set(t, (mood = { waited: 0, nudging: 0 }))
+  if (mood.nudging > 0) { mood.nudging -= dt; return Math.min(first, Math.max(0.8, thing)) }
+  if (thing > 6) mood.waited = 0
+  else if (t.speed < 0.3 && (mood.waited += dt) > PATIENCE) Object.assign(mood, { waited: 0, nudging: NUDGE })
+  return Math.min(first, thing)
 }
 
 /** Dark robots make every crossing a four-way stop: pull up, look, then go. */
@@ -46,7 +82,7 @@ function fourWay(lane: Lane, t: Taxi, dt: number) {
 }
 
 /** Room to the next robot that says stop, or orange with time to brake. */
-function robotRoom(lane: Lane, t: Taxi, seconds: number, dt: number) {
+export function robotRoom(lane: Lane, t: Taxi, seconds: number, dt: number) {
   if (!robotClock.on) return fourWay(lane, t, dt)
   let room = Infinity
   for (const r of lane.robots) {
@@ -64,8 +100,18 @@ function stamp(lane: Lane, all: Taxi[], i: number, dt: number) {
   t.d = (t.d + Math.min(t.speed * dt, room)) % lane.path.length
 }
 
+/** Nobody drives on while somebody lies beside their car. Leaves just enough room to stop in. */
+export function waitFor(lane: Pick<Lane, 'path'>, t: Taxi, fallen: Iterable<Spot>) {
+  const at = lane.path.sample(t.d)
+  for (const [x, z] of fallen) if (Math.hypot(x - at.x, z - at.z) < 9) return (t.speed * t.speed) / 10
+  return Infinity
+}
+
+/** Whether only standing on the brakes will do. A driver who saw it coming pulls up gently instead. */
+const tooLate = (t: Taxi, room: number | undefined) => room === undefined || t.speed * t.speed > 2 * STAMP * room + 0.01
+
 /** Eases a vehicle towards the speed that fits the room ahead of it. */
-function drive(lane: Lane, all: Taxi[], i: number, room: number, cruise: number, dt: number) {
+export function drive(lane: Lane, all: Taxi[], i: number, room: number, cruise: number, dt: number) {
   const t = all[i]
   all.forEach((o, k) => { if (k !== i) room = Math.min(room, Math.max(0, ahead(lane, t.d, o.d) - GAP)) })
   // Aim a hair short, so nothing creeps over a line.
@@ -79,7 +125,7 @@ function drive(lane: Lane, all: Taxi[], i: number, room: number, cruise: number,
 export function moveTaxis(loop: Loop, taxis: Taxi[], dt: number, want: Demand, seconds = 0) {
   taxis.forEach((t, i) => {
     if (t.halt > 0) { t.halt -= dt; t.speed = 0; return }
-    const mine = i === want.riding, stop = mine ? want.off : want.riding < 0 ? want.waiting : -1
+    const due = want.rounds?.get(i), mine = i === want.riding || due !== undefined, stop = due ?? (mine ? want.off : want.riding < 0 ? want.waiting : -1)
     let room = robotRoom(loop, t, seconds, dt)
     if (stop >= 0 && stop !== t.last) {
       const left = ahead(loop, t.d, loop.stops[stop].d)
@@ -89,14 +135,19 @@ export function moveTaxis(loop: Loop, taxis: Taxi[], dt: number, want: Demand, s
     // Well past the stop. A taxi that halted just short of it is nearly a whole loop ahead, which doesn't count.
     const past = t.last < 0 ? 0 : ahead(loop, loop.stops[t.last].d, t.d)
     if (past > 20 && past < loop.path.length / 2) t.last = -1
-    if (want.blocked(i)) stamp(loop, taxis, i, dt)
-    else drive(loop, taxis, i, room, mine ? HURRY : CRUISE, dt)
+    const near = want.room?.(i, dt)
+    if (want.blocked(i) && tooLate(t, near)) stamp(loop, taxis, i, dt)
+    else drive(loop, taxis, i, Math.min(room, near ?? Infinity), mine ? HURRY : CRUISE, dt)
   })
 }
 
-export function moveCars(lane: Lane, cars: Taxi[], dt: number, blocked: (i: number) => boolean, seconds: number) {
+export function moveCars(lane: Lane, cars: Taxi[], dt: number, blocked: (i: number) => boolean, seconds: number, room?: (i: number, dt: number) => number) {
   // Each driver has their own idea of a sensible speed.
-  cars.forEach((t, i) => blocked(i) ? stamp(lane, cars, i, dt) : drive(lane, cars, i, robotRoom(lane, t, seconds, dt), CRUISE + (i % 4) * 0.9, dt))
+  cars.forEach((t, i) => {
+    const near = room?.(i, dt)
+    if (blocked(i) && tooLate(t, near)) stamp(lane, cars, i, dt)
+    else drive(lane, cars, i, Math.min(robotRoom(lane, t, seconds, dt), near ?? Infinity), CRUISE + (i % 4) * 0.9, dt)
+  })
 }
 
 /** Someone at x, z is standing in the road just ahead of a vehicle with its nose at `nose`. */

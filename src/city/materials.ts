@@ -1,10 +1,13 @@
-import { CanvasTexture, DoubleSide, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector2 } from 'three'
+import { CanvasTexture, DoubleSide, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace } from 'three'
 import type { MeshStandardMaterialParameters, Texture } from 'three'
 import { CLOTH_FRAGMENT, CLOTH_VERTEX } from './cloth'
-import { GAIT } from './gait'
+import { FOLLOW, poses } from './poses'
 import { LAYER, LAYER_GAIN, LAYER_SCALE } from './surfaces'
 import type { Surfaces } from './surfaces'
-import { LIT, SKY, WIND } from './daylight'
+import { LIT, LIT_ROOMS, SKY, WIND } from './daylight'
+import { KOMBI, KOMBI_LIGHT } from './kombi'
+import { OWN_BELOW, OWN_STEP } from './livery'
+import { extra } from './finish'
 
 const N = LAYER_SCALE.length
 const floats = (list: number[]) => `float[${list.length}](${list.map((v) => v.toFixed(5)).join(', ')})`
@@ -15,7 +18,7 @@ const HELPERS = /* glsl */ `
   uniform sampler2DArray surfaceDetail;
   uniform samplerCube street;
   uniform float lamps, mains;
-  uniform vec4 roomAt, roomSize;
+  uniform vec4 roomAt[${LIT_ROOMS}], roomSize[${LIT_ROOMS}];
   uniform vec4 lit[${LIT}];
   varying vec2 vMetres;
   flat varying float vLayer;
@@ -148,7 +151,8 @@ const SURFACE = /* glsl */ `
     }
     if (id == ${LAYER.slabs} || id == ${LAYER.brickPaving}) diffuseColor.rgb *= 0.78 + 0.34 * noise(vPlace.xz * 0.5);
     if (id == ${LAYER.iron}) surfaceRough = 0.55;
-    if (id == ${LAYER.signsA} || id == ${LAYER.signsB}) glow = diffuseColor.rgb * 0.45 * lamps * mains;
+    if (id == ${LAYER.stickers}) { surfaceRough = 0.3; mirror = 1.0; }
+    if (id == ${LAYER.signsA} || id == ${LAYER.signsB} || id == ${LAYER.boardsA} || id == ${LAYER.boardsB}) glow = diffuseColor.rgb * 0.45 * lamps * mains;
   } else if (id == ${LAYER.gloss}) { surfaceRough = 0.3; mirror = 1.0; }
   else if (id == ${LAYER.metal}) { surfaceRough = 0.42; surfaceMetal = 0.7; }
   else if (id == ${LAYER.glow}) glow = diffuseColor.rgb * 1.6 * lamps * mains;
@@ -168,17 +172,20 @@ const SURFACE = /* glsl */ `
   }
 `
 
-/** Stride of one person, or `'each'` when every copy carries its own in a `gait` attribute: phase, swing, speed, and a number that picks their skin and trousers. */
-export type Walk = { phase: { value: number }; swing: { value: number }; speed: { value: number }; /** Arm raised to wave, and where the hand is. */ wave?: { value: Vector2 }; /** How low the body crouches, from 0 to 1. */ sink?: { value: number }; /** A soft light beside the camera, for photos. */ fill?: { value: number } } | 'each'
+/** For people: they move with their bones. The player also gets a soft light beside the camera, for photos. */
+export type Walk = { fill?: { value: number } }
 
-/** The one material for buildings, streets and furniture: each corner says which surface it is made of. */
-const DOWN = new Vector2()
-export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null }, options: MeshStandardMaterialParameters = {}, walk?: Walk) {
+/** The one material for buildings, streets and furniture: each corner says which surface it is made of. `kombi` lights it as the inside of the taxi the player rides in. */
+export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null }, options: MeshStandardMaterialParameters = {}, walk?: Walk, kombi = false) {
   const material = new MeshStandardMaterial({ vertexColors: true, ...(walk && { side: DoubleSide }), ...options })
+  // The high-quality look for computers, or the better one for phones, adds its own code here.
+  const parts = extra()
+  if (kombi) material.defines = { ...material.defines, KOMBI: '' }
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, mains: SKY.mains, windTime: WIND.time, wind: WIND.strength, lit: SKY.lit, roomAt: SKY.roomAt, roomSize: SKY.roomSize, ...(walk && walk !== 'each' && { walkPhase: walk.phase, walkSwing: walk.swing, walkSpeed: walk.speed, walkWave: walk.wave ?? { value: DOWN }, walkSink: walk.sink ?? { value: 0 }, fill: walk.fill ?? { value: 0 } }), ...(walk && { people: { value: surfaces.people } }) })
+    if (kombi) Object.assign(shader.uniforms, { kombi: KOMBI.in, kombiOpen: KOMBI.open })
+    Object.assign(shader.uniforms, parts?.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, mains: SKY.mains, windTime: WIND.time, wind: WIND.strength, lit: SKY.lit, roomAt: SKY.roomAt, roomSize: SKY.roomSize, ...(walk && { people: { value: surfaces.people }, poses: { value: poses } }), ...(walk?.fill && { fill: walk.fill }) })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float layer;\nuniform float windTime, wind;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;' + (walk ? `\n#define WHO ${walk === 'each' ? 'int(gait.w + 0.5)' : 'gl_InstanceID'}\nattribute vec2 limb;\n${walk === 'each' ? 'attribute vec4 gait;' : 'uniform float walkPhase, walkSwing, walkSpeed, walkSink; uniform vec2 walkWave;'}\n${GAIT}\n${CLOTH_VERTEX.head}` : ''))
+      .replace('#include <common>', `#include <common>\nattribute float layer${walk ? '' : ', livery'};\nuniform float windTime, wind;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;` + (parts?.vertex.head ?? '') + (walk ? `\n#define WHO int(gait.y + 0.5)\n${FOLLOW}\n${CLOTH_VERTEX.head}${parts ? parts.person.vertexHead : ''}` : ''))
       // Colours are stored as square roots to keep dark tones smooth in 8 bits.
       .replace('#include <color_vertex>', `
         vColor = vec4(color.rgb * color.rgb, 1.0);
@@ -186,8 +193,10 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
           if (color.b > 0.99) vColor.rgb *= instanceColor.rgb;
         #endif
         vMetres = uv; vLayer = layer;
-        ${walk ? CLOTH_VERTEX.main : ''}`)
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${walk ? `vec3 posed = position; pose(posed, objectNormal, limb, ${walk === 'each' ? 'gait.x, gait.y, gait.z, vec3(0.0)' : 'walkPhase, walkSwing, walkSpeed, vec3(walkWave, walkSink)'});` : ''}`)
+        ${walk ? '' : `// Each taxi has its own row of stickers. Whatever has no \`livery\` gets the first.
+        if (int(layer + 0.5) == ${LAYER.stickers} && uv.y < ${OWN_BELOW.toFixed(4)}) vMetres.y -= livery * ${OWN_STEP.toFixed(4)};`}
+        ${walk ? CLOTH_VERTEX.main + (parts?.person.vertex ?? '') : ''}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${walk ? `vec3 posed = position; ${parts?.person.shape ?? ''}follow(posed, objectNormal, limb);` : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${walk ? 'transformed = posed;' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 placed = vec4(transformed, 1.0);
@@ -195,6 +204,7 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
           placed = instanceMatrix * placed;
         #endif
         vPlace = (modelMatrix * placed).xyz;
+        ${parts?.vertex.main ?? ''}
         if (int(layer + 0.5) == ${LAYER.stripes}) {
           // Canvas lifts and snaps. Corners that touch move together, because only their place counts.
           float flap = sin(windTime * 9.0 + vPlace.x * 2.1 + vPlace.z * 1.7) + 0.6 * sin(windTime * 14.3 + vPlace.x * 3.7);
@@ -202,24 +212,31 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
           gl_Position = projectionMatrix * mvPosition;
         }`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `${HELPERS}\n${walk ? `uniform sampler2D people;\n${walk === 'each' ? '' : 'uniform float fill;'}\n${CLOTH_FRAGMENT.head}` : ''}\nvoid main() {`)
-      .replace('#include <color_fragment>', SURFACE + (walk ? CLOTH_FRAGMENT.main : ''))
+      .replace('void main() {', `${HELPERS}\n${kombi ? KOMBI_LIGHT.head : ''}${parts?.fragment.head ?? ''}\n${walk ? `uniform sampler2D people;\n${walk.fill ? 'uniform float fill;' : ''}\n${CLOTH_FRAGMENT.head}${parts?.person.head ?? ''}` : ''}\nvoid main() {`)
+      .replace('#include <color_fragment>', SURFACE + (walk ? CLOTH_FRAGMENT.main + (parts?.person.surface ?? '') : '') + (parts?.fragment.surface ?? ''))
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${parts?.fragment.ambient ?? ''}`)
+      .replace('#include <opaque_fragment>', `${parts?.fragment.end ?? ''}\n#include <opaque_fragment>`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = surfaceRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = surfaceMetal;')
       .replace('#include <normal_fragment_maps>', `${walk ? '// Hair and hems are thin, so both sides are lit like the outside. Turning them round makes bright dots along edges.\nnormal *= faceDirection;' : ''}
         if (id < ${N}) normal = normalize(frameOf(normal, frameUv) * surfaceNormal);
-        ${walk ? CLOTH_FRAGMENT.normal + CLOTH_FRAGMENT.glow : ''}
+        ${walk ? CLOTH_FRAGMENT.normal + (parts?.person.normal ?? '') + CLOTH_FRAGMENT.glow : ''}
         if (id == ${LAYER.glass} || id == ${LAYER.shopGlass}) {
           // Windows stand upright, so their frame follows from the wall's direction.
           vec3 above = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
           mat3 f = mat3(normalize(cross(above, normal)), above, normal);
           vec3 look = -normalize(vViewPosition);
-          glow = room(vMetres, vec3(dot(look, f[0]), dot(look, f[1]), -dot(look, normal)), id == ${LAYER.shopGlass});
+          ${parts ? `vec3 toward = vec3(dot(look, f[0]), dot(look, f[1]), -dot(look, normal)); bool shop = id == ${LAYER.shopGlass};
+#if FINE
+${parts.fragment.room}
+#else
+glow = room(vMetres, toward, shop);
+#endif` : `glow = room(vMetres, vec3(dot(look, f[0]), dot(look, f[1]), -dot(look, normal)), id == ${LAYER.shopGlass});`}
           diffuseColor.rgb = vec3(0.012, 0.016, 0.016);
           roughnessFactor = 0.07;
           mirror = 1.0;
           // Old panes are never quite flat.
-          vec2 wave = vec2(noise(vMetres * vec2(5.0, 7.0)), noise(vMetres * vec2(6.0, 4.0) + 9.0)) - 0.5;
+          vec2 wave = vec2(noise(vMetres * vec2(5.0, 7.0)), noise(vMetres * vec2(6.0, 4.0) + 9.0)) - 0.5;${parts ? '\n#if FINE\nwave *= shop ? 0.12 : 0.6;\n#endif' : ''}
           normal = normalize(normal + (f[0] * wave.x + f[1] * wave.y) * 0.035);
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -235,28 +252,34 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
           }
           reflectedLight.indirectDiffuse += diffuseColor.rgb * sum * 26.0 * lamps;
         }
-        ${walk && walk !== 'each' ? 'if (fill > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.95, 0.88) * fill * (0.4 + 0.6 * saturate(dot(normal, normalize(vViewPosition + vec3(-0.5, 0.6, 0.0) * length(vViewPosition)))));' : ''}
+        ${walk?.fill ? 'if (fill > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.95, 0.88) * fill * (0.4 + 0.6 * saturate(dot(normal, normalize(vViewPosition + vec3(-0.5, 0.6, 0.0) * length(vViewPosition)))));' : ''}
         // Indoors, warm lamps burn day and night: pools of light under a row of shades, softer on walls and ceiling.
-        vec2 fromCorner = vPlace.xz - roomAt.xy, within = vec2(dot(fromCorner, roomAt.zw), dot(fromCorner, vec2(roomAt.w, -roomAt.z)));
-        if (roomSize.w > 0.0 && all(greaterThan(within, vec2(0.25))) && all(lessThan(within, roomSize.xy - 0.25)) && abs(vPlace.y - roomSize.z - 1.9) < 2.0) {
+        for (int i = 0; i < ${LIT_ROOMS}; i++) {
+          vec4 at = roomAt[i], size = roomSize[i];
+          if (size.w <= 0.0 || abs(vPlace.y - size.z - 2.1) > 2.3) continue;
+          vec2 fromCorner = vPlace.xz - at.xy, within = vec2(dot(fromCorner, at.zw), dot(fromCorner, vec2(at.w, -at.z)));
+          if (any(lessThan(within, vec2(-0.02, 0.25))) || any(greaterThan(within, size.xy + 0.02))) continue;
           vec3 up = inverseTransformDirection(normal, viewMatrix);
           vec2 cell = cos((within - vec2(2.0, 1.75)) * vec2(2.0944, 2.2));
           float pool = 0.75 + 0.25 * cell.x * cell.y;
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.76, 0.5) * roomSize.w * (0.62 + 0.5 * max(up.y, 0.0) * pool + 0.12 * up.y);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.76, 0.5) * size.w * (0.62 + 0.5 * max(up.y, 0.0) * pool + 0.12 * up.y);
           if (id == ${LAYER.glow}) glow = diffuseColor.rgb * 2.2;
+          break;
         }
         if (mirror > 0.0) {
           vec3 eye = normalize(vViewPosition);
           float facing = saturate(dot(eye, normal));
-          float bounce = mix(0.07, 1.0, pow(1.0 - facing, 5.0));
+          float bounce_ = mix(0.07, 1.0, pow(1.0 - facing, 5.0));
           vec3 way = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
+          ${parts ? `${parts.fragment.mirror}\n#if !FINE` : ''}
           vec3 seen = textureLod(street, way, surfaceRough * 5.0).rgb;
-          reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, min(seen, 6.0) * bounce, mirror);
-          glow *= 1.0 - bounce;
+          ${parts ? '#endif' : ''}
+          reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, min(seen, 6.0) * bounce_, mirror);
+          glow *= 1.0 - bounce_;
         }
-        totalEmissiveRadiance += glow;`)
+        totalEmissiveRadiance += glow;${kombi ? KOMBI_LIGHT.end : ''}`)
   }
-  material.customProgramCacheKey = () => (walk ? (walk === 'each' ? 'walkers' : 'walker') : 'city')
+  material.customProgramCacheKey = () => (walk ? (walk.fill ? 'walker' : 'walkers') : 'city') + (kombi ? ' in kombi' : '')
   return material
 }
 
@@ -288,6 +311,7 @@ export function laceMaterial() {
   const material = new MeshStandardMaterial({ alphaMap: map, alphaTest: 0.4, alphaToCoverage: true, side: DoubleSide, vertexColors: true, roughness: 0.5, metalness: 0.1 })
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(color.rgb * color.rgb, 1.0);')
+    extra()?.plain(shader)
   }
   return material
 }
@@ -343,6 +367,7 @@ export function leafMaterial() {
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.16, 0.2, 0.05) * softLight;')
     shader.fragmentShader = 'uniform float softLight;\n' + shader.fragmentShader
+    extra()?.plain(shader)
   }
   return material
 }
