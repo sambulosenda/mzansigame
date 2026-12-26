@@ -33,7 +33,7 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | Crossing the road: the green man, people waiting for him, near misses, falls and the clinic | `src/city/robots.ts`, `src/city/kerbs.ts`, `src/player/road.ts`, `src/life/knocks.ts` |
 | Loose things to kick, carry and throw, body falls, wind and waves: see [Physics](#physics) | `src/physics/`, `src/player/me.ts`, `src/player/walking.ts` |
 | Drivers looking ahead for people and crates | `lookOut` in `src/life/taxis.ts` |
-| People who stop you in the street, and what passers-by say | `src/life/moments.ts`, `src/life/chatter.ts`, `src/life/Moments.tsx` |
+| People who stop you in the street, and what passers-by say | `src/life/moments.ts`, `src/life/chatter.ts`, `src/life/StreetMoments.tsx` |
 | Three small tasks a day, and First Thursdays on Church Street | `src/life/tasks.ts`, `src/life/nights.ts`, `src/life/FirstThursday.tsx` |
 | Room, stall, places to eat and stops on the map | `src/life/places.ts` |
 | What the 3D scene adds | `src/life/World.tsx`, `src/life/room.ts` |

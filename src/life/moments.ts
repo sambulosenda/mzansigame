@@ -10,7 +10,7 @@ import type { Path } from './path'
 import { forecast } from './weather'
 import type { Pt } from '../shared/geometry'
 
-/** Where they stand. `src/life/Moments.tsx` puts each on the map. */
+/** Where they stand. `src/life/StreetMoments.tsx` puts each on the map. */
 export const CORNERS = {
   hout: 'Long and Hout', shortmarket: 'Long and Shortmarket', longmarket: 'Long and Longmarket', square: 'Greenmarket Square', mall: 'Church Street', wale: 'Long and Wale', dorp: 'Long and Dorp', pepper: 'Long and Pepper', bloem: 'Long and Bloem', green: 'Long and Green',
 } as const
