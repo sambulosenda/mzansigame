@@ -1,10 +1,11 @@
 /** Sea Point Promenade: everything on it, and the small part of the day in the life that goes on while the player is there. */
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { DoubleSide, InstancedMesh, Matrix4, BufferAttribute, BufferGeometry, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
 import type { Material } from 'three'
 import type { Assets } from '../city/assets'
 import { seeded } from '../city/buildings'
+import type { City } from '../city/data'
 import { footings } from '../city/footing'
 import { Mesher, hex } from '../city/mesher'
 import { robotClock } from '../city/robots'
@@ -12,28 +13,32 @@ import { Stage } from '../city/Scene'
 import type { Own } from '../city/Scene'
 import { PAVEMENT } from '../city/streets'
 import { LAYER } from '../city/surfaces'
-import { compass } from '../life/compass'
+import { Wayfinder } from '../map/Wayfinder'
 import type { Spot } from '../life/places'
-import { layLane } from '../life/route'
+import { SEA, bayAt } from '../life/bay'
+import { TO_TOWN } from '../city/livery'
+import { FarTaxi } from '../life/FarTaxi'
+import { Kombi } from '../life/Kombi'
+import type { Lane } from '../life/route'
 import { Friends } from '../friends/Friends'
 import { SERVER } from '../friends/shared'
-import { arrived, save, say, tick, useLife, world } from '../life/store'
+import { arrived, did, save, say, tick, useLife, world } from '../life/store'
 import { Labels, Pointer, RATE, Traffic } from '../life/World'
 import { boundsOf } from '../player/bounds'
-import { unpackRing } from '../shared/format'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import { STRIDE, daytime, input, player } from '../store'
 import { buildPromenade } from './build'
 import type { SeaPoint } from './load'
-import { rank } from './rank'
+import { beachLanes, rank } from './rank'
 import { buildSea, poolMaterial, robbenIsland, shoreGeometry, shoreMaterial } from './sea'
 import { SeaSound } from './Sound'
 import { strolls } from './strolls'
 
 export function Promenade({ place, assets }: { place: SeaPoint; assets: Assets }) {
   const { city, shore } = place
-  const spot = useMemo(() => rank(place), [place]), walks = useMemo(() => strolls(place), [place])
+  const spot = useMemo(() => rank(place), [place]), spots = useMemo(() => [spot], [spot]), goal = useCallback(() => spot, [spot]), walks = useMemo(() => strolls(place), [place])
+  const lanes = useMemo(() => beachLanes(place), [place]), bay = useMemo(() => bayAt(lanes[0], spot.at, SEA), [lanes, spot])
   const built = useMemo(() => {
     const made = buildPromenade(place)
     boundsOf(city).add('promenade', made.footings)
@@ -48,8 +53,8 @@ export function Promenade({ place, assets }: { place: SeaPoint; assets: Assets }
       Object.assign(player, { x: px, z: pz, y: city.ground.heightAt(px, pz) })
       if (face) { player.facing = Math.atan2(face[0], -face[1]); input.yaw = player.facing }
     }
-    // Out of the taxi and facing the sea.
-    world.go = () => world.put(spot.at, [-spot.face[0], -spot.face[1]])
+    // Out of the taxi and looking along the promenade, so the taxi isn't in front of the camera.
+    world.go = () => world.put(spot.at, [spot.face[1], -spot.face[0]])
     world.arrive = () => world.go('town')
     arrived('seapoint')
     return () => useLife.setState({ ready: false })
@@ -74,11 +79,14 @@ export function Promenade({ place, assets }: { place: SeaPoint; assets: Assets }
           <mesh geometry={built.sea.geometry} material={built.sea.material} frustumCulled={false} renderOrder={1} />
           <mesh geometry={built.island}><meshStandardMaterial color="#5d6350" roughness={1} side={DoubleSide} /></mesh>
           <mesh geometry={built.sign} material={mats.city} castShadow receiveShadow />
-          <BeachRoad place={place} material={mats.city} />
+          <BeachRoad city={city} lanes={lanes} material={mats.city} />
+          <FarTaxi city={city} bay={bay} material={mats.city} signs={TO_TOWN} />
+          <Kombi solid={mats.kombi} crowd={mats.riders} />
           <Gulls />
           <SeaSound shore={shore} />
           <Edge at={built.barriers} />
           {playing && <Clock spot={spot} />}
+          <Wayfinder spots={spots} goal={goal} />
           {playing && <Labels city={city} places={{ spots: [spot] }} />}
           {playing && <Pointer city={city} find={() => spot} />}
         </>
@@ -100,12 +108,7 @@ function taxiSign({ city }: SeaPoint, { at, face }: Spot) {
 
 const SHAPES_OUT = ['hatch', 'suv', 'taxi', 'sedan', 'hatch', 'suv'] as ('hatch' | 'suv' | 'taxi' | 'sedan')[], SHAPES_BACK = ['sedan', 'hatch', 'suv', 'taxi', 'suv'] as typeof SHAPES_OUT
 /** Traffic along both halves of Beach Road, two lanes each way. */
-function BeachRoad({ place: { city, shore }, material }: { place: SeaPoint; material: Material }) {
-  const lanes = useMemo(() => {
-    // Down one half and back up the other. The turns at the ends are out of sight.
-    const line = [...unpackRing(shore.file.out), ...unpackRing(shore.file.back)] as Pt[]
-    return [-1.1, 1.9].map((off) => layLane(city, [...line, line[0]], off))
-  }, [city, shore])
+function BeachRoad({ city, lanes, material }: { city: City; lanes: Lane[]; material: Material }) {
   useFrame((_, dt) => { robotClock.seconds += Math.min(dt, 0.05) }, -2)
   return <><Traffic city={city} lane={lanes[0]} count={18} shapes={SHAPES_OUT} material={material} /><Traffic city={city} lane={lanes[1]} count={15} shapes={SHAPES_BACK} material={material} /></>
 }
@@ -120,13 +123,12 @@ function Clock({ spot }: { spot: Spot }) {
     tick(dt * RATE, STRIDE.speed.value > 3)
     if ((sinceSave.current += dt) > 5) { sinceSave.current = 0; save() }
     const s = useLife.getState()
-    if (!s.life || s.journey) return
+    if (!s.life || s.journey || s.far) return
     daytime.day = (s.life.week - 1) * 7 + s.life.day
     daytime.minutes = s.life.time
+    if (s.life.time >= 19 * 60 && s.life.time < 20.5 * 60) did('live:dusk')
     const gap = distance([player.x, player.z], spot.at), near = gap < 3.2 ? 'town' : null
     if (near !== s.near || s.aim !== 'town') useLife.setState({ near, aim: 'town' })
-    compass.gap = gap
-    compass.bearing = Math.atan2(spot.at[0] - player.x, player.z - spot.at[1])
   })
   return null
 }

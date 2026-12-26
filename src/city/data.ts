@@ -3,6 +3,7 @@ import type { CityFile, GroundFile, MountainFile, PropsFile, StreetsFile } from 
 import { createGround } from './ground'
 import { createCollider } from './collider'
 import { createVenue } from './venue'
+import { carve, createRooms } from './eateries'
 import { kioskRings } from './kiosks'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
@@ -40,13 +41,21 @@ export function readCity({ ground, mountain, buildings, streets, props }: Files)
   const land = createGround(ground)
   // The flower sellers' kiosks are as solid as the buildings.
   const solid = [...near, ...kioskRings(props.kiosks).map((ring) => ({ ring, w: '', base: land.heightAt(...ring[0]), height: 3.5 }))]
-  const collider = createCollider(solid.map((b) => ({ ring: b.ring, top: b.base + b.height }))), venue = createVenue(solid, land)
+  const collider = createCollider(solid.map((b) => ({ ring: b.ring, top: b.base + b.height }))), venue = createVenue(solid, land), rooms = createRooms(near, land)
+  // What stops people and the camera: the same blocks, but with the rooms people can walk into cut out of them.
+  const walls = createCollider([
+    ...solid.filter((b) => b !== venue?.of).map((b) => { const cuts = rooms.filter((r) => r.of === b); return { ring: cuts.length ? carve(b.ring, cuts.map((r) => r.cut)) : b.ring, top: b.base + b.height } }),
+    ...(venue?.solids ?? []), ...rooms.flatMap((r) => r.solids),
+  ])
   return {
     ground: land, mountain, near, far, streets: lines, route: unpackRing(streets.route), props,
     /** Every building as a solid block, for placing things in the street. */
     collider,
-    /** What stops people and the camera: the same, but with the restaurant's inside open. */
-    walls: venue?.walls ?? collider, venue,
+    walls, venue,
+    /** The smaller places to eat, from the bottom of the street up. */
+    rooms,
+    /** The room a point is in, if any. */
+    indoors: (x: number, z: number) => [venue, ...rooms].find((r) => r?.holds(x, z)) ?? null,
   }
 }
 
@@ -62,6 +71,12 @@ export type Away = {
   label: (x: number, z: number) => string
   /** The middle of it. Far walls that face away from here are never seen. */
   heart: Pt
+  /** Round all the dry land. The rest is sea. */
+  coast: Pt[]
+  /** The promenade's middle line, and round each beach. */
+  sands: { walk: Pt[]; beaches: Pt[][] }
+  /** How high the water stands at a point, as the waves go by, and how it pulls along x and z. */
+  sea: (x: number, z: number, time: number) => readonly [number, number, number] | null
 }
 export type City = ReturnType<typeof readCity> & { away?: Away }
 export type Building = City['near'][number]

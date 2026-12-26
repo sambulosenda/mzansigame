@@ -1,7 +1,7 @@
 import { inside, nearestOnSegment } from '../shared/geometry'
 import type { Pt, Ring } from '../shared/geometry'
 
-export type Solid = { ring: Ring; top: number; /** Only solid while this says so, such as a door that shuts. */ when?: () => boolean }
+export type Solid = { ring: Ring; top: number; /** How high it really reaches, for things that can land on it. Left out where people can't pass and nothing should. */ lid?: number; /** A parked car, which has a shape of its own for things to land on. */ car?: boolean; /** Only solid while this says so, such as a door that shuts. */ when?: () => boolean }
 const CELL = 12
 
 /** Keeps a round player out of building footprints. */
@@ -53,7 +53,7 @@ export function createCollider(solids: Solid[]) {
   /** True when a circle here touches nothing. */
   const clear = (x: number, z: number, radius: number) => near(x, z).every((s) => apart(s, x, z, radius) || (s.when && !s.when()) || (!inside([x, z], s.ring)
     && s.ring.every((a, i) => { const q = nearestOnSegment([x, z], a, s.ring[(i + 1) % s.ring.length]); return Math.hypot(x - q[0], z - q[1]) >= radius })))
-  return { solids, solidAt, resolve, clear, add }
+  return { solids, solidAt, resolve, clear, add, /** Everything that may be within a metre of a point. */ near: (x: number, z: number): Solid[] => near(x, z) }
 }
 
 export type Collider = ReturnType<typeof createCollider>

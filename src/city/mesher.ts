@@ -14,11 +14,11 @@ export type Block = { ring: [number, number][]; y0: number; y1: number }
 
 /** Collects textured, coloured quads into one geometry, so a whole tile is one draw call. */
 export class Mesher {
-  private pos: number[] = []
-  private nor: number[] = []
+  readonly pos: number[] = []
+  readonly nor: number[] = []
   private col: number[] = []
-  private uv: number[] = []
-  private layer: number[] = []
+  readonly uv: number[] = []
+  readonly layer: number[] = []
   private idx: number[] = []
   /** Where boxes and columns stand, kept when asked for so people can bump into them (footing.ts). */
   readonly blocks: Block[] = []

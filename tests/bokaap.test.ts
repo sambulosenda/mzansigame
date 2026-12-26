@@ -18,11 +18,12 @@ describe('the edge of Bo-Kaap', () => {
   it('has the Auwal Mosque on Dorp Street and Mosque Shafee on Chiappini Street', () => {
     expect(inside([-346, -54], hero('auwal').ring)).toBe(true)
     expect(inside([-362, -278], hero('shafee').ring)).toBe(true)
+    expect(inside([-119, 115], hero('noor').ring)).toBe(true)
   })
 
   it('lets nobody into a mosque, and keeps stalls and kiosks away from them', () => {
     const { stalls, kiosks, flowers } = read('props'), selling = [stalls, kiosks, flowers].flatMap((list: number[]) => Array.from({ length: list.length / 3 }, (_, i): Pt => [list[i * 3] / 10, list[i * 3 + 1] / 10]))
-    for (const { ring } of [hero('auwal'), hero('shafee')]) {
+    for (const { ring } of [hero('auwal'), hero('shafee'), hero('noor')]) {
       const middle: Pt = [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length]
       expect(boundsOf(city).clear(...middle)).toBe(false)
       expect(selling.filter((p) => reach(p, ring) < 30)).toEqual([])

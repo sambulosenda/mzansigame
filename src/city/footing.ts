@@ -15,16 +15,16 @@ export const person = (x: number, z: number, when?: () => boolean): Solid => ({ 
 /** The solid footprints among some drawn blocks. Those flush with a wall that is solid already are left out. */
 export function footings(blocks: Block[], heightAt: (x: number, z: number) => number, walls?: Collider): Solid[] {
   const size = ({ ring }: Block) => Math.max(...ring.map((p) => Math.hypot(p[0] - ring[0][0], p[1] - ring[0][1])))
-  const kept: { ring: Pt[]; x: number; z: number; r: number }[] = [], cells = new Map<string, typeof kept>()
+  const kept: { ring: Pt[]; x: number; z: number; r: number; lid: number }[] = [], cells = new Map<string, typeof kept>()
   const cell = (x: number, z: number) => `${Math.floor(x / 6)},${Math.floor(z / 6)}`
   // Biggest first, so the goods on a table disappear into the table.
   for (const b of blocks.filter(({ ring, y0, y1 }) => { const ground = ring.map((p) => heightAt(...p)); return y1 > Math.min(...ground) + SHIN && y0 < Math.max(...ground) + OVERHEAD }).sort((a, b) => size(b) - size(a))) {
     if (walls && b.ring.every(([x, z]) => !walls.clear(x, z, 0.25))) continue
     const x = b.ring.reduce((s, p) => s + p[0], 0) / b.ring.length, z = b.ring.reduce((s, p) => s + p[1], 0) / b.ring.length, key = cell(x, z), near = cells.get(key) ?? []
     if (near.some((k) => b.ring.every((p) => inside(p, k.ring)))) continue
-    const one = { ring: b.ring, x, z, r: size(b) }
+    const one = { ring: b.ring, x, z, r: size(b), lid: b.y1 }
     kept.push(one)
     cells.set(key, [...near, one])
   }
-  return kept.map(({ ring }) => ({ ring, top: 1e4 }))
+  return kept.map(({ ring, lid }) => ({ ring, top: 1e4, lid }))
 }

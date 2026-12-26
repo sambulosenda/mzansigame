@@ -1,6 +1,7 @@
 /**
  * The shared street's server. `npm run friends:server` starts it.
  * PORT (2567), STREETS (how many may be open at once, 20) and SITES (web addresses allowed to connect, separated by commas) come from the environment.
+ * DATABASE_URL is the Postgres database that keeps players' lives. Without it, what people earn is gone when they leave.
  * If the game was built with `npm run online:build`, it is served from here too, so one web address does everything.
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -13,7 +14,10 @@ import { ROOM } from '../src/friends/protocol'
 import { findPlaces } from '../src/life/places'
 import { readSeaPoint } from '../src/seapoint/load'
 import { rank } from '../src/seapoint/rank'
-import { StreetRoom, host } from './room'
+import { createBook } from './book'
+import { keeping } from './keeping'
+import { createLives } from './lives'
+import { StreetRoom, host, tellPurse } from './room'
 import { createStreet } from './street'
 import type { Part } from './street'
 
@@ -26,6 +30,13 @@ const parts = [part(city, places.spot('seapoint')), part(sea.city, rank(sea))]
 host.street = () => createStreet(places, parts)
 host.most = Number(process.env.STREETS) || 20
 
+if (process.env.DATABASE_URL) {
+  try {
+    const lives = createLives(process.env.DATABASE_URL)
+    host.kept = { lives, book: createBook(lives.pay, tellPurse) }
+  } catch { console.error('DATABASE_URL isn’t a web address, so nothing is kept. A password with symbols in it has to be written in URL form.') }
+}
+
 const sites = (process.env.SITES ?? process.env.RENDER_EXTERNAL_URL ?? '').split(',').map((s) => s.trim()).filter(Boolean)
 const welcome = (origin: string | null) => !sites.length || (!!origin && sites.includes(origin))
 matchMaker.controller.getCorsHeaders = (headers) => ({ 'Access-Control-Allow-Origin': welcome(headers.get('origin')) ? headers.get('origin') ?? '*' : sites[0], Vary: 'Origin' })
@@ -36,6 +47,7 @@ function serveGame(app: express.Application) {
   app.disable('x-powered-by')
   // Look here before putting a new version online, because that ends every open street.
   app.get('/health', (_, res) => { res.set('Cache-Control', 'no-store').json({ ok: true, streets: host.open, players: matchMaker.stats.local.ccu }) })
+  if (host.kept) app.use('/life', keeping(host.kept.lives, (origin) => !!origin && welcome(origin)))
   if (!existsSync(game)) return
   app.use((req, res, next) => {
     // For people with the link, not for search engines.
@@ -65,6 +77,8 @@ const server = new Server({
   }),
 })
 server.define(ROOM, StreetRoom).filterBy(['code'])
+// Everyone has left the streets by now, with what they made. Render waits thirty seconds before it stops a server for good.
+server.onShutdown(async () => { if (host.kept) { if (!await host.kept.book.settle(20_000)) console.error('Stopped with payments unsaved'); await host.kept.lives.close() } })
 const port = Number(process.env.PORT) || 2567
 await server.listen(port)
 console.log(`The street is open on port ${port}`)

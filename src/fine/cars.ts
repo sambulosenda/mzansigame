@@ -1,253 +1,305 @@
-/** Cars and minibus taxis with rounded bodies, set-in windows and shaped lamps, for the high-quality look. Same sizes and axles as the light ones. */
+/** Cars for the high-quality look: pressed panels, swept lamps, windows you can see into. Same sizes and axles as the light ones. The taxi is in `src/city/minibus.ts`. */
 import type { BufferGeometry } from 'three'
 import type { Pt } from '../shared/geometry'
-import { DOORWAY, arch, axlesOf, cabin, loft, wheel } from '../city/loft'
+import { arch, axlesOf, wheel } from '../city/loft'
+import { handle, mirror, onSides, onTop, sheet, skin, smooth } from '../city/panels'
+import type { Curve, Edge, Panel } from '../city/panels'
 import type { CarShape } from '../city/loft'
 import { Mesher, hex } from '../city/mesher'
 import type { Rgb, V3 } from '../city/mesher'
 import { LAYER } from '../city/surfaces'
 
-const AXIS: Pt = [1, 0], PAINT: Rgb = [1, 1, 1], GLASS = hex(0x0b0f12), RUBBER = hex(0x101112), TRIM = hex(0x1c1e20), CHROME = hex(0xc3c7ca), LENS = hex(0xe9eef1), RED = hex(0x8c0f12), AMBER = hex(0xd07a18), PLATE = hex(0xecebe2), YELLOW = hex(0xe8ae12)
+const PAINT: Rgb = [1, 1, 1], GLASS = hex(0x0b0f12), RUBBER = hex(0x101112), GAP = hex(0x050506), TRIM = hex(0x1c1e20), CHROME = hex(0xc3c7ca), LENS = hex(0xe9eef1), RED = hex(0x9a0d10), DEEP_RED = hex(0x4a0608), AMBER = hex(0xd07a18), PLATE = hex(0xecebe2), HOUSE = hex(0x20262b)
 
-type Curve = Pt[]
-/** Height along a line of points, rounded off where it bends. */
-function smooth(points: Curve) {
-  const at = (x: number) => {
-    let i = 0
-    while (i < points.length - 2 && x < points[i + 1][0]) i++
-    const [a, b] = [points[i], points[i + 1]], t = Math.min(1, Math.max(0, (a[0] - x) / (a[0] - b[0])))
-    return a[1] + (b[1] - a[1]) * t
-  }
-  return (x: number, soft = 0.07) => { let s = 0; for (let k = -3; k <= 3; k++) s += at(x + (k / 3) * soft) * (4 - Math.abs(k)); return s / 16 }
-}
-
+type Lamp = { /** Heights of the inner and outer ends, bottom then top, and where it starts and stops across the front. */ low: Pt; high: Pt; from: number; to: number }
 type Plan = {
   nose: number; tail: number; wide: number
   /** Heights from nose to tail: underside, shoulder line below the windows, and the middle of bonnet, glass and roof. */
   low: number; belt: Curve; top: Curve
   /** Half the width of the roof, and where bonnet and boot give way to the cabin. */
   roof: number; cabin: [number, number]
+  /** Where the windscreen meets the roof, where the back window starts, and where the side windows stop. */
+  peak: number; rear: number; side: number
+  /** How far the front and back lean away from the bumper, by height. */
+  front: Curve; back: Curve
+  /** Height of the bumpers' upper edges, and the lamps. */
+  bumper: Pt; lamp: Lamp; tailLamp: Lamp
+  /** How far things inside stand above where they would in a hatchback. */
+  up: number
 }
-/** How round the front and back are, seen from above. */
-const DEEP = 0.34, ROUND = 4.2
-export const corner = (z: number, wide: number) => DEEP * Math.min(1, Math.abs(z) / wide) ** ROUND
-
-const PLANS: Record<CarShape | 'taxi', Plan> = {
-  hatch: { nose: 2.0, tail: -1.95, wide: 0.86, low: 0.2, belt: [[2.0, 0.62], [1.5, 0.78], [0.9, 0.87], [-1.3, 0.96], [-1.95, 0.94]], top: [[2.0, 0.7], [1.75, 0.8], [1.0, 0.95], [0.86, 0.985], [0.1, 1.4], [-0.35, 1.47], [-0.9, 1.46], [-1.38, 1.39], [-1.82, 1.0], [-1.95, 0.92]], roof: 0.6, cabin: [0.9, -1.82] },
-  sedan: { nose: 2.0, tail: -2.25, wide: 0.86, low: 0.2, belt: [[2.0, 0.6], [1.5, 0.76], [0.9, 0.86], [-1.4, 0.94], [-2.25, 0.9]], top: [[2.0, 0.68], [1.75, 0.78], [1.0, 0.93], [0.86, 0.965], [0.0, 1.38], [-0.4, 1.445], [-0.85, 1.43], [-1.1, 1.38], [-1.72, 1.03], [-2.15, 1.0], [-2.25, 0.93]], roof: 0.59, cabin: [0.9, -1.72] },
-  suv: { nose: 2.0, tail: -1.95, wide: 0.87, low: 0.38, belt: [[2.0, 0.86], [1.5, 0.98], [0.9, 1.06], [-1.95, 1.12]], top: [[2.0, 0.95], [1.8, 1.03], [1.0, 1.12], [0.88, 1.15], [0.2, 1.62], [-0.2, 1.71], [-1.0, 1.72], [-1.6, 1.68], [-1.88, 1.18], [-1.95, 1.08]], roof: 0.64, cabin: [0.92, -1.88] },
-  taxi: { nose: 2.68, tail: -2.68, wide: 0.945, low: 0.3, belt: [[2.68, 0.98], [2.3, 1.12], [1.9, 1.2], [-2.68, 1.2]], top: [[2.68, 1.05], [2.45, 1.18], [2.2, 1.3], [2.12, 1.36], [1.45, 1.98], [1.1, 2.1], [0.4, 2.13], [-2.2, 2.13], [-2.5, 2.08], [-2.68, 1.85]], roof: 0.79, cabin: [2.16, -2.6] },
+export const PLANS: Record<CarShape, Plan> = {
+  hatch: {
+    nose: 2.0, tail: -1.95, wide: 0.86, low: 0.2, up: 0, roof: 0.61, cabin: [0.92, -1.84], peak: 0.06, rear: -1.46, side: -1.53,
+    belt: [[2.0, 0.66], [1.75, 0.74], [1.4, 0.82], [0.9, 0.9], [-0.4, 0.94], [-1.3, 0.985], [-1.95, 1.0]],
+    top: [[2.0, 0.69], [1.86, 0.78], [1.5, 0.88], [1.0, 0.985], [0.9, 1.0], [0.04, 1.4], [-0.35, 1.47], [-0.9, 1.465], [-1.42, 1.4], [-1.84, 1.05], [-1.95, 0.99]],
+    front: [[0.8, 0.2], [0.72, 0.13], [0.6, 0.055], [0.48, 0], [0.32, 0], [0.2, 0.06]], back: [[1.05, 0.15], [0.95, 0.09], [0.7, 0.05], [0.56, 0.035], [0.5, 0], [0.34, 0], [0.2, 0.07]],
+    bumper: [0.5, 0.53], lamp: { low: [0.565, 0.6], high: [0.65, 0.775], from: 0.4, to: 0.85 }, tailLamp: { low: [0.72, 0.7], high: [0.86, 0.93], from: 0.5, to: 0.855 },
+  },
+  sedan: {
+    nose: 2.0, tail: -2.25, wide: 0.86, low: 0.2, up: 0, roof: 0.6, cabin: [0.92, -1.74], peak: 0.0, rear: -1.12, side: -1.44,
+    belt: [[2.0, 0.65], [1.75, 0.73], [1.4, 0.8], [0.9, 0.88], [-0.4, 0.92], [-1.4, 0.97], [-2.25, 0.96]],
+    top: [[2.0, 0.68], [1.86, 0.77], [1.5, 0.86], [1.0, 0.96], [0.9, 0.98], [0.0, 1.38], [-0.4, 1.445], [-0.85, 1.435], [-1.1, 1.38], [-1.72, 1.06], [-2.1, 1.04], [-2.2, 1.03], [-2.25, 0.99]],
+    front: [[0.8, 0.2], [0.72, 0.13], [0.6, 0.055], [0.48, 0], [0.32, 0], [0.2, 0.06]], back: [[1.03, 0.02], [0.95, 0.045], [0.75, 0.06], [0.56, 0.035], [0.5, 0], [0.34, 0], [0.2, 0.08]],
+    bumper: [0.5, 0.53], lamp: { low: [0.555, 0.585], high: [0.64, 0.755], from: 0.38, to: 0.85 }, tailLamp: { low: [0.7, 0.66], high: [0.86, 0.9], from: 0.4, to: 0.855 },
+  },
+  suv: {
+    nose: 2.0, tail: -1.95, wide: 0.87, low: 0.29, up: 0.17, roof: 0.65, cabin: [0.94, -1.86], peak: 0.14, rear: -1.62, side: -1.56,
+    belt: [[2.0, 0.86], [1.75, 0.94], [1.4, 1.0], [0.9, 1.06], [-0.4, 1.1], [-1.3, 1.14], [-1.95, 1.15]],
+    top: [[2.0, 0.9], [1.88, 1.0], [1.5, 1.07], [1.0, 1.15], [0.92, 1.17], [0.12, 1.6], [-0.25, 1.69], [-1.0, 1.7], [-1.58, 1.64], [-1.86, 1.2], [-1.95, 1.13]],
+    front: [[1.0, 0.17], [0.92, 0.1], [0.78, 0.045], [0.62, 0], [0.42, 0], [0.29, 0.08]], back: [[1.2, 0.12], [1.1, 0.07], [0.85, 0.04], [0.68, 0.03], [0.62, 0], [0.44, 0], [0.29, 0.1]],
+    bumper: [0.63, 0.66], lamp: { low: [0.755, 0.775], high: [0.845, 0.95], from: 0.42, to: 0.86 }, tailLamp: { low: [0.84, 0.82], high: [1.0, 1.09], from: 0.54, to: 0.865 },
+  },
 }
+/** How far back the front and back corners curve, and how round they are, seen from above. */
+const DEEP: Pt = [0.5, 0.32], ROUND: Pt = [3, 4.4]
+/** Heights of the side's outlines, as shares of the way from the sill to the shoulder. Close together where the metal is creased. */
+const SIDE = [0.03, 0.13, 0.17, 0.4, 0.62, 0.755, 0.8, 0.85, 0.96], GLAZED = [0.04, 0.3, 0.65, 1], ACROSS = [0.9, 0.72, 0.6, 0.5, 0.3, 0]
+/** Which of a half's points matter from far away: sill, widest point, shoulder, gutter, roof. */
+const ROOF = SIDE.length + GLAZED.length + 1
+export const KEPT = [0, 2, 6, SIDE.length + 1, ROOF - 1, ROOF + 1, ROOF + ACROSS.length]
 
-function shell(shape: CarShape | 'taxi') {
-  const plan = PLANS[shape], belt = smooth(plan.belt), top = smooth(plan.top), { nose, tail, wide } = plan
-  const near = (x: number) => Math.min(nose - x, x - tail)
+const soft = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
+
+export function shell(shape: CarShape) {
+  const plan = PLANS[shape], { front, back, r } = axlesOf(shape), belt = smooth(plan.belt), { nose, tail, wide, low } = plan, full = Math.max(...plan.top.map((p) => p[1]))
+  const height = smooth(plan.top)
+  /** Bonnet and boot roll over into the front and back. */
+  const top = (x: number) => belt(x) + (height(x) - belt(x)) * Math.sqrt(Math.min(1, Math.max(0, Math.min(nose - x, x - tail)) / 0.07))
+  const lean = [smooth(plan.front), smooth(plan.back)]
   /** Half the body's width at `x`. */
-  const width = (x: number) => wide * Math.min(1, (Math.max(0, near(x)) / DEEP) ** (1 / ROUND))
+  const width = (x: number) => { const k = nose - x < x - tail ? 0 : 1, near = k ? x - tail : nose - x; return wide * Math.min(1, Math.max(0, near) / DEEP[k]) ** (1 / ROUND[k]) }
   /** Half the width of whatever is on top: the bonnet is nearly as wide as the car, the roof isn't. */
   const upper = (x: number) => {
-    const b = belt(x), full = Math.max(...plan.top.map((p) => p[1])), k = Math.min(1, Math.max(0, (top(x) - b - 0.08) / (full - b - 0.08)))
-    return width(x) * 0.9 + (Math.min(plan.roof, width(x) * 0.9) - width(x) * 0.9) * k
+    const b = belt(x), k = Math.min(1, Math.max(0, (top(x) - b - 0.1) / (full - b - 0.1)))
+    return width(x) * 0.91 + (Math.min(plan.roof, width(x) * 0.91) - width(x) * 0.91) * k
   }
+  /** Wings swell a little round the wheels. */
+  const swell = (x: number, y: number) => Math.max(...[front, back].map((at) => 1 - soft(0.05, 0.19, Math.hypot(x - at, y - r) - r))) * 0.026
   /** How far out the side is at a height. */
   const side = (x: number, y: number) => {
-    const w = width(x), b = belt(x), low = plan.low
-    if (y <= b) { const t = Math.min(1, Math.max(0, (y - low) / (b - low))); return w * (0.93 + 0.07 * Math.sin(Math.min(1, t * 1.6) * 1.571) - 0.045 * Math.max(0, (t - 0.72) / 0.28) ** 2) }
-    const edge = top(x) - 0.06, t = Math.min(1, (y - b) / Math.max(0.02, edge - b))
-    return w * 0.955 + (upper(x) - w * 0.955) * t + 0.022 * Math.sin(t * Math.PI)
+    const w = width(x), b = belt(x)
+    if (y <= b) {
+      const t = Math.min(1, Math.max(0, (y - low) / (b - low)))
+      // Out from the sill, hollow along the doors, out to the crease, and in to the glass.
+      const press = 0.925 + 0.035 * soft(0, 0.15, t) + 0.034 * soft(0.3, 0.8, t) - 0.04 * soft(0.8, 1, t) - 0.012 * soft(0.13, 0.3, t) * (1 - soft(0.3, 0.6, t))
+      return w * press + swell(x, y) * (w / wide) ** 4
+    }
+    const edge = top(x) - 0.05, t = Math.min(1, (y - b) / Math.max(0.02, edge - b)), from = w * 0.954
+    return from + (upper(x) - from) * t + 0.03 * Math.sin(t * Math.PI)
   }
   /** Height of the bonnet, windscreen or roof, `s` of the way out from the middle. */
-  const over = (x: number, s: number) => top(x) + 0.018 - 0.05 * Math.abs(s) ** 3
-  const ring = (x: number, low: number): V3[] => {
-    const b = Math.max(low + 0.05, belt(x)), t = top(x), u = upper(x), half: [number, number][] = []
-    const from = Math.min(low, b - 0.05)
-    half.push([from, side(x, from) - 0.05])
-    for (const k of [0.03, 0.16, 0.34, 0.52, 0.7, 0.86, 0.96]) { const y = from + (b - from) * k; half.push([y, side(x, y)]) }
-    const edge = Math.max(b + 0.004, t - 0.06)
-    for (const k of [0.04, 0.25, 0.5, 0.75, 1]) { const y = b + (edge - b) * k; half.push([y, side(x, y)]) }
-    half.push([Math.max(edge, t - 0.03) + 0.004, u * 0.965], [over(x, 0.86), u * 0.86], [over(x, 0.55), u * 0.55], [over(x, 0), 0])
+  const over = (x: number, s: number) => top(x) + 0.018 * soft(0, 0.12, Math.min(nose - x, x - tail)) - 0.045 * Math.abs(s) ** 3 * soft(0, 0.12, Math.min(nose - x, x - tail)) + 0.014 * (1 - soft(0.5, 0.62, Math.abs(s))) * soft(plan.cabin[0] - 0.05, plan.cabin[0] + 0.25, x) * (1 - soft(nose - 0.4, nose - 0.1, x))
+  const ring = (x: number, from: number): V3[] => {
+    const b = Math.max(from + 0.05, belt(x)), t = top(x), u = upper(x), half: [number, number][] = [], foot = Math.min(from, b - 0.05)
+    half.push([foot, side(x, foot) - 0.05])
+    for (const k of SIDE) { const y = foot + (b - foot) * k; half.push([y, side(x, y)]) }
+    const edge = Math.max(b + 0.004, t - 0.05)
+    for (const k of GLAZED) { const y = b + (edge - b) * k; half.push([y, side(x, y)]) }
+    half.push([Math.max(edge, t - 0.028) + 0.004, u * 0.972])
+    for (const s of ACROSS) half.push([over(x, s), u * s])
     return [...half.map(([y, z]): V3 => [x, y, z]), ...half.slice(0, -1).reverse().map(([y, z]): V3 => [x, y, -z])]
   }
-  return { plan, belt, top, width, upper, side, over, ring }
+  /** Leans the front and back away from the bumpers. Everything is built upright first, and bent once at the end. */
+  const bend = (x: number, y: number) => x - lean[0](y) * soft(nose - 0.75, nose, x) + lean[1](y) * (1 - soft(tail, tail + 0.6, x))
+  return { plan: { ...plan, deep: DEEP }, belt, top, width, upper, side, over, ring, bend }
 }
-type Shell = ReturnType<typeof shell>
+export type Shell = ReturnType<typeof shell> & Panel
 
-/** The painted skin. `cut` leaves out patches, for the taxi's doorway. */
-function skin(m: Mesher, s: Shell, shape: CarShape | 'taxi', cut?: (x: number, y: number, left: boolean) => boolean) {
-  const { front, back, r } = axlesOf(shape), { nose, tail } = s.plan, wide = r + 0.05, xs = new Set<number>()
-  for (const k of [0, 0.002, 0.012, 0.035, 0.08, 0.15, 0.24, 0.34]) { xs.add(nose - k); xs.add(tail + k) }
-  for (let x = nose - 0.42; x > tail + 0.36; x -= 0.1) xs.add(x)
-  for (const at of [front, back]) for (let k = 0; k <= 16; k++) xs.add(at + Math.cos((k / 16) * Math.PI) * wide)
-  if (cut) { xs.add(DOORWAY.front); xs.add(DOORWAY.back) }
-  const list = [...xs].sort((a, b) => b - a).filter((x, i, all) => i === 0 || all[i - 1] - x > 0.0015)
-  const rings = list.map((x) => {
-    const at = [front, back].find((a) => Math.abs(x - a) <= wide + 1e-6)
-    return s.ring(x, at === undefined ? s.plan.low : Math.max(s.plan.low, r + Math.sqrt(Math.max(0, wide ** 2 - (x - at) ** 2))))
-  })
-  const last = rings[0].length - 1
-  loft(m, rings, (i, j) => {
-    const left = j >= last / 2, a = rings[i][j], b = rings[i + 1][Math.min(last, j + 1)]
-    if (cut?.((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, left)) return null
-    return j === 0 || j === last - 1 ? { colour: TRIM } : { colour: PAINT, layer: LAYER.gloss }
-  }, false)
+/** Works out which way the sides face from their shape itself. Neighbouring outlines are too unevenly spaced near the ends to tell. */
+function polish(m: Mesher, s: Shell) {
+  const { nose, tail } = s.plan
+  for (let i = 0; i < m.pos.length; i += 3) {
+    const [x, y, z] = [m.pos[i], m.pos[i + 1], m.pos[i + 2]], near = Math.min(nose - x, x - tail)
+    if (y > s.belt(x) + 1e-4 || m.layer[i / 3] !== LAYER.gloss) continue
+    let n: V3
+    if (near < 0.004) n = [nose - x < x - tail ? 1 : -1, 0, 0]
+    else {
+      const h = Math.min(0.003, near / 2), dx = (s.side(x + h, y) - s.side(x - h, y)) / (2 * h), dy = (s.side(x, y - 0.001) - s.side(x, y - 0.007)) / 0.006, len = Math.hypot(1, dx, dy)
+      n = [-dx / len, -dy / len, Math.sign(z) / len]
+    }
+    m.nor[i] = n[0]; m.nor[i + 1] = n[1]; m.nor[i + 2] = n[2]
+  }
 }
 
-/** A sheet laid on the body: `at(u, v)` gives its place, with u running back along the car or across it. */
-function sheet(m: Mesher, nu: number, nv: number, at: (u: number, v: number) => V3, colour: Rgb, layer: number, flip: boolean) {
-  const rings = Array.from({ length: nu + 1 }, (_, i) => Array.from({ length: nv + 1 }, (_, j) => at(i / nu, flip ? 1 - j / nv : j / nv)))
-  loft(m, rings, () => ({ colour, layer }), false)
+/** Leans the finished car's ends, and turns what they reflect with them. */
+export function lean(m: Mesher, s: Shell) {
+  for (let i = 0; i < m.pos.length; i += 3) {
+    const [x, y] = [m.pos[i], m.pos[i + 1]], h = 0.004, dx = (s.bend(x + h, y) - s.bend(x - h, y)) / (2 * h), dy = (s.bend(x, y + h) - s.bend(x, y - h)) / (2 * h)
+    const nx = m.nor[i] / Math.max(0.2, dx), ny = m.nor[i + 1] - nx * dy, nz = m.nor[i + 2], len = Math.hypot(nx, ny, nz) || 1
+    m.pos[i] = s.bend(x, y); m.nor[i] = nx / len; m.nor[i + 1] = ny / len; m.nor[i + 2] = nz / len
+  }
 }
 
-type Edge = (x: number) => number
-/** Something laid on both sides between two lines, `out` proud of the paint. */
-function onSides(m: Mesher, s: Shell, x0: number, x1: number, low: Edge, high: Edge, colour: Rgb, layer: number, out: number, sides: number[] = [1, -1], cols = Math.max(1, Math.ceil(Math.abs(x0 - x1) / 0.09))) {
-  for (const k of sides) sheet(m, cols, 5, (u, v) => { const x = x0 + (x1 - x0) * u, a = low(x), y = a + Math.max(0.001, high(x) - a) * v; return [x, y, (s.side(x, y) + out) * k] }, colour, layer, k < 0)
+/** A place on the rounded front (1) or back (-1), `out` proud of it. */
+function endAt(s: Shell, end: 1 | -1, z: number, y: number, out: number): V3 {
+  const k = end > 0 ? 0 : 1, { nose, tail, wide } = s.plan, d = DEEP[k], round = ROUND[k], w = Math.max(0.3, s.side(end > 0 ? nose - d : tail + d, y)) , share = Math.min(0.9995, Math.abs(z) / Math.min(wide, w + 0.01)), steep = (d * round * share ** (round - 1)) / wide, len = Math.hypot(1, steep)
+  return [(end > 0 ? nose : tail) - end * d * share ** round + (end * out) / len, y, z + (out * Math.sign(z) * steep) / len]
 }
-/** Something laid across the bonnet, windscreen or roof. */
-function onTop(m: Mesher, s: Shell, x0: number, x1: number, half: number, colour: Rgb, layer: number, out: number) {
-  sheet(m, 8, 12, (u, v) => { const x = x0 + (x1 - x0) * u, z = 1 - v * 2; return [x + out * 0.6 * Math.sign(x0 + x1 - 2 * s.plan.cabin[1] - 1), s.over(x, z * half) + out, z * half * s.upper(x)] }, colour, layer, false)
-}
-/** A strip that follows the rounded front or back, between two heights and from `z0` to `z1` out from the middle. */
-function onEnd(m: Mesher, s: Shell, end: 1 | -1, z0: number, z1: number, y0: number, y1: number, colour: Rgb, layer: number, out: number, both = true) {
-  const { nose, tail, wide } = s.plan, tip = end > 0 ? nose : tail
-  for (const k of both ? [1, -1] : [1]) sheet(m, Math.max(2, Math.ceil(Math.abs(z1 - z0) / 0.06)), 3, (u, v) => {
-    const z = z0 + (z1 - z0) * u, share = Math.min(0.999, Math.abs(z) / wide), bend = share ** ROUND
-    const nx = 1 - bend * 0.45, nz = Math.sign(z) * Math.min(1, share ** (ROUND - 1) * 1.15), len = Math.hypot(nx, nz)
-    return [tip - end * DEEP * bend + (end * out * nx) / len, y0 + (y1 - y0) * v, (z + (out * nz) / len) * k]
+type Line = number | ((z: number) => number)
+const at = (l: Line, z: number) => (typeof l === 'number' ? l : l(z))
+/** A strip round the front or back, from `z0` to `z1` out from the middle. It never climbs over the edge of the bonnet or boot. */
+function strip(m: Mesher, s: Shell, end: 1 | -1, z0: number, z1: number, low: Line, high: Line, colour: Rgb, layer: number, out: number, both = true, cols = Math.max(2, Math.ceil(Math.abs(z1 - z0) / 0.05)), rows = 3) {
+  for (const k of both ? [1, -1] : [1]) sheet(m, cols, rows, (u, v) => {
+    const z = z0 + (z1 - z0) * u, a = at(low, z), [x, y, w] = endAt(s, end, z, a + (at(high, z) - a) * v, out)
+    return [x, y, w * k]
   }, colour, layer, end * k < 0)
 }
+/** A round lamp or badge on the front or back. */
+function round(m: Mesher, s: Shell, end: 1 | -1, z: number, y: number, rz: number, ry: number, colour: Rgb, layer: number, out: number, inner = 0, both = true) {
+  const from = m.pos.length
+  for (const k of both ? [1, -1] : [1]) sheet(m, 11, 1, (u, v) => {
+    const a = u * Math.PI * 2, d = inner + (1 - inner) * v, [x, h, w] = endAt(s, end, z + Math.cos(a) * rz * d, y + Math.sin(a) * ry * d, out)
+    return [x, h, w * k]
+  }, colour, layer, end * k > 0)
+  // Everything on one lamp faces the same way as the body under it.
+  for (let i = from; i < m.pos.length; i += 3) {
+    const z0 = m.pos[i + 2], y0 = m.pos[i + 1], p = endAt(s, end, z0, y0, 0), q = endAt(s, end, z0, y0, 1), d = [q[0] - p[0], 0, q[2] - p[2]], len = Math.hypot(...d) || 1
+    m.nor[i] = d[0] / len; m.nor[i + 1] = 0; m.nor[i + 2] = d[2] / len
+  }
+}
+/** A shut line along both sides, through the points given as place along the car and height. */
+function crack(m: Mesher, s: Shell, points: Pt[], wide = 0.009, colour = GAP) {
+  const path: Pt[] = []
+  points.forEach((p, i) => { const q = points[i + 1]; if (!q) { path.push(p); return } const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.09)); for (let k = 0; k < n; k++) path.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]) })
+  const n = path.length - 1
+  for (const k of [1, -1]) sheet(m, n, 1, (u, v) => {
+    const i = Math.round(u * n), a = path[Math.max(0, i - 1)], b = path[Math.min(n, i + 1)], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, by = (v - 0.5) * wide, x = path[i][0] - ((b[1] - a[1]) / len) * by, y = path[i][1] + ((b[0] - a[0]) / len) * by
+    return [x, y, (s.side(x, y) + 0.0022) * k]
+  }, colour, LAYER.plain, k > 0)
+}
 
+/** Glass, which knows how high the seats behind it are and how far up the roof is. */
+function glaze(m: Mesher, s: Shell, driven: boolean, draw: () => void) {
+  const from = m.pos.length / 3
+  draw()
+  for (let i = from; i < m.pos.length / 3; i++) if (m.layer[i] === LAYER.carGlass) { m.uv[i * 2] = s.plan.up; m.uv[i * 2 + 1] = driven ? 1 : 0 }
+}
 /** Side windows between pillars, each in a dark rubber frame. */
-function windows(m: Mesher, s: Shell, panes: [number, number][], from: Edge, sides?: number[]) {
-  const rim = 0.075
-  const high = (x: number) => s.top(x) - rim
-  const [a, b] = [panes[0][0], panes[panes.length - 1][1]]
-  if (!sides) onSides(m, s, a + 0.02, b - 0.02, (x) => from(x) - 0.012, (x) => Math.max(from(x), high(x) + 0.014), RUBBER, LAYER.plain, 0.003)
-  for (const [x0, x1] of panes) onSides(m, s, x0, x1, from, (x) => Math.max(from(x) + 0.002, high(x)), GLASS, LAYER.gloss, 0.006, sides)
+function windows(m: Mesher, s: Shell, panes: [number, number][], from: Edge) {
+  const high = (x: number) => s.top(x) - 0.068, [a, b] = [panes[0][0], panes[panes.length - 1][1]]
+  onSides(m, s, a + 0.045, b - 0.03, (x) => from(x) - 0.016, (x) => Math.max(from(x), high(x) + 0.016), RUBBER, LAYER.gloss, 0.003)
+  // A thin bright line along the foot of the glass.
+  onSides(m, s, a + 0.04, b - 0.025, (x) => from(x) - 0.021, (x) => from(x) - 0.009, CHROME, LAYER.metal, 0.0045, undefined, undefined, 1)
+  for (const [x0, x1] of panes) onSides(m, s, x0, x1, from, (x) => Math.max(from(x) + 0.002, high(x)), GLASS, LAYER.carGlass, 0.006)
 }
-const seam = (m: Mesher, s: Shell, x: number, y0: number, y1: number, sides?: number[]) => onSides(m, s, x + 0.005, x - 0.005, () => y0, () => y1, RUBBER, LAYER.plain, 0.0025, sides, 1)
-const handle = (m: Mesher, s: Shell, x: number, y: number, sides: number[] = [1, -1]) => { for (const k of sides) m.box([x, y, (s.side(x, y) + 0.014) * k], AXIS, [0.17, 0.024, 0.022], PAINT, 'fblrtu', LAYER.gloss) }
+const slope = (a: Pt, from: number, to: number, power = 1) => (z: number) => a[0] + (a[1] - a[0]) * Math.min(1, Math.max(0, (z - from) / (to - from))) ** power
 
-/** The mirror on a door: a rounded shell on a stalk, with its glass facing back. */
-function mirror(m: Mesher, s: Shell, x: number, y: number, size: number, colour: Rgb) {
-  for (const k of [1, -1]) {
-    const z = s.side(x, y)
-    m.box([x - 0.02, y - 0.01, (z + 0.03) * k], AXIS, [0.06, 0.03, 0.1], RUBBER, 'fblrtu')
-    const rings = [[0.075, 0.3], [0.05, 0.82], [0, 1], [-0.045, 1]].map(([dx, r]) => Array.from({ length: 12 }, (_, i): V3 => {
-      const a = (-i / 12) * Math.PI * 2, c = Math.cos(a), d = Math.sin(a), q = (v: number) => Math.sign(v) * Math.abs(v) ** 0.6
-      return [x + dx, y + 0.07 * size + q(c) * 0.075 * size * r, (z + 0.12 * size) * k + q(d) * 0.1 * size * r]
-    }))
-    loft(m, rings.reverse(), () => ({ colour, layer: LAYER.gloss }))
-    const last = rings[0], c: V3 = [x - 0.046, y + 0.07 * size, (z + 0.12 * size) * k]
-    last.forEach((p, i) => m.face(c, last[(i + 1) % 12], p, hex(0x3a4146), LAYER.gloss))
+/** Lamps, grille, air intakes, bumpers and number plates. */
+function ends(m: Mesher, s: Shell, shape: CarShape) {
+  const { low, bumper: [front, back], lamp: L, tailLamp: B, nose, wide } = s.plan, suv = shape === 'suv', mid = (L.low[0] + L.high[0]) / 2
+  const capped = (l: (z: number) => number) => (z: number) => { const x = nose - DEEP[0] * (z / wide) ** ROUND[0]; return Math.min(l(z), s.belt(x) - 0.006) }
+  // Front: a grille between the lamps, a wide mouth below the plate, and fog lamps in dark corners.
+  const wing = (z: number) => Math.min(1, z / 0.4), top = (z: number) => L.high[0] + 0.004 - 0.012 * wing(z) ** 2, foot = (z: number) => L.low[0] - 0.01 + 0.012 * wing(z) ** 2
+  const both = (f: (z: number) => number) => (z: number) => f(Math.abs(z))
+  strip(m, s, 1, -L.from, L.from, both(foot), both(top), CHROME, LAYER.metal, 0.004, false)
+  strip(m, s, 1, -L.from + 0.012, L.from - 0.012, both((z) => foot(z) + 0.008), both((z) => top(z) - 0.008), GAP, LAYER.plain, 0.007, false)
+  const bars = suv ? 4 : 3
+  for (let k = 1; k <= bars; k++) { const y = (z: number) => foot(z) + ((top(z) - foot(z)) * k) / (bars + 1); strip(m, s, 1, -L.from + 0.02, L.from - 0.02, both((z) => y(z) - 0.0045), both((z) => y(z) + 0.0045), suv ? CHROME : TRIM, suv ? LAYER.metal : LAYER.gloss, 0.014, false, 14, 1) }
+  round(m, s, 1, 0, mid, 0.052, 0.034, CHROME, LAYER.metal, 0.02, 0, false)
+  round(m, s, 1, 0, mid, 0.038, 0.022, hex(0x1b2a3c), LAYER.gloss, 0.022, 0, false)
+  const mouth = [low + 0.07, front - 0.15]
+  strip(m, s, 1, -0.5, 0.5, both((z) => mouth[0] + 0.03 * soft(0.36, 0.5, z)), both((z) => mouth[1] - 0.03 * soft(0.36, 0.5, z)), GAP, LAYER.plain, 0.004, false)
+  for (let k = 1; k <= 3; k++) { const y = mouth[0] + ((mouth[1] - mouth[0]) * k) / 4; strip(m, s, 1, -0.45, 0.45, y - 0.004, y + 0.004, TRIM, LAYER.gloss, 0.01, false, 12, 1) }
+  strip(m, s, 1, 0.56, 0.77, (z) => mouth[0] + 0.02 + 0.03 * soft(0.56, 0.77, z), (z) => mouth[1] + 0.02 - 0.05 * soft(0.77, 0.56, z), TRIM, LAYER.stucco, 0.004)
+  round(m, s, 1, 0.67, (mouth[0] + mouth[1]) / 2 + 0.018, 0.042, 0.032, CHROME, LAYER.metal, 0.01)
+  round(m, s, 1, 0.67, (mouth[0] + mouth[1]) / 2 + 0.018, 0.034, 0.026, hex(0x8f9aa2), LAYER.gloss, 0.013)
+  strip(m, s, 1, -0.76, 0.76, low - 0.005, low + 0.045, TRIM, LAYER.stucco, 0.012, false)
+  strip(m, s, 1, -0.27, 0.27, front - 0.128, front - 0.018, RUBBER, LAYER.plain, 0.012, false, 8, 1)
+  strip(m, s, 1, -0.255, 0.255, front - 0.12, front - 0.026, PLATE, LAYER.plain, 0.017, false, 8, 1)
+  // Headlamps: a smoked housing under clear glass, two bowls, and a bright strip along the foot.
+  const l0 = slope(L.low, L.from, L.to), l1 = capped(slope(L.high, L.from, L.to, 0.9))
+  strip(m, s, 1, L.from, L.to, (z) => l0(z) - 0.007, (z) => l1(z) + 0.005, GAP, LAYER.plain, 0.003, true, 14)
+  strip(m, s, 1, L.from + 0.012, L.to, l0, l1, HOUSE, LAYER.gloss, 0.007, true, 14)
+  for (const [z, r] of [[L.from + 0.12, 0.028], [L.from + 0.225, 0.034]]) {
+    const y = (l0(z) + l1(z)) / 2 + 0.006
+    round(m, s, 1, z, y, r * 1.12, r, hex(0x7d858b), LAYER.metal, 0.0095, 0.8)
+    round(m, s, 1, z, y, r * 0.8, r * 0.72, hex(0x2f3a42), LAYER.gloss, 0.0095)
+    round(m, s, 1, z, y, r * 0.4, r * 0.36, hex(0xb9c6cf), LAYER.gloss, 0.012)
   }
+  strip(m, s, 1, L.from + 0.03, L.to - 0.06, (z) => l0(z) + 0.007, (z) => l0(z) + 0.02, LENS, LAYER.gloss, 0.011, true, 12, 1)
+  strip(m, s, 1, L.to - 0.04, L.to - 0.008, (z) => l0(z) + 0.014, (z) => l0(z) + 0.06, AMBER, LAYER.gloss, 0.011, true, 3)
+  // The gap above the bumper.
+  strip(m, s, 1, -0.845, 0.845, both((z) => front + 0.018 + 0.03 * soft(0.4, 0.8, z) - 0.003), both((z) => front + 0.018 + 0.03 * soft(0.4, 0.8, z) + 0.003), GAP, LAYER.plain, 0.0025, false, 26, 1)
+
+  // Back: lamps with a brighter ring of light in them, a plate in its hollow, and a dark skirt.
+  const b0 = slope(B.low, B.from, B.to), b1 = (z: number) => Math.min(slope(B.high, B.from, B.to)(z), s.belt(s.plan.tail) - 0.012)
+  strip(m, s, -1, B.from - 0.008, B.to, (z) => b0(z) - 0.007, (z) => b1(z) + 0.006, GAP, LAYER.plain, 0.003, true, 12)
+  strip(m, s, -1, B.from, B.to, b0, b1, DEEP_RED, LAYER.gloss, 0.008, true, 12)
+  const inside = (f: number) => (z: number) => b0(z) + (b1(z) - b0(z)) * f
+  strip(m, s, -1, B.from + 0.02, B.to - 0.02, inside(0.12), inside(0.24), RED, LAYER.gloss, 0.0115, true, 10, 1)
+  strip(m, s, -1, B.from + 0.02, B.to - 0.02, inside(0.76), inside(0.88), RED, LAYER.gloss, 0.0115, true, 10, 1)
+  strip(m, s, -1, B.to - 0.05, B.to - 0.02, inside(0.12), inside(0.88), RED, LAYER.gloss, 0.0115, true, 2, 2)
+  strip(m, s, -1, B.from + 0.03, B.from + 0.12, inside(0.38), inside(0.62), hex(0xd9d6d0), LAYER.gloss, 0.0115, true, 3, 1)
+  strip(m, s, -1, B.from + 0.15, B.to - 0.07, inside(0.38), inside(0.62), hex(0xa8551a), LAYER.gloss, 0.0115, true, 4, 1)
+  const plate = back + (shape === 'sedan' ? 0.09 : 0.1)
+  strip(m, s, -1, -0.33, 0.33, plate - 0.02, plate + 0.15, hex(0x15171a), LAYER.stucco, 0.0045, false, 8)
+  strip(m, s, -1, -0.255, 0.255, plate, plate + 0.1, PLATE, LAYER.plain, 0.009, false, 8, 1)
+  strip(m, s, -1, -0.36, 0.36, plate + 0.15, plate + 0.17, CHROME, LAYER.metal, 0.014, false, 10, 1)
+  strip(m, s, -1, -0.845, 0.845, back - 0.004 + 0.02, back + 0.004 + 0.02, GAP, LAYER.plain, 0.0025, false, 26, 1)
+  strip(m, s, -1, -0.7, 0.7, low - 0.005, low + 0.11, TRIM, LAYER.stucco, 0.008, false, 16)
+  strip(m, s, -1, 0.6, 0.76, low + 0.14, low + 0.17, RED, LAYER.gloss, 0.008, true, 4, 1)
+  // Lid lines from the bumper up past the lamps.
+  const lid = shape === 'sedan' ? B.from - 0.015 : B.from - 0.012
+  strip(m, s, -1, lid - 0.004, lid + 0.004, back + 0.02, () => s.belt(s.plan.tail) - 0.01, GAP, LAYER.plain, 0.0028, true, 1, 6)
+  m.box([s.plan.tail + 0.05, low - 0.03, 0.5], [1, 0], [0.12, 0.045, 0.06], hex(0x55595c), 'fblrtu', LAYER.metal)
 }
 
-/** Bumpers, grille, lamps and number plates. */
-function ends(m: Mesher, s: Shell, o: { lamp: number; high: number; tailLamp: number; tailHigh: number; bumper: number; black: boolean; grille: number }) {
-  const w = s.plan.wide, low = s.plan.low, bumper = o.black ? TRIM : PAINT, layer = o.black ? LAYER.stucco : LAYER.gloss
-  for (const end of [1, -1] as const) {
-    onEnd(m, s, end, -w * 0.985, w * 0.985, low - 0.02, o.bumper, bumper, layer, 0.035, false)
-    // The top of the bumper, back to the body.
-    sheet(m, 28, 1, (u, v) => {
-      const z = (u * 2 - 1) * w * 0.985, bend = Math.min(0.999, Math.abs(z) / w) ** ROUND, tip = end > 0 ? s.plan.nose : s.plan.tail
-      return [tip - end * DEEP * bend + end * (0.035 - v * 0.06), o.bumper + v * 0.012, z]
-    }, bumper, layer, end < 0)
-    onEnd(m, s, end, -0.27, 0.27, end > 0 ? o.bumper - 0.16 : o.bumper + 0.09, end > 0 ? o.bumper - 0.05 : o.bumper + 0.2, PLATE, LAYER.plain, end > 0 ? 0.046 : 0.012, false)
-  }
-  // Air intake and fog lamps low in the front bumper, and a strip of black under the back one.
-  onEnd(m, s, 1, -0.5, 0.5, low + 0.03, o.bumper - 0.18, RUBBER, LAYER.plain, 0.039, false)
-  onEnd(m, s, 1, 0.6, 0.74, low + 0.08, low + 0.17, LENS, LAYER.gloss, 0.041)
-  onEnd(m, s, -1, -0.6, 0.6, low - 0.01, low + 0.07, RUBBER, LAYER.plain, 0.039, false)
-  // Grille with bright bars.
-  onEnd(m, s, 1, -0.43, 0.43, o.lamp + 0.015, o.lamp + o.grille, RUBBER, LAYER.plain, 0.005, false)
-  for (let k = 0; k < 3; k++) { const y = o.lamp + 0.03 + ((o.grille - 0.05) * k) / 2; onEnd(m, s, 1, -0.42, 0.42, y, y + 0.012, CHROME, LAYER.metal, 0.012, false) }
-  onEnd(m, s, 1, -0.045, 0.045, o.lamp + o.grille * 0.22, o.lamp + o.grille * 0.8, CHROME, LAYER.metal, 0.018, false)
-  // Headlamps: dark housing, bright bowls, clear outer edge and an orange corner, wrapping round to the wing.
-  onEnd(m, s, 1, 0.44, w * 0.975, o.lamp - 0.01, o.high + 0.01, RUBBER, LAYER.plain, 0.006)
-  onEnd(m, s, 1, 0.46, w * 0.93, o.lamp, o.high, hex(0x59626a), LAYER.gloss, 0.01)
-  for (const [z0, z1] of [[0.49, 0.585], [0.62, 0.71]]) onEnd(m, s, 1, z0, z1, o.lamp + 0.022, o.high - 0.02, LENS, LAYER.gloss, 0.015)
-  onEnd(m, s, 1, w * 0.93, w * 0.97, o.lamp + 0.01, o.high - 0.01, AMBER, LAYER.gloss, 0.011)
-  onEnd(m, s, -1, w * 0.62, w * 0.985, o.tailLamp - 0.01, o.tailHigh + 0.01, RUBBER, LAYER.plain, 0.005)
-  onEnd(m, s, -1, w * 0.64, w * 0.98, o.tailLamp, o.tailHigh, RED, LAYER.gloss, 0.012)
-  onEnd(m, s, -1, w * 0.66, w * 0.9, o.tailLamp + 0.02, o.tailLamp + (o.tailHigh - o.tailLamp) * 0.32, hex(0xdcd8d2), LAYER.gloss, 0.015)
-}
-
-/** Wheel hollows with a dark lip round each arch. */
-function hollows(m: Mesher, s: Shell, shape: CarShape | 'taxi', turning: boolean) {
-  const { front, back, out, r } = axlesOf(shape), wide = r + 0.05
+/** Wheel hollows, with a rolled lip round each arch. */
+function hollows(m: Mesher, s: Shell, shape: CarShape, turning: boolean) {
+  const { front, back, out, r } = axlesOf(shape), wide = r + 0.05, suv = shape === 'suv', lip = suv ? 0.05 : 0.014
   for (const x of [front, back]) for (const k of [-1, 1]) {
     arch(m, x, out * k, r)
     if (!turning) wheel(m, x, out * k, r)
-    sheet(m, 16, 1, (u, v) => { const a = u * Math.PI, d = wide + v * 0.028, px = x + Math.cos(a) * d, y = r + Math.sin(a) * d; return [px, y, (s.side(px, y) + 0.004) * k] }, shape === 'suv' ? TRIM : PAINT, shape === 'suv' ? LAYER.stucco : LAYER.gloss, k < 0)
+    sheet(m, 18, 2, (u, v) => { const a = u * Math.PI, d = wide - 0.004 + v * lip, px = x + Math.cos(a) * d, y = r + Math.sin(a) * d; return [px, y, (s.side(px, y) + (v === 0 ? -0.03 : suv ? 0.012 : 0.003)) * k] }, suv ? TRIM : PAINT, suv ? LAYER.stucco : LAYER.gloss, k < 0)
   }
 }
 
 export function fineCar(shape: CarShape, moving: boolean): BufferGeometry {
-  const m = new Mesher(), s = shell(shape), up = shape === 'suv' ? 0.22 : 0, { cabin: [fore, aft] } = s.plan, boot = shape === 'sedan'
-  skin(m, s, shape)
+  const m = new Mesher(), s: Shell = shell(shape), axles = axlesOf(shape), { cabin: [fore, aft], peak, rear, side: stop, low, roof } = s.plan, boot = shape === 'sedan', suv = shape === 'suv', wide = axles.r + 0.05
+  skin(m, s, axles, false, [axles.front, axles.back].flatMap((x) => [0.035, 0.085, 0.15].flatMap((d) => [x + wide + d, x - wide - d])))
+  polish(m, s)
   hollows(m, s, shape, moving)
-  const line = (x: number) => s.belt(x) + 0.02, mid = -0.42
-  windows(m, s, boot ? [[0.62, mid + 0.04], [mid - 0.04, -1.2], [-1.24, -1.42]] : [[0.62, mid + 0.04], [mid - 0.04, -1.16], [-1.24, shape === 'suv' ? -1.72 : -1.56]], line)
-  // Windscreen and back window, in their black borders.
-  const peak = shape === 'suv' ? 0.12 : boot ? 0.03 : 0.08, rear = boot ? [-1.14, aft + 0.05] : shape === 'suv' ? [-1.65, aft + 0.03] : [-1.42, aft + 0.06]
-  onTop(m, s, fore - 0.05, peak, 0.94, RUBBER, LAYER.gloss, 0.003)
-  onTop(m, s, fore - 0.1, peak + 0.05, 0.89, GLASS, LAYER.gloss, 0.007)
-  onTop(m, s, rear[0], rear[1], 0.92, RUBBER, LAYER.gloss, 0.003)
-  onTop(m, s, rear[0] - 0.03, rear[1] + 0.03, 0.86, GLASS, LAYER.gloss, 0.007)
+  const line = (x: number) => s.belt(x) + 0.022, mid = -0.42
+  glaze(m, s, moving, () => {
+    windows(m, s, [[0.66, mid + 0.035], [mid - 0.035, -1.17], [-1.21, stop]], line)
+    // Windscreen and back window, in their black borders.
+    onTop(m, s, fore - 0.045, peak, 0.95, RUBBER, LAYER.gloss, 0.003)
+    onTop(m, s, fore - 0.1, peak + 0.045, 0.9, GLASS, LAYER.carGlass, 0.007)
+    onTop(m, s, rear, aft + 0.045, 0.93, RUBBER, LAYER.gloss, 0.003)
+    onTop(m, s, rear - 0.035, aft + 0.075, 0.87, GLASS, LAYER.carGlass, 0.007)
+  })
   // Wipers rest at the foot of the windscreen.
-  for (const z of [0.12, -0.42]) m.box([fore - 0.13, s.over(fore - 0.13, 0) + 0.012, z], [-0.25, 0.97], [0.5, 0.014, 0.014], RUBBER, 'fblrt')
-  ends(m, s, shape === 'suv' ? { lamp: 0.72, high: 0.88, tailLamp: 0.86, tailHigh: 1.08, bumper: 0.62, black: false, grille: 0.17 } : { lamp: 0.52, high: 0.655, tailLamp: 0.68, tailHigh: boot ? 0.84 : 0.88, bumper: 0.47, black: false, grille: 0.11 })
-  // Doors.
-  const sill = s.plan.low + 0.1, y = (x: number) => line(x) - 0.015
-  seam(m, s, 0.8, sill, y(0.8)); seam(m, s, mid, sill, y(mid)); seam(m, s, -1.2, 0.68 + up, y(-1.2))
-  onSides(m, s, 0.8, -0.86, () => sill - 0.006, () => sill + 0.003, RUBBER, LAYER.plain, 0.0025)
-  handle(m, s, -0.2, 0.79 + up); handle(m, s, -1.0, 0.81 + up)
-  // The line of the bonnet, and of the boot lid.
-  onTop(m, s, 1.62, 1.61, 0.86, RUBBER, LAYER.plain, 0.0025)
-  mirror(m, s, 0.56, line(0.56) + 0.02, 1, PAINT)
-  if (shape === 'suv') for (const k of [1, -1]) m.box([-0.7, s.top(-0.7) + 0.02, 0.56 * k], AXIS, [1.5, 0.035, 0.03], TRIM, 'fblrtu', LAYER.metal)
-  m.box([-1.0, s.top(-1.0) + 0.01, 0], [0.8, 0], [0.02, 0.2, 0.008], RUBBER, 'fblrt')
+  for (const z of [0.14, -0.42]) onTopLine(m, s, [fore - 0.125, z - 0.25], [fore - 0.155, z + 0.27])
+  ends(m, s, shape)
+  // Doors, the fuel flap, and the edge of the bonnet from the lamp to the windscreen.
+  const sill = low + 0.085, y = (x: number) => line(x) - 0.024, { back, r } = axles, over = r + wide * 0.62
+  crack(m, s, [[0.8, sill], [0.83, sill + 0.2], [0.8, y(0.8)]])
+  crack(m, s, [[mid, sill], [mid, y(mid)]])
+  crack(m, s, [[-0.74, sill], [back + wide * 0.93 + 0.05, over - 0.1], [back + wide * 0.62 + 0.02, over + 0.1], [-1.19, y(-1.19)]])
+  crack(m, s, [[0.8, sill], [-0.74, sill]], 0.007)
+  crack(m, s, [[1.6, s.belt(1.6) - 0.012], [1.3, s.belt(1.3) - 0.012], [0.93, s.belt(0.93) - 0.012]], 0.007)
+  sheet(m, 26, 1, (u, v) => {
+    const z = (u * 2 - 1) * s.plan.wide * 0.8, x = s.plan.nose - 0.075 - v * 0.007 - DEEP[0] * (Math.abs(z) / s.plan.wide) ** ROUND[0]
+    return [x, s.over(x, z / s.upper(x)) + 0.002, z]
+  }, GAP, LAYER.plain, true)
+  handle(m, s, -0.24, line(-0.24) - 0.115); handle(m, s, -1.02, line(-1.02) - 0.115)
+  for (const x of [-0.24, -1.02]) onSides(m, s, x + 0.06, x - 0.055, () => line(x) - 0.125, () => line(x) - 0.095, hex(0x1b1d20), LAYER.plain, 0.002, undefined, 2, 1)
+  mirror(m, s, 0.6, line(0.6) + 0.02, 1, PAINT)
+  // A dark sill, and side marker lamps on the front wings.
+  onSides(m, s, axles.front - wide - 0.01, axles.back + wide + 0.01, () => low + 0.004, () => low + (suv ? 0.1 : 0.045), TRIM, LAYER.stucco, 0.005, undefined, 10, 1)
+  onSides(m, s, 0.93, 0.86, () => s.belt(0.9) - 0.13, () => s.belt(0.9) - 0.112, AMBER, LAYER.gloss, 0.004, undefined, 2, 1)
+  // Gutters along the roof, or rails on it.
+  for (const k of [1, -1]) sheet(m, 14, 1, (u, v) => { const x = peak - 0.02 + (rear + 0.06 - peak) * u, z = roof * 0.93 + (v - 0.5) * 0.012; return [x, s.over(x, z / s.upper(x)) + 0.002, z * k] }, GAP, LAYER.plain, k > 0)
+  if (suv) for (const k of [1, -1]) for (const [a, b, h] of [[-0.25, -1.5, 0.055]]) {
+    sheet(m, 12, 6, (u, v) => { const x = a + (b - a) * u, t = v * Math.PI * 2, dip = h * (1 - (Math.abs(u - 0.5) * 2) ** 10), z = roof * 0.86 + Math.cos(t) * 0.016; return [x, s.over(x, 0.86) + dip + Math.sin(t) * 0.012, z * k] }, CHROME, LAYER.metal, k < 0)
+  }
+  m.box([rear + 0.3, s.over(rear + 0.3, 0) - 0.01, 0], [0.55, 0], [0.02, 0.2, 0.007], RUBBER, 'fblrt')
+  // A lip over the back window, or along the boot.
+  if (!boot) onTop(m, s, rear + 0.05, rear - 0.045, 0.9, PAINT, LAYER.gloss, 0.022, [2, 12])
+  lean(m, s)
   return m.build()
 }
-
-const inDoor = (x: number, y: number) => x < DOORWAY.front && x > DOORWAY.back && y > 0.36 && y < 2.03
-
-export function fineTaxi(): BufferGeometry {
-  const m = new Mesher(), s = shell('taxi'), line = () => 1.25
-  skin(m, s, 'taxi', (x, y, left) => left && inDoor(x, y))
-  hollows(m, s, 'taxi', true)
-  windows(m, s, [[1.62, 0.5], [-0.8, -1.72], [-1.8, -2.5]], line, [-1])
-  windows(m, s, [[1.62, 0.5], [0.38, -0.7], [-0.8, -1.72], [-1.8, -2.5]], line, [1])
-  // The yellow stripe every taxi wears, broken by the open door.
-  for (const [x0, x1, sides] of [[2.35, DOORWAY.front, [1, -1]], [DOORWAY.front, DOORWAY.back, [1]], [DOORWAY.back, -2.6, [1, -1]]] as const) onSides(m, s, x0, x1, () => 0.98, () => 1.1, YELLOW, LAYER.gloss, 0.004, [...sides])
-  onEnd(m, s, -1, -0.93, 0.93, 0.98, 1.1, YELLOW, LAYER.gloss, 0.004, false)
-  onTop(m, s, 2.14, 1.42, 0.95, RUBBER, LAYER.gloss, 0.003)
-  onTop(m, s, 2.09, 1.47, 0.9, GLASS, LAYER.gloss, 0.007)
-  // The back is nearly upright: one big window over the tailgate.
-  onEnd(m, s, -1, -0.8, 0.8, 1.2, 1.8, RUBBER, LAYER.plain, 0.006, false)
-  onEnd(m, s, -1, -0.76, 0.76, 1.24, 1.76, GLASS, LAYER.gloss, 0.01, false)
-  for (const z of [0.2, -0.5]) m.box([2.08, s.over(2.08, 0) + 0.012, z], [-0.25, 0.97], [0.62, 0.016, 0.016], RUBBER, 'fblrt')
-  ends(m, s, { lamp: 0.68, high: 0.86, tailLamp: 0.72, tailHigh: 0.95, bumper: 0.6, black: true, grille: 0.16 })
-  seam(m, s, 1.55, 0.45, 1.23); seam(m, s, 0.42, 0.42, 1.96); seam(m, s, DOORWAY.back, 0.42, 1.96, [1])
-  onSides(m, s, -0.8, -2.2, () => 0.925, () => 0.945, hex(0x8d9194), LAYER.metal, 0.008, [-1])
-  handle(m, s, 0.66, 0.9)
-  mirror(m, s, 1.62, 1.24, 1.5, RUBBER)
-  // Luggage rails and rain gutters.
-  for (const k of [1, -1]) m.box([-0.6, 2.075, 0.79 * k], AXIS, [3.5, 0.02, 0.025], PAINT, 'fblrtu', LAYER.gloss)
-  cabin(m)
-  return m.build()
-}
-
-export function fineTaxiDoor(): BufferGeometry {
-  const m = new Mesher(), s = shell('taxi'), { front, back } = DOORWAY, a = front - 0.008, b = back + 0.008
-  onSides(m, s, a, b, () => 0.36, () => 2.045, PAINT, LAYER.gloss, 0.001, [-1])
-  onSides(m, s, a, b, () => 0.98, () => 1.1, YELLOW, LAYER.gloss, 0.004, [-1])
-  onSides(m, s, a - 0.05, b + 0.05, () => 1.235, () => 1.99, RUBBER, LAYER.plain, 0.004, [-1])
-  onSides(m, s, a - 0.09, b + 0.09, () => 1.27, () => 1.95, GLASS, LAYER.gloss, 0.008, [-1])
-  handle(m, s, 0.2, 0.9, [-1])
-  // The lining, seen when it is open.
-  sheet(m, 4, 5, (u, v) => { const x = a + (b - a) * u, y = 0.36 + 1.64 * v; return [x, y, -(s.side(x, y) - 0.03)] }, hex(0x6f7072), LAYER.plain, false)
-  for (const x of [a, b]) sheet(m, 1, 5, (u, v) => { const y = 0.36 + 1.64 * v; return [x, y, -(s.side(x, y) - 0.03 * u)] }, RUBBER, LAYER.plain, x === a)
-  return m.build()
+/** A wiper: a thin dark line on the glass. */
+function onTopLine(m: Mesher, s: Shell, a: Pt, b: Pt) {
+  sheet(m, 6, 1, (u, v) => { const x = a[0] + (b[0] - a[0]) * u + (v - 0.5) * 0.018, z = a[1] + (b[1] - a[1]) * u; return [x + 0.01, s.over(x, z / s.upper(x)) + 0.02, z] }, RUBBER, LAYER.plain, false)
 }

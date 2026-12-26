@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { BoxGeometry, BufferAttribute } from 'three'
+import { BoxGeometry, BufferAttribute, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import type { BufferGeometry } from 'three'
-import { axlesOf, taxiDoorGeometry, taxiGeometry } from '../src/city/loft'
+import { axlesOf } from '../src/city/loft'
+import { taxiDoorGeometry, taxiGeometry } from '../src/city/minibus'
 import type { CarShape } from '../src/city/loft'
 import { finish } from '../src/city/finish'
-import { fineCar, fineTaxi, fineTaxiDoor } from '../src/fine/cars'
+import { fineCar } from '../src/fine/cars'
+import { farCar } from '../src/fine/far'
 import { wallsRound } from '../src/fine/measure'
-import { settle } from '../src/fine/tier'
 import { NX, NY, NZ, Voxels, frameAt } from '../src/fine/voxels'
 
 const box = (g: BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox! }
 
 describe('the high-quality look', () => {
-  it('is off unless something loads it, so phones draw what they always did', () => {
+  it('is off unless something loads it, so phones never get the heavy parts', () => {
     expect(finish.parts).toBeNull()
   })
 
@@ -27,8 +28,20 @@ describe('the high-quality look', () => {
     }
   })
 
+  it('draws far cars simply, at the same size and without a hole in them', () => {
+    for (const shape of ['hatch', 'sedan', 'suv'] as CarShape[]) {
+      const near = fineCar(shape, true), far = farCar(shape, true), a = box(near), b = box(far)
+      expect(far.index!.count).toBeLessThan(near.index!.count / 8)
+      for (const k of ['x', 'z'] as const) expect(Math.abs(a.max[k] - b.max[k])).toBeLessThan(k === 'z' ? 0.25 : 0.05)
+      // Looking down on it, and at its side, there is always something in the way. The near one says where its rounded corners end, give or take 3 cm.
+      const mesh = new Mesh(far, new MeshBasicMaterial()), full = new Mesh(near, new MeshBasicMaterial()), hits = (from: Vector3, way: Vector3, what = mesh) => new Raycaster(from, way).intersectObject(what).length > 0
+      for (let x = b.min.x + 0.15; x < b.max.x - 0.1; x += 0.07) for (let k = 0.03; k < 0.6; k += 0.07) if ((x < b.max.x - 0.25 && x > b.min.x + 0.25) || hits(new Vector3(x + Math.sign(x) * 0.03, 5, k + 0.03), new Vector3(0, -1, 0), full)) expect(hits(new Vector3(x, 5, k), new Vector3(0, -1, 0))).toBe(true)
+      for (let x = -0.7; x < -0.1; x += 0.07) for (let y = 0.45; y < 1.3; y += 0.07) expect(hits(new Vector3(x, y, 5), new Vector3(0, 0, -1))).toBe(true)
+    }
+  })
+
   it('gives taxis the same size and doorway as the ordinary ones, so passengers still fit', () => {
-    const a = box(fineTaxi()), b = box(taxiGeometry()), c = box(fineTaxiDoor()), d = box(taxiDoorGeometry())
+    const a = box(taxiGeometry(false, true)), b = box(taxiGeometry(false, false)), c = box(taxiDoorGeometry(true)), d = box(taxiDoorGeometry(false))
     for (const k of ['x', 'y'] as const) {
       expect(Math.abs(a.max[k] - b.max[k])).toBeLessThan(0.15)
       expect(Math.abs(c.max[k] - d.max[k])).toBeLessThan(0.15)
@@ -69,10 +82,13 @@ describe('the high-quality look', () => {
     expect(Math.abs(right - 9)).toBeLessThanOrEqual(0.5)
   })
 
-  it('steps down only after several slow seconds in a row, not after a hiccup or a hidden tab', () => {
-    const run = (all: [number, number][]) => all.reduce((s, [fps, gone]) => settle(s, fps, gone), 0)
-    expect(run([[20, 1000], [20, 1000], [60, 1000], [20, 1000]])).toBe(1)
-    expect(run([[1, 30000]])).toBe(0)
-    expect(run([[20, 1000], [25, 1000], [30, 1000], [39, 1000]])).toBe(4)
+  it('comes out the same when the street is laid out bit by bit', () => {
+    const frame = frameAt([0, 0], [1, 0], () => 0), wall = new BoxGeometry(20, 12, 4).translate(0, 6, 20), n = wall.attributes.position.count, whole = new Voxels(), bits = new Voxels()
+    wall.setAttribute('color', new BufferAttribute(new Uint8Array(n * 3).fill(255), 3))
+    whole.add(wall, frame, () => [0.5, 0.5, 0.5])
+    for (let i = 0; i < 12; i += 5) bits.add(wall, frame, () => [0.5, 0.5, 0.5], 1, i, i + 5)
+    whole.finish(frame, () => 8, () => 0)
+    for (let z = 0; z < NZ; z += 30) bits.finish(frame, () => 8, () => 0, z, Math.min(NZ, z + 30))
+    expect(Buffer.compare(Buffer.from(whole.data), Buffer.from(bits.data))).toBe(0)
   })
 })

@@ -10,7 +10,9 @@ import { hipRoof, roof } from './buildings'
 import type { Building } from './data'
 import { Face, cornice, edgeOf, quoins, windowBay } from './kit'
 import type { Skin, WindowStyle } from './kit'
+import { imperial } from './imperial'
 import { LANDMARKS } from './landmarks'
+import { missionFront } from './mission'
 import { MOSQUES } from './mosques'
 import { Mesher, hex } from './mesher'
 import type { Rgb, V3 } from './mesher'
@@ -35,7 +37,7 @@ function spire(m: Mesher, at: V3, axis: Pt, wide: number, tower: number, point: 
   m.column([at[0], at[1] + tower + 0.6, at[2]], wide * 0.6, 0, point, [0.35, 0.37, 0.4], 8, false, LAYER.slates)
 }
 
-const LOOKS: Record<Exclude<Hero, keyof typeof LANDMARKS | keyof typeof MOSQUES>, Look> = {
+const LOOKS: Record<Exclude<Hero, 'imperial' | keyof typeof LANDMARKS | keyof typeof MOSQUES>, Look> = {
   baths: {
     colour: hex(0xf3e6c8), window: 'arched', storeys: 2, roof: [1, 1, 1], roofing: LAYER.clayTiles,
     extra: (m, f, top) => { for (const s of [-0.85, 0.85]) minaret(m, f.p(s, 0.8, top - 1), 4, hex(0xf3e6c8), hex(0x3d8a80)) },
@@ -51,7 +53,7 @@ const LOOKS: Record<Exclude<Hero, keyof typeof LANDMARKS | keyof typeof MOSQUES>
     },
   },
   methodist: { colour: STONE, wall: LAYER.sandstone, window: 'arched', bay: 4.6, storeys: 1, height: 13, roof: [0.4, 0.42, 0.46], roofing: LAYER.slates, rise: 7, extra: (m, f, _top, base) => spire(m, f.p(0.82, 0.78, base), f.axis, 5, 23, 17, STONE, LAYER.sandstone) },
-  sendinggestig: { colour: hex(0xf6e3b0), window: 'arched', bay: 4.6, storeys: 1, height: 9, roof: [0.4, 0.42, 0.46], roofing: LAYER.slates, rise: 4 },
+  sendinggestig: { colour: hex(0xd2bd92), window: 'arched', bay: 4.6, storeys: 1, height: 10.6, roof: [0.4, 0.42, 0.46], roofing: LAYER.slates, rise: 4 },
   lutheran: { colour: WHITE, window: 'arched', bay: 4.6, storeys: 1, height: 11, roof: [0.4, 0.42, 0.46], roofing: LAYER.slates, rise: 4, extra: (m, f, _top, base) => spire(m, f.p(0.8, 0, base), f.axis, 5.5, 18, 6, WHITE, LAYER.stucco) },
   stGeorges: { colour: STONE, wall: LAYER.sandstone, window: 'arched', bay: 4.6, storeys: 1, height: 16, roof: [1, 1, 1], roofing: LAYER.clayTiles, rise: 7 },
   mutual: {
@@ -70,8 +72,12 @@ export function addHero(m: Mesher, b: Building, heightAt: (x: number, z: number)
     LANDMARKS[name](m, b, heightAt, detail)
     return true
   }
-  if (name === 'auwal' || name === 'shafee') {
+  if (name === 'auwal' || name === 'shafee' || name === 'noor') {
     MOSQUES[name](m, b, heightAt, detail)
+    return true
+  }
+  if (name === 'imperial') {
+    imperial(m, b, heightAt, detail)
     return true
   }
   const look = LOOKS[name]
@@ -82,6 +88,7 @@ export function addHero(m: Mesher, b: Building, heightAt: (x: number, z: number)
     const e = edgeOf(b.ring, i), f = new Face(m, e)
     const level = Math.max(heightAt(...e.a), heightAt(...e.b)) + 0.16
     f.panel(0, e.len, Math.min(heightAt(...e.a), heightAt(...e.b)) - 0.4, level, 0, look.colour, skin.layer, undefined, 0.6)
+    if (name === 'sendinggestig' && b.w[i] === '3' && detail) return missionFront(f, Math.min(heightAt(...e.a), heightAt(...e.b)) - 0.4, level, top, i)
     if (b.w[i] === '0' || e.len < 2) return f.panel(0, e.len, level, top, 0, look.colour, skin.layer)
     const bays = Math.max(1, Math.round(e.len / (look.bay ?? 3.4))), wide = e.len / bays, high = (top - level) / look.storeys
     if (!detail) return f.panel(0, e.len, level, top, 0, look.colour, look.wall === LAYER.sandstone ? LAYER.sandstone : LAYER.sashRow, look.wall === LAYER.sandstone ? undefined : [0, 0, bays, look.storeys])

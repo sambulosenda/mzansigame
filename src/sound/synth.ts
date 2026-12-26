@@ -330,11 +330,36 @@ function surf(): Wave {
   return level(loop(w, 2), 0.8)
 }
 
+/** Something hollow knocked about: how it rings, how long for, and how much of it is a dull bump. */
+function knock(tones: number[], ring: number, dull: number, seed: number, rattle = 0): Wave {
+  const w = blank(0.45), r = dice(seed), f = filter()
+  for (let i = 0; i < w.length; i++) {
+    const t = i / RATE, x = r() * 2 - 1
+    let v = f(x, 420, 0.9).low * pluck(t, 0.002, 0.035) * dull + x * pluck(t, 0.001, 0.006) * 0.4
+    tones.forEach((hz, n) => { v += Math.sin(TAU * hz * t + n) * pluck(t, 0.001, ring / (1 + n * 0.6)) * (0.8 / (n + 1)) })
+    for (let n = 1; n <= rattle; n++) v += x * pluck(t - n * 0.055 - n * n * 0.006, 0.001, 0.007) * (0.35 / n)
+    w[i] = v
+  }
+  return level(w, 0.7)
+}
+/** Feet or a ball going into the sea. */
+function splash(): Wave {
+  const w = blank(0.9), r = dice(57), f = filter(), g = filter()
+  for (let i = 0; i < w.length; i++) { const t = i / RATE, x = r() * 2 - 1; w[i] = f(x, 700 + 900 * Math.exp(-t * 7), 0.8).band * pluck(t, 0.012, 0.11) + g(x, 3200, 0.7).band * pluck(t - 0.05, 0.05, 0.2) * 0.45 }
+  return level(w, 0.6)
+}
+
 export const SOUNDS = {
+  crate: () => knock([310, 505, 790, 1240], 0.035, 1.1, 53, 3), carton: () => knock([140, 235], 0.03, 1.8, 54), bin: () => knock([92, 171, 263, 415], 0.1, 1.6, 55, 2),
+  ball: () => knock([165, 330], 0.05, 1.3, 56), can: () => knock([1730, 2890, 4310], 0.045, 0.2, 58, 4), splash,
   surf,
   steam,
+  /** Talk in a room rather than in the street. */
+  diners: chatter,
   hum, wind, engine, whistle, slide, skid, thud, gun, hadeda, gull, chatter, coins, pay, plate, door, piano, goema, marimba,
   toot: () => hooter(392, [[0, 0.1], [0.19, 0.17]]), hoot: () => hooter(370, [[0, 0.55], [0.7, 0.9]]),
+  /** One round of a parked car's alarm. */
+  alarm: () => hooter(455, [[0, 0.3], [0.7, 0.3]]),
   step0: () => step(0), step1: () => step(1), step2: () => step(2), step3: () => step(3),
 }
 export type SoundName = keyof typeof SOUNDS

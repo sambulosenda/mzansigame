@@ -51,7 +51,7 @@ it('stops anyone moving faster than a person can run, or leaving the map', () =>
 
 it('takes nothing from a player that is not on the lists', () => {
   const odd = readAsk({ nick: [99, 'x'], outfit: { top: '<img>', legs: 'shorts' }, self: { shape: 'dragon', skin: 77 } } as never)
-  expect(odd).toEqual({ nick: [0, 0], outfit: { top: 'tee', legs: 'shorts', shoes: 'sneakers', hat: 'none' }, self: { shape: 'man', skin: 1 } })
+  expect(odd).toEqual({ nick: [0, 0], outfit: { top: 'tee', legs: 'shorts', shoes: 'sneakers', hat: 'none' }, self: { shape: 'man', skin: 1, hair: 'locs' } })
   expect(readAsk(undefined).nick).toEqual([0, 0])
   const s = open()
   s.enter({})
@@ -86,7 +86,8 @@ it('makes taxis stop for whoever is in the road, for everyone', () => {
   run(s, 20)
   const t = f().taxis[0], at = places.loop.path.sample(t.d + 30)
   Object.assign(p, { x: at.x, z: at.z })
-  run(s, 25)
+  // Long enough for a red robot on the way, and to roll up gently after it.
+  run(s, 32)
   expect(f().taxis.some((v) => v.blocked && v.speed === 0)).toBe(true)
   for (const v of f().taxis) expect(ahead(places.loop, v.d, t.d + 30)).toBeGreaterThan(1)
 })
@@ -183,7 +184,7 @@ it('leaves after a minute without those who stay, and lets people change their m
   s.away(2, true)
   expect(wait(GOES + 200)).toEqual([0])
   s.leave(0); s.leave(1); s.leave(2)
-  expect(s.company()).toEqual({ people: [], leaves: [0, 0] })
+  expect(s.company()).toEqual({ people: [], leaves: [0, 0], rounds: [] })
 })
 
 it('doesn’t stop Long Street’s traffic for someone who is by the sea', () => {
@@ -200,7 +201,7 @@ it('runs a shift at the coffee cart, works out the pay itself and shows it to ev
   const [x, z] = places.spot('cart').at
   Object.assign(p, { x, z })
   let { bar } = s.cart(0, 'start')!, tips = 0
-  expect(seen()).toMatchObject({ working: true, earned: 0 })
+  expect(seen()).toMatchObject({ job: 'cart', earned: 0 })
   const right = () => { const d = DRINKS[bar!.order.drink]; return { cup: { base: d.base, top: d.top, sugar: bar!.order.sugar }, at: bar!.order.target } }
   for (const bad of [null, 'tip me', { cup: { base: 'beer', top: 'milk', sugar: 0 }, at: 50 }, { cup: { base: 'toString', top: 'milk', sugar: 0 }, at: 50 }, { ...right(), at: NaN }]) expect(s.cart(0, bad)).toBeNull()
   run(s, 2)
@@ -218,7 +219,7 @@ it('runs a shift at the coffee cart, works out the pay itself and shows it to ev
     else expect(r.pay).toBe(120 + tips)
   }
   expect(bar).toBeNull()
-  expect(seen()).toMatchObject({ working: false, earned: 120 + tips })
+  expect(seen()).toMatchObject({ job: null, earned: 120 + tips })
   expect(s.cart(0, { cup: { base: 'coffee', top: 'none', sugar: 0 }, at: 60 })).toBeNull()
   // Stopping early keeps the tips but not the wage.
   bar = s.cart(0, 'start')!.bar
