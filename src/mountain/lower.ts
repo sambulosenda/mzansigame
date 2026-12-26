@@ -28,7 +28,7 @@ export function buildLower({ city, top }: Pick<Mountain, 'city' | 'top'>, spots:
     for (let k = 0; k < lower.length; k++) { const a = lower[k], b = lower[(k + 1) % lower.length]; if (!back(a, b)) m.box([(a[0] + b[0]) / 2, to - 0.12, (a[1] + b[1]) / 2], dirOf(a, b), [distance(a, b) + 0.3, 0.24, 0.42], PALE, 'fblrtu', LAYER.concrete) }
   }
   shell(m, lower, floor, lid, STONE, LAYER.sandstone, { low: floor + 5, high: floor + 8, every: 3.6, wide: 2.8 }, back)
-  const x0 = Math.min(...lower.map((p) => p[0])), x1 = Math.max(...lower.filter((p) => p[1] > 2844).map((p) => p[0])), z = Math.max(...lower.map((p) => p[1])), night = hex(0x37322c)
+  const x0 = Math.min(...lower.map((p) => p[0])), x1 = Math.max(...lower.filter((p) => p[1] > 2844).map((p) => p[0])), z = Math.max(...lower.map((p) => p[1])), night = hex(0x6a6257)
   for (const [a, b, lo, hi] of [[x0, FOOT_STATION[0] - 7.7, floor - 9, lid], [FOOT_STATION[0] + 7.7, x1, floor - 9, lid], [x0, x1, floor + 8.2, lid], [x0, x1, floor - 9, floor]]) if (b > a) m.box([(a + b) / 2, lo, z - 0.3], [1, 0], [b - a, hi - lo, 0.7], STONE, 'fblrtu', LAYER.sandstone)
   // Inside the hall, seen as the car comes and goes.
   m.box([FOOT_STATION[0], floor, z - 9], [1, 0], [15.4, 8.2, 0.2], night, 'fb', LAYER.concrete)
@@ -59,7 +59,7 @@ export function buildLower({ city, top }: Pick<Mountain, 'city' | 'top'>, spots:
     m.box([c[0], h - 1.2, c[1]], u, [sizes[0] + 0.3, 1.35, sizes[1] + 0.3], PALE, 'fblrt', LAYER.sandstone)
     m.box([c[0], h + 0.15, c[1]], u, [sizes[0], 0.95, sizes[1]], WHITE, 'fblr', LAYER.gloss)
     m.box([c[0], h + 0.72, c[1]], u, [sizes[0] + 0.03, 0.16, sizes[1] + 0.03], RED, 'fblrtu', LAYER.gloss)
-    m.box([c[0], h + 1.1, c[1]], u, [sizes[0] - 0.06, 1.05, sizes[1] - 0.06], hex(0x20282c), 'fblr', LAYER.shopGlass)
+    m.box([c[0], h + 1.1, c[1]], u, [sizes[0] - 0.06, 1.05, sizes[1] - 0.06], hex(0x20282c), 'fblr', LAYER.glass)
     for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 1], [0, -1]]) { const o = go(go(c, u, (s * sizes[0]) / 2 - s * 0.05), left(u), (t * sizes[1]) / 2 - t * 0.05); m.box([o[0], h + 1.1, o[1]], u, [0.13, 1.05, 0.13], WHITE, 'fblr', LAYER.gloss) }
     m.box([c[0], h + 2.15, c[1]], u, [sizes[0], 0.3, sizes[1]], WHITE, 'fblr', LAYER.gloss)
     m.box([c[0], h + 2.45, c[1]], u, [sizes[0] + 0.24, 0.12, sizes[1] + 0.24], RED, 'fblrtu', LAYER.gloss)

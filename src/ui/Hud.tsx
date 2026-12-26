@@ -31,7 +31,7 @@ export function Hud({ city, goTo, lookAtSea, lookFromMountain }: Goes & { city: 
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
   const playing = useLife((s) => !!s.life), still = useLife((s) => !!s.panel || aboard(s) || s.resting || !!s.life?.report)
   const friends = useFriends((s) => !!SERVER && s.phase !== 'off'), riding = useLife((s) => aboard(s) && !s.car && tripOf(s)?.moving !== false)
-  const mini = useAtlas((s) => s.mini), busy = useLife((s) => !!s.panel || !!s.life?.report || !!s.journey || (!!s.far && s.far.leg !== 'wait'))
+  const mini = useAtlas((s) => s.mini), busy = useLife((s) => !!s.panel || !!s.life?.report || !!s.journey || !!s.car || s.resting || (!!s.far && s.far.leg !== 'wait'))
   useEffect(() => {
     const press = (e: KeyboardEvent) => { const g = useGame.getState(); if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !g.menu && !g.map && !g.photo && !g.testing && !busy) g.set({ map: true }) }
     addEventListener('keydown', press)

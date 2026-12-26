@@ -79,6 +79,8 @@ export type Away = {
   sea: (x: number, z: number, time: number) => readonly [number, number, number] | null
   /** Draws its own hills, because more of them are in sight than from anywhere else. */
   wide?: true
+  /** Round its buildings, for the map, where they aren't on the city's own list. */
+  outlines?: Pt[][]
 }
 export type City = ReturnType<typeof readCity> & { away?: Away }
 export type Building = City['near'][number]

@@ -67,11 +67,13 @@ export function readMountain(ground: GroundFile, file: TopFile) {
   const rings = { station: unpackRing(file.station) as Pt[], cafe: unpackRing(file.cafe) as Pt[], shop: unpackRing(file.shop) as Pt[], toilets: unpackRing(file.toilets) as Pt[], lower: unpackRing(file.lower) as Pt[], hall: unpackRing(file.hall) as Pt[], huts: file.huts.map((h) => unpackRing(h) as Pt[]) }
   const solids: Solid[] = [[rings.station, 14], [rings.cafe, 4.6], [rings.shop, 4.4], [rings.toilets, 3.6], [rings.lower, 16], [rings.hall, 8]].map(([ring, high]) => ({ ring: ring as Pt[], top: Math.max(...(ring as Pt[]).map((p) => land.ground.heightAt(...p))) + (high as number) }))
   const away: Away = {
-    land, posts: [], cars: [], coast: [], heart: [-1450, 3400], sands: { walk: [], beaches: [] }, sea: () => null, wide: true,
+    land, posts: [], cars: [], coast: [], heart: [-1450, 3400], sands: { walk: [], beaches: [] }, sea: () => null, wide: true, outlines: [...Object.values({ ...rings, huts: rings.huts[0] }), ...rings.huts],
     within: (x, z) => (z > 3400 ? upThere(x, z) : downThere(x, z)),
     label: (_, z) => (z > 3400 ? 'The top of Table Mountain' : 'Lower Cable Station'),
   }
-  const city: City = { ...land, walls: createCollider(solids), away }
+  // The paths are on the map, but they are drawn as part of the mountain.
+  const paths = onFoot.map((w): City['streets'][number] => ({ name: '', kind: 'foot', width: w.wide + 1, oneway: false, line: w.line }))
+  const city: City = { ...land, streets: [...land.streets, ...paths], walls: createCollider(solids), away }
   return {
     city, land,
     top: { file, ways, rim, plateau, road, footway, rings, heath: file.heath.map(unpackRing) as Pt[][], rock: file.rock.map(unpackRing) as Pt[][], walls: file.walls.map(unpackRing) as Pt[][], fences: file.fences.map(unpackRing) as Pt[][] },

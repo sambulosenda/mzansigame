@@ -36,7 +36,7 @@ export function LifeHud({ touch }: { touch: boolean }) {
   const today = !life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Today’s tasks, ${done} of ${tasks.length} done`} onClick={(e) => { e.currentTarget.blur(); if (!aboard()) open('today') }}>Today {tasks.map((t) => <span key={t.text} aria-hidden="true" className={`size-3 rounded-full border-2 border-[#2e7d4f] ${isDone(t, life.did) ? 'bg-[#2e7d4f]' : ''}`} />)}</button>
   const goals = !life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Your goals, chapter ${Math.min(CHAPTERS.length, life.path.chapter + 1)} of ${CHAPTERS.length}`} onClick={(e) => { e.currentTarget.blur(); if (!aboard()) open('goals') }}>Goals {chapter && <span className="font-normal tabular-nums" aria-hidden="true">{chapter.steps.filter((s) => stepDone(life, s)).length} of {chapter.steps.length}</span>}</button>
   const events = <>{night && <span className="rounded bg-[#8c1f5c] px-2.5 py-1 text-white">{night}</span>}{news && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">{news}</span>}{windy && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">South-easter blowing</span>}</>
-  const to = useAtlas((s) => picked(s)), place = to && labelOf(to, life), next = goal(life), free = !place && !!next.free, text = place ?? aimed(next, aim), lesson = !panel && !riding && !life.report && (isNew(life) ? <Coach touch={touch} last={touch ? 'Follow the arrow to the yellow light. Tap Run to go faster.' : 'Follow the arrow to the yellow light. Hold Shift to run, and press Space to jump.'} /> : touch && firstDay(life) && life.shiftsToday && !peeked ? <p role="status" className={TIP}>Tap your money to see your goals and today’s tasks.</p> : null)
+  const to = useAtlas((s) => picked(s)), place = to && labelOf(to, life), next = goal(life), peak = useLife((s) => s.area === 'mountain'), watching = useLife((s) => !!s.car || s.resting), free = !place && (peak ? !aim : !!next.free), text = watching ? '' : place ?? (peak && !aim ? 'Enjoy the view' : aimed(next, aim)), lesson = !panel && !riding && !life.report && (isNew(life) ? <Coach touch={touch} last={touch ? 'Follow the arrow to the yellow light. Tap Run to go faster.' : 'Follow the arrow to the yellow light. Hold Shift to run, and press Space to jump.'} /> : touch && firstDay(life) && life.shiftsToday && !peeked ? <p role="status" className={TIP}>Tap your money to see your goals and today’s tasks.</p> : null)
   return (
     <>
       {touch ? <PhoneTop life={life} target={panel ? '' : text} free={free} lesson={lesson} opened={() => { peeked = true }}>
@@ -57,7 +57,7 @@ export function LifeHud({ touch }: { touch: boolean }) {
             <Need name="Food" value={life.food} /><Need name="Energy" value={life.energy} /><Need name="Mood" value={life.mood} />
           </div>
         </div>
-        {!panel && (free ? <Free text={text} /> : <Target text={text} />)}
+        {!panel && text && (free ? <Free text={text} /> : <Target text={text} />)}
         {!panel && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
           {today}{goals}
           {street && <span className="rounded border border-white bg-[#0b5d3b] px-2.5 py-0.5 font-bold text-white shadow">{street}</span>}
