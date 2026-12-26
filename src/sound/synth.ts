@@ -358,6 +358,8 @@ export const SOUNDS = {
   diners: chatter,
   hum, wind, engine, whistle, slide, skid, thud, gun, hadeda, gull, chatter, coins, pay, plate, door, piano, goema, marimba,
   toot: () => hooter(392, [[0, 0.1], [0.19, 0.17]]), hoot: () => hooter(370, [[0, 0.55], [0.7, 0.9]]),
+  /** One round of a parked car's alarm. */
+  alarm: () => hooter(455, [[0, 0.3], [0.7, 0.3]]),
   step0: () => step(0), step1: () => step(1), step2: () => step(2), step3: () => step(3),
 }
 export type SoundName = keyof typeof SOUNDS

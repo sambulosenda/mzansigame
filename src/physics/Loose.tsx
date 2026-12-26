@@ -11,6 +11,7 @@ import { shared } from '../friends/shared'
 import { recovered } from '../life/knocks'
 import { paused, useLife } from '../life/store'
 import { boundsOf } from '../player/bounds'
+import { jump } from '../player/jump'
 import { hands, letGo, me, shove, useHands } from '../player/me'
 import { fall } from '../player/road'
 import { play } from '../sound/mixer'
@@ -39,7 +40,7 @@ export function Loose({ city, material }: { city: City; material: Material }) {
     ground: new PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0.012, 0), drop: new SphereGeometry(1, 5, 4), strip: new PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     water: new MeshStandardMaterial({ color: '#e4eef0', roughness: 0.2 }), rubber: new MeshBasicMaterial({ color: '#0b0b0c', transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10 }),
     spray: Array.from({ length: DROPS }, () => ({ x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, size: 0 })), next: 0,
-    lines: Array.from({ length: MARKS }, () => ({ x: 0, z: 0, dx: 1, dz: 0, long: 0, left: 0 })), line: 0, tyres: new Map<object, { x: number; z: number; speed: number }>(), wet: false, tidy: 0, quiet: 0,
+    lines: Array.from({ length: MARKS }, () => ({ x: 0, z: 0, dx: 1, dz: 0, long: 0, left: 0 })), line: 0, tyres: new Map<object, { x: number; z: number; speed: number }>(), wet: false, tidy: 0, quiet: 0, cross: 0,
   }), [])
   useEffect(() => () => { kinds.forEach((k) => k.geometry.dispose()); kit.ground.dispose(); kit.drop.dispose(); kit.strip.dispose(); kit.water.dispose(); kit.rubber.dispose() }, [kinds, kit])
   // Nobody carries a crate into a taxi, or to another part of the city.
@@ -60,7 +61,7 @@ export function Loose({ city, material }: { city: City; material: Material }) {
     if (!now) loose.doll.fall = null
     // Hands first, so what is carried is where the hands are when everything else moves.
     if (hands.thing && useLife.getState().panel) letGo()
-    useHands(loose, dt, player.y + player.step)
+    useHands(loose, dt, player.y + player.step + jump.up)
     const back = loose.step(dt, { vx: me.vx, vz: me.vz, solid: !now && !out && !useGame.getState().hidden }, me.blow * GALE), bounds = boundsOf(city)
     if (now) {
       now.update(dt, bounds.free, floor)
@@ -76,7 +77,7 @@ export function Loose({ city, material }: { city: City; material: Material }) {
       // Running into something heavy nearly takes your feet away.
       if (into > 3.4 && stop > 0.35 && me.reel <= 0) shove(nx * 0.6, nz * 0.6, 0.5)
     }
-    hands.near = now || out || hands.thing || useLife.getState().panel ? null : loose.reach()
+    hands.near = now || out || jump.stage === 'air' || hands.thing || useLife.getState().panel ? null : loose.reach()
 
     // Sounds of whatever was knocked, loudest when it was hit hardest.
     if ((kit.quiet -= dt) < 0) for (const t of loose.things) {
@@ -86,6 +87,8 @@ export function Loose({ city, material }: { city: City; material: Material }) {
       b.hit = 0
     }
 
+    // A driver hit by a crate says so.
+    if (loose.cross && (kit.cross -= dt) < 0) { play('hoot', { at: { ...loose.cross, y: player.y + 0.8 }, near: 9, gain: 0.55, rate: 1.05 }); kit.cross = 3; loose.cross = null }
     // Big things in the road are worth braking for.
     obstacles.length = 0
     for (const t of loose.things) if (t.moved && t.body.reach > 0.24 && !t.body.held && Math.hypot(t.body.x - player.x, t.body.z - player.z) < 60) obstacles.push([t.body.x, t.body.z])

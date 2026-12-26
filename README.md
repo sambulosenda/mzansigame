@@ -11,7 +11,7 @@ npm test
 npm run build    # static files in dist/, works from any folder
 ```
 
-WASD or arrows to walk, Shift to run, drag to look. On a phone, use the thumb joystick and the Run button.
+WASD or arrows to walk, Shift to run, Space to jump, drag to look. On a phone, use the thumb joystick and the Run and Jump buttons.
 `#view-1` to `#view-10` open the fixed viewpoints with no controls, for screenshots and the recognition test (`src/viewpoints.ts`).
 
 ## A week on Long Street
@@ -193,12 +193,18 @@ A small engine of our own, instead of a physics library: it needs no extra downl
 | A person who loses their footing: eleven limbs, joints that bend like people's, muscles that brace | `src/physics/ragdoll.ts` |
 | A whole fall, up to standing again with recorded motion | `src/physics/fall.ts` |
 | Building up speed, hills, the south-easter and wading | `src/player/walking.ts` |
+| Jumping, on the spot and from a run | `src/player/jump.ts` |
+| Passers-by who are knocked over, and heads that turn | `Crowd` in `src/city/Scene.tsx` |
+| Parked cars that rock and set off their alarm | `src/city/rocking.ts`, `Parked` in `src/city/Scene.tsx` |
+| A view that trails, widens, swings round and shakes | `src/player/Player.tsx`, `jolt` in `src/player/me.ts` |
 | Picking up, carrying and throwing, and its buttons | `src/player/me.ts`, `src/ui/Hands.tsx` |
 | The height and pull of the sea, matching the water's shader | `src/seapoint/waves.ts` |
 
 A car slower than `TRIPS` in `src/player/road.ts` only shoves; a faster one throws you. Falls are bloodless and everyone gets up. To add a thing, give it a weight, a shape and a `build` in `KINDS`, and place it in `scatter`. Everyone's list has to be the same and shorter than 255, because friends call things by their number in it; raise `VERSION` when it changes.
 
-With friends, whoever is nearest to a thing works out how it moves and tells the others ten times a second. The server only checks and remembers.
+Running into someone at more than `BOWLS`, or hitting them with something heavy, puts them on the ground; older people and anyone near a mosque only stagger. The view does not shake or widen for people who asked their device for less movement.
+
+With friends, whoever is nearest to a thing works out how it moves and tells the others ten times a second. The server only checks and remembers. Friends see each other jump and fall, but a passer-by who is knocked over and a car alarm are only on the screen of whoever did it.
 
 ### How people move
 

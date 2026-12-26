@@ -16,6 +16,9 @@ export const me = {
   /** How every bone was turned when last drawn, for a fall to begin from. */ posed: null as Float32Array | null,
   /** The same, the way friends are told about it. */ moment: moment(),
 }
+/** How much the camera shakes, from 0 to 1. It dies down by itself. */
+export const shake = { much: 0 }
+export const jolt = (much: number) => { shake.much = Math.min(1, Math.max(shake.much, much)) }
 /** Throws them off balance, in metres a second. */
 export function shove(vx: number, vz: number, reel = 0.8) { me.vx += vx; me.vz += vz; me.reel = Math.max(me.reel, reel) }
 

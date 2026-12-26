@@ -81,3 +81,21 @@ describe('a whole fall', () => {
     expect(Math.hypot(fall.x, fall.z)).toBeLessThan(9)
   })
 })
+
+it('goes down when someone runs into them, without flying off, and gets up again', () => {
+  for (const way of [0, 1.6, 3.1, 4.7]) {
+    // The push `Scene.tsx` gives them.
+    const v = 5 * 0.62, f = new Fall(standing(), { x: 0, y: 0, z: 0, facing: way }, v, 0, false)
+    for (const b of f.doll!.bodies.slice(1, 3)) b.vx += v * 0.7
+    const w: World = { bodies: [...f.doll!.bodies], joints: f.doll!.joints, movers: [], floor: () => 0, near: () => [], wind: () => [0, 0] }
+    let far = 0, low = 9
+    for (let i = 0; i < 60 * 14 && !f.done; i++) {
+      if (f.doll) { f.doll.brace(STEP); advance(w); low = Math.min(low, f.doll.bodies[2].y) }
+      f.update(1 / 60, (x, z) => [x, z], () => 0)
+      far = Math.max(far, Math.hypot(f.x, f.z))
+    }
+    expect(f.done).toBe(true)
+    expect(low).toBeLessThan(0.45)
+    expect(far).toBeGreaterThan(0.3); expect(far).toBeLessThan(2.6)
+  }
+})

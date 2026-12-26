@@ -21,7 +21,7 @@ import { Patches, place } from '../city/moving'
 import { Figure, manned } from '../city/poses'
 import { robotClock } from '../city/robots'
 import { sight } from '../city/sight'
-import { Vehicles, afoot, newUnit } from '../city/vehicles'
+import { Vehicles, afoot, downed, newUnit } from '../city/vehicles'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { LAYER } from '../city/surfaces'
 import { distance } from '../shared/geometry'
@@ -286,8 +286,8 @@ function people(): [number, number][] {
   return view.shot || view.ride || view.film ? afoot : [[player.x, player.z], [player.x + me.vx * 0.7, player.z + me.vz * 0.7], ...afoot]
 }
 
-/** The player, while they lie in the road or get up. */
-const fallen = (): [number, number][] => (fall.now ? [[player.x, player.z]] : [])
+/** Whoever lies in the road or is getting up. */
+const fallen = (): [number, number][] => [...(fall.now ? [fall.now] : []), ...downed].map((f) => [f.x, f.z])
 
 const PAINTS = ['#c9ccd0', '#7d1f1c', '#22364f', '#e9e7e1', '#4b4f54', '#8d9aa3', '#1b1c1f', '#a5342a']
 /** Metres beyond which moving cars are not drawn. */
