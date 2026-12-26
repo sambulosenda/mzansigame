@@ -18,7 +18,7 @@ import type { Pt } from '../shared/geometry'
 import { browsing, daytime, player, useGame, view } from '../store'
 import { DISHES, buildDiner, buildDish, buildDoors } from './diner'
 import { seatAt } from './places'
-import type { Dish } from './diner'
+import type { Dish } from './rules'
 import { REST, wayTo } from './way'
 import { finishMeal, say, served, useLife, world } from './store'
 import { useDressed } from './dress'
@@ -114,7 +114,7 @@ function Room({ venue, solid, crowd }: { venue: Venue; solid: Material; crowd: M
     put(cook.current, venue.at(4.4 + Math.sin(c.clock * 0.21) * 0.5, 0, 7.75), [venue.into[0] * Math.cos(stir) * -1 + venue.along[0] * Math.sin(stir), venue.into[1] * Math.cos(stir) * -1 + venue.along[1] * Math.sin(stir)], open ? 1 : GONE)
 
     // The waitress brings the player's dish, then goes back.
-    const { order, seat } = s
+    const { seat } = s, order = s.panel === 'table' ? s.order : null
     if (order?.stage === 'cooking' && !c.carrying && c.back && c.at <= 0) {
       c.wait += dt
       if (c.wait > 1.2) { c.carrying = order.meal.dish ?? 'tea'; c.path = wayTo(TABLES[seat]); c.back = false; c.at = 0 }

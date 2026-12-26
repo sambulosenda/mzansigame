@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { paintPicture } from '../life/art'
+import { EATERIES } from '../city/listing'
+import { EATS } from '../life/eats'
 import { GALLERIES, PRINT, VISIT } from '../life/nights'
 import { BONUS, LIFT, isDone, progress, tasksFor } from '../life/tasks'
 import { shareOf, tripOver, tripPay } from '../life/gaatjie'
@@ -21,7 +23,8 @@ const ROW = 'flex min-h-14 w-full items-center justify-between gap-4 border-b bo
 export function LifePanel() {
   const life = useLife((s) => s.life)!, panel = useLife((s) => s.panel)
   if (life.report) return <Report />
-  if (panel === 'cafe' || panel === 'fruit') return <Food kind={panel} />
+  if (panel === 'fruit') return <Sheet title="Fruit and snacks" close={closePanel} closeLabel="Leave"><Menu meals={MENUS.fruit} choose={shop} /></Sheet>
+  if (panel === 'till' || panel === 'seat') return <Eatery sitting={panel === 'seat'} />
   if (panel === 'braai') return <Sheet title="Boerie rolls" close={closePanel} closeLabel="Leave"><Menu meals={MENUS.braai} choose={shop} /></Sheet>
   if (panel === 'gallery') return <Gallery />
   if (panel === 'today') return <Today />
@@ -83,8 +86,15 @@ function Gallery() {
   )
 }
 
-function Food({ kind }: { kind: 'cafe' | 'fruit' }) {
-  return <Sheet title={kind === 'cafe' ? 'Corner café' : 'Fruit and snacks'} close={closePanel} closeLabel="Leave"><Menu meals={MENUS[kind]} choose={shop} /></Sheet>
+/** One of the places to eat. At the till you take it with you. At a table it is brought over. */
+function Eatery({ sitting }: { sitting: boolean }) {
+  const place = useLife((s) => s.place), coming = useLife((s) => s.order), { name, kitchen } = EATERIES[place]
+  return (
+    <Sheet title={name} close={closePanel} closeLabel={sitting ? 'Stand up' : 'Leave'} low={sitting}>
+      {coming ? <p role="status" className="mt-3 pb-2 text-lg leading-snug">{coming.stage === 'cooking' ? 'They’re getting it ready: ' : 'You’re having: '}<b>{coming.meal.name}</b>.</p>
+        : <Menu meals={EATS[kitchen]} choose={sitting ? order : shop} />}
+    </Sheet>
+  )
 }
 
 function Table() {

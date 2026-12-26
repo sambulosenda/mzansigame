@@ -25,7 +25,7 @@ function follow(from: Pt, to: Pt) {
 }
 
 it('leads people who only follow the arrow to every place, from every place and from Bo-Kaap', () => {
-  const ends = places.spots.filter((s) => /^(home|dorm|cafe|clothes|furniture|stall|crew|cart|fruit|gallery\d)$/.test(s.id))
+  const ends = places.spots.filter((s) => /^(home|dorm|food\d+|clothes|furniture|stall|crew|cart|fruit|gallery\d)$/.test(s.id))
   const starts: Pt[] = [places.arrive.at, ...ends.map((s) => s.at), ...places.spots.filter((s) => s.id.startsWith('stop')).map((s) => s.at), [-392, -226], [-350, -176], [300, 30]]
   // Not from between the flower stalls: the gaps there are too tight for the arrow to pick a way, though people can.
   // From each, three of the places in turn.

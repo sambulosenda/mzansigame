@@ -34,7 +34,7 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | Loose things to kick, carry and throw, body falls, wind and waves: see [Physics](#physics) | `src/physics/`, `src/player/me.ts`, `src/player/walking.ts` |
 | Drivers looking ahead for people and crates | `lookOut` in `src/life/taxis.ts` |
 | Three small tasks a day, and First Thursdays on Church Street | `src/life/tasks.ts`, `src/life/nights.ts`, `src/life/FirstThursday.tsx` |
-| Room, stall, café and stops on the map | `src/life/places.ts` |
+| Room, stall, places to eat and stops on the map | `src/life/places.ts` |
 | What the 3D scene adds | `src/life/World.tsx`, `src/life/room.ts` |
 | Clothes and furniture: what they cost and do; haircuts, skin tones and starting outfits | `src/life/things.ts` |
 | Creating a character before the first week or before joining friends | `src/ui/Creator.tsx`, `make` and `made` in `src/life/store.ts` |
@@ -48,7 +48,9 @@ Prices, wages, the wording and the taxi route are guesses. The PRD asks for paid
 
 Traffic, engines, hooters, crowds, birds, wind and the sea are real recordings from Wikimedia Commons. `src/sound/recordings.ts` lists each one with its author and licence, and `npm run city:sound` cuts them into `public/sound` (needs ffmpeg). Only public domain, CC0 and CC BY recordings are used, and the game's menu credits them. The tunes, footsteps and other small sounds are worked out in code (`src/sound/synth.ts`), which also stands in for any recording that fails to download. The big loops download when they are first heard, and not at all with the sound off.
 
-Mama Zola's, on the corner of Long and Church Street, is a restaurant you can walk into (11:00 to 22:00). `src/city/venue.ts` holds its walls and tables, `src/life/diner.ts` its inside, and `src/life/Restaurant.tsx` the people in it.
+There are 21 places to eat that you can walk into, each where a real one of the same kind is ([docs/places-to-eat.md](docs/places-to-eat.md)). `src/city/listing.ts` is the list, `src/city/eateries.ts` fits a room behind each front, `src/life/eatery.ts` and `src/life/dishes.ts` build what is inside, `src/life/eats.ts` holds the menus, and `src/life/Eateries.tsx` the people.
+
+The biggest is Mama Zola's, on the corner of Long and Pepper Street (11:00 to 22:00). `src/city/venue.ts` holds its walls and tables, `src/life/diner.ts` its inside, and `src/life/Restaurant.tsx` the people in it.
 
 ## The maps
 
@@ -223,6 +225,7 @@ Files in `public/city` are data, not code, and carry their sources' terms.
 | `public/looks/aerial.jpg` | Contains modified Copernicus Sentinel data 2026 | Free with attribution |
 | Everything else in `public/looks` | [Poly Haven](https://polyhaven.com) | CC0 |
 | `public/people`, except `motion.json` | [MakeHuman](https://static.makehumancommunity.org) base mesh, faces, clothes and hair | CC0, by MakeHuman's current licence. The Debian package of version 1.1.1 describes it differently, so this is on the list for the legal check |
+| `src/city/listing.ts` | Positions and kinds of places to eat: [Overture Maps Foundation](https://overturemaps.org) places, release 2026-12-16.0 | CDLA-Permissive-2.0 |
 | `public/people/motion.json` | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), created with funding from NSF EIA-0196217, converted by Bruce Hahne | Free for all uses, including in products that are sold. The recordings may not be resold by themselves |
 
 The credits screen is in the game's menu and must stay reachable.

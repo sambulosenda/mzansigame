@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { EATERIES } from '../city/listing'
+import { eatingAt } from '../life/places'
 import type { SpotId } from '../life/places'
 import { DAYS, FAR, FARE, RENT, clock, goal, rand } from '../life/rules'
 import type { Goal, Life } from '../life/rules'
@@ -71,7 +73,7 @@ export function LifeHud({ touch }: { touch: boolean }) {
 /** Says which place the arrow means, so nobody has to guess what "a shift" is. */
 function aimed({ text, spot }: Goal, aim: SpotId | null) {
   if (aim === 'town') return 'Taxi back to Long Street'
-  const place = spot === 'work' ? { stall: 'Auntie Joy’s stall', crew: 'Uncle Faiez’s taxi', cart: 'the coffee cart' }[aim as string] : spot === 'cafe' ? { cafe: 'the Corner café', fruit: 'the fruit stall' }[aim as string] : undefined
+  const place = spot === 'work' ? { stall: 'Auntie Joy’s stall', crew: 'Uncle Faiez’s taxi', cart: 'the coffee cart' }[aim as string] : spot === 'cafe' ? aim === 'fruit' ? 'the fruit stall' : EATERIES[(aim && eatingAt(aim)?.place) ?? -1]?.name : undefined
   if (!place) return text
   return spot === 'cafe' ? `${text} at ${place}` : text.startsWith('Work another') ? `Work again at ${place}` : `${text} at ${place}`
 }
@@ -120,7 +122,7 @@ function Target({ text }: { text: string }) {
   )
 }
 
-const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', dorm: 'Go into the dorm', cafe: 'Buy food', clothes: 'Look at clothes', furniture: 'Look at furniture', fruit: 'Buy a snack', stall: 'Work a shift', crew: 'Work as the gaatjie', cart: 'Work as the barista', braai: 'Buy something to eat', band: 'Tip the band R10' }
+const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', dorm: 'Go into the dorm', clothes: 'Look at clothes', furniture: 'Look at furniture', fruit: 'Buy a snack', stall: 'Work a shift', crew: 'Work as the gaatjie', cart: 'Work as the barista', braai: 'Buy something to eat', band: 'Tip the band R10' }
 
 /** Quieter than the others: most people will want to look out of the window. */
 export const SKIP = 'min-h-12 rounded-full bg-white px-5 font-bold text-ink shadow-md'
@@ -138,7 +140,7 @@ function Action({ touch }: { touch: boolean }) {
   } else if (taxiHere) { text = `Get in for ${rand(FARE)}`; act = () => rank.board(waiting) }
   else if (waiting >= 0) hint = 'Waiting for a taxi. Stay by the sign.'
   else if (near) {
-    text = VERBS[near] ?? (near.startsWith('table') ? 'Sit down' : near.startsWith('gallery') ? 'Look at the pictures' : 'Wait for a taxi')
+    text = VERBS[near] ?? (near.startsWith('till') ? 'Order something' : /^(table|seat)/.test(near) ? 'Sit down' : near.startsWith('gallery') ? 'Look at the pictures' : 'Wait for a taxi')
     if (near === 'home' && life?.lodging === 'dorm') text = `Get your room back for ${rand(RENT)}`
     if (near.startsWith('stop')) hint = Number(near.slice(4)) < 4 ? 'Goes up Long Street, then back down Loop' : 'Goes down Loop Street, then back up Long'
     if (near === 'seapoint' || near === 'town') { text = near === 'town' ? `Taxi to Long Street for ${rand(Math.min(FARE, life?.cash ?? FARE))}` : `Taxi to Sea Point for ${rand(FARE)}`; hint = near === 'town' ? `About ${FAR} minutes, back to Long and Castle` : `The promenade and the beach, about ${FAR} minutes away` }

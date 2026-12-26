@@ -7,7 +7,6 @@ import { strideTurn } from '../city/gait'
 import { passers, traffic } from '../city/vehicles'
 import { SKY, WIND } from '../city/daylight'
 import { PAVEMENT, ROAD } from '../city/streets'
-import { HIGH } from '../city/venue'
 import { cab, sit } from '../life/Kombi'
 import { paused, useLife } from '../life/store'
 import { STRIDE, input, lens, player, useGame, view } from '../store'
@@ -79,7 +78,7 @@ export function Player({ city }: { city: City }) {
     if (held || out) { me.vx = me.vz = me.reel = 0 }
     if (out) { if (fall.now) fall.now = null; if (hands.thing) letGo() }
     const push = held || fall.now || out || busy() ? 0 : Math.min(1, Math.hypot(input.x, input.y))
-    const indoors = !!city.venue?.holds(player.x, player.z), bounds = boundsOf(city), { ground } = city
+    const indoors = city.indoors(player.x, player.z), bounds = boundsOf(city), { ground } = city
     // Walls keep the south-easter off, so look upwind now and then.
     const w = air.current
     if ((w.look -= dt) < 0) { w.look = 0.12; w.kept += ((indoors ? 0 : shelter(city, player.x, player.y, player.z)) - w.kept) * 0.35 }
@@ -151,7 +150,7 @@ export function Player({ city }: { city: City }) {
     STRIDE.swing.value += (Math.min(1, speed) - STRIDE.swing.value) * Math.min(1, dt * 12)
     // Pavements stand a little higher than the road.
     const onRoad = city.streets.some((s) => s.kind !== 'foot' && s.line.some((p, i) => i > 0 && distance([player.x, player.z], nearestOnSegment([player.x, player.z], s.line[i - 1], p)) < s.width / 2))
-    player.step += ((indoors ? city.venue!.floor - player.y : onRoad ? ROAD : PAVEMENT) - player.step) * Math.min(1, dt * 14)
+    player.step += ((indoors ? indoors.floor - player.y : onRoad ? ROAD : PAVEMENT) - player.step) * Math.min(1, dt * 14)
 
     const { dir, eye } = look
     dir.set(-Math.sin(input.yaw) * Math.cos(input.pitch), Math.sin(input.pitch), Math.cos(input.yaw) * Math.cos(input.pitch))
@@ -194,7 +193,8 @@ export function Player({ city }: { city: City }) {
       look.dist = free < look.dist ? free : Math.min(free, look.dist + dt * 4)
       // Pressed up against a wall, it looks over the player's head rather than into it.
       camera.position.set(player.x + dir.x * look.dist, y + 0.35 + dir.y * look.dist + Math.max(0, 3 - look.dist) * 0.22, player.z + dir.z * look.dist)
-      if (city.venue?.holds(camera.position.x, camera.position.z)) camera.position.y = Math.min(camera.position.y, city.venue.floor + HIGH - 1.45)
+      const under = city.indoors(camera.position.x, camera.position.z)
+      if (under) camera.position.y = Math.min(camera.position.y, under.floor + under.high - 1.45)
       camera.position.y = Math.max(camera.position.y, city.ground.heightAt(camera.position.x, camera.position.z) + 0.4)
     }
     if (!cab.on) camera.lookAt(eye.copy(camera.position).sub(dir))
@@ -202,7 +202,7 @@ export function Player({ city }: { city: City }) {
     labelIn.current -= dt
     if (labelIn.current < 0) {
       labelIn.current = 0.4
-      const street = indoors ? 'Mama Zola’s' : streetName(city, player.x, player.z) || city.away?.label(player.x, player.z) || ''
+      const street = indoors ? indoors.name : streetName(city, player.x, player.z) || city.away?.label(player.x, player.z) || ''
       if (street !== useGame.getState().street) useGame.getState().set({ street })
     }
   }, -1)

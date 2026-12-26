@@ -291,7 +291,7 @@ const PORTRAITS: Portrait[] = [
   },
 ]
 
-export const portraitOf = (b: Building) => PORTRAITS.find((p) => inside(p.at, b.ring))
+export const portraitOf = (b: Pick<Building, 'ring'>) => PORTRAITS.find((p) => inside(p.at, b.ring))
 
 const setBack = (e: Edge, by: number): Edge =>
   ({ ...e, a: [e.a[0] - e.out[0] * by, e.a[1] - e.out[1] * by], b: [e.b[0] - e.out[0] * by, e.b[1] - e.out[1] * by] })
