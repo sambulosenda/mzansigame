@@ -33,6 +33,7 @@ Two real seconds are one game minute while you walk. A week runs Monday to Sunda
 | Crossing the road: the green man, people waiting for him, near misses, falls and the clinic | `src/city/robots.ts`, `src/city/kerbs.ts`, `src/player/road.ts`, `src/life/knocks.ts` |
 | Loose things to kick, carry and throw, body falls, wind and waves: see [Physics](#physics) | `src/physics/`, `src/player/me.ts`, `src/player/walking.ts` |
 | Drivers looking ahead for people and crates | `lookOut` in `src/life/taxis.ts` |
+| People who stop you in the street, and what passers-by say | `src/life/moments.ts`, `src/life/chatter.ts`, `src/life/Moments.tsx` |
 | Three small tasks a day, and First Thursdays on Church Street | `src/life/tasks.ts`, `src/life/nights.ts`, `src/life/FirstThursday.tsx` |
 | Room, stall, places to eat and stops on the map | `src/life/places.ts` |
 | What the 3D scene adds | `src/life/World.tsx`, `src/life/room.ts` |
@@ -55,6 +56,12 @@ Some people speak out loud, in voices made ahead of time with ElevenLabs. `src/s
 There are 21 places to eat that you can walk into, each where the real one is and under its real name ([docs/places-to-eat.md](docs/places-to-eat.md)). `src/city/listing.ts` is the list, `src/city/eateries.ts` fits a room behind each front, `src/life/eatery.ts` and `src/life/dishes.ts` build what is inside, `src/life/eats.ts` holds the menus, and `src/life/Eateries.tsx` the people.
 
 The biggest is Mama Africa, on the corner of Long and Pepper Street (11:00 to 22:00). `src/city/venue.ts` holds its walls and tables, `src/life/diner.ts` its inside, and `src/life/Restaurant.tsx` the people in it.
+
+### People you meet
+
+Up to three times a day, once each in the morning, the afternoon and the evening, someone on Long Street, Greenmarket Square or the Church Street mall calls out to you. Walk up and press Talk (E on a computer), and pick an answer. There are 26 meetings. Some come only with the south-easter, a power cut, a Friday, a Saturday or a Sunday, and some people remember what you said and look for you a few days later. Today shows where someone is waiting, and so does the map. Passers-by and taxi passengers also talk about the wind, the power, the hour and the day of the week.
+
+All of this is for playing alone. The street shared with friends doesn’t have it yet. Everyone is invented, and [docs/people-you-meet.md](docs/people-you-meet.md) lists what a Capetonian should check before release.
 
 ### Long-term goals
 

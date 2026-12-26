@@ -117,7 +117,7 @@ export function Free({ text }: { text: string }) {
   return <button className="pointer-events-auto mt-2 flex min-h-9 w-fit items-center rounded-xl bg-sun px-3 py-1.5 text-left text-sm leading-tight font-semibold text-ink shadow-md" onClick={(e) => { e.currentTarget.blur(); if (!aboard()) open('today') }}><span>{text}. <span className="underline underline-offset-2">See ideas</span></span></button>
 }
 
-const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', dorm: 'Go into the dorm', clothes: 'Look at clothes', furniture: 'Look at furniture', fruit: 'Buy a snack', stall: 'Work a shift', crew: 'Work as the gaatjie', cart: 'Work as the barista', braai: 'Buy something to eat', band: 'Tip the band R10', mine: 'Look at the pitch', shop: 'Look at the shop' }
+const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', dorm: 'Go into the dorm', clothes: 'Look at clothes', furniture: 'Look at furniture', fruit: 'Buy a snack', stall: 'Work a shift', crew: 'Work as the gaatjie', cart: 'Work as the barista', moment: 'Talk', braai: 'Buy something to eat', band: 'Tip the band R10', mine: 'Look at the pitch', shop: 'Look at the shop' }
 
 /** Quieter than the others: most people will want to look out of the window. */
 export const SKIP = 'min-h-12 rounded-full bg-white px-5 font-bold text-ink shadow-md'

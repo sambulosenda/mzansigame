@@ -23,6 +23,8 @@ import { BUTTON } from './LifeHud'
 import { Sheet } from './Sheet'
 import { ChapterDone, Goals, Show } from './Goals'
 import { Talk } from './Talk'
+import { Stranger } from './Stranger'
+import { CORNERS, momentAt } from '../life/moments'
 import { Trade } from './Trade'
 
 const ROW = 'flex min-h-14 w-full items-center justify-between gap-4 border-b border-slate-200 py-2 text-left last:border-0 disabled:opacity-45'
@@ -37,6 +39,7 @@ export function LifePanel() {
   if (panel === 'today') return <Today />
   if (panel === 'goals') return <Goals />
   if (panel === 'talk') return <Talk />
+  if (panel === 'moment') return <Stranger />
   if (panel === 'chapter' && life.path.news >= 0) return <ChapterDone />
   if (panel === 'mine' || panel === 'shop') return <Trade at={panel} />
   if (panel === 'table') return <Table />
@@ -56,7 +59,7 @@ export function LifePanel() {
 const JOBS: SpotId[] = ['stall', 'crew', 'cart']
 /** The day's three small tasks. The clock stands still while you read them. */
 function Today() {
-  const life = useLife((s) => s.life)!, tasks = tasksFor(life.week, life.day), left = tasks.filter((t) => !isDone(t, life.did)).length
+  const life = useLife((s) => s.life)!, tasks = tasksFor(life.week, life.day), left = tasks.filter((t) => !isDone(t, life.did)).length, about = momentAt(life)
   return (
     <Sheet title={`Today, ${DAYS[life.day - 1]}`} close={closePanel}>
       <ul className="mt-2">
@@ -72,6 +75,7 @@ function Today() {
         })}
       </ul>
       <p className="mt-3 text-sm text-slate-700">{left ? `Each one lifts your mood by ${LIFT}. Finish all three and the street chips in ${rand(BONUS)}. New ones tomorrow.` : 'All done. You’ll have three new ones tomorrow.'}</p>
+      {about && <div className="mt-3 flex items-center justify-between gap-3 rounded-lg bg-[#e0f0f1] p-3"><p className="leading-snug"><b>Around town: </b>something’s happening at {CORNERS[about.moment.at]}.</p><Show spot="moment" /></div>}
       {life.stamps > 0 && <p className="mt-1 text-sm font-bold">Full days so far: {life.stamps}</p>}
     </Sheet>
   )
