@@ -1,6 +1,10 @@
 """Turns MakeHuman's free bodies, clothes and hair into the small files the game draws people from.
 
     python3 pipeline/people.py <makehuman data folder>
+    python3 pipeline/people.py <makehuman data folder> fine
+
+The second is for computers. It makes public/fine/people.webp, the same sheet twice as sharp with more on it, and
+public/fine/people-more.json, with more faces, hair and clothes. Both have to be made from the same version of this file.
 
 The folder is /usr/share/makehuman/data from the Debian and Ubuntu package `makehuman-data`. It isn't committed.
 Needs numpy, scipy, pillow and fast-simplification. Writes public/people/people.json and the pictures beside it.
@@ -19,8 +23,11 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 DATA = Path(sys.argv[1])
-OUT = Path(__file__).parent.parent / 'public' / 'people'
-SIZE = 2048
+FINE = 'fine' in sys.argv[2:]
+OUT = Path(__file__).parent.parent / 'public' / ('fine' if FINE else 'people')
+# How many dots the sheet has for each one on the ordinary sheet. Everything keeps its place on it.
+SHARP = 2 if FINE else 1
+SIZE = 2048 * SHARP
 
 # --- MakeHuman's files -------------------------------------------------------------------------------------------------
 
@@ -122,6 +129,10 @@ def morph(sex, african, asian, old=0.0, build='averagemuscle-averageweight', fac
 FACES = {'A': dict(african=0.95, asian=0.0), 'B': dict(african=0.4, asian=0.3), 'C': dict(african=0.8, asian=0.05, old=0.75), 'D': dict(african=0.1, asian=0.15)}
 
 
+# More of them, for computers.
+MORE_FACES = {'man': {'E': dict(african=0.15, asian=0.3, old=0.35), 'F': dict(african=1.0, asian=0.0, old=0.3)}, 'woman': {'E': dict(african=0.65, asian=0.15, old=0.2)}}
+
+
 def smile(sex):
     """The start of a smile."""
     d = np.zeros((N, 3))
@@ -210,16 +221,24 @@ class Atlas:
     def __init__(self):
         self.rgb, self.a = np.full((SIZE, SIZE, 3), 0.5, np.float32), np.ones((SIZE, SIZE), np.float32)
         self.skyline = np.zeros(SIZE, int)
+        # Which squares of 8 dots are taken. Once `late`, tiles also go into the gaps left between others.
+        self.taken, self.late = np.zeros((SIZE // 8, SIZE // 8), int), False
 
     def place(self, tile, alpha=None):
         """Puts a tile on the sheet with a margin and returns where: x, y, width, height."""
         h, w = tile.shape[:2]
-        m = 6
+        m = 6 * SHARP
         # As high up the sheet as it fits.
         tops = np.lib.stride_tricks.sliding_window_view(self.skyline, w + 2 * m).max(1)
         x = int(tops.argmin()); y = int(tops[x])
+        if self.late:
+            sums, a, b = np.pad(self.taken, ((1, 0), (1, 0))).cumsum(0).cumsum(1), -(-(h + 2 * m) // 8), -(-(w + 2 * m) // 8)
+            free = np.argwhere(sums[a:, b:] - sums[:-a, b:] - sums[a:, :-b] + sums[:-a, :-b] == 0)
+            assert len(free), 'the sheet is full'
+            y, x = (int(k) * 8 for k in free[0])
         assert y + h + 2 * m <= SIZE, 'the sheet is full'
-        self.skyline[x:x + w + 2 * m] = y + h + 2 * m
+        self.taken[y // 8:-(-(y + h + 2 * m) // 8), x // 8:-(-(x + w + 2 * m) // 8)] = 1
+        self.skyline[x:x + w + 2 * m] = np.maximum(self.skyline[x:x + w + 2 * m], y + h + 2 * m)
         pad = ((m, m), (m, m))
         self.rgb[y:y + h + 2 * m, x:x + w + 2 * m] = np.pad(tile, pad + ((0, 0),), 'edge')
         if alpha is not None: self.a[y:y + h + 2 * m, x:x + w + 2 * m] = np.pad(alpha, pad, 'edge')
@@ -232,6 +251,7 @@ ATLAS = Atlas()
 def tile(image, box, size, alpha=None):
     """Cuts `box` (u0, v0, u1, v1, from the bottom left) out of a picture. Returns a function from old corners to sheet corners."""
     h, w = image.shape[:2]
+    size = (size[0] * SHARP, size[1] * SHARP)
     u0, v0, u1, v1 = box
     cut = (int(u0 * w), int((1 - v1) * h), int(np.ceil(u1 * w)), int(np.ceil((1 - v0) * h)))
     def fit(a): return np.stack([np.asarray(Image.fromarray(a[..., c].astype(np.float32)).crop(cut).resize(size, Image.LANCZOS)) for c in range(a.shape[2])], 2)
@@ -386,6 +406,7 @@ HEAD, FRONT = (0.632, 0.14, 1.0, 0.83), (0.7, 0.355, 0.965, 0.645)
 # Which of MakeHuman's skins, brows and lashes each face has.
 SKIN = {
     'manA': ('young_darkskinned_male', 'eyebrow008'), 'manB': ('young_lightskinned_male3', 'eyebrow002'), 'manC': ('old_darkskinned_male', 'eyebrow012'), 'manD': ('young_lightskinned_male', 'eyebrow001'),
+    'manE': ('middleage_lightskinned_male2', 'eyebrow003'), 'manF': ('middleage_darkskinned_male', 'eyebrow006'), 'womanE': ('middleage_darkskinned_female', 'eyebrow005'),
     'womanA': ('young_darkskinned_female', 'eyebrow002'), 'womanB': ('young_lightskinned_female3', 'eyebrow004'), 'womanC': ('old_darkskinned_female', 'eyebrow001'), 'womanD': ('young_lightskinned_female2', 'eyebrow001'),
 }
 
@@ -419,7 +440,9 @@ def painted(sex, name, m, shape, pose, skins, scalps):
     """The head, with its face on a tile of its own. Brows and lashes are painted on, so they hold up from across the street."""
     key, brow = SKIN[f'{sex}{name}']
     if key not in skins: skins[key] = skin(key)
-    box, size = FRONT, (384, 420)
+    # The late ones are a little smaller, to fit in what is left of the sheet.
+    big = (310, 340) if ATLAS.late else (384, 420)
+    box, size = FRONT, (big[0] * SHARP, big[1] * SHARP)
     h = len(skins[key])
     cut = np.stack([np.asarray(Image.fromarray(skins[key][..., c]).crop((int(box[0] * h), int((1 - box[3]) * h), int(box[2] * h), int((1 - box[1]) * h))).resize(size, Image.LANCZOS)) for c in range(3)], 2)
     place = where(m, box, size)
@@ -432,9 +455,9 @@ def painted(sex, name, m, shape, pose, skins, scalps):
         far, which = cKDTree(spots[ok]).query(np.nan_to_num(place, nan=9), k=4)
         dark = np.zeros(on.shape)
         dark[on] = (ink[ok][which[on]].mean(-1) * np.clip(1.5 - far[on].mean(-1) / near, 0, 1))
-        dark = np.clip(gaussian_filter(dark, 0.6) * 1.35, 0, 1)[..., None] * much
+        dark = np.clip(gaussian_filter(dark, 0.6 * SHARP) * 1.35, 0, 1)[..., None] * much
         cut = cut * (1 - dark) + 0.07 * dark
-    front = tile(cut, (0, 0, 1, 1), size)
+    front = tile(cut, (0, 0, 1, 1), big)
     # Triangles wholly inside the front use its tile. The corners they share with the rest are kept twice.
     t = m.uv[m.uvs]
     inside = ((t > [box[0] + 0.004, box[1] + 0.004]) & (t < [box[2] - 0.004, box[3] - 0.004])).all((1, 2))
@@ -703,7 +726,63 @@ def main():
         if paint is not None: shade = shade * paint
         return spread(np.concatenate([shade, folds[..., :1] * 2, folds[..., 1:2] * 2], 2).astype(np.float32), covered(m, folds.shape[0]))
 
-    tops, jeans = {}, {}
+    def head(sex, name, look, body, pose):
+        """A face on the shoulders everybody shares. Returns its eyes, and the corners of its skull."""
+        above = WEIGHTS[:, 11:12]
+        face = morph('male' if sex == 'man' else 'female', **look) + smile(sex)
+        shape = body * (1 - above) + (face + (body - face)[JOINT['neck']].mean(0)) * above
+        m = pose(fitted('proxymeshes/male1591' if sex == 'man' else 'proxymeshes/female1605', shape, kind='proxy'))
+        mid, w = m.pos[m.tris].mean(1), m.weights[m.tris].mean(1)
+        m = m.only((w[:, 1:5].sum(1) < 0.5) & (mid[:, 1] > (1.38 if sex == 'man' else 1.445)) & (np.abs(mid[:, 2]) < 0.13))
+        # The neck and shoulders are on another part of MakeHuman's picture, which has no detail worth keeping.
+        onface = (m.uv[m.uvs][:, :, 0] > 0.632).all(1) & (m.pos[m.tris][:, :, 1].mean(1) > 1.42)
+        piece(f'{sex}.head{name}', *painted(sex, name, m.only(onface), shape, pose, skins, scalps), far=0.35)
+        piece(f'{sex}.neck{name}', m.only(~onface), bare, far=0.4)
+        eyes = pose(fitted('eyes/low-poly', shape))
+        piece(f'{sex}.eyes{name}', eyes, eye, far=0.3)
+        return eyes, m.only(onface).pos[np.unique(m.only(onface).tris)]
+
+    def hair(sex, cut, body, pose, size=(300, 300)):
+        m = fitted(f'hair/{cut}', body)
+        # Long hair stays with the head rather than swinging with the arms.
+        m.weights = np.eye(14)[np.full(len(m.pos), 11)]
+        m = pose(m)
+        if cut not in tops:
+            file = next((DATA / f'hair/{cut}').glob('*_diffuse.png'))
+            im = picture(file.relative_to(DATA), 'RGBA')
+            lum = grey(im)
+            lum = lum / np.median(lum[im[..., 3] > 0.8])
+            tops[cut] = tile(np.broadcast_to(np.clip(lum, 0, 2), (*lum.shape[:2], 3)), bounds(m, 0), size, im[..., 3])
+        piece(f'{sex}.{cut}', m, tops[cut], near=min(1, 2800 / len(m.tris)), far=min(0.3, 800 / len(m.tris)))
+
+    def more(everyone):
+        """What only computers get. It comes last, so everything else keeps its place on the sheet, and the largest of it first."""
+        ATLAS.late = True
+        for sex, *shape in everyone:
+            for name, look in MORE_FACES[sex].items(): head(sex, name, look, *shape)
+        (_, him, his), (_, her, hers) = everyone
+        hair('woman', 'bob01', her, hers, (260, 260))
+        m = hers(fitted('clothes/female_elegantsuit01', her))
+        label = parts(m)
+        # Without the skirt.
+        m = m.only(np.isin(label, [l for l in np.unique(label) if m.pos[m.tris[label == l]][..., 1].max() > 1.15]))
+        piece('woman.blouse', m, tile(cloth('female_elegantsuit01', m), bounds(m), (300, 160)), near=min(1, 3000 / len(m.tris)), far=min(0.25, 520 / len(m.tris)))
+        suit = his(fitted('clothes/male_elegantsuit01', him))
+        im = grey(picture('clothes/male_elegantsuit01/male_elegantsuit01_diffuse.png'))
+        u, v = suit.uv[suit.uvs].mean(1).T
+        # Collar, tie and cuffs are drawn beside the jacket.
+        shirt = ((u > 0.34) & (u < 0.49) & (v > 0.82)) | ((u > 0.32) & (u < 0.392) & (v > 0.54)) | ((u > 0.892) & (u < 0.925) & (v > 0.54) & (v < 0.61))
+        coat, legs = split_suit(suit.only(~shirt))
+        wool = np.clip(im / np.median(im[300:800, 100:500]), 0, 2) ** 0.8
+        wool = np.concatenate([wool, np.ones_like(wool), np.ones_like(wool)], 2)
+        for name, m, size in (('suit', coat, (260, 120)), ('slacks', legs, (150, 110))):
+            piece(f'man.{name}', m, tile(spread(wool, covered(m, 2048)), bounds(m), size), near=min(1, 3400 / len(m.tris)), far=min(0.25, 520 / len(m.tris)))
+        m = suit.only(shirt)
+        piece('man.collar', m, tile(np.clip(im * 1.7, 0, 2), bounds(m), (90, 130)))
+        m = his(fitted('clothes/fedora01', him, name='fedora'))
+        made('man.fedora', [(m.pos, m.tris, np.zeros(len(m.pos)), np.full((len(m.pos), 2), 0.5))], 1.0)
+
+    tops, jeans, everyone = {}, {}, []
     for sex, plain in (('man', 'male_casualsuit06'), ('woman', 'female_casualsuit01')):
         body = morph('male' if sex == 'man' else 'female', 0.85, 0.05)
         pose = Pose(body)
@@ -725,20 +804,10 @@ def main():
         piece(f'{sex}.legs', m.only(leg & (mid[:, 1] > 0.05) & (mid[:, 1] < 0.72)), bare, far=0.4)
         piece(f'{sex}.ankles', m.only(leg & (mid[:, 1] > 0.05) & (mid[:, 1] < 0.24)), bare, far=0.4)
         # Faces of different people on the same shoulders.
-        above, skulls = WEIGHTS[:, 11:12], []
+        skulls = []
         for name, look in FACES.items():
-            face = morph('male' if sex == 'man' else 'female', **look) + smile(sex)
-            shape = body * (1 - above) + (face + (body - face)[JOINT['neck']].mean(0)) * above
-            m = pose(fitted('proxymeshes/male1591' if sex == 'man' else 'proxymeshes/female1605', shape, kind='proxy'))
-            mid, w = m.pos[m.tris].mean(1), m.weights[m.tris].mean(1)
-            m = m.only((w[:, 1:5].sum(1) < 0.5) & (mid[:, 1] > (1.38 if sex == 'man' else 1.445)) & (np.abs(mid[:, 2]) < 0.13))
-            # The neck and shoulders are on another part of MakeHuman's picture, which has no detail worth keeping.
-            onface = (m.uv[m.uvs][:, :, 0] > 0.632).all(1) & (m.pos[m.tris][:, :, 1].mean(1) > 1.42)
-            piece(f'{sex}.head{name}', *painted(sex, name, m.only(onface), shape, pose, skins, scalps), far=0.35)
-            piece(f'{sex}.neck{name}', m.only(~onface), bare, far=0.4)
-            eyes = pose(fitted('eyes/low-poly', shape))
-            piece(f'{sex}.eyes{name}', eyes, eye, far=0.3)
-            skulls.append(m.only(onface).pos[np.unique(m.only(onface).tris)])
+            eyes, points = head(sex, name, look, body, pose)
+            skulls.append(points)
         looks_out = eyes.pos[:, 1].mean()
         for name, (shapes, keep) in dressings(sex, np.concatenate(skulls), looks_out).items(): made(f'{sex}.{name}', shapes, keep)
         # Clothes.
@@ -774,17 +843,9 @@ def main():
         piece(f'{sex}.shoes', shoes, tops['shoe'], near=0.35, far=0.06)
         # Hair.
         for cut in ('short04', 'short02') if sex == 'man' else ('ponytail01', 'long01'):
-            m = fitted(f'hair/{cut}', body)
-            # Long hair stays with the head rather than swinging with the arms.
-            m.weights = np.eye(14)[np.full(len(m.pos), 11)]
-            m = pose(m)
-            if cut not in tops:
-                file = next((DATA / f'hair/{cut}').glob('*_diffuse.png'))
-                im = picture(file.relative_to(DATA), 'RGBA')
-                lum = grey(im)
-                lum = lum / np.median(lum[im[..., 3] > 0.8])
-                tops[cut] = tile(np.broadcast_to(np.clip(lum, 0, 2), (*lum.shape[:2], 3)), bounds(m, 0), (300, 300), im[..., 3])
-            piece(f'{sex}.{cut}', m, tops[cut], near=min(1, 2800 / len(m.tris)), far=min(0.3, 800 / len(m.tris)))
+            hair(sex, cut, body, pose)
+        everyone.append((sex, body, pose))
+    if FINE: more(everyone)
     save()
 
 
@@ -792,11 +853,9 @@ def main():
 SPARE = {'man.afro', 'man.braids', 'man.cornrows', 'man.under', 'man.short04', 'woman.coils', 'woman.locs', 'woman.ponytail01'}
 
 
-def save():
-    OUT.mkdir(parents=True, exist_ok=True)
-    for name in SPARE: del PIECES[name]
+def packed(pieces):
     head, blob = {}, bytearray()
-    for name, levels in PIECES.items():
+    for name, levels in pieces.items():
         head[name] = []
         for p in levels:
             n = len(p['pos'])
@@ -808,8 +867,25 @@ def save():
             blob += np.round(p['nor'] * 127).astype('i1').tobytes()
             blob += np.stack([p['part'], np.round(p['much'] * 127)], 1).astype('i1').tobytes()
             blob += b'\0' * (-len(blob) % 4)
+    return json.dumps({'pieces': head, 'data': base64.b64encode(blob).decode()}, separators=(',', ':'))
+
+
+# What `LOOKS` in `loft.ts` wears on computers and nowhere else.
+MORE = ['man.headE', 'man.neckE', 'man.eyesE', 'man.headF', 'man.neckF', 'man.eyesF', 'woman.headE', 'woman.neckE', 'woman.eyesE', 'man.collar', 'man.suit', 'man.slacks', 'man.fedora', 'man.cornrows', 'man.afro', 'man.short04', 'woman.blouse', 'woman.bob01', 'woman.coils', 'woman.locs', 'woman.ponytail01']
+
+
+def save():
+    OUT.mkdir(parents=True, exist_ok=True)
+    if FINE:
+        rgba = np.concatenate([encoded(ATLAS.rgb), ATLAS.a[..., None]], 2)
+        Image.fromarray((rgba.clip(0, 1) * 255 + 0.5).astype(np.uint8), 'RGBA').save(OUT / 'people.webp', quality=80, alpha_quality=70, method=5)
+        (OUT / 'people-more.json').write_text(packed({name: PIECES[name] for name in MORE}))
+        for f in ('people.webp', 'people-more.json'): print(f, (OUT / f).stat().st_size)
+        print('sheet used to row', ATLAS.skyline.max() / SHARP)
+        return
+    for name in SPARE: del PIECES[name]
     # Kept as JSON, because some hosts only hand out unknown kinds of file as downloads.
-    (OUT / 'people.json').write_text(json.dumps({'pieces': head, 'data': base64.b64encode(blob).decode()}, separators=(',', ':')))
+    (OUT / 'people.json').write_text(packed(PIECES))
     rgba = np.concatenate([encoded(ATLAS.rgb), ATLAS.a[..., None]], 2)
     im = Image.fromarray((rgba.clip(0, 1) * 255 + 0.5).astype(np.uint8), 'RGBA')
     im.save(OUT / 'people.webp', quality=82, alpha_quality=70, method=5)

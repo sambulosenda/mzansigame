@@ -10,7 +10,7 @@ import { paintPlates } from './plates'
 const PAINTED = ['signsA', 'signsB', 'plates', 'stripes', 'mosaic', 'stickers', 'boardsA', 'boardsB'] as const
 type Painted = (typeof PAINTED)[number]
 /** Surfaces made in the shader, with no scan behind them. `person` reads the sheet of faces and clothes. `glow` is flat by day and shines after dark. */
-const SHADED = { person: 39, plain: 40, gloss: 41, metal: 42, glass: 43, shopGlass: 44, sashRow: 45, officeRow: 46, curtainRow: 47, shopRow: 48, glow: 49 } as const
+const SHADED = { person: 39, plain: 40, gloss: 41, metal: 42, glass: 43, shopGlass: 44, sashRow: 45, officeRow: 46, curtainRow: 47, shopRow: 48, glow: 49, /** Car windows, only drawn on computers. */ carGlass: 50 } as const
 
 /** What people are made of. `person` is skin and shoes as pictured. From `cotton` on it is cloth, woven or printed by the shader in `cloth.ts`; the last few let each walker pick their own. */
 const BODY = [

@@ -185,7 +185,7 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
     if (kombi) Object.assign(shader.uniforms, { kombi: KOMBI.in, kombiOpen: KOMBI.open })
     Object.assign(shader.uniforms, parts?.uniforms, { surfaceColour: { value: surfaces.colour }, surfaceDetail: { value: surfaces.detail }, street, lamps: SKY.lamps, mains: SKY.mains, windTime: WIND.time, wind: WIND.strength, lit: SKY.lit, roomAt: SKY.roomAt, roomSize: SKY.roomSize, ...(walk && { people: { value: surfaces.people }, poses: { value: poses } }), ...(walk?.fill && { fill: walk.fill }) })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute float layer${walk ? '' : ', livery'};\nuniform float windTime, wind;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;` + (parts?.vertex.head ?? '') + (walk ? `\n#define WHO int(gait.y + 0.5)\n${FOLLOW}\n${CLOTH_VERTEX.head}` : ''))
+      .replace('#include <common>', `#include <common>\nattribute float layer${walk ? '' : ', livery'};\nuniform float windTime, wind;\nvarying vec2 vMetres;\nflat varying float vLayer;\nvarying vec3 vPlace;` + (parts?.vertex.head ?? '') + (walk ? `\n#define WHO int(gait.y + 0.5)\n${FOLLOW}\n${CLOTH_VERTEX.head}${parts ? parts.person.vertexHead : ''}` : ''))
       // Colours are stored as square roots to keep dark tones smooth in 8 bits.
       .replace('#include <color_vertex>', `
         vColor = vec4(color.rgb * color.rgb, 1.0);
@@ -195,8 +195,8 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
         vMetres = uv; vLayer = layer;
         ${walk ? '' : `// Each taxi has its own row of stickers. Whatever has no \`livery\` gets the first.
         if (int(layer + 0.5) == ${LAYER.stickers} && uv.y < ${OWN_BELOW.toFixed(4)}) vMetres.y -= livery * ${OWN_STEP.toFixed(4)};`}
-        ${walk ? CLOTH_VERTEX.main : ''}`)
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${walk ? `vec3 posed = position; follow(posed, objectNormal, limb);` : ''}`)
+        ${walk ? CLOTH_VERTEX.main + (parts?.person.vertex ?? '') : ''}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${walk ? `vec3 posed = position; ${parts?.person.shape ?? ''}follow(posed, objectNormal, limb);` : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${walk ? 'transformed = posed;' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 placed = vec4(transformed, 1.0);
@@ -212,15 +212,15 @@ export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null
           gl_Position = projectionMatrix * mvPosition;
         }`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `${HELPERS}\n${kombi ? KOMBI_LIGHT.head : ''}${parts?.fragment.head ?? ''}\n${walk ? `uniform sampler2D people;\n${walk.fill ? 'uniform float fill;' : ''}\n${CLOTH_FRAGMENT.head}` : ''}\nvoid main() {`)
-      .replace('#include <color_fragment>', SURFACE + (walk ? CLOTH_FRAGMENT.main : '') + (parts?.fragment.surface ?? ''))
+      .replace('void main() {', `${HELPERS}\n${kombi ? KOMBI_LIGHT.head : ''}${parts?.fragment.head ?? ''}\n${walk ? `uniform sampler2D people;\n${walk.fill ? 'uniform float fill;' : ''}\n${CLOTH_FRAGMENT.head}${parts?.person.head ?? ''}` : ''}\nvoid main() {`)
+      .replace('#include <color_fragment>', SURFACE + (walk ? CLOTH_FRAGMENT.main + (parts?.person.surface ?? '') : '') + (parts?.fragment.surface ?? ''))
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${parts?.fragment.ambient ?? ''}`)
       .replace('#include <opaque_fragment>', `${parts?.fragment.end ?? ''}\n#include <opaque_fragment>`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = surfaceRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = surfaceMetal;')
       .replace('#include <normal_fragment_maps>', `${walk ? '// Hair and hems are thin, so both sides are lit like the outside. Turning them round makes bright dots along edges.\nnormal *= faceDirection;' : ''}
         if (id < ${N}) normal = normalize(frameOf(normal, frameUv) * surfaceNormal);
-        ${walk ? CLOTH_FRAGMENT.normal + CLOTH_FRAGMENT.glow : ''}
+        ${walk ? CLOTH_FRAGMENT.normal + (parts?.person.normal ?? '') + CLOTH_FRAGMENT.glow : ''}
         if (id == ${LAYER.glass} || id == ${LAYER.shopGlass}) {
           // Windows stand upright, so their frame follows from the wall's direction.
           vec3 above = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;

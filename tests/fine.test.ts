@@ -33,9 +33,9 @@ describe('the high-quality look', () => {
       const near = fineCar(shape, true), far = farCar(shape, true), a = box(near), b = box(far)
       expect(far.index!.count).toBeLessThan(near.index!.count / 8)
       for (const k of ['x', 'z'] as const) expect(Math.abs(a.max[k] - b.max[k])).toBeLessThan(k === 'z' ? 0.25 : 0.05)
-      // Looking down on it, and at its side, there is always something in the way.
-      const mesh = new Mesh(far, new MeshBasicMaterial()), hits = (from: Vector3, way: Vector3) => new Raycaster(from, way).intersectObject(mesh).length > 0
-      for (let x = b.min.x + 0.15; x < b.max.x - 0.1; x += 0.07) for (let k = 0.03; k < 0.6; k += 0.07) expect(hits(new Vector3(x, 5, k), new Vector3(0, -1, 0))).toBe(true)
+      // Looking down on it, and at its side, there is always something in the way. The near one says where its rounded corners end, give or take 3 cm.
+      const mesh = new Mesh(far, new MeshBasicMaterial()), full = new Mesh(near, new MeshBasicMaterial()), hits = (from: Vector3, way: Vector3, what = mesh) => new Raycaster(from, way).intersectObject(what).length > 0
+      for (let x = b.min.x + 0.15; x < b.max.x - 0.1; x += 0.07) for (let k = 0.03; k < 0.6; k += 0.07) if ((x < b.max.x - 0.25 && x > b.min.x + 0.25) || hits(new Vector3(x + Math.sign(x) * 0.03, 5, k + 0.03), new Vector3(0, -1, 0), full)) expect(hits(new Vector3(x, 5, k), new Vector3(0, -1, 0))).toBe(true)
       for (let x = -0.7; x < -0.1; x += 0.07) for (let y = 0.45; y < 1.3; y += 0.07) expect(hits(new Vector3(x, y, 5), new Vector3(0, 0, -1))).toBe(true)
     }
   })

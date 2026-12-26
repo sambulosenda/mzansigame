@@ -2,7 +2,7 @@
 import type { Bystander } from '../city/Bystanders'
 import type { City } from '../city/data'
 import { junctions } from '../city/layout'
-import { WALKERS } from '../city/loft'
+import { EXTRAS, WALKERS } from '../city/loft'
 import { waits } from '../city/poses'
 import { loopRound, thingsInTheWay } from '../city/walks'
 import type { Walk } from '../city/walks'
@@ -14,7 +14,7 @@ import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 
 /** People of each kind added to Long Street's own pavements. */
-export const ALONG = 5
+export const ALONG = 3
 const BUSY: Record<string, number> = { 'Loop Street': 2, 'Bree Street': 1, 'Wale Street': 1, 'Church Street': 1, 'Longmarket Street': 1, 'Shortmarket Street': 1, 'Castle Street': 1, 'Hout Street': 1, 'Kloof Street': 1, 'Burg Street': 1 }
 
 /** The longest unbroken stretch of a street. */
@@ -56,7 +56,7 @@ export function moreWalks(city: City): Walk[] {
 /** Two or three people facing each other near the kerb, or someone waiting on their own. */
 export function talkers(city: City): Bystander[] {
   if (city.away) return []
-  const out: Bystander[] = [], r = seeded(47, 5), { roomy } = boundsOf(city), meets = junctions(city)
+  const all = [...WALKERS, ...EXTRAS], out: Bystander[] = [], r = seeded(47, 5), { roomy } = boundsOf(city), meets = junctions(city)
   const spots = (Object.values(findPlaces(city)).flat() as unknown[]).flatMap((p) => { const at = (p as { at?: unknown } | null)?.at; return Array.isArray(at) ? [at as Pt] : [] })
   for (const s of city.streets) {
     if (s.name !== 'Long Street' && !BUSY[s.name ?? '']) continue
@@ -68,8 +68,8 @@ export function talkers(city: City): Bystander[] {
         const kinds = [r(), r(), r()], does = Math.floor(r() * 9)
         if (byMosque(city, [x, z]) || spots.some((p) => distance(p, [x, z]) < 4) || meets.some((m) => distance(m.at, [x, z]) < s.width / 2 + 7)) continue
         const group = Array.from({ length: many }, (_, k): Bystander => {
-          const way = turn + (k / many) * 6.283 + (many > 1 ? (kinds[k] - 0.5) * 0.4 : 0), far = many > 1 ? 0.46 : 0, dx = Math.cos(way), dz = Math.sin(way)
-          return { x: x + dx * far, z: z + dz * far, dx: -dx, dz: -dz, kind: WALKERS[Math.floor(kinds[k] * WALKERS.length)], up: 0, does: many > 1 ? (k === does % many ? 'talk1' : k ? 'talk2' : 'wait0') : waits(does) }
+          const way = turn + (k / many) * 6.283 + (many > 1 ? (kinds[k] - 0.5) * 0.4 : 0), far = many > 1 ? 0.58 : 0, dx = Math.cos(way), dz = Math.sin(way)
+          return { x: x + dx * far, z: z + dz * far, dx: -dx, dz: -dz, kind: all[Math.floor(kinds[k] * all.length)], up: 0, does: many > 1 ? (k === does % many ? 'talk1' : k ? 'talk2' : 'wait0') : waits(does) }
         }).filter((p) => p.kind !== 'runner')
         if (group.every((p) => roomy(p.x, p.z))) out.push(...group)
       }

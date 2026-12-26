@@ -28,7 +28,7 @@ import { boundsOf } from '../player/bounds'
 import { strideTurn } from './gait'
 import { tripOf, useLife } from '../life/store'
 import { Figure, bodies, manned, openPoses, waits } from './poses'
-import { axlesOf, carGeometry, farCar, WALKERS, personGeometry } from './loft'
+import { axlesOf, carGeometry, farCar, isMan, WALKERS, personGeometry } from './loft'
 import type { PersonKind } from './loft'
 import { parkedCars } from './parked'
 import { Bystanders } from './Bystanders'
@@ -381,12 +381,13 @@ function finish(mesh: InstancedMesh, count: number) {
 const SHIRTS = ['#d9483b', '#f0b429', '#2f8f83', '#4a6fb5', '#f3efe6', '#7a4fa3', '#e07a9b', '#3b3f46']
 
 function People({ city, walks, material, plain }: { city: City; walks: Walk[]; material: Material; plain: number }) {
-  const path = useMemo(() => createPath(city.route), [city]), more = useMemo(() => extras.parts?.walks(city) ?? [], [city]), camera = useThree((s) => s.camera)
+  const path = useMemo(() => createPath(city.route), [city]), more = useMemo(() => { const all = extras.parts?.walks(city) ?? []; return [0, 1].map((n) => all.filter((_, i) => i % 2 === n)) }, [city]), camera = useThree((s) => s.camera)
   // Only the player's own view sees walkers. In a reflection they would stand frozen until the next picture.
   useEffect(() => { camera.layers.enable(WALKING) }, [camera])
-  return WALKERS.map((kind, i) => <Crowd key={kind} beyond={plain} city={city} material={material} path={path} walks={walks} more={more} kind={kind} seed={i + 3} />)
+  return [...WALKERS, ...(extras.parts && !city.away ? extras.parts.kinds : [])].map((kind, i) => <Crowd key={kind} beyond={plain} city={city} material={material} path={path} walks={i < WALKERS.length ? walks : NOWHERE} more={more[i % 2]} kind={kind} seed={i + 3} extra={i >= WALKERS.length} />)
 }
 
+const NOWHERE: Walk[] = []
 /** The layer walkers are drawn on. */
 const WALKING = 1
 /** Metres within which walkers mind what stands in their way. Further off nobody can tell. */
@@ -422,11 +423,11 @@ function mayGo(w: { d: number; way: number; back: number; waited: number; pace: 
 const TUMBLES = 3, NOTICES = 15
 type Shown = { i: number; x: number; z: number; /** Metres from the camera. */ away: number }
 /** People with somewhere to be. Everyone has their own pace, line and stride, and steps aside for the player. */
-function Crowd({ city, material, path: long, walks, more, kind, seed, beyond }: { /** Metres beyond which walkers are drawn simply. */ beyond: number; city: City; material: Material; path: Path; walks: Walk[]; /** Only on computers. */ more: Walk[]; kind: PersonKind; seed: number }) {
-  const street = city.away ? 0 : 7, along = city.away ? 0 : extras.parts?.along ?? 0, count = street + along + [...walks, ...more].reduce((n, w) => n + w.each, 0)
+function Crowd({ city, material, path: long, walks, more, kind, seed, beyond, extra }: { /** Someone only computers show, who isn't among those friends on phones see too. */ extra: boolean; /** Metres beyond which walkers are drawn simply. */ beyond: number; city: City; material: Material; path: Path; walks: Walk[]; /** Only on computers. */ more: Walk[]; kind: PersonKind; seed: number }) {
+  const street = city.away || extra ? 0 : 7, along = city.away ? 0 : extras.parts?.along ?? 0, count = street + along + [...walks, ...more].reduce((n, w) => n + w.each, 0)
   const whole = useRef<InstancedMesh>(null), plain = useRef<InstancedMesh>(null)
   const { levels, walkers, shown } = useMemo(() => {
-    const r = seeded(seed, 7), man = kind === 'man' || kind === 'jacket' || kind === 'elder' || kind === 'runner'
+    const r = seeded(seed, 7), man = isMan(kind)
     // Long Street's pavements are measured from the middle of the road. The other walks are lines to follow as they are.
     const up = (many: number) => Array.from({ length: many }, () => ({ path: long, wide: 0.5, pace: 1 })), on = (all: Walk[]) => all.flatMap((w) => Array.from({ length: w.each }, () => ({ path: w.path, wide: w.wide ?? 0.5, pace: kind === 'runner' ? w.run ?? 1 : 1 })))
     // The extra ones come last, so everyone else is where friends on phones see them.

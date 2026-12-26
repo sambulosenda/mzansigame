@@ -4,6 +4,8 @@ import { LIT_ROOMS } from '../city/daylight'
 import { LAYER } from '../city/surfaces'
 import type { FineParts } from '../city/finish'
 import { COLS, ROWS } from './bounce'
+import { CABIN, CABIN_VERTEX } from './cabin'
+import { DIFFER, PERSON_HEAD, PERSON_NORMAL, PERSON_SUN, PERSON_SURFACE, PERSON_VERTEX, manly } from './people'
 import { ROOMS } from './rooms'
 import { FINE } from './state'
 import { NX, NY, NZ } from './voxels'
@@ -70,6 +72,7 @@ const HEAD = /* glsl */ `
     ${BOUNCE}
     ${SCREEN}
     ${ROOMS}
+    ${CABIN}
     /** Bends a reflection to where the houses opposite really stand, instead of treating them as endlessly far away. */
     vec3 boxed(vec3 way, vec3 place) {
       vec3 side = vec3(-boxWay.z, 0.0, boxWay.x), from = place - boxAt;
@@ -137,7 +140,15 @@ const SURFACE = /* glsl */ `
     float stain = smoothstep(0.5, 0.85, noise(p * 0.8 + 5.0) * 0.45 + noise(p * 3.3 + 2.0) * 0.3 + noise(p * 13.0) * 0.25);
     diffuseColor.rgb *= 1.0 - 0.24 * stain;
   }
-  if (id == ${LAYER.gloss}) surfaceRough = 0.07;
+  if (id == ${LAYER.gloss}) {
+    surfaceRough = 0.07;
+    // Polished paint is deepest seen square on. Low down it carries the dust of the road.
+    diffuseColor.rgb *= mix(0.72, 1.06, abs(dot(normalize(vNormal), normalize(vViewPosition))));
+    float dust = (1.0 - smoothstep(0.1, 0.62, vOver)) * (0.35 + 0.65 * noise(vPlace.xz * 7.0 + vPlace.y * 9.0)) * 0.42;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.14), dust);
+    surfaceRough += dust * 0.6;
+  }
+  if (id == ${LAYER.carGlass}) { glow = cabin(vMetres.x, vMetres.y > 0.5); diffuseColor.rgb = vec3(0.004); surfaceRough = 0.04; mirror = 1.0; }
   if (wet > 0.01 && vOver < 1.2) {
     // Rain darkens what soaks it up, and stands in the low places of the road.
     vec2 p = vPlace.xz;
@@ -186,7 +197,7 @@ const MIRROR = /* glsl */ `
 export const VERTEX = {
   head: /* glsl */ `
     #if ${ON}
-      varying float vOver; uniform sampler2D groundMap; uniform vec4 groundAt;
+      varying float vOver; ${CABIN_VERTEX.head} uniform sampler2D groundMap; uniform vec4 groundAt;
       float groundHeight(vec2 p) {
         ivec2 size = textureSize(groundMap, 0);
         vec2 u = clamp((p - groundAt.xy) / groundAt.z, vec2(0.0), vec2(size) - 1.001), f = fract(u); ivec2 c = ivec2(u);
@@ -197,6 +208,7 @@ export const VERTEX = {
   main: /* glsl */ `
     #if ${ON}
       vOver = vPlace.y - groundHeight(vPlace.xz);
+      ${CABIN_VERTEX.main}
     #endif`,
 }
 export const FRAGMENT: FineParts['fragment'] = {
@@ -204,6 +216,11 @@ export const FRAGMENT: FineParts['fragment'] = {
   end: `#if FINE\noutgoingLight = min(outgoingLight, vec3(30.0));\n#endif`,
   room: 'glow = roomsOn > 0.5 ? inside(vMetres, toward, shop) : room(vMetres, toward, shop);',
   head: HEAD, surface: SURFACE, ambient: AMBIENT, mirror: MIRROR }
+
+const when = (code: string) => `\n#if ${ON}\n${code}\n#endif\n`
+export const PERSON: FineParts['person'] = {
+  shape: when('differ(posed, WHO, limb);'), vertexHead: when(`flat varying int vWho; varying float vMan;\n${DIFFER}`), vertex: when(PERSON_VERTEX),
+  head: when(PERSON_HEAD), surface: when(PERSON_SURFACE), normal: when(PERSON_NORMAL), manly }
 
 /** Bounced light for railings and leaves, which have materials of their own. */
 export const plain: FineParts['plain'] = (shader) => {
@@ -245,6 +262,7 @@ export function joinShadows() {
     }
     directLight.color *= fineSun;
     RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+    ${PERSON_SUN}
   }
 #else
 ${from.slice(start, end)}

@@ -7,7 +7,7 @@ import type { BufferGeometry, IUniform, Texture, WebGLProgramParametersWithUnifo
 import type { City } from './data'
 import type { Assets } from './assets'
 import type { NearTile } from './buildings'
-import type { CarShape } from './loft'
+import type { CarShape, PersonKind } from './loft'
 import type { Face } from './kit'
 import type { Walk } from './walks'
 import type { Bystander } from './Bystanders'
@@ -17,6 +17,8 @@ export type FineParts = {
   /** Shader code. All of it sits behind `#if FINE`, so switching the look off gives back the ordinary one. */
   vertex: { head: string; main: string }
   fragment: { head: string; surface: string; ambient: string; mirror: string; /** What is behind glass, seen along `toward`. */ room: string; end: string }
+  /** What people gain on top: a shape of their own, and skin, eyes, hair and beards up close. */
+  person: { shape: string; vertexHead: string; vertex: string; head: string; surface: string; normal: string; /** Marks where a man's beard grows. */ manly: (g: BufferGeometry, grey: boolean) => void }
   /** Bounced light for railings and leaves. */
   plain: (shader: WebGLProgramParametersWithUniforms) => void
   /** The beach, and the sea and pools. */
@@ -33,6 +35,8 @@ export type FineParts = {
   drainpipe: (f: Face, s: number, y0: number, y1: number, colour: [number, number, number]) => void
   /** More people of each kind along Long Street, on other streets, and standing about. */
   along: number
+  /** Kinds of people only computers show. */
+  kinds: readonly PersonKind[]
   walks: (city: City) => Walk[]
   talkers: (city: City) => Bystander[]
   /** What the scene gains: bounced light, finer shadows and the finishing passes. */

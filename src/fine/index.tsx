@@ -13,8 +13,9 @@ import { Finish } from './Finish'
 import { Glow, tonesOf } from './Glow'
 import { Grass } from './Grass'
 import { Box } from './Box'
-import { FRAGMENT, VERTEX, joinShadows, plain } from './shaders'
+import { FRAGMENT, PERSON, VERTEX, joinShadows, plain } from './shaders'
 import { loadRooms } from './rooms'
+import { EXTRAS } from '../city/loft'
 import { ALONG, moreWalks, talkers } from './crowds'
 import { mountain } from './cliffs'
 import { blankWall, drainpipe } from './walls'
@@ -41,5 +42,5 @@ export function prepare() {
   // Until they arrive, or if they don't, windows show the plain rooms phones have.
   loadRooms().catch(() => {})
   joinShadows()
-  finish.parts = { uniforms: FINE, vertex: VERTEX, fragment: FRAGMENT, plain, shore, water, mountain, car: fineCar, farCar, blankWall, drainpipe, along: ALONG, walks: moreWalks, talkers, Look }
+  finish.parts = { uniforms: FINE, vertex: VERTEX, fragment: FRAGMENT, plain, shore, water, mountain, car: fineCar, farCar, blankWall, drainpipe, person: PERSON, kinds: EXTRAS, along: ALONG, walks: moreWalks, talkers, Look }
 }
