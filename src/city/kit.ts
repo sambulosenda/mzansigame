@@ -41,7 +41,7 @@ export class Face {
   }
 }
 
-export type Skin = { colour: Rgb; layer: number; trim: Rgb; frame: Rgb }
+export type Skin = { colour: Rgb; layer: number; trim: Rgb; frame: Rgb; /** Low wall under the shop windows. */ plinth?: Rgb }
 export type Hole = { l: number; r: number; b: number; t: number; deep: number; arch?: boolean }
 
 const ARCH = 7
@@ -204,7 +204,7 @@ export function shopBay(f: Face, s0: number, s1: number, y0: number, y1: number,
   }
   if (style === 'lobby') return
   if (!door && skin.layer === LAYER.mosaic) f.panel(h.l, h.r, y0, h.b, 0.012, [1, 1, 1], LAYER.mosaic)
-  else if (!door) f.block(h.l, h.r, y0, h.b, -0.05, 0.03, shade(frame, 0.8), 'ft', LAYER.gloss)
+  else if (!door) f.block(h.l, h.r, y0, h.b, -0.05, 0.03, skin.plinth ?? shade(frame, 0.8), 'ft', LAYER.gloss)
   if (skin.layer === LAYER.mosaic) return f.panel(s0, s0 + post, y0, head, 0.012, [1, 1, 1], LAYER.mosaic)
   // Pilaster with a little base and cap.
   f.block(s0 - post / 2, s0 + post, y0, head, 0, 0.07, trim, 'flr', LAYER.stucco)
@@ -243,7 +243,7 @@ export function quoins(f: Face, y0: number, y1: number, trim: Rgb) {
 export type GableStyle = 'none' | 'pediment' | 'curved' | 'stepped' | 'board'
 
 /** Low wall hiding the roof, with piers, coping and sometimes a row of gables. `open` makes it a row of balusters. */
-export function parapet(f: Face, y: number, high: number, skin: Skin, gable: GableStyle, gables = 1, open = false) {
+export function parapet(f: Face, y: number, high: number, skin: Skin, gable: GableStyle, gables = 1, open = false, /** Where a single gable stands, 0 to 1 along the front. */ gableAt = 0.5) {
   const { colour, layer, trim } = skin, L = f.len
   if (open) balusters(f, 0.2, L - 0.2, y, y + high, -0.12, trim, 0.36, 0.09)
   else f.block(0, L, y, y + high, -0.24, 0, colour, 'fblr', layer)
@@ -255,7 +255,7 @@ export function parapet(f: Face, y: number, high: number, skin: Skin, gable: Gab
     f.block(s - 0.26, s + 0.26, y + high + 0.28, y + high + 0.38, -0.36, 0.12, trim, 'fblrtu', LAYER.stucco)
   }
   if (gable === 'none' || L < 5) return
-  for (let i = 0; i < gables; i++) gableOn(f, ((i + 0.5) * L) / gables, Math.min(5.5, (L / gables) * (gables > 1 ? 0.66 : 0.5)), y + high + 0.1, skin, gable)
+  for (let i = 0; i < gables; i++) gableOn(f, ((i + (gables > 1 ? 0.5 : gableAt)) * L) / gables, Math.min(5.5, (L / gables) * (gables > 1 ? 0.66 : 0.5)), y + high + 0.1, skin, gable)
 }
 
 /** One gable of width `w`, centred at `c`, standing on the parapet. */
@@ -337,13 +337,19 @@ export type Iron = {
   columns?: boolean
   /** Square masonry pillars at street level, with caps and plinth lines in this colour. */
   pillars?: Rgb
+  /** Hangs from the wall, with nothing standing on the pavement. */
+  hung?: boolean
+  /** The deck is closed in with small-paned windows, in timber of this colour. */
+  glazed?: Rgb
+  /** Iron lace under the deck, also where there is no lace rail. */
+  brackets?: boolean
   /** Colour of the painted board along each deck, and of a solid balcony wall. */
   board?: Rgb
 }
 
 /** Iron veranda over the pavement: the thing people remember about Long Street. `grow` widens its outer edge at the left and right ends. */
 export function veranda(f: Face, lace: Mesher, street: number, storey: number, iron: Iron, groundAt: (p: V3) => number, grow: [number, number] = [0, 0]) {
-  const { posts, roof, tiers, deep, rail = 'lace', open = false, columns = false, pillars, board } = iron, L = f.len, { m } = f
+  const { posts, roof, tiers, deep, rail = 'lace', open = false, columns = false, pillars, board, hung = false, glazed, brackets = false } = iron, L = f.len, { m } = f
   // Where it carries on round a corner, each end spreads so the two outer edges meet.
   const l = (o: number) => (-grow[0] * o) / deep, r = (o: number) => L + (grow[1] * o) / deep, l1 = l(deep), r1 = r(deep), wide = r1 - l1
   const bays = Math.max(1, Math.round(wide / 3.1)), top = street + storey * tiers - 0.35
@@ -352,7 +358,7 @@ export function veranda(f: Face, lace: Mesher, street: number, storey: number, i
   for (let i = 0; i <= bays; i++) {
     const s = Math.min(r1 - (grow[1] ? 0 : 0.12), Math.max(l1 + (grow[0] ? 0 : 0.12), l1 + (i * wide) / bays)), o = deep - 0.12
     const foot = f.at(s, 0, o), y = groundAt(foot) + 0.16
-    if (pillars) {
+    if (hung) { /* Nothing stands here. */ } else if (pillars) {
       const stand = (up: number, wide: number, high: number, colour: Rgb) => m.box([foot[0], up, foot[2]], f.along, [wide, high, wide], colour, 'fblrtu', LAYER.stucco)
       stand(y, 0.56, 0.75, posts)
       stand(y + 0.75, 0.62, 0.1, pillars)
@@ -368,7 +374,7 @@ export function veranda(f: Face, lace: Mesher, street: number, storey: number, i
       m.column([foot[0], y + 0.5, foot[2]], 0.062, 0.052, street - y - 0.62, posts, 8, false, LAYER.gloss)
       m.column([foot[0], street - 0.42, foot[2]], 0.06, 0.12, 0.16, posts, 8, false, LAYER.gloss)
     }
-    for (let t = 0; t < (open ? tiers - 1 : tiers); t++) m.column([foot[0], street + storey * t, foot[2]], 0.055, 0.05, storey - (t === tiers - 1 ? 0.35 : 0), posts, 8, false, LAYER.gloss)
+    for (let t = 0; t < (open || glazed ? tiers - 1 : tiers); t++) m.column([foot[0], street + storey * t, foot[2]], 0.055, 0.05, storey - (t === tiers - 1 ? 0.35 : 0), posts, 8, false, LAYER.gloss)
   }
   for (let t = 0; t < tiers; t++) {
     const y = street + storey * t, cap = t === tiers - 1 ? top : y + storey - 0.16
@@ -388,6 +394,16 @@ export function veranda(f: Face, lace: Mesher, street: number, storey: number, i
     }
     if (rail !== 'none') f.block(l1, r1, y + 1.02, y + 1.08, deep - 0.085, deep - 0.015, posts, 'fbtu', LAYER.gloss)
     // Frieze under the eaves, dropping lower beside each post.
+    if (brackets) web(l1, r1, y - (board ? 0.9 : 0.6), y - (board ? 0.5 : 0.2), deep - 0.05, deep - 0.05, n * 2, 0.55, 1)
+    if (glazed && t === tiers - 1) {
+      const n2 = Math.max(2, Math.round(wide / 1.5)), low = y + 0.98
+      for (let k = 0; k < n2; k++) {
+        const h: Hole = { l: l1 + (k * wide) / n2, r: l1 + ((k + 1) * wide) / n2, b: low, t: cap, deep: 0 }
+        pane(f, h, deep - 0.1, [h.l, y, wide / n2, storey, k, 3])
+        bars(f, h, deep - 0.06, 3, 3, 0.05, glazed, LAYER.gloss, 0.09)
+      }
+      for (const s of [l1 + 0.04, r1 - 0.04]) f.block(s - 0.04, s + 0.04, low, cap, 0, deep - 0.05, glazed, 'lr', LAYER.gloss)
+    }
     if (rail !== 'lace') continue
     if (!open || t < tiers - 1) web(l1, r1, cap - 0.42, cap, deep - 0.05, deep - 0.05, n * 2, 0.55, 1)
     if (!board) web(l1, r1, y - 0.55, y - 0.2, deep - 0.05, deep - 0.05, n * 2, 0.55, 1)

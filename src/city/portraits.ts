@@ -7,7 +7,7 @@ import { inside } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import type { Building } from './data'
 import { Face, edgeOf, windowBay } from './kit'
-import type { Edge, Skin } from './kit'
+import type { Edge, Skin, WindowStyle } from './kit'
 import { hex, shade } from './mesher'
 import type { Mesher, Rgb, V3 } from './mesher'
 import { LAYER } from './surfaces'
@@ -42,7 +42,7 @@ export type Portrait = {
   /** What rises over the middle of the street front nearest `at`. */
   crown?: 'clock' | 'dome'
   /** What stands on the cut-off corner. */
-  corner?: 'spire' | 'dome' | 'mansard' | 'lantern'
+  corner?: 'spire' | 'dome' | 'mansard' | 'lantern' | 'bow'
   /** Built by the rules for this kind of building, where the street alone would pick another. */
   kind?: Kind
   /** A round-headed tower on the corner where the two street fronts meet, though the footprint has no cut there. The colour is its dome's. */
@@ -57,6 +57,26 @@ export type Portrait = {
   stripes?: Rgb
   /** Tall arches, each through two floors, fill the longest street front in place of rows of windows. */
   arches?: boolean
+  /** The front on Long Street is the main one, though the one in the side street is longer. */
+  onLong?: boolean
+  /** Where a single gable stands, 0 to 1 along the front. */
+  gableAt?: number
+  /** Wide fanlights fill the first upper floor. */
+  fanlights?: boolean
+  /** Two windows to a bay above that. */
+  paired?: boolean
+  /** Small railed balconies on the longest front: which upper floor, and which of its windows from the left. */
+  juliets?: { storey: number; at: number[] }[]
+  /** Windows opening onto a veranda, where they aren't glazed doors. */
+  onto?: WindowStyle
+  /** Paint of the moulding under the eaves, where it differs from the trim. */
+  cornice?: Rgb
+  /** Deep upright fins on an office block, painted in this order from the left, starting after so many bays of open balconies. */
+  fins?: { colours: Rgb[]; after: number; panels: Rgb }
+  /** Colour of the first upper floor of an office block. */
+  mezzanine?: Rgb
+  /** Drawn by its own code in midlong.ts: the old bank's upper floor, or the granite block. */
+  own?: 'bank' | 'granite'
   /** Glass pyramid standing on the roof. */
   pyramid?: Rgb
 }
@@ -131,6 +151,67 @@ const PORTRAITS: Portrait[] = [
   { // Windsor House, 1922.
     at: [68, -47], height: 12, storeys: 2,
     look: { ...PLAIN, sign: 0, skin: skin(0xe4e4e2, 0x4a2a20), grand: true, gable: 'board', porch: { open: true, rail: 'solid', columns: true } },
+  },
+  // Longmarket to Wale Street, from Mapillary photographs of 2018 and 2019. First the north-west side.
+  { // White 1930s block before the Longmarket Street corner, with a railed canopy.
+    at: [41, -59], height: 12.6, storeys: 2, bays: 3, onto: 'casement',
+    look: { ...PLAIN, sign: 3, skin: skin(0xd9dad8, 0xf3efe6, hex(0xe6e6e2)), upper: 'casement', shopFrame: hex(0x6a3f28), iron: hex(0x6f7274), porch: { open: true, hung: true, rail: 'bars', board: hex(0xcfd0cd) } },
+  },
+  { // Longmarket Street corner: peach and white plasterwork with a tower of bay windows.
+    at: [21, -42], height: 12.6, storeys: 2, wraps: true, pilasters: true, band: WHITE, gables: 1, gableAt: 0.14, corner: 'dome',
+    look: { ...PLAIN, sign: 6, skin: skin(0xf0b98c, 0x5a4a40), grand: true, gable: 'pediment', balconies: 0, shopFrame: hex(0x3f2a20), fascia: WHITE, street: { colour: weathered(hex(0xb09a78)), layer: LAYER.sandstone, trim: weathered(hex(0xb09a78)) } },
+  },
+  { // Dark grey front with a planted terrace under a black hood.
+    at: [8, -32], height: 7.9, storeys: 1, onto: 'strip',
+    look: { ...PLAIN, sign: 0, skin: skin(0x55565a, 0x2a2622, hex(0x55565a)), upper: 'strip', shop: 'modern', shopFrame: hex(0xc9b98f), iron: hex(0x8f9294), ironRoof: hex(0x2b2b2e), porch: { hung: true, rail: 'solid', board: hex(0x5d5e62) } },
+  },
+  { // 98 Long Street: turquoise, with black sashes and a yellow foot.
+    at: [-4, -25], height: 8.2, storeys: 1, bays: 5, cornice: BLACK,
+    look: { ...PLAIN, sign: 2, skin: skin(0x5fc3cf, 0x24211e, hex(0x5fc3cf)), balconies: 0, shopFrame: BLACK, street: { plinth: weathered(hex(0xe8a81c)) } },
+  },
+  { // Old bank, 102 Long Street: stone, with two columns and tiled eaves.
+    at: [-15, -12], height: 9.4, storeys: 1, own: 'bank', onLong: true, eaves: hex(0x8a4a34), balustrade: true,
+    look: { ...PLAIN, sign: 0, skin: skin(0xcbb999, 0x2f2a26, hex(0xd8ccb4)), closed: true, balconies: 0, iron: hex(0xc9c6bc), shopFrame: BLACK, fascia: weathered(hex(0xcbb999)), street: { colour: weathered(hex(0xb9a585)), plinth: weathered(hex(0x9a8a72)) } },
+  },
+  { // Red corner of Church Street, with white windows.
+    at: [-27, 11], height: 11.6, storeys: 2, bays: 5, onLong: true, band: WHITE, juliets: [{ storey: 0, at: [0, 1, 2, 3, 4] }],
+    look: { ...PLAIN, sign: 3, skin: skin(0xa8464a, 0xf3efe6), balconies: 0, iron: WHITE, shopFrame: WHITE, fascia: weathered(hex(0xa8464a)), street: { trim: weathered(hex(0xa8464a)), plinth: weathered(hex(0xa8464a)) } },
+  },
+  { // 110 Long Street: slim and white, four floors.
+    at: [-33, 18], height: 14.7, storeys: 3, bays: 3, pilasters: true, juliets: [0, 1, 2].map((storey) => ({ storey, at: [1] })),
+    look: { ...PLAIN, sign: 5, skin: skin(0xe9dfd0, 0xf6f3ea), upper: 'casement', grand: true, balconies: 0, iron: hex(0xc9c3b8), shopFrame: WHITE },
+  },
+  { // Tall charcoal warehouse with three fanlights.
+    at: [-57, 10], height: 24.5, storeys: 5, kind: 'victorian', bays: 3, onLong: true, fanlights: true, paired: true, pilasters: true,
+    look: { ...PLAIN, sign: 7, skin: skin(0x4b4f55, 0x9a9c9c, hex(0x5a5e64)), upper: 'steel', iron: hex(0xaeb1b0), shopFrame: BLACK, porch: { open: true, rail: 'none', columns: true, board: hex(0xb4b6b4) } },
+  },
+  { // Granite block at the Wale Street corner.
+    at: [-61, 37], own: 'granite', look: {},
+  },
+  // The south-east side, seen only at a slant.
+  { // Long cream office block over the Longmarket Street corner.
+    at: [43, -13], height: 20.8, storeys: 5, kind: 'office',
+    look: { skin: skin(0xd8c9a8, 0xc9c6bc, WHITE, LAYER.concrete), upper: 'strip', shop: 'modern', shopFrame: hex(0x1f6a70), canopy: true, grand: false },
+  },
+  { // Bright green, with white iron lace.
+    at: [34, 7], height: 10, storeys: 1, gables: 1,
+    look: { ...PLAIN, sign: 4, skin: skin(0x55b84e, 0x2f4a3c), gable: 'pediment', grand: true, iron: hex(0xeceee4), shopFrame: hex(0x2a3a2c), porch: { open: true, brackets: true, board: hex(0x4f7a4a) } },
+  },
+  { // White, with a glazed timber balcony on round columns.
+    at: [15, 13], height: 11, storeys: 2, onto: 'sash',
+    look: { ...PLAIN, sign: 1, skin: skin(0xe4e4e2, 0x5a3a28), grand: true, iron: WHITE, ironRoof: hex(0x7a4238), shopFrame: BLACK, porch: { rail: 'solid', columns: true, glazed: hex(0x7a3a22), board: hex(0xe9e8e3) } },
+  },
+  { // Church Street corner: sage and white, gabled, with a bowed window on the corner.
+    at: [-3, 31], height: 9.4, storeys: 1, wraps: true, bays: 3, pilasters: true, gables: 1, corner: 'bow',
+    look: { ...PLAIN, sign: 3, skin: skin(0x9a9c84, 0xf3efe6), gable: 'curved', grand: true, balconies: 0, canopy: false, shopFrame: BLACK, street: { colour: hex(0x2f2c2a), trim: hex(0x3a3634) } },
+  },
+  { // Slate blue, with two gabled windows behind white balusters.
+    at: [-6, 39], height: 8.6, storeys: 1, bays: 2, onto: 'sash', balustrade: true, dormers: SLATE,
+    look: { ...PLAIN, sign: 6, skin: skin(0x5d6877, 0xf3efe6), grand: true, shopFrame: BLACK, porch: { open: true, rail: 'none', brackets: true, board: WHITE } },
+  },
+  { // Long office block with painted fins, down to Wale Street.
+    at: [-20, 59], height: 27, storeys: 8, kind: 'office', bays: 18, mezzanine: weathered(hex(0x8a6a58)), fins: { after: 3, panels: weathered(hex(0xe02a4e)), colours: [0x55585a, 0x55585a, 0x55585a, 0xe02a4e, 0xc9cfc2, 0xc9cfc2, 0xc9cfc2, 0x8f9492, 0x55585a, 0x55585a, 0xe02a4e, 0x8f9492, 0xc9cfc2, 0xc9cfc2, 0xc9cfc2, 0xc9cfc2].map((c) => weathered(hex(c))) },
+    look: { skin: skin(0xb4b7b6, 0x3a3f42, hex(0x9a9d9c), LAYER.concrete), upper: 'strip', shop: 'modern', shopFrame: hex(0x33261f), canopy: true, grand: true },
   },
   { // 134-136 Long Street, 1903.
     at: [-107, 101], height: 11, storeys: 2, gables: 1, dormers: SLATE,
@@ -297,13 +378,13 @@ const setBack = (e: Edge, by: number): Edge =>
   ({ ...e, a: [e.a[0] - e.out[0] * by, e.a[1] - e.out[1] * by], b: [e.b[0] - e.out[0] * by, e.b[1] - e.out[1] * by] })
 
 /** Slate slope above one street front, with a white gabled window every few metres. */
-export function dormerRoof(m: Mesher, e: Edge, y: number, look: Skin, slate: Rgb, detail: boolean) {
+export function dormerRoof(m: Mesher, e: Edge, y: number, look: Skin, slate: Rgb, detail: boolean, windows?: number) {
   const f = new Face(m, e), L = e.len, high = 3, deep = 2.4
   m.quad(f.at(0, y, -0.3), f.at(L, y, -0.3), f.at(L, y + high, -deep), f.at(0, y + high, -deep), slate, LAYER.slates)
   m.quad(f.at(L, y, -deep), f.at(0, y, -deep), f.at(0, y + high, -deep), f.at(L, y + high, -deep), slate, LAYER.slates)
   m.face(f.at(0, y, -deep), f.at(0, y, -0.3), f.at(0, y + high, -deep), look.colour, look.layer)
   m.face(f.at(L, y, -0.3), f.at(L, y, -deep), f.at(L, y + high, -deep), look.colour, look.layer)
-  const n = Math.max(1, Math.round(L / 3.6)), wide = 0.85, wall = 1.9, ridge = wall + 0.85
+  const n = windows ?? Math.max(1, Math.round(L / 3.6)), wide = 0.85, wall = 1.9, ridge = wall + 0.85
   const front = new Face(m, setBack(e, 0.55)), white: Skin = { ...look, colour: WHITE }
   for (let i = 0; i < n; i++) {
     const s = ((i + 0.5) * L) / n, l = s - wide, r = s + wide, back = -deep
@@ -340,19 +421,20 @@ export function cornerTower(m: Mesher, e: Edge, from: number, top: number, p: Po
     m.column(at(y + 5.2), 0.04, 0.02, 1.8, BLACK, 6, false, LAYER.metal)
     return
   }
-  const high = (top - from) / storeys, crown = top + 3
+  const high = (top - from) / storeys, crown = corner === 'bow' ? top + 0.9 : top + 3
   ring.forEach((_, i) => {
     const f = new Face(m, edgeOf(ring, i)), L = f.len
     const seen = f.e.out[0] * e.out[0] + f.e.out[1] * e.out[1] > 0.3
     for (let s = 0; s <= storeys; s++) {
       const y0 = from + s * high, y1 = s === storeys ? crown : y0 + high
-      if (detail && (seen || s === storeys)) windowBay(f, 0, L, y0, y1, 'sash', look, i * 7 + s * 11, false)
+      if (detail && (corner === 'bow' ? seen && s < storeys : seen || s === storeys)) windowBay(f, 0, L, y0, y1, 'sash', look, i * 7 + s * 11, false)
       else f.panel(0, L, y0, y1, 0, look.colour, look.layer)
       f.block(-0.03, L + 0.03, y0 - 0.12, y0 + 0.12, 0, 0.08, band, 'ftu', LAYER.stucco)
     }
     f.block(-0.08, L + 0.08, crown - 0.15, crown + 0.15, 0, 0.28, look.trim, 'ftu', LAYER.stucco)
   })
   const at = (y: number): V3 => [c[0], y, c[1]]
+  if (corner === 'bow') return m.column(at(crown), radius, 0, 0.35, roof, 8, false, LAYER.slates)
   if (corner === 'dome') {
     // Quarter circle, in four rings.
     for (let k = 0; k < 4; k++) {

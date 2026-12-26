@@ -18,6 +18,7 @@ import { addHouse, isHouse, paintHouses } from './bokaap'
 import { footings } from './footing'
 import { Mesher, hex, shade } from './mesher'
 import type { Rgb, V3 } from './mesher'
+import { bankFloor, fanlight, graniteBlock, juliet } from './midlong'
 import { cornerTower, crownOn, dormerRoof, portraitOf } from './portraits'
 import { LAYER } from './surfaces'
 import { DOOR_BAY, isVenue, sideBays } from './venue'
@@ -111,12 +112,18 @@ type Ctx = {
 export type Look = {
   /** Shopfront paint, where it differs from the window frames. */
   shopFrame?: Rgb
+  /** Street-level walls, where they differ from the floors above. */
+  street?: Partial<Skin>
+  /** Board over the shopfronts, where it differs from their paint. */
+  fascia?: Rgb
+  /** Street-level bays have plain windows in the wall instead of shopfronts, unless there is a place to eat behind them. */
+  closed?: boolean
   /** Street-level walls covered in small tiles. */
   tiled?: boolean
   skin: Skin; upper: WindowStyle; shop: ShopStyle; gable: GableStyle
   balconies: number; grand: boolean; canopy: boolean; awning: number; iron: Rgb; ironRoof: Rgb; sign: number
   /** How the balcony differs from the usual iron-lace veranda. */
-  porch?: Pick<Iron, 'rail' | 'open' | 'columns' | 'pillars' | 'board'>
+  porch?: Pick<Iron, 'rail' | 'open' | 'columns' | 'pillars' | 'board' | 'hung' | 'glazed' | 'brackets'>
 }
 
 /** Decides once per building how it is dressed, so all its fronts match. */
@@ -148,6 +155,7 @@ function addBuilding(ctx: Ctx, b: Building) {
   if (kind === 'flats') return addFlats(m, b, { heightAt, detail, r, roof })
   if (b.hero !== undefined && addHero(m, b, heightAt, detail)) return
   if (dressed) return addHouse(m, b, { heightAt, detail, r, roof, room: ctx.kerb, taken: ctx.taken, colour: (h) => ctx.paint.get(h)! })
+  if (portrait?.own === 'granite') return graniteBlock(m, b, heightAt, roof, detail)
   const look = { ...lookOf(kind, b, r), ...portrait?.look }, { skin } = look, { colour } = skin
   const [storey, streetStorey] = DRESS[kind]
   const top = b.base + (portrait?.height ?? b.height)
@@ -217,17 +225,23 @@ function addBuilding(ctx: Ctx, b: Building) {
     for (let k = 0; k < bays; k++) {
       const s0 = k * wide, s1 = s0 + wide
       const eatery = behind(b, i, (s0 + s1) / 2), open = venue && (faces === WALL.longStreet || k < aside)
-      if (homes && !eatery) {
+      const shopSkin = { ...skin, ...look.street, frame: look.shopFrame ?? skin.frame }
+      if (look.closed && !eatery) windowBay(f, s0, s1, level, first, 'casement', { ...skin, ...look.street }, seed + k * 13)
+      else if (homes && !eatery) {
         const door = kind === 'bokaap' && k === Math.floor(bays / 2)
         windowBay(f, s0, s1, level, first, door ? 'doors' : look.upper, skin, seed + k * 13)
-      } else if (eatery) shopBay(f, s0, s1, level, first, look.shop, { ...skin, frame: look.shopFrame ?? skin.frame }, eatery.door ? 1 : 0, 0, false, true)
+      } else if (eatery) shopBay(f, s0, s1, level, first, look.shop, shopSkin, eatery.door ? 1 : 0, 0, false, true)
       else if (open) shopBay(f, s0, s1, level, first, look.shop, skin, faces === WALL.longStreet && k === DOOR_BAY ? 1 : 0, 0, false, true)
-      else shopBay(f, s0, s1, level, first, look.shop, { ...skin, frame: look.shopFrame ?? skin.frame, ...(look.tiled && { colour: [1, 1, 1] as Rgb, layer: LAYER.mosaic }) }, k + (seed % 3), seed + k * 13, look.shop !== 'lobby' && (seed + k * 5) % 9 === 0)
+      else shopBay(f, s0, s1, level, first, look.shop, { ...shopSkin, ...(look.tiled && { colour: [1, 1, 1] as Rgb, layer: LAYER.mosaic }) }, k + (seed % 3), seed + k * 13, look.shop !== 'lobby' && (seed + k * 5) % 9 === 0)
       if (portrait?.arches && L === longest) { giantArch(f, s0, s1, first, top, skin, seed + k * 17); continue }
+      if (portrait?.own === 'bank' && L === longest) { if (!k) bankFloor(f, first, top, skin, look.iron, seed); continue }
       for (let s = 0; s < storeys; s++) {
         if (top - first < 1.6) { f.panel(s0, s1, first, top, 0, colour, skin.layer); break }
-        const style = kind === 'victorian' && s < balconied ? 'doors' : look.upper
-        windowBay(f, s0, s1, first + s * high, first + (s + 1) * high, style, skin, seed + k * 17 + s * 31)
+        const style = kind === 'victorian' && s < balconied ? portrait?.onto ?? 'doors' : look.upper, y = first + s * high, paint = portrait?.mezzanine && !s ? { ...skin, colour: portrait.mezzanine } : skin
+        if (portrait?.fanlights && !s && L === longest) { fanlight(f, s0, s1, y, y + high, skin, seed + k * 17); continue }
+        if (portrait?.paired) for (const [a, c] of [[s0, s0 + wide / 2], [s0 + wide / 2, s1]]) windowBay(f, a, c, y, y + high, style, paint, seed + k * 17 + s * 31, false)
+        else windowBay(f, s0, s1, y, y + high, style, paint, seed + k * 17 + s * 31)
+        if (L === longest && portrait?.juliets?.some((j) => j.storey === s && j.at.includes(k))) juliet(f, (s0 + s1) / 2, Math.min(1.9, wide * 0.8), y + high * 0.22, 0.42, skin.trim, look.iron)
         if (portrait?.shutters && style === 'sash') shutters(f, s0, s1, first + s * high, first + (s + 1) * high, portrait.shutters)
         if (portrait?.stripes && s === storeys - 1) {
           const c = (s0 + s1) / 2, half = Math.min(1.15, wide * 0.46) * 1.05, y = first + s * high
@@ -255,13 +269,23 @@ function addBuilding(ctx: Ctx, b: Building) {
       if (balconied) for (const { which, from, to } of boards) board(f, (from + to) / 2, first - 0.61, 2.9, which, 0.12)
       return !boards.some(({ from, to }) => to > L / 2 - 2 && from < L / 2 + 2)
     }
-    if (look.shop !== 'lobby') fascia(f, first, Math.min(0.62, streetStorey * 0.17), shade(look.shopFrame ?? skin.frame, 0.9), skin.trim)
+    if (look.shop !== 'lobby') fascia(f, first, Math.min(0.62, streetStorey * 0.17), look.fascia ?? shade(look.shopFrame ?? skin.frame, 0.9), skin.trim)
 
     if (portrait?.band) for (let s = 1; s < storeys; s++) f.block(0, L, first + s * high - 0.16, first + s * high + 0.16, 0, 0.06, portrait.band, 'flrtu', LAYER.stucco)
     if (portrait?.eaves) f.block(-0.8, L + 0.8, top + 0.2, top + 0.5, -1, 1, portrait.eaves, 'fblrtu', LAYER.clayTiles)
     if (offices) {
       // Upright fins and floor bands catch the sun on otherwise flat blocks.
-      if (look.grand) for (let k = 0; k <= bays; k++) f.block(Math.max(0, k * wide - 0.14), Math.min(L, k * wide + 0.14), first, top, 0, 0.32, colour, 'flr', skin.layer)
+      if (portrait?.fins && L === longest) {
+        const { colours, after, panels } = portrait.fins, from = first + high
+        for (let k = after; k <= bays; k++) { const s = Math.min(L - 0.3, k * wide); f.block(s, s + 0.3, from, top + 0.4, 0, 1, colours[(k - after) % colours.length], 'flru', LAYER.stucco) }
+        f.block(0, L, from - 0.2, from, 0, 1.1, shade(colour, 0.7), 'flrtu', LAYER.concrete)
+        for (let s = 1; s < storeys; s++) {
+          const y = first + s * high
+          f.block(0, after * wide, y, y + 0.16, 0, 1, shade(colour, 0.6), 'flrtu', LAYER.concrete)
+          for (let k = 0; k < after * 3; k++) f.block((k * wide) / 3 + 0.03, ((k + 1) * wide) / 3 - 0.03, y + 0.16, y + 1.05, 0.9, 0.96, (k + s) % 4 === 1 ? panels : hex(0xb9bdbc), 'fblrt', LAYER.stucco)
+          for (let k = after; k < bays; k++) f.block(k * wide + 0.3, Math.min(L, (k + 1) * wide), y + high - 0.5, y + high - 0.4, 0.1, 0.8, hex(0x3a3d3f), 'ftu', LAYER.metal)
+        }
+      } else if (look.grand) for (let k = 0; k <= bays; k++) f.block(Math.max(0, k * wide - 0.14), Math.min(L, k * wide + 0.14), first, top, 0, 0.32, colour, 'flr', skin.layer)
       else for (let s = 0; s <= storeys; s++) f.block(0, L, first + s * high - 0.12, first + s * high + 0.12, 0, 0.16, shade(colour, 1.1), 'flrtu', LAYER.concrete)
       f.block(0, L, top, top + 1, -0.25, 0.1, colour, 'fblrtu', skin.layer)
       const out = look.canopy && L > 6 ? Math.min(2.6, Math.max(1.2, ctx.pavement([(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2]) - 0.5)) : 0
@@ -269,12 +293,12 @@ function addBuilding(ctx: Ctx, b: Building) {
       named(first - 0.62, out ? out + 0.09 : look.grand ? 0.36 : 0.2, 4.2)
       return
     }
-    cornice(f, top - 0.36, skin.trim, kind === 'victorian' ? 1.1 : 0.8, kind === 'victorian' && look.grand)
+    cornice(f, top - 0.36, portrait?.cornice ?? skin.trim, kind === 'victorian' ? 1.1 : 0.8, kind === 'victorian' && look.grand)
     // Raised strips between the windows.
     if (portrait?.pilasters) for (let k = 0; k <= bays; k++) f.block(Math.max(0, k * wide - 0.16), Math.min(L, k * wide + 0.16), first, top - 0.36, 0, 0.09, skin.trim, 'flr', LAYER.stucco)
-    if (!portrait?.dormers || portrait.gables) {
+    if (!portrait?.dormers || portrait.gables || portrait.balustrade) {
       const crest = portrait?.crest ? { ...skin, colour: portrait.crest } : skin
-      parapet(f, top, kind === 'victorian' ? 0.75 : 0.6, crest, kind === 'victorian' && (!portrait?.gables || faces === WALL.longStreet || !!portrait.kind) ? look.gable : 'none', portrait?.gables, portrait?.balustrade)
+      parapet(f, top, kind === 'victorian' ? 0.75 : 0.6, crest, kind === 'victorian' && (!portrait?.gables || faces === WALL.longStreet || !!portrait.kind) ? look.gable : 'none', portrait?.gables, portrait?.balustrade, portrait?.gableAt)
     }
     if (kind === 'victorian' && look.grand && L > 5) quoins(f, first + 0.05, top - 0.5, skin.trim)
     if (balconied) {
@@ -294,7 +318,7 @@ function addBuilding(ctx: Ctx, b: Building) {
     const e = edgeOf(b.ring, i)
     if (!hasVeranda(i)) return
     if (portrait.corner && e.len < 6 && facing(i) === WALL.longStreet) cornerTower(m, e, b.base + streetStorey, top, portrait, skin, detail)
-    else if (portrait.dormers) dormerRoof(m, e, top, skin, portrait.dormers, detail)
+    else if (portrait.dormers) dormerRoof(m, e, top, skin, portrait.dormers, detail, portrait.balustrade ? portrait.bays : undefined)
   })
 
   if (portrait?.turret) {

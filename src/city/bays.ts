@@ -15,7 +15,11 @@ export const DRESS: Record<Kind, [number, number, number]> = {
 /** The old Imperial Hotel counts its bays away from the corner, after a first piece hidden behind the tower. */
 export const IMPERIAL = { bay: 3.2, start: 2.4 }
 
-export const longestFront = (b: Pick<Footprint, 'ring' | 'w'>) => Math.max(...b.ring.map((_, i) => (Number(b.w[i]) >= WALL.street ? edgeOf(b.ring, i).len : 0)))
+/** Length of the front that is dressed as the main one. */
+export const longestFront = (b: Pick<Footprint, 'ring' | 'w'>) => {
+  const least = portraitOf(b)?.onLong ? WALL.longStreet : WALL.street
+  return Math.max(...b.ring.map((_, i) => (Number(b.w[i]) >= least ? edgeOf(b.ring, i).len : 0)))
+}
 
 /** Bays along a front of a building dressed by the rules or by a portrait. */
 export const bayCount = (len: number, longest: number, kind: Kind, own?: number) => (len === longest && own) || Math.max(1, Math.round(len / DRESS[kind][2]))

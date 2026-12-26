@@ -58,6 +58,15 @@ All are on Wikimedia Commons. The first table is the Long Street, Cape Town cate
 | [Purple Turtle 2.jpg](https://commons.wikimedia.org/wiki/File:Purple_Turtle_2.jpg) | HelenOnline | CC BY-SA 3.0 | 2014-04-23 |
 | [Cape Town in July 2018 - 241.jpg](https://commons.wikimedia.org/wiki/File:Cape_Town_in_July_2018_-_241.jpg) | Jnanaranjan sahu | CC BY-SA 4.0 | 2018-07-21 |
 
+## Mapillary photos, Longmarket to Wale Street
+
+Street-level photos from Mapillary, all CC BY-SA 4.0. Read through its API with a free key on 26 December 2026. They are references only, like the rest.
+
+| Sequence | By | Taken | Shows |
+|---|---|---|---|
+| [9dx0Mog5TUyxkYmxKv1EYg](https://www.mapillary.com/app/?pKey=202147561721836) | jopparn | 2018-07-28 | The north-west side, close up |
+| [b1d5f4du0haw63kalp8fy5](https://www.mapillary.com/app/?pKey=185922350052835) | kaart_3 | 2019-07-14 | Both sides at a slant, from a car driving up the street |
+
 ## Greenmarket Square photos
 
 Found by searching Commons on 23 December 2026. Licences are as Commons listed them that day.
@@ -116,6 +125,8 @@ Found by searching Commons on 23 December 2026. Licences are as Commons listed t
 | Imperial Hotel, 29 Shortmarket, corner of Long (`imperial.ts`) | Purple Turtle 2 | Sure: address on the photo's page. The photo shows the corner and the bays next to it; the rest of both fronts repeats them. Purple is the paint of 2014 |
 | 55 Long, the pale blue front and the shuttered Hout Street corner beside it, and the grey flats across Hout Street | Cape Town in July 2018 - 241 | Likely: the camera position, the number 55 and the order of the fronts all fit. Heights are judged from the photo. The flats' stepped-back top floors are left out |
 | 38 Long, Castle Street corner | Cape Town in July 2018 - 241 | Sure of the dark pillars with white caps. The floors above are not in the photo and are invented |
+| North-west side, Longmarket to Wale: white 1930s block, peach corner, grey terrace, 98 Long, old bank at 102 Long, red Church Street corner, 110 Long, charcoal warehouse, granite block (`portraits.ts`, `midlong.ts`) | Both Mapillary sequences | Sure: street signs, numbers 98, 102 and 110, and the order of the fronts. The old bank holds the Village Buffet in the photos, as it does in the game |
+| South-east side, Longmarket to Wale: cream office block, green front, white front with the glazed balcony, gabled Church Street corner, slate blue front, office block with fins | Mapillary, 2019 | Sure of the order, colours and shapes. Seen only at a slant, so window counts and shopfronts are approximate |
 | Palm Tree Mosque, 185 Long (`heroes.ts`) | Palm Tree Mosque, 1988 and 2012 | Sure |
 
 Murals, lettering and shop names are not copied. Heights come from photographs where the measured height is wrong for the street front.
@@ -266,10 +277,8 @@ The wall, beaches, steps, pools, kiosks, car park, lawns, trees, benches and out
 
 ## No usable photo yet
 
-These stretches are still dressed by the rules for the street. Real fronts cover about a third of the Long Street frontage above Strand Street.
-
+These stretches are still dressed by the rules for the street. 
 - Sea end down to Hout Street, except three fronts above Strand Street, 38 Long, the museum, the old YMCA, and 55 Long to the Hout Street corner.
-- Both sides from Longmarket Street to Wale Street.
 - East side from Wale Street to Dorp Street, and from there to the Palm Tree Mosque.
 - West side from the Blue Lodge to the top of the street.
 - The top of the street by the Baths: 305 Long is photographed, but its footprint is not confirmed.
@@ -277,7 +286,9 @@ These stretches are still dressed by the rules for the street. Real fronts cover
 
 Openly licensed photos that may help but have not been seen yet, because Wikimedia refused to send them on 24 December 2026: Long Street flea market Cape town; Cape Town in July 2018 - 208 and 209; 1895 bldg Long St CT jeh; DSC00275 (16279026055); South Africa 2011 IMG 4066, IMG 4069 and P1000993; Purple Turtle 1; Mr Pickwicks; T Gibson Building, 34 Long Street.
 
-Other sources: Panoramax has no pictures here. Mapillary needs an access token, so it is unchecked.
+Other sources: Panoramax has no pictures here. Mapillary's photos from Longmarket to Wale Street are used above; its coverage of the other stretches has not been checked.
+
+Heights between Longmarket and Wale Street are judged from the photos against their neighbours, not measured. The round tower that rises behind the Church Street corner is not built: the map does not show its outline.
 
 ## Minibus taxis
 
