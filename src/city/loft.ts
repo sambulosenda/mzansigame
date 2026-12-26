@@ -9,7 +9,7 @@ import { TONES } from '../life/things'
 import type { Cut, Dressed, Shape } from '../life/things'
 import { LAYER } from './surfaces'
 import { coarse } from './coarse'
-import { finish } from './finish'
+import { extra } from './finish'
 
 export type Paint = { colour: Rgb; layer?: number; uv?: [number, number] } | null
 
@@ -174,7 +174,8 @@ export type CarShape = 'hatch' | 'sedan' | 'suv'
 
 /** Car facing +x. White parts take each copy's own colour. Leave the wheels off a moving car, so they can turn. */
 export function carGeometry(shape: CarShape, moving = false) {
-  if (finish.parts) return finish.parts.car(shape, moving)
+  const finer = extra()
+  if (finer) return finer.car(shape, moving)
   const m = new Mesher(), up = shape === 'suv' ? 0.2 : 0
   const cabin: Station[] = shape === 'sedan'
     ? [[0.25, 0.86, 0.22, 0.91, 1.4, 0.6], [-0.5, 0.86, 0.22, 0.92, 1.45, 0.62], [-0.6, 0.86, 0.22, 0.92, 1.45, 0.62], [-1.15, 0.86, 0.22, 0.93, 1.38, 0.59], [-1.75, 0.84, 0.23, 0.95, 1.0, 0.66], [-2.15, 0.8, 0.26, 0.93, 0.97, 0.64], [-2.25, 0.72, 0.34, 0.8, 0.84, 0.6]]
@@ -204,7 +205,8 @@ export function carGeometry(shape: CarShape, moving = false) {
 
 /** A car for far away. The detailed ones can't be thinned out by `coarse`: their windows lie millimetres over the paint and would tear. */
 export function farCar(shape: CarShape, moving = false) {
-  if (finish.parts) return finish.parts.farCar(shape, moving)
+  const finer = extra()
+  if (finer) return finer.farCar(shape, moving)
   const full = carGeometry(shape, moving)
   if (moving) return full
   const light = coarse(full, 0.2)
@@ -295,6 +297,6 @@ export function personGeometry(kind: PersonKind, bag = true, wear?: Dressed, far
     tube(m, [[-0.27, 1.06, 0, 0.01, 0.05], [-0.275, 1.09, 0, 0.035, 0.1], [-0.28, 1.2, 0, 0.035, 0.1], [-0.27, 1.24, 0, 0.01, 0.06]], shade(sack, 0.8), LAYER.canvas, 14, still)
   }
   const g = dress(worn, m.build(), far)
-  if (finish.parts && shape === 'man') finish.parts.person.manly(g, !!look.grey && !wear)
+  if (shape === 'man') extra()?.person.manly(g, !!look.grey && !wear)
   return g
 }

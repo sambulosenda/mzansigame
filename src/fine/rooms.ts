@@ -2,13 +2,14 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace } from 'three'
 import { FINE } from './state'
 
-const SIZE = 512, ACROSS = 4, SHOPS = 12, HOMES = 4
+const ACROSS = 4, SHOPS = 12, HOMES = 4
 /** Metres in front of the glass the pictures were taken from. */
 const BACK = 5
 
-export async function loadRooms() {
+/** `SIZE` is how many dots across each room is kept at `from`. */
+export async function loadRooms(from = './fine', SIZE = 512) {
   const [near, far] = await Promise.all(['rooms', 'rooms-far'].map(async (name) => {
-    const res = await fetch(`./fine/${name}.webp`)
+    const res = await fetch(`${from}/${name}.webp`)
     if (!res.ok) throw new Error(`Could not load ${name} (${res.status})`)
     const image = await createImageBitmap(await res.blob()), canvas = Object.assign(document.createElement('canvas'), { width: SIZE, height: SIZE }), c = canvas.getContext('2d', { willReadFrequently: true })!
     // Canvas rows start at the top, texture rows at the bottom.
@@ -37,7 +38,7 @@ export async function loadRooms() {
 }
 
 /** Follows a line of sight into the room until it passes behind something in the picture. */
-export const ROOMS = /* glsl */ `
+export const roomsFor = ({ steps, closer, thrifty }: { /** Places looked at along the line, and how often the last stretch is halved. */ steps: number; closer: number; /** Whether rooms across the street get half of that. */ thrifty?: boolean }) => /* glsl */ `
   uniform sampler2DArray rooms; uniform float roomsOn;
   vec3 inside(vec2 uv, vec3 ray, bool shop) {
     vec2 cell = floor(uv), p = fract(uv), gx = dFdx(uv), gy = dFdy(uv);
@@ -62,13 +63,14 @@ export const ROOMS = /* glsl */ `
     float a = 0.0, b = end, deep = size.z / ${BACK}.0;
     vec3 at = vec3(0.0);
     #define SEEN(t) at = vec3(p, 0.0) + d * (t); at.xy = clamp(0.5 + (at.xy - 0.5) / (1.0 + at.z * deep), 0.002, 0.998)
-    for (int i = 1; i <= 12; i++) {
-      float t = end * float(i) / 12.0;
+    ${thrifty ? `int most = dot(vViewPosition, vViewPosition) > 700.0 ? ${steps >> 1} : ${steps};` : `const int most = ${steps};`}
+    for (int i = 1; i <= most; i++) {
+      float t = end * float(i) / float(most);
       SEEN(t);
       if (at.z > textureLod(rooms, vec3(at.xy, kind), 0.0).a + 0.012) { b = t; break; }
       a = t;
     }
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < ${closer}; i++) {
       float t = (a + b) * 0.5;
       SEEN(t);
       if (at.z > textureLod(rooms, vec3(at.xy, kind), 0.0).a + 0.012) b = t; else a = t;
@@ -82,3 +84,4 @@ export const ROOMS = /* glsl */ `
     if (shop) return c * mix(1.15, 1.2, lamps) * mix(mix(0.3, 0.03, lamps) * (1.0 - 0.6 * at.z), 1.0, mains);
     return c * mix(0.45 - 0.25 * at.z, hash(cell + 7.7) > mix(0.92, 0.5, mains) ? 0.95 : 0.015, lamps);
   }`
+export const ROOMS = roomsFor({ steps: 12, closer: 5 })

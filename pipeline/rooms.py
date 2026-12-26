@@ -525,6 +525,9 @@ def sheet(work):
         near.paste(Image.open(f'{work}/{room.__name__}.png').convert('RGB').resize((SIZE, SIZE), Image.LANCZOS), at); far.paste(Image.open(f'{work}/{room.__name__}-far.png'), at)
     os.makedirs(f'{HERE}/public/fine', exist_ok=True)
     near.save(f'{HERE}/public/fine/rooms.webp', quality=86, method=6); far.save(f'{HERE}/public/fine/rooms-far.webp', quality=92, method=6)
+    # Phones show them at half the size. How far things are must not be blended across edges.
+    small = (SIZE * 2, SIZE * 2)
+    near.resize(small, Image.LANCZOS).save(f'{HERE}/public/looks/phone/rooms.webp', quality=78, method=6); far.resize(small, Image.NEAREST).save(f'{HERE}/public/looks/phone/rooms-far.webp', quality=85, method=6)
 
 if __name__ == '__main__':
     what, work, *names = sys.argv[1:]

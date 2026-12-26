@@ -13,7 +13,7 @@ import { NX, NY, NZ, Voxels, frameAt } from '../src/fine/voxels'
 const box = (g: BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox! }
 
 describe('the high-quality look', () => {
-  it('is off unless something loads it, so phones draw what they always did', () => {
+  it('is off unless something loads it, so phones never get the heavy parts', () => {
     expect(finish.parts).toBeNull()
   })
 

@@ -1,5 +1,5 @@
 /** Turns the time of day into light: sun or moon, lamps, headlights. */
-import { finish } from './finish'
+import { extra } from './finish'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
@@ -131,7 +131,7 @@ export function Headlights({ of, units, nose, tail, high = 0.83, back: low = 1.1
       const at = g.attributes.position
       // Lamps sit on corners that curve away. Rounder cars also have wider back ones.
       if (tall) for (let i = 0; i < at.count; i++) at.setX(i, at.getX(i) - Math.sign(x) * corner(at.getZ(i), 0.94, x > 0 ? 0.36 : 0.17))
-      else if (finish.parts) for (let i = 0; i < at.count; i++) {
+      else if (extra()) for (let i = 0; i < at.count; i++) {
         if (x < 0) at.setZ(i, at.getZ(i) + Math.sign(at.getZ(i)) * 0.11)
         at.setX(i, at.getX(i) - Math.sign(x) * corner(at.getZ(i), 0.86))
       }

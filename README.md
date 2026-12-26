@@ -111,7 +111,9 @@ VITE_PLAY_LINK=https://your-game.example npx vite build
 
 ## The high-quality look
 
-Computers get a richer picture on Long Street and the streets around it: light that bounces off walls and road, a sharp shadow round the player, reflections of the street in glass and puddles, wear and dirt, rounder cars, and a film-like finish. It lives in `src/fine`, which phones never download, and plugs into the street through `src/city/finish.ts`. Every shader change sits behind `FINE`, so phones draw exactly what they did before.
+Computers get a richer picture on Long Street and the streets around it: light that bounces off walls and road, a sharp shadow round the player, reflections of the street in glass and puddles, wear and dirt, rounder cars, and a film-like finish. It lives in `src/fine`, which phones never download, and plugs into the street through `src/city/finish.ts`. Every shader change sits behind `FINE`, so switching the look off gives back the ordinary picture.
+
+Phones have a lighter look of their own in `src/phone`, which computers never download: the new cars close up, furnished rooms behind windows (half the size, fewer steps), skin, beards and builds that differ, the mountain's cliffs, and warm light off the street guessed from which way a surface faces (`warmth.ts`) instead of followed. It adds about 0.15 MB to the download. `?look=plain` on a phone leaves it out, for comparing.
 
 - **Menu**: "High-quality look" and "Street just after rain" on computers. `?look=plain` starts without it, `?rain` starts wet.
 - **Slow computers**: `src/pace.ts` starts with no more than about 2.6 million dots, then lowers the sharpness until pictures take 21 milliseconds, then leaves out the lit air, grass blades and on-screen reflections, and only below about 33 frames a second goes back to the ordinary look. If drawing less changes nothing (a battery saver, say), it gives everything back. What worked is remembered in the browser for a week. Phones use the same steps for sharpness. "Show frame rate" in the menu says what is being drawn.

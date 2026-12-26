@@ -1,4 +1,4 @@
-/** The high-quality look, for computers. Loaded before the first frame and never on phones. */
+/** The high-quality look, for computers. Loaded before the first frame and never on phones, which get `src/phone`. */
 import type { FineParts } from '../city/finish'
 import { finish } from '../city/finish'
 import { SKY } from '../city/daylight'
@@ -17,7 +17,7 @@ import { FRAGMENT, PERSON, VERTEX, joinShadows, plain } from './shaders'
 import { loadRooms } from './rooms'
 import { EXTRAS } from '../city/loft'
 import { ALONG, moreWalks, talkers } from './crowds'
-import { mountain } from './cliffs'
+import { mountainFor } from './cliffs'
 import { blankWall, drainpipe } from './walls'
 import { shore, water } from './shore'
 import { FINE } from './state'
@@ -42,5 +42,5 @@ export function prepare() {
   // Until they arrive, or if they don't, windows show the plain rooms phones have.
   loadRooms().catch(() => {})
   joinShadows()
-  finish.parts = { uniforms: FINE, vertex: VERTEX, fragment: FRAGMENT, plain, shore, water, mountain, car: fineCar, farCar, blankWall, drainpipe, person: PERSON, kinds: EXTRAS, along: ALONG, walks: moreWalks, talkers, Look }
+  finish.parts = { uniforms: FINE, vertex: VERTEX, fragment: FRAGMENT, plain, shore, water, mountain: mountainFor('computer'), car: fineCar, farCar, blankWall, drainpipe, person: PERSON, kinds: EXTRAS, along: ALONG, walks: moreWalks, talkers, Look }
 }

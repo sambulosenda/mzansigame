@@ -7,7 +7,7 @@ import type { Surfaces } from './surfaces'
 import { LIT, LIT_ROOMS, SKY, WIND } from './daylight'
 import { KOMBI, KOMBI_LIGHT } from './kombi'
 import { OWN_BELOW, OWN_STEP } from './livery'
-import { finish } from './finish'
+import { extra } from './finish'
 
 const N = LAYER_SCALE.length
 const floats = (list: number[]) => `float[${list.length}](${list.map((v) => v.toFixed(5)).join(', ')})`
@@ -178,8 +178,8 @@ export type Walk = { fill?: { value: number } }
 /** The one material for buildings, streets and furniture: each corner says which surface it is made of. `kombi` lights it as the inside of the taxi the player rides in. */
 export function cityMaterial(surfaces: Surfaces, street: { value: Texture | null }, options: MeshStandardMaterialParameters = {}, walk?: Walk, kombi = false) {
   const material = new MeshStandardMaterial({ vertexColors: true, ...(walk && { side: DoubleSide }), ...options })
-  // The high-quality look for computers adds its own code here. On phones there is none.
-  const { parts } = finish
+  // The high-quality look for computers, or the better one for phones, adds its own code here.
+  const parts = extra()
   if (kombi) material.defines = { ...material.defines, KOMBI: '' }
   material.onBeforeCompile = (shader) => {
     if (kombi) Object.assign(shader.uniforms, { kombi: KOMBI.in, kombiOpen: KOMBI.open })
@@ -311,7 +311,7 @@ export function laceMaterial() {
   const material = new MeshStandardMaterial({ alphaMap: map, alphaTest: 0.4, alphaToCoverage: true, side: DoubleSide, vertexColors: true, roughness: 0.5, metalness: 0.1 })
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(color.rgb * color.rgb, 1.0);')
-    finish.parts?.plain(shader)
+    extra()?.plain(shader)
   }
   return material
 }
@@ -367,7 +367,7 @@ export function leafMaterial() {
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.16, 0.2, 0.05) * softLight;')
     shader.fragmentShader = 'uniform float softLight;\n' + shader.fragmentShader
-    finish.parts?.plain(shader)
+    extra()?.plain(shader)
   }
   return material
 }

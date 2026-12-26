@@ -11,7 +11,7 @@ import type { Pt } from '../shared/geometry'
 import type { Assets } from './assets'
 import { buildBuildings, seeded } from './buildings'
 import type { NearTile } from './buildings'
-import { finish as extras } from './finish'
+import { extra, finish as extras } from './finish'
 import type { City } from './data'
 import { coarse } from './coarse'
 import { cityMaterial, laceMaterial, leafMaterial } from './materials'
@@ -280,7 +280,7 @@ function Mirror({ street, size }: { street: { value: Texture | null }; size: num
 
 const SHAPES = ['hatch', 'sedan', 'suv'] as const
 /** Metres within which a parked car is drawn in full. */
-const CLOSE = 45
+const CLOSE = 45, CLOSE_ON_PHONES = 14
 /** Metres beyond which it is only a few dots high, and the size of the details phones leave out there. Computers start from the far shape, which is already simple. */
 const DISTANT = 130, BLOCKY = 0.45
 
@@ -295,9 +295,10 @@ function Parked({ city, material }: { city: City; material: Material }) {
     return SHAPES.map((shape, k) => {
       const geometry = carGeometry(shape)
       const light = farCar(shape)
-      return { geometry, light, blocky: extras.parts ? coarse(light, 0.2) : coarse(geometry, BLOCKY), stance: axlesOf(shape), blocks: [...areas.values()].map((spots) => spots.filter((_, n) => n % SHAPES.length === k)).filter((b) => b.length) }
+      return { geometry, light, blocky: extra() ? coarse(light, 0.2) : coarse(geometry, BLOCKY), stance: axlesOf(shape), blocks: [...areas.values()].map((spots) => spots.filter((_, n) => n % SHAPES.length === k)).filter((b) => b.length) }
     })
   }, [city])
+  const close = extras.phone ? CLOSE_ON_PHONES : CLOSE
   useEffect(() => () => kinds.forEach((k) => { k.geometry.dispose(); k.light.dispose(); k.blocky.dispose() }), [kinds])
   const full = useRef<(InstancedMesh | null)[]>([]), blocks = useRef<(InstancedMesh | null)[][]>(SHAPES.map(() => [])), distant = useRef<(InstancedMesh | null)[][]>(SHAPES.map(() => [])), last = useRef<Pt>([Infinity, 0])
   const rock = useMemo(() => ({ slots: new Map<ParkedCar, [number, number]>(), m: new Matrix4(), turn: new Matrix4(), rang: new Map<ParkedCar, number>() }), []), lamps = useRef<InstancedMesh>(null)
@@ -315,7 +316,7 @@ function Parked({ city, material }: { city: City; material: Material }) {
         const mesh = blocks.current[k][b], blocky = distant.current[k][b]
         let far = 0, further = 0
         for (const s of spots) {
-          const gap = Math.hypot(s.x - player.x, s.z - player.z), to = near && gap < CLOSE && n < NEAREST ? near : gap > DISTANT ? blocky : mesh, slot = to === near ? n++ : to === mesh ? far++ : further++
+          const gap = Math.hypot(s.x - player.x, s.z - player.z), to = near && gap < close && n < NEAREST ? near : gap > DISTANT ? blocky : mesh, slot = to === near ? n++ : to === mesh ? far++ : further++
           if (to === near) rock.slots.set(s, [k, slot])
           to?.setMatrixAt(slot, stand(m, city.ground, s.x, s.z, s.dx, s.dz, stance, ROAD))
           to?.setColorAt(slot, paint.set(s.colour))

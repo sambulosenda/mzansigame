@@ -1,6 +1,6 @@
 /**
  * Where the high-quality look for computers plugs in. `src/fine` fills this before the first frame is drawn.
- * Phones never load that folder, so `parts` stays null for them and they draw exactly what they always did.
+ * Phones never load that, so `parts` stays null for them. They get the cheaper `phone` from `src/phone` instead.
  */
 import type { ComponentType } from 'react'
 import type { BufferGeometry, IUniform, Texture, WebGLProgramParametersWithUniforms } from 'three'
@@ -42,6 +42,10 @@ export type FineParts = {
   /** What the scene gains: bounced light, finer shadows and the finishing passes. */
   Look: ComponentType<{ city: City; assets: Assets; near: NearTile[]; ground: BufferGeometry[]; fixtures: { solid: BufferGeometry; leaves: BufferGeometry | null }[]; street: { value: Texture | null } }>
 }
-export const finish: { parts: FineParts | null } = { parts: null }
+/** What phones have too. Their shader code isn't behind `#if FINE`: it is always on. */
+export type PhoneParts = Pick<FineParts, 'uniforms' | 'vertex' | 'fragment' | 'person' | 'plain' | 'mountain' | 'car' | 'farCar'>
+export const finish: { parts: FineParts | null; phone: PhoneParts | null } = { parts: null, phone: null }
+/** Whichever of the two is in use. */
+export const extra = (): PhoneParts | null => finish.parts ?? finish.phone
 /** Darkness of the soft patch under people. Real shadows need less help from it. */
 export const PATCH = { value: 0.62 }
