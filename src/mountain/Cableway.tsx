@@ -18,7 +18,7 @@ import type { Stander } from './Folk'
 /** Metres: from the middle to the wall, up to the sill, the top of the windows and the roof. */
 const WIDE = 2.62, SILL = 0.98, HEAD = 2.18, ROOF = 2.62
 /** Where the player stands, and how high their eyes are. */
-const PLACE = 1.98, EYES = 1.64
+const PLACE = 1.45, EYES = 1.64
 /** Seconds a car stands in the station, and before it pulls away with the player in it. */
 const STAND = 26, SHUT = 2.2
 const ROUND = 2 * (RIDE + STAND), PARTS = 36
@@ -46,7 +46,7 @@ function cabin() {
     shell.face(at(i + 1, WIDE - 0.3, -0.42), at(i, WIDE - 0.3, -0.42), [0, -0.42, 0], DARK, LAYER.metal)
     floor.face(at(i, WIDE - 0.12, 0), at(i + 1, WIDE - 0.12, 0), [0, 0, 0], FLOOR, LAYER.concrete, [[at(i, 1, 0)[0] * 2, at(i, 1, 0)[2] * 2], [at(i + 1, 1, 0)[0] * 2, at(i + 1, 1, 0)[2] * 2], [0, 0]])
     // Window posts, and a rail to hold on to.
-    if (i % 3 === 0) { const p = at(i, WIDE - 0.035, SILL); shell.box(p, [Math.cos((i / PARTS) * Math.PI * 2), Math.sin((i / PARTS) * Math.PI * 2)], [0.055, HEAD - SILL, 0.075], DARK, 'fblr', LAYER.metal) }
+    if (i % 4 === 2) { const p = at(i, WIDE - 0.035, SILL); shell.box(p, [Math.cos((i / PARTS) * Math.PI * 2), Math.sin((i / PARTS) * Math.PI * 2)], [0.016, HEAD - SILL, 0.03], DARK, 'fblr', LAYER.metal) }
     floor.quad(at(i, WIDE - 0.2, 1.03), at(i + 1, WIDE - 0.2, 1.03), at(i + 1, WIDE - 0.24, 1.07), at(i, WIDE - 0.24, 1.07), hex(0xa9adaf), LAYER.metal)
     floor.quad(at(i + 1, WIDE - 0.24, 1.01), at(i, WIDE - 0.24, 1.01), at(i, WIDE - 0.24, 1.07), at(i + 1, WIDE - 0.24, 1.07), hex(0xa9adaf), LAYER.metal)
     glass.quad(at(i, WIDE - 0.02, SILL), at(i + 1, WIDE - 0.02, SILL), at(i + 1, WIDE - 0.02, HEAD), at(i, WIDE - 0.02, HEAD), WHITE)
@@ -61,7 +61,7 @@ function cabin() {
 }
 
 /** Where other passengers stand on the floor: bearing in degrees from the player, and metres from the middle. */
-const OTHERS: [number, number, Stander['kind']][] = [[42, 1.95, 'woman'], [68, 1.9, 'man'], [118, 1.95, 'elder'], [150, 1.7, 'skirt'], [178, 2, 'jacket'], [214, 1.9, 'bob'], [262, 1.95, 'runner'], [312, 2, 'long']]
+const OTHERS: [number, number, Stander['kind']][] = [[20, 2.2, 'woman'], [341, 2.22, 'man'], [62, 2, 'bob'], [118, 1.95, 'elder'], [150, 1.7, 'skirt'], [178, 2, 'jacket'], [262, 1.95, 'runner'], [312, 2, 'long']]
 
 export function Cableway({ solid, crowd, phone }: { solid: Material; crowd: Material; phone: boolean }) {
   const cars = useRef<(Group | null)[]>([]), floors = useRef<(Group | null)[]>([]), pane = useRef<Mesh>(null), ride = useRef({ way: null as 'up' | 'down' | null, since: 0 })

@@ -16,6 +16,7 @@ const STYLE: Record<Kitchen, Style> = {
   buffet: { low: 0x5d7f4f, high: 0xf2ead6, floor: 0xcfc6b4, ground: 'slabs', counter: 0x3f5f3a, top: 0xb7bbbe, chair: 0x3f5f3a, shade: 0xf2ead6 },
   coffee: { low: 0x3a2c25, high: 0xe9dfcf, floor: 0xa9764d, ground: 'planks', counter: 0x2f2723, top: 0xc09467, chair: 0x2b2725, shade: 0x1d1b1a, tiled: true },
   brunch: { low: 0xdfe5dc, high: 0xf6f1e6, floor: 0xb98a5d, ground: 'planks', counter: 0x6f8f86, top: 0xefeae0, chair: 0xd9a441, shade: 0xc98f3c },
+  summit: { low: 0x6d675c, high: 0xefe8da, floor: 0x9a6f4a, ground: 'planks', counter: 0x4f5b4a, top: 0xb98a5d, chair: 0x8a5f3c, shade: 0x33413c },
   burgers: { low: 0x2a2624, high: 0xd9cdb9, floor: 0x7d7a76, ground: 'concrete', counter: 0x9b2a22, top: 0x2b2826, chair: 0x9b2a22, shade: 0x9b2a22, tiled: true },
   chicken: { low: 0xb3202a, high: 0xf7efe0, floor: 0xc9c4ba, ground: 'slabs', counter: 0xb3202a, top: 0xefeae0, chair: 0xd98a2b, shade: 0xe9b02e, tiled: true },
   grill: { low: 0x3d4a45, high: 0xc7b79c, floor: 0x8a6040, ground: 'planks', counter: 0x33413c, top: 0x8a5f3c, chair: 0x6a4630, shade: 0x22262a },
@@ -221,7 +222,7 @@ export function buildEatery(room: EatRoom) {
   }
 
   const other: [number, number] = till > wide / 2 ? [till + 0.3, wide - 0.2] : [0.2, till - 0.3]
-  if (kitchen === 'coffee' || kitchen === 'brunch') {
+  if (kitchen === 'coffee' || kitchen === 'brunch' || kitchen === 'summit') {
     espresso(span[0] + 0.5)
     if (long > 2) glassCase(span[0] + 1.25, Math.min(span[1], span[0] + 2.7), 0.42, cakes, 2)
     shelves(0.3, wide - 0.3)

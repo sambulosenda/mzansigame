@@ -2,7 +2,7 @@
 import { readFor } from '../shared/reading'
 import { create } from 'zustand'
 import { isOpen } from '../city/venue'
-import { EATERIES, isServing } from '../city/eateries'
+import { PLACES_TO_EAT, isServing } from '../city/eateries'
 import { RESTAURANT } from '../city/listing'
 import type { Pt } from '../shared/geometry'
 import { browsing, daytime, player, useGame, view } from '../store'
@@ -27,6 +27,8 @@ import { forecast, news } from './weather'
 import { NIGHT, TIP, isFirstThursday, isNightOut, isParty, openNow } from './nights'
 import { ALL, BONUS, isDone, tasksFor } from './tasks'
 import type { Moment, Part } from './moments'
+import { talkedTo } from '../mountain/people'
+import type { Local } from '../mountain/people'
 import { gunBetween } from '../sound/day'
 import type { Life, Meal } from './rules'
 
@@ -124,7 +126,7 @@ type State = {
   trying: string | null
   /** The part of the room being changed, for the camera to turn to. */
   focus: RoomSlot | null
-  /** The place to eat the player is ordering in, as in EATERIES, or -1. */
+  /** The place to eat the player is ordering in, as in PLACES_TO_EAT, or -1. */
   place: number
   /** The table they are sitting at there or at Mama Africa, or -1, and what is on its way to them. */
   seat: number
@@ -136,12 +138,14 @@ type State = {
   talk: Talk | null
   /** Whoever is waiting in the street to stop you, and which answer you gave, or -1. They stay until you have walked off. */
   stranger: { moment: Moment; part: Part; said: number } | null
+  /** The same, for whoever is in reach at the top of the mountain. */
+  met: { who: Local; said: number } | null
   /** A daily task that was just finished. */
   won: { text: string; id: number } | null
 }
 
 export const useLife = create<State>(() => ({
-  ready: false, area: 'town', journey: null, far: null, car: null, resting: false, life: null, joint: null, saved: readSave(), me: readMe(), making: null, canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', place: -1, seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, talk: null, stranger: null, won: null,
+  ready: false, area: 'town', journey: null, far: null, car: null, resting: false, life: null, joint: null, saved: readSave(), me: readMe(), making: null, canSave: true, elsewhere: false, panel: null, near: null, aim: null, waiting: -1, taxiHere: false, riding: -1, off: -1, nextStop: -1, hired: false, shout: null, boarding: false, made: null, brewing: false, note: null, dawn: null, reply: '', place: -1, seat: -1, order: null, trying: null, focus: null, gallery: 0, picture: 0, talk: null, stranger: null, met: null, won: null,
 }))
 const get = useLife.getState, set = useLife.setState
 
@@ -464,7 +468,7 @@ export function use(id: SpotId) {
   if (id === 'dorm') return life.lodging === 'dorm' ? set({ panel: 'dorm' }) : say('You have your own room up the road.')
   const eating = eatingAt(id)
   if (eating) {
-    if (eating.kind === 'food' || !isServing(EATERIES[eating.place], life.time)) return
+    if (eating.kind === 'food' || !isServing(PLACES_TO_EAT[eating.place], life.time)) return
     return set({ panel: eating.kind, place: eating.place, seat: eating.table, order: null })
   }
   if (id === 'fruit') {
@@ -487,7 +491,7 @@ export function use(id: SpotId) {
     apply(rules.visit(life, gallery))
     return set({ panel: 'gallery', gallery, picture: 0 })
   }
-  if (id === 'moment') return get().stranger?.said === -1 ? set({ panel: 'moment' }) : undefined
+  if (id === 'moment') return talker()?.said === -1 ? set({ panel: 'moment' }) : undefined
   if (id === 'braai') return set({ panel: 'braai' })
   if (id === 'band') {
     if (life.did.includes('band')) return say('“Shot, my friend! Stay for another one.”')
@@ -535,7 +539,7 @@ export function shop(meal: Meal) {
   if (!before || !rules.canMake(before, meal)) return
   buy(meal)
   const { life, panel, place } = get()
-  if (life && !(panel === 'braai' ? openNow(life) : panel === 'till' ? isServing(EATERIES[place], life.time) : rules.shopOpen(life.time))) { closePanel(); say('They’re closing up for the night.') }
+  if (life && !(panel === 'braai' ? openNow(life) : panel === 'till' ? isServing(PLACES_TO_EAT[place], life.time) : rules.shopOpen(life.time))) { closePanel(); say('They’re closing up for the night.') }
 }
 
 /** At a table: ask for a dish, have it put down, and finish it. The bill is paid at the end. */
@@ -551,7 +555,7 @@ export function finishMeal() {
   set({ order: null })
   const { life, panel, place } = get()
   if (panel === 'seat') {
-    if (life && !isServing(EATERIES[place], life.time)) { closePanel(); say('They’re closing up. Come again!') }
+    if (life && !isServing(PLACES_TO_EAT[place], life.time)) { closePanel(); say('They’re closing up. Come again!') }
   } else if (life && !isOpen(life.time)) { closePanel(); say(`${RESTAURANT} is closing. Thank you, come again!`) }
 }
 
@@ -753,9 +757,17 @@ export function talkTo(id: PersonId) {
   set({ panel: 'talk', talk: { id, lines: part ? part.text : [who.small[(life.week * 7 + life.day) % who.small.length]], ask: part?.favour?.text ?? asked?.text, part: part ? told : undefined } })
   apply(next)
 }
+/** Whoever is waiting to talk where the player is. */
+export const talker = ({ area, met, stranger } = get()) => (area === 'mountain' ? met && { ...met.who, said: met.said } : stranger && { ...stranger.moment, said: stranger.said })
 /** Answers whoever stopped you. */
 export function answerStranger(said: number) {
-  const { life, stranger } = get()
+  const { life, stranger, met, area } = get()
+  if (area === 'mountain') {
+    const next = life && met && met.said < 0 && grow.passTime(life, met.who.replies[said], talkedTo(met.who.id))
+    if (!next || next === life) return
+    set({ met: { ...met, said } })
+    return apply(next)
+  }
   if (!life || !stranger || stranger.said >= 0) return
   const next = grow.meet(life, stranger.moment.id, said, stranger.part)
   if (next === life) return

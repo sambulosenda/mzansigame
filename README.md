@@ -118,7 +118,9 @@ A third place, reached by the Table Mountain taxi at Long and Dorp (R12, 25 game
 | Land, sea bed, 34,000 homes, trees, lamps, pictures from space, paths and buildings | `pipeline/mountain.ts`, run with `PLACE=mountain npx tsx pipeline/mountain.ts` (add `top`, `ground`, `view` or `pictures` for a part) |
 | Everything seen from above | `src/mountain/view.ts`, `Vista.tsx` |
 | Ground and where people can walk | `src/mountain/load.ts`, `ground.ts` |
-| Paths, walls, lookouts, upper station, café | `src/mountain/top.ts`, `stone.ts`, `plants.ts`, `signs.ts` |
+| Paths, walls, lookouts, upper station | `src/mountain/top.ts`, `stone.ts`, `plants.ts`, `signs.ts` |
+| The Summit Café: its room, door and windows. The till, tables and guests are the ones Long Street uses (`src/life/Eateries.tsx`) | `src/mountain/cafe.ts` |
+| People to talk to, once a day each, and what walkers say | `src/mountain/people.ts`, `standing.ts`, `Locals.tsx` |
 | Lower station and ticket cabins | `src/mountain/lower.ts` |
 | The cable's line, the two cars and the turning floor | `src/mountain/cable.ts`, `Cableway.tsx` |
 | Dassies; the bench, the clock and the sounds | `src/mountain/Dassies.tsx`, `Day.tsx` |
@@ -127,6 +129,8 @@ A third place, reached by the Table Mountain taxi at Long and Dorp (R12, 25 game
 The rules follow the real cableway in December: first car up 07:30, last up 20:00, last down 21:00, and closed on days when the south-easter blows (`forecast` in `src/life/weather.ts`). The ticket is R265, the 2026 price for South Africans. A ride takes 80 seconds instead of five minutes, and can be skipped.
 
 `#mountain:-1461,3896,255,0` stands at a point there (x, z, compass bearing, tilt) with no controls, for screenshots.
+
+Within 2.5 km of the cable (1.5 km on phones) homes have eaves, chimneys and back rooms, all worked out in the shader from the same boxes: `homesGeometry` in `view.ts`. Dassies wear eight skins of fur, four on phones.
 
 ## The opening
 

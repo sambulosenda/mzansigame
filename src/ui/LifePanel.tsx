@@ -3,7 +3,7 @@ import { paintPicture } from '../life/art'
 import { BUYOUT, HOMES } from '../life/path'
 import { FINALE } from '../life/chapters'
 import { PARTY, moveCost, partyBlock } from '../life/grow'
-import { EATERIES, RESTAURANT } from '../city/listing'
+import { PLACES_TO_EAT, RESTAURANT } from '../city/listing'
 import { EATS } from '../life/eats'
 import { GALLERIES, PRINT, VISIT } from '../life/nights'
 import { BONUS, LIFT, isDone, progress, tasksFor } from '../life/tasks'
@@ -106,7 +106,7 @@ function Gallery() {
 
 /** One of the places to eat. At the till you take it with you. At a table it is brought over. */
 function Eatery({ sitting }: { sitting: boolean }) {
-  const place = useLife((s) => s.place), coming = useLife((s) => s.order), { name, kitchen } = EATERIES[place]
+  const place = useLife((s) => s.place), coming = useLife((s) => s.order), { name, kitchen } = PLACES_TO_EAT[place]
   return (
     <Sheet title={name} close={closePanel} closeLabel={sitting ? 'Stand up' : 'Leave'} low={sitting}>
       {coming ? <p role="status" className="mt-3 pb-2 text-lg leading-snug">{coming.stage === 'cooking' ? 'They’re getting it ready: ' : 'You’re having: '}<b>{coming.meal.name}</b>.</p>

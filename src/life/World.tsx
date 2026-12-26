@@ -47,7 +47,7 @@ import { openNow } from './nights'
 import { FirstThursday, Hung } from './FirstThursday'
 import { ahead, buildPassing } from './route'
 import type { Lane } from './route'
-import { EATERIES, isServing } from '../city/eateries'
+import { PLACES_TO_EAT, isServing } from '../city/eateries'
 import { EATS } from './eats'
 import { Eateries, guests } from './Eateries'
 import { STALL, canMake, goal, hiring, rentOf, shopOpen } from './rules'
@@ -55,7 +55,7 @@ import { Business, standsAt } from './Business'
 import { Moments, strangerAt } from './StreetMoments'
 import { labelOf } from './label'
 import { forecast } from './weather'
-import { aboard, arrived, board, did, hire, inRoom, rank, reachStop, save, say, tick, tripOf, useLife, world } from './store'
+import { aboard, arrived, board, did, hire, inRoom, rank, reachStop, save, say, talker, tick, tripOf, useLife, world } from './store'
 import { Sound } from '../sound/Sound'
 import { TOWN, bayAt } from './bay'
 import { TAXI_AXLES as AXLES, carry, driving, facing, steer } from './steer'
@@ -64,16 +64,16 @@ import { me } from '../player/me'
 import { fall } from '../player/road'
 import { CARS, TAXIS, fleet, hull, inRoad, lookOut, moveCars, moveTaxis, start, startTaxis, waitFor } from './taxis'
 
-const usable = (s: Spot) => {
+export const usable = (s: Spot) => {
   const { life } = useLife.getState()
   if (s.id === 'mine') return !!life
-  if (s.id === 'moment') return useLife.getState().stranger?.said === -1
+  if (s.id === 'moment') return talker()?.said === -1
   // The shop to let is no use to someone without a stall, and new players begin right beside it.
   if (s.id === 'shop') return !!life?.path.shop
   if (s.id === 'braai' || s.id === 'band' || s.id.startsWith('gallery')) return !!life && openNow(life)
   if (s.id === 'seapoint' || s.id === 'mountain') return !shared.now
   const eating = eatingAt(s.id)
-  if (eating) return isServing(EATERIES[eating.place]) && (eating.kind !== 'seat' || !guests.busy[eating.place]?.[eating.table])
+  if (eating) return isServing(PLACES_TO_EAT[eating.place]) && (eating.kind !== 'seat' || !guests.busy[eating.place]?.[eating.table])
   return s.id.startsWith('table') ? !dining.busy[Number(s.id.slice(5))] : s.id !== 'dorm' || life?.lodging === 'dorm'
 }
 

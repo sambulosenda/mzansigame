@@ -7,10 +7,12 @@ import type { Own } from '../city/Scene'
 import { createPath } from '../city/props'
 import { PAVEMENT } from '../city/streets'
 import { bayAt } from '../life/bay'
+import { Eateries } from '../life/Eateries'
 import { FarTaxi } from '../life/FarTaxi'
 import { Kombi } from '../life/Kombi'
 import { nextStop, tooWindy } from '../life/peak'
 import { arrived, useLife, world } from '../life/store'
+import { Overheard } from '../life/StreetMoments'
 import { Labels, Pointer } from '../life/World'
 import { Wayfinder } from '../map/Wayfinder'
 import { boundsOf } from '../player/bounds'
@@ -22,8 +24,10 @@ import { Day, PeakSound, Rest, upHere } from './Day'
 import { Folk } from './Folk'
 import type { Stander } from './Folk'
 import type { Mountain } from './load'
+import { Locals } from './Locals'
 import { buildLower } from './lower'
 import { plant, plantMaterials } from './plants'
+import { PEAK_TALK } from './people'
 import { signGeometry, signMaterial } from './signs'
 import { peakSpots, tafelbergLane } from './spots'
 import { stoneMaterial } from './stone'
@@ -58,14 +62,14 @@ export function Summit({ place, assets }: { place: Mountain; assets: Assets }) {
   }, [built, city, assets])
   const windy = useLife((s) => !!s.life && tooWindy(s.life)), playing = useLife((s) => !!s.life)
   const signs = useMemo(() => {
-    const y = (p: Pt, up: number) => city.ground.heightAt(...p) + PAVEMENT + up
+    const y = (p: Pt, up: number) => city.ground.heightAt(...p) + PAVEMENT + up, { cafe } = place.top
     return signGeometry([
       { words: 'CABLE CAR', at: [-1450.8, 3849.56], y: y([-1450.8, 3849], 2.66), face: [0, 1], wide: 2.6 },
-      { words: 'CAFÉ', at: [-1430.75, 3903.3], y: y([-1433, 3904], 2.75), face: [-0.97, 0.23], wide: 2.2 }, { words: 'SHOP', at: [-1438.75, 3916.05], y: y([-1440, 3916], 2.8), face: [-0.96, 0.29], wide: 2 },
+      { words: 'CAFÉ', at: cafe.at((cafe.door.s0 + cafe.door.s1) / 2, 0, -0.76).filter((_, i) => i !== 1) as Pt, y: cafe.floor + 2.84, face: [-cafe.into[0], -cafe.into[1]], wide: 2.2 }, { words: 'CAFÉ', at: [-1430.75, 3903.3], y: y([-1433, 3904], 2.75), face: [-0.97, 0.23], wide: 2.2 }, { words: 'SHOP', at: [-1438.75, 3916.05], y: y([-1440, 3916], 2.8), face: [-0.96, 0.29], wide: 2 },
       { words: 'TICKETS', at: [-1450.2, 2806.2], y: y([-1450.2, 2806.6], 2.62), face: [-0.33, 0.94], wide: 3 }, { words: 'CABLE CAR', at: [-1456.1, 2803.6], y: y([-1456, 2804], 2.62), face: [-0.45, 0.89], wide: 3 },
       { words: windy ? 'CLOSED TODAY: STRONG WIND' : 'OPEN  07:30 to 21:00', at: [-1456.1, 2803.62], y: y([-1456, 2804], 2.12), face: [-0.45, 0.89], wide: 3 },
     ])
-  }, [city, windy])
+  }, [city, windy, place])
   useEffect(() => () => signs.dispose(), [signs])
 
   useEffect(() => {
@@ -101,8 +105,11 @@ export function Summit({ place, assets }: { place: Mountain; assets: Assets }) {
           <mesh geometry={signs} material={built.sign} />
           <Folk list={folk.looking} material={mats.crowd} seen={upHere} seed={11} />
           <Folk list={folk.queue} material={mats.crowd} seen={() => !upHere() && !windy} seed={29} />
+          <Eateries city={city} solid={mats.city} crowd={mats.crowd} phone={assets.phone} />
+          {playing && <Locals city={city} ways={place.top.ways} crowd={mats.crowd} spots={spots} />}
+          {playing && <Overheard city={city} lines={PEAK_TALK} />}
           <Cableway solid={mats.city} crowd={mats.crowd} phone={assets.phone} />
-          <Dassies city={city} ways={place.top.ways} rocks={built.rocks} count={assets.phone ? 12 : 24} />
+          <Dassies city={city} ways={place.top.ways} rocks={built.rocks} count={assets.phone ? 12 : 24} fluff={assets.phone ? 4 : 8} />
           <FarTaxi city={city} bay={bay} material={mats.city} signs={TO_MOUNTAIN} route="mountain" />
           <Kombi solid={mats.kombi} crowd={mats.riders} />
           <Rest city={city} bench={spots.bench} />

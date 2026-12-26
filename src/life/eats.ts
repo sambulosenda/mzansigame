@@ -30,6 +30,12 @@ export const EATS: Record<Kitchen, Meal[]> = {
     { name: 'Toasted cheese and tomato', price: 45, food: 32, energy: 2, mood: 6, hot, dish: 'sandwich' },
     COFFEE,
   ],
+  summit: [
+    { name: 'Cape Malay chicken curry and rice', price: 115, food: 60, energy: 5, mood: 15, hot, dish: 'curry' },
+    { name: 'Roast vegetable sandwich', price: 72, food: 36, energy: 4, mood: 7, dish: 'sandwich' },
+    { name: 'Milk tart', price: 45, food: 16, energy: 4, mood: 11, dish: 'cake' },
+    { name: 'Hot chocolate', price: 42, food: 9, energy: 8, mood: 10, hot, dish: 'cup' },
+  ],
   burgers: [
     { name: 'Beef burger and chips', price: 85, food: 58, energy: 3, mood: 13, hot, dish: 'burger' },
     { name: 'Veggie burger and chips', price: 78, food: 52, energy: 4, mood: 12, hot, dish: 'burger' },

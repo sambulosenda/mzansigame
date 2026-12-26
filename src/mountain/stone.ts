@@ -101,6 +101,42 @@ export function closeUp(mask: CanvasTexture) {
   }
 }
 
+/** A stone broken roughly square by hand, for dry walls: its edges are worn off and no two corners agree. `base` is the middle of its underside. */
+export function rubble(m: Mesher, base: V3, turn: number, size: V3, r: () => number, tint: Rgb, plain = false) {
+  const c = Math.cos(turn), s = Math.sin(turn), worn = plain ? 0 : Math.min(0.045, size[1] * 0.2)
+  const corner = [0, 1, 2, 3, 4, 5, 6, 7].map((i): V3 => [((i & 1 ? 1 : -1) * size[0] * (0.42 + r() * 0.1)), (i & 2 ? size[1] * (0.86 + r() * 0.22) : -size[1] * r() * 0.06), ((i & 4 ? 1 : -1) * size[2] * (0.42 + r() * 0.1))])
+  const put = ([x, y, z]: V3, n: V3) => { const high = 0.66 + 0.34 * Math.min(1, Math.max(0, y / size[1])); return m.vertex([base[0] + x * c - z * s, base[1] + y, base[2] + x * s + z * c], [n[0] * c - n[2] * s, n[1], n[0] * s + n[2] * c], tint.map((v) => v * high) as Rgb, x, z, 0) }
+  // Every corner belongs to three faces, and each face keeps its own copy of it, moved in from the worn edge.
+  const of = corner.map((p, i) => [0, 1, 2].map((axis) => {
+    const q = p.map((v, k) => (k === axis ? v : v - Math.sign(k === 0 ? (i & 1 ? 1 : -1) : k === 1 ? (i & 2 ? 1 : -1) : i & 4 ? 1 : -1) * worn)) as V3, n: V3 = [0, 0, 0]
+    n[axis] = [i & 1, i & 2, i & 4][axis] ? 1 : -1
+    for (const k of [0, 1, 2]) if (k !== axis) n[k] = (r() - 0.5) * 0.3 + (worn ? ([i & 1, i & 2, i & 4][k] ? 0.32 : -0.32) : 0)
+    const long = Math.hypot(...n)
+    return put(q, n.map((v) => v / long) as V3)
+  }))
+  const at = (id: number): V3 => [m.pos[id * 3], m.pos[id * 3 + 1], m.pos[id * 3 + 2]], mid = [base[0], base[1] + size[1] / 2, base[2]]
+  /** Whichever way round faces out. */
+  const tri = (a: number, b: number, e: number) => {
+    const [p, q, t] = [at(a), at(b), at(e)], u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], w = [t[0] - p[0], t[1] - p[1], t[2] - p[2]]
+    const out = (u[1] * w[2] - u[2] * w[1]) * (p[0] - mid[0]) + (u[2] * w[0] - u[0] * w[2]) * (p[1] - mid[1]) + (u[0] * w[1] - u[1] * w[0]) * (p[2] - mid[2])
+    if (out > 0) m.tri(a, b, e); else m.tri(a, e, b)
+  }
+  const flat = (a: number, b: number, e: number, d: number) => { tri(a, b, e); tri(a, e, d) }
+  for (const [axis, one, two] of [[0, 2, 4], [1, 1, 4], [2, 1, 2]]) for (const side of [0, 1]) {
+    // Nobody sees the underside.
+    if (axis === 1 && !side) continue
+    const i = side * (1 << axis)
+    flat(of[i][axis], of[i + one][axis], of[i + one + two][axis], of[i + two][axis])
+  }
+  if (plain) return
+  for (const [axis, one, two] of [[0, 1, 2], [1, 0, 2], [2, 0, 1]]) for (const a of [0, 1]) for (const b of [0, 1]) {
+    const i = a * (1 << one) + b * (1 << two), j = i + (1 << axis)
+    if (!(i & 2) && !(j & 2)) continue
+    flat(of[i][one], of[j][one], of[j][two], of[i][two])
+  }
+  for (const i of [2, 3, 6, 7]) tri(of[i][0], of[i][1], of[i][2])
+}
+
 const ball = [1, 2].map((d) => new IcosahedronGeometry(1, d))
 /** A weathered block: rounded on top, flat underneath, lying in beds. */
 export function boulder(m: Mesher, at: V3, size: V3, turn: number, r: () => number, tint: Rgb, big = false) {

@@ -13,7 +13,7 @@ import type { Eatery } from './listing'
 import type { Edge } from './kit'
 import type { V3 } from './mesher'
 
-export { BOARDS, EATERIES } from './listing'
+export { BOARDS, EATERIES, PLACES_TO_EAT } from './listing'
 export const isServing = ({ opens, closes }: Pick<Eatery, 'opens' | 'closes'>, minutes = daytime.minutes) => minutes >= opens && minutes < closes
 
 const SKIN = 0.32, WALLS = 0.14
@@ -90,7 +90,7 @@ export type Seat = { s: number; t: number }
 export const APART = 0.62
 
 export type EatIn = ReturnType<typeof roomOf> & object
-function roomOf(b: Footprint, p: Plan, ground: Ground) {
+export function roomOf(b: Footprint, p: Plan, ground: Ground) {
   const e = edgeOf(b.ring, p.edge), box = fit(b, p)
   if (!box) return null
   const { left, right, deep } = box

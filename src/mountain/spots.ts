@@ -1,6 +1,7 @@
 /** Where things are done on the mountain. */
 import { onRoad } from '../city/layout'
 import type { City } from '../city/data'
+import { eatSpots } from '../life/places'
 import type { Spot } from '../life/places'
 import { layLane } from '../life/route'
 import type { Pt } from '../shared/geometry'
@@ -16,6 +17,9 @@ export function peakSpots({ city, top }: Pick<Mountain, 'city' | 'top'>) {
     { id: 'up', label: 'Cable car', at: [-1453.6, 2805.2], face: [0.35, -0.94] },
     { id: 'down', label: 'Cable car down', at: [-1450.8, 3851.2], face: [0, -1] },
     { id: 'bench', label: 'Bench', at: [bench.at[0] + bench.face[0] * 0.9, bench.at[1] + bench.face[1] * 0.9], face: [-bench.face[0], -bench.face[1]], reach: 1.8 },
+    // Whoever is close enough to talk to.
+    { id: 'moment', label: '', at: [0, 0], face: [0, -1] },
+    ...eatSpots(top.cafe),
   ]
   return { spots, spot: (id: Spot['id']) => spots.find((s) => s.id === id)!, bench }
 }

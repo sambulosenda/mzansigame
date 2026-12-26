@@ -3,6 +3,7 @@ import { ClampToEdgeWrapping, SRGBColorSpace, TextureLoader } from 'three'
 import type { Texture } from 'three'
 import { get, readCity } from '../city/data'
 import type { Away, City } from '../city/data'
+import { carve } from '../city/eateries'
 import { createCollider } from '../city/collider'
 import type { Solid } from '../city/collider'
 import { unpackRing } from '../shared/format'
@@ -10,6 +11,7 @@ import type { GroundFile, PropsFile } from '../shared/format'
 import { distance, inside, nearestOnSegment } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import type { PictureName, TopFile, ViewFile, WayKind } from '../shared/mountain'
+import { cafeRoom } from './cafe'
 import { FOOT_STATION, TOP_STATION } from './cable'
 
 const NOTHING: PropsFile = { trees: [], palms: [], lamps: [], signals: [], stalls: [], minarets: [], crossings: [], benches: [], bins: [], bollards: [], stops: [], squares: [], greens: [], paved: [], kiosks: [], flowers: [], lanterns: [], masts: [], flowerMarket: [] }
@@ -51,6 +53,12 @@ export function readMountain(ground: GroundFile, file: TopFile) {
   const near = (p: Pt, line: Pt[]) => { let d = Infinity; for (let i = 1; i < line.length; i++) d = Math.min(d, distance(p, nearestOnSegment(p, line[i - 1], line[i]))); return d }
   const plateau = [...rim, [-1000, 4200], [-1060, 4060]] as Pt[]
 
+  // The way to the café's door, from the nearest path that doesn't lead through its walls.
+  const cafe = cafeRoom(unpackRing(file.cafe) as Pt[], land.ground), door = cafe.outside, step = cafe.flat((cafe.door.s0 + cafe.door.s1) / 2, -3.4)
+  const along = (a: Pt, b: Pt, k: number): Pt => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
+  const from = ways.filter((w) => w.up && w.kind === 'path').flatMap((w) => w.line).filter((p) => [0.1, 0.3, 0.5, 0.7, 0.9].every((k) => near(along(step, p, k), cafe.ring) > 1.7)).reduce((a, b) => (distance(a, step) < distance(b, step) ? a : b))
+  ways.push({ kind: 'path', wide: 1.9, line: [from, step, door], up: true })
+
   // Worked out once on a grid, because everyone who walks asks all the time.
   const onFoot = ways.filter((w) => w.kind !== 'wild' || w.up)
   const grid = (box: { x0: number; z0: number; x1: number; z1: number }, step: number, ok: (p: Pt) => boolean) => {
@@ -65,18 +73,18 @@ export function readMountain(ground: GroundFile, file: TopFile) {
   function above(p: Pt) { let best = Infinity, side = 0; for (let i = 1; i < road.length; i++) { const a = road[i - 1], b = road[i], d = distance(p, nearestOnSegment(p, a, b)); if (d < best) { best = d; side = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) } } return side > 0 }
 
   const rings = { station: unpackRing(file.station) as Pt[], cafe: unpackRing(file.cafe) as Pt[], shop: unpackRing(file.shop) as Pt[], toilets: unpackRing(file.toilets) as Pt[], lower: unpackRing(file.lower) as Pt[], hall: unpackRing(file.hall) as Pt[], huts: file.huts.map((h) => unpackRing(h) as Pt[]) }
-  const solids: Solid[] = [[rings.station, 14], [rings.cafe, 4.6], [rings.shop, 4.4], [rings.toilets, 3.6], [rings.lower, 16], [rings.hall, 8]].map(([ring, high]) => ({ ring: ring as Pt[], top: Math.max(...(ring as Pt[]).map((p) => land.ground.heightAt(...p))) + (high as number) }))
+  const solids: Solid[] = [[rings.station, 14], [carve(cafe.of.ring, [cafe.cut]), 4.6], [rings.shop, 4.4], [rings.toilets, 3.6], [rings.lower, 16], [rings.hall, 8]].map(([ring, high]) => ({ ring: ring as Pt[], top: Math.max(...(ring as Pt[]).map((p) => land.ground.heightAt(...p))) + (high as number) }))
   const away: Away = {
     land, posts: [], cars: [], coast: [], heart: [-1450, 3400], sands: { walk: [], beaches: [] }, sea: () => null, wide: true, outlines: [...Object.values({ ...rings, huts: rings.huts[0] }), ...rings.huts],
-    within: (x, z) => (z > 3400 ? upThere(x, z) : downThere(x, z)),
+    within: (x, z) => (z > 3400 ? upThere(x, z) || cafe.holds(x, z) : downThere(x, z)),
     label: (_, z) => (z > 3400 ? 'The top of Table Mountain' : 'Lower Cable Station'),
   }
   // The paths are on the map, but they are drawn as part of the mountain.
   const paths = onFoot.map((w): City['streets'][number] => ({ name: '', kind: 'foot', width: w.wide + 1, oneway: false, line: w.line }))
-  const city: City = { ...land, streets: [...land.streets, ...paths], walls: createCollider(solids), away }
+  const city: City = { ...land, streets: [...land.streets, ...paths], walls: createCollider([...solids, ...cafe.solids]), away, rooms: [cafe], indoors: (x, z) => (cafe.holds(x, z) ? cafe : null) }
   return {
     city, land,
-    top: { file, ways, rim, plateau, road, footway, rings, heath: file.heath.map(unpackRing) as Pt[][], rock: file.rock.map(unpackRing) as Pt[][], walls: file.walls.map(unpackRing) as Pt[][], fences: file.fences.map(unpackRing) as Pt[][] },
+    top: { cafe, file, ways, rim, plateau, road, footway, rings, heath: file.heath.map(unpackRing) as Pt[][], rock: file.rock.map(unpackRing) as Pt[][], walls: file.walls.map(unpackRing) as Pt[][], fences: file.fences.map(unpackRing) as Pt[][] },
   }
 }
 export { FOOT_STATION, TOP_STATION }

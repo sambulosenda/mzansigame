@@ -7,18 +7,22 @@ import { LAST_UP, RIDE_TIME, TICKET, closed, nextStop, tooWindy } from '../src/l
 import { REACH } from '../src/life/places'
 import { FOOT_STATION, HANG, RIDE, TOP_STATION, along, ropeAt, turned } from '../src/mountain/cable'
 import { readMountain } from '../src/mountain/load'
+import { LOCALS, PEAK_TALK, isUp, talkedTo } from '../src/mountain/people'
+import { standAll } from '../src/mountain/standing'
 import { buildLower } from '../src/mountain/lower'
 import { peakSpots } from '../src/mountain/spots'
 import { buildTop } from '../src/mountain/top'
 import { route } from '../src/mountain/walks'
 import { boundsOf } from '../src/player/bounds'
-import { player } from '../src/store'
+import { EATS } from '../src/life/eats'
+import { stampOf } from '../src/life/path'
+import { daytime, player } from '../src/store'
 
 // The save listens to the page, and there is none here.
 vi.stubGlobal('addEventListener', () => {})
 vi.stubGlobal('document', { hidden: false, addEventListener: () => {} })
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
-const { leaveCar, rideCar, use, useLife, world } = await import('../src/life/store')
+const { answerStranger, leaveCar, order, finishMeal, rideCar, talker, use, useLife, world } = await import('../src/life/store')
 
 const read = (name: string) => JSON.parse(readFileSync(`public/mountain/${name}.json`, 'utf8'))
 const place = readMountain(read('ground'), read('top')), { city, top } = place, spots = peakSpots(place), built = buildTop(place, false), low = buildLower(place, spots, false), bounds = boundsOf(city)
@@ -55,11 +59,47 @@ describe('Table Mountain', () => {
     expect(TOP_STATION[1] - FOOT_STATION[1]).toBeLessThan(715)
   })
   it('lets people reach everything there is to do', () => {
-    for (const s of spots.spots) expect(distance(bounds.free(...s.at), s.at), s.id).toBeLessThan((s.reach ?? REACH) - 0.2)
+    // Whoever there is to talk to comes to where the player is.
+    for (const s of spots.spots) if (s.id !== 'moment' && s.reach !== 0) expect(distance(bounds.free(...s.at), s.at), s.id).toBeLessThan((s.reach ?? REACH) - 0.2)
     const off = follow([spots.spot('town').at, ...route(top.ways, spots.spot('town').at, spots.spot('up').at), spots.spot('up').at])
     expect(distance(off, spots.spot('up').at)).toBeLessThan(REACH)
     const seat = follow([[-1451.6, 3856.4], ...route(top.ways, [-1451.6, 3856.4], spots.spot('bench').at), spots.spot('bench').at])
     expect(distance(seat, spots.spot('bench').at)).toBeLessThan(1.8)
+  })
+  it('has a café people can walk into, sit down in and look out of', () => {
+    const { cafe } = top, was = daytime.minutes, went = (minutes: number) => { daytime.minutes = minutes; return cafe.holds(...walk(cafe.outside, cafe.entrance)) }
+    expect([went(8 * 60), went(12 * 60), went(21 * 60)]).toEqual([false, true, false])
+    daytime.minutes = 12 * 60
+    const door = follow([[-1451.6, 3856.4], ...route(top.ways, [-1451.6, 3856.4], cafe.outside), cafe.outside])
+    expect(distance(door, cafe.outside)).toBeLessThan(0.5)
+    expect(distance(follow([cafe.outside, cafe.entrance, cafe.till]), cafe.till)).toBeLessThan(0.5)
+    expect(cafe.tables.length).toBeGreaterThan(3)
+    for (const t of cafe.tables) expect(distance(follow([cafe.entrance, cafe.flat(cafe.wide / 2, 3), cafe.beside(t)]), cafe.beside(t))).toBeLessThan(0.9)
+    expect(cafe.into[1], 'the windows look north').toBeGreaterThan(0.9)
+    expect(city.indoors(...cafe.entrance)).toBe(cafe)
+    daytime.minutes = was
+  })
+  it('stands people to talk to where a player can stop in front of them', () => {
+    const all = standAll(city, top.ways, () => 12 * 60)
+    for (const { who, at, front } of all) {
+      expect(distance(at, who.at), who.id).toBeLessThan(2)
+      expect(bounds.clear(...front), who.id).toBe(true)
+      expect(city.indoors(...at), who.id).toBeNull()
+      for (const o of all) if (o !== all.find((a) => a.who === who)) expect(distance(at, o.at), `${who.id} ${o.who.id}`).toBeGreaterThan(4)
+    }
+    for (let time = 9 * 60; time < 20 * 60; time += 30) expect(LOCALS.filter((l) => isUp(l, time)).length, `${time}`).toBeGreaterThan(2)
+  })
+  it('keeps what they say short enough for a phone, with no two the same', () => {
+    expect(new Set(LOCALS.map((l) => l.id)).size).toBe(LOCALS.length)
+    for (const l of LOCALS) {
+      expect(l.call.length, l.id).toBeLessThan(36)
+      expect(l.lines.join(' ').length, l.id).toBeLessThan(260)
+      expect(l.replies.length).toBeGreaterThan(1)
+      // Every answer is a fair one.
+      for (const r of l.replies) { expect(r.mood, r.text).toBeGreaterThan(0); expect(r.then.join(' ').length, r.text).toBeLessThan(300) }
+    }
+    for (const l of PEAK_TALK) expect(l.length, l).toBeLessThan(60)
+    expect(new Set(PEAK_TALK).size).toBe(PEAK_TALK.length)
   })
   it('keeps people off the edge', () => {
     for (let i = 1; i < top.rim.length; i++) { const p = top.rim[i]; expect(city.away!.within(...p), `${p}`).toBe(false) }
@@ -123,6 +163,39 @@ describe('The cable car', () => {
     expect(nextStop({ ...life(), time: 19 * 60 }, true)).toBe('bench')
     expect(nextStop({ ...life(), time: 20.6 * 60 }, true)).toBe('down')
     expect(nextStop({ ...life(), cash: 20 }, false)).toBe('town')
+  })
+  it('sells a meal in the café, and stamps the city book for it', () => {
+    start({ food: 20 })
+    use('till20')
+    expect(useLife.getState().panel).toBe('till')
+    useLife.setState({ panel: null })
+    use('seat20_1')
+    expect(useLife.getState()).toMatchObject({ panel: 'seat', place: 20, seat: 1 })
+    order(EATS.summit[0]); finishMeal()
+    expect(life().cash).toBe(900 - EATS.summit[0].price)
+    expect(life().food).toBeGreaterThan(60)
+    expect(life().path.seen).toContain(stampOf(20))
+    useLife.setState({ panel: null })
+    start({ time: 21 * 60 - 5 })
+    use('till20')
+    expect(useLife.getState().panel).toBeNull()
+  })
+  it('lets you talk to each person once a day', () => {
+    const who = LOCALS[1], was = life()
+    useLife.setState({ met: { who, said: -1 } })
+    use('moment')
+    expect(useLife.getState().panel).toBe('moment')
+    expect(talker()?.who).toBe(who.who)
+    answerStranger(0)
+    expect(life().mood).toBeGreaterThan(was.mood)
+    expect(life().time).toBe(was.time + who.replies[0].minutes)
+    expect(life().did).toContain(talkedTo(who.id))
+    const once = life()
+    answerStranger(1)
+    useLife.setState({ met: { who, said: -1 } })
+    answerStranger(1)
+    expect(life()).toBe(once)
+    useLife.setState({ panel: null, met: null })
   })
   it('has a taxi there from Long Street', () => {
     useLife.setState({ area: 'town' })

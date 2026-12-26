@@ -40,6 +40,13 @@ const SHOP_DOOR = 814
 export const BASE = 1
 export const stopAt = (stop: number) => (BASE + stop) % STOPS.length
 
+/** The door of a place to eat, its till, and a chair at each table. */
+export const eatSpots = (r: EatRoom): Spot[] => [
+  { id: `food${r.index}`, label: r.name, at: r.outside, face: r.into, reach: 0 },
+  { id: `till${r.index}`, label: 'Order here', at: r.till, face: r.into, reach: 1.5 },
+  ...r.tables.map((table, i): Spot => ({ id: `seat${r.index}_${i}`, label: 'Free table', at: r.beside(table), face: r.into, reach: 1.1 })),
+]
+
 export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & { props: { stalls: number[]; signals: number[] }; venue?: Venue | null; rooms?: EatRoom[] }) {
   const path = createPath(city.route)
   /** On the left pavement (the side the taxis stop), a step from the wall. */
@@ -87,11 +94,7 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
       ...TABLES.map(({ s, t }, i): Spot => ({ id: `table${i}`, label: 'Free table', at: venue.flat(s, t + (t > 6 ? -0.95 : 0.95)), face: venue.into, reach: 1.25 })),
     ] : []),
     // The other places to eat: the door, the till, and a chair at each table.
-    ...rooms.flatMap((r): Spot[] => [
-      { id: `food${r.index}`, label: r.name, at: r.outside, face: r.into, reach: 0 },
-      { id: `till${r.index}`, label: 'Order here', at: r.till, face: r.into, reach: 1.5 },
-      ...r.tables.map((table, i): Spot => ({ id: `seat${r.index}_${i}`, label: 'Free table', at: r.beside(table), face: r.into, reach: 1.1 })),
-    ]),
+    ...rooms.flatMap(eatSpots),
     { id: 'home', label: 'Your room', ...door(1066) },
     { id: 'dorm', label: 'Backpackers dorm', ...door(1012) },
     { id: 'clothes', label: 'Langstraat Vintage', ...door(700) },

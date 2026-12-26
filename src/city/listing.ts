@@ -5,7 +5,7 @@
 import type { Pt } from '../shared/geometry'
 
 /** What is cooked, which decides the menu and what stands in the room. */
-export type Kitchen = 'buffet' | 'coffee' | 'brunch' | 'burgers' | 'chicken' | 'grill' | 'lemon' | 'injera' | 'sushi' | 'curry' | 'shawarma' | 'gelato' | 'fish'
+export type Kitchen = 'buffet' | 'coffee' | 'brunch' | 'burgers' | 'chicken' | 'grill' | 'lemon' | 'injera' | 'sushi' | 'curry' | 'shawarma' | 'gelato' | 'fish' | 'summit'
 export type Eatery = { name: string; kitchen: Kitchen; /** On the street front, at the door. */ door: Pt; /** Shopfront bays it takes up. */ bays: number; opens: number; closes: number }
 
 const place = (name: string, kitchen: Kitchen, door: Pt, bays: number, opens: number, closes: number): Eatery => ({ name, kitchen, door, bays, opens: opens * 60, closes: closes * 60 })
@@ -32,6 +32,10 @@ export const EATERIES: Eatery[] = [
   place('Steers', 'burgers', [-343, 394], 3, 9, 22),
   place('Royale Eatery', 'burgers', [-352, 400], 3, 11.5, 22),
 ]
+/** The café at the top of Table Mountain. Its real neighbours up there have other names. */
+export const TOP_CAFE: Eatery = place('The Summit Café', 'summit', [-1428, 3901], 4, 8.5, 20.5)
+/** Every place with a till, by the number its spots carry: the ones on Long Street, then the one on the mountain. */
+export const PLACES_TO_EAT = [...EATERIES, TOP_CAFE]
 /** The restaurant in venue.ts. */
 export const RESTAURANT = 'Mama Africa'
 /** Names on the painted boards: the places above, then the restaurant, then the coffee cart. */

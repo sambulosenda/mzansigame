@@ -2,7 +2,7 @@
  * What a player builds up over weeks: promotions, a business, a better home, friends and a book of the city.
  * Only lists, sums and looking things up in here. `rules.ts` keeps it in the life, and `grow.ts` changes it for money.
  */
-import { EATERIES } from '../city/listing'
+import { EATERIES, PLACES_TO_EAT, TOP_CAFE } from '../city/listing'
 import type { SpotId } from './places'
 import { GALLERIES } from './nights'
 import { readMet } from './moments'
@@ -96,7 +96,7 @@ export const ADAMS_OFF = 0.2
 export type Entry = { id: string; name: string; hint: string; spot?: SpotId }
 export type Page = { id: string; name: string; entries: Entry[]; /** What finishing the page puts in the wardrobe or the room. */ gift: string }
 /** A place to eat keeps its page even if its sign changes, so it goes by where its door is. */
-export const stampOf = (place: number) => `at:${Math.round(EATERIES[place].door[0])}`
+export const stampOf = (place: number) => `at:${Math.round(PLACES_TO_EAT[place].door[0])}`
 export const MAMA = 'at:mama'
 const see = (id: string, name: string, hint: string): Entry => ({ id: `see:${id}`, name, hint })
 export const BOOK: Page[] = [
@@ -114,6 +114,7 @@ export const BOOK: Page[] = [
     { id: 'gun', name: 'The noon gun', hint: 'Be outside at 12:00, but not on a Sunday' }, { id: 'live:wind', name: 'The south-easter', hint: 'Be out in the street on a windy day' },
     { id: 'live:dark', name: 'Load-shedding', hint: 'Be out in the street when the lights go' }, { id: 'live:dusk', name: 'Sunset at Sea Point', hint: 'Be on the promenade between 19:00 and 20:30' },
     { id: 'live:peak', name: 'Sunset on Table Mountain', hint: 'The last car up is at 20:00, the last down at 21:00' }, { id: 'live:dassie', name: 'A dassie', hint: 'On top of Table Mountain. Walk up slowly' },
+    { id: stampOf(PLACES_TO_EAT.indexOf(TOP_CAFE)), name: 'A meal above the city', hint: 'The Summit Café on Table Mountain, until 20:30' },
     { id: 'live:night', name: 'First Thursdays', hint: 'Every fourth Thursday, from 17:00' }, { id: 'band', name: 'The marimba band', hint: 'Tip them on a First Thursday' },
   ] },
   { id: 'art', name: 'Prints for your wall', gift: 'rugSea', entries: GALLERIES.flatMap((g) => g.pictures.map((p): Entry => ({ id: `own:${p.id}`, name: p.name, hint: `${p.artist}, at ${g.name} on a First Thursday` }))) },

@@ -62,7 +62,7 @@ function Standing({ city, places, crowd, moment }: { city: City; places: Places;
 }
 const COATS = ['#4a6fb5', '#f3efe6', '#b5472e']
 
-const BUBBLE = 'w-max max-w-52 rounded-xl bg-white px-2.5 py-1 text-center text-sm leading-tight font-semibold text-ink shadow'
+export const BUBBLE = 'w-max max-w-52 rounded-xl bg-white px-2.5 py-1 text-center text-sm leading-tight font-semibold text-ink shadow'
 
 /** What they call out when the player comes near. */
 function Call({ city, at, text }: { city: City; at: Pt; text: string }) {
@@ -74,7 +74,7 @@ function Call({ city, at, text }: { city: City; at: Pt; text: string }) {
 /** Seconds between one thing overheard and the next. */
 const QUIET = 14
 /** Now and then someone walking past says something. In a taxi it is one of the passengers. */
-function Overheard({ city }: { city: City }) {
+export function Overheard({ city, lines }: { city: City; /** What there is to hear away from the streets. */ lines?: string[] }) {
   const [said, setSaid] = useState<{ who: Passer; text: string } | null>(null), group = useRef<Group>(null)
   const next = useRef(12), left = useRef(0), heard = useRef<string[]>([])
   useEffect(() => { if (said) heard.current = [...heard.current.slice(-24), said.text] }, [said])
@@ -99,7 +99,7 @@ function Overheard({ city }: { city: City }) {
     // Someone close by, in view, who isn't right on top of the player.
     const e = camera.matrixWorld.elements
     const who = [...passers].find((p) => { const x = p.x - player.x, z = p.z - player.z, d = Math.hypot(x, z); return d > REACH && d < 9 && (p.x - camera.position.x) * -e[8] + (p.z - camera.position.z) * -e[10] > 0.6 * Math.hypot(p.x - camera.position.x, p.z - camera.position.z) })
-    const text = who && overheard(week, day, daytime.minutes, heard.current)
+    const fresh = lines?.filter((l) => !heard.current.slice(-lines.length + 3).includes(l)), text = who && (fresh ? fresh[Math.floor(Math.random() * fresh.length)] : overheard(week, day, daytime.minutes, heard.current))
     if (!who || !text) return
     next.current = QUIET + Math.random() * 10
     left.current = readFor(text) / 1000

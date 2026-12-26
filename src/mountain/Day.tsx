@@ -10,7 +10,7 @@ import { LAST_DOWN, SUNSET } from '../life/peak'
 import { REACH } from '../life/places'
 import { clock as told } from '../life/rules'
 import { aboard, did, rideCar, save, say, stand, tick, useLife } from '../life/store'
-import { RATE } from '../life/World'
+import { RATE, usable } from '../life/World'
 import { distance } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import { isReady, listen, muffle, play, prepare, running } from '../sound/mixer'
@@ -49,7 +49,7 @@ export function Day({ spots, goal }: { spots: PeakSpots; goal: () => string | nu
     if (time < LAST_DOWN - 20) now.warned = false
     if (up && time >= LAST_DOWN) { say('The guide walks you to the last car.'); return rideCar('down') }
     let near = null as (typeof spots.spots)[number]['id'] | null, gap = REACH
-    if (!resting) for (const p of spots.spots) { const d = distance(here, p.at); if (d < gap && d < (p.reach ?? REACH)) { gap = d; near = p.id } }
+    if (!resting) for (const p of spots.spots) if (usable(p)) { const d = distance(here, p.at); if (d < gap && d < (p.reach ?? REACH)) { gap = d; near = p.id } }
     const aim = goal() as typeof near
     if (near !== s.near || aim !== s.aim) useLife.setState({ near, aim })
     if (player.moved && clock.elapsedTime - now.edge > 14 && ON.some((p) => distance(p, here) < 7)) { now.edge = clock.elapsedTime; say('That way is Maclear’s Beacon, 45 minutes on foot. Another day.') }

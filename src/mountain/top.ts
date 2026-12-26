@@ -12,7 +12,8 @@ import { distance, inside, nearestOnSegment, signedArea, simplify } from '../sha
 import type { Pt } from '../shared/geometry'
 import type { Mountain, Top } from './load'
 import { TOP_STATION } from './cable'
-import { boulder } from './stone'
+import { cafeFront } from './cafe'
+import { boulder, rubble } from './stone'
 
 const DARK = hex(0x8f887c), PALE = hex(0xa79f92), STEEL = hex(0x24272a), RED = hex(0x6d2a22), LEAD = hex(0x6b7074), PATH = hex(0x9a8c78), PLATE = hex(0xd8d6cf), TIN = hex(0x5f6a60)
 const WHITE: Rgb = [0.5, 0.5, 0.5]
@@ -60,29 +61,33 @@ export function buildTop({ city, top }: Pick<Mountain, 'city' | 'top'>, phone: b
       const a = [line[i - 1], line[i]].map((p) => p), turned = signedArea([go(a[0], side[i - 1], -h), go(a[1], side[i], -h), go(a[1], side[i], h)]) < 0
       if (turned) { m.tri(v[0], v[1], v[2]); m.tri(v[0], v[2], v[3]) } else { m.tri(v[0], v[2], v[1]); m.tri(v[0], v[3], v[2]) }
     }
-    if (w.kind === 'path') for (const s of [-1, 1]) walkLine(w.line, phone ? 0.95 : 0.55, (p, d, i) => {
+    if (w.kind === 'path') for (const s of [-1, 1]) walkLine(w.line, phone ? 0.95 : 0.55, (p, d) => {
       const q = go(p, left(d), s * (w.wide / 2 + 0.06))
       if (ways.some((o) => o !== w && gapTo(q, o.line) < o.wide / 2) || indoors(q)) return
-      stoneAt(at(q).stone, q, d, [(phone ? 0.86 : 0.48) + r() * 0.1, 0.1 + r() * 0.07, 0.2 + r() * 0.08], (i * 7) % 3)
+      stoneAt(at(q).stone, q, d, [(phone ? 0.86 : 0.48) + r() * 0.1, 0.1 + r() * 0.07, 0.2 + r() * 0.08])
     })
   }
-  /** One squared stone, a little crooked. */
-  function stoneAt(m: Mesher, p: Pt, d: Pt, size: V3, _n: number, up = 0) {
-    const t = Math.atan2(d[1], d[0]) + (r() - 0.5) * 0.16, u: Pt = [Math.cos(t), Math.sin(t)], g = shade(WHITE, 0.72 + r() * 0.42)
-    m.box([p[0], y(p) - (up ? 0 : 0.05) + up, p[1]], u, size, g, 'fblrt')
+  /** One stone, a little crooked. */
+  function stoneAt(m: Mesher, p: Pt, d: Pt, size: V3, up = 0) {
+    rubble(m, [p[0], y(p) - (up ? 0 : 0.05) + up, p[1]], Math.atan2(d[1], d[0]) + (r() - 0.5) * 0.16, size, r, shade(WHITE, 0.66 + r() * 0.5), phone)
   }
 
   // --- Walls and rails ----------------------------------------------------
+  // Dry stone: flat ones and fat ones as they came to hand, long ones on top, and dark between them.
   for (const wall of top.walls) for (let i = 1; i < wall.length; i++) {
-    const a = wall[i - 1], b = wall[i], d = dirOf(a, b), l = distance(a, b), mid: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-    for (let k = 0; k < 3; k++) {
-      let s = k % 2 ? -0.12 : 0
-      while (s < l) {
-        const long = 0.28 + r() * 0.34, p = go(a, d, Math.min(l, s + long / 2))
-        stoneAt(at(mid).stone, p, d, [long * 0.97, 0.2, k === 2 ? 0.46 + r() * 0.07 : 0.38 + r() * 0.08], k, k * 0.19 - (k ? 0 : 0.06) + 0.001)
-        s += long
+    const a = wall[i - 1], b = wall[i], d = dirOf(a, b), n = left(d), l = distance(a, b), mid: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], m = at(mid).stone
+    m.box([mid[0], y(mid) - 0.1, mid[1]], d, [l, 0.56, 0.24], shade(WHITE, 0.22), 'fb')
+    for (let s = 0; s < l;) {
+      // A stretch of wall is one tall stone, or two or three on top of each other.
+      const wide = 0.34 + r() * 0.4, c = go(a, d, Math.min(l - 0.1, s + wide / 2)), beds = r() < 0.18 ? [1] : r() < 0.5 ? [0.4 + r() * 0.2] : [0.3 + r() * 0.08, 0.64 + r() * 0.08]
+      const steps = [0, ...beds.filter((k) => k < 1), 1], tall = 0.44 + r() * 0.05
+      for (let k = 1; k < steps.length; k++) {
+        const low = steps[k - 1] * tall, high = (steps[k] - steps[k - 1]) * tall, split = wide > 0.5 && high < 0.2 && r() < 0.6
+        for (const o of split ? [-0.25, 0.25] : [0]) stoneAt(m, go(go(c, d, o * wide), n, (r() - 0.5) * 0.07), d, [(split ? wide / 2 : wide) * 1.02, high * 1.03, 0.36 + r() * 0.12], low - (k > 1 ? 0 : 0.06) + 0.001)
       }
+      s += wide
     }
+    for (let s = -0.1; s < l;) { const long = 0.38 + r() * 0.42, p = go(go(a, d, Math.min(l, s + long / 2)), n, (r() - 0.5) * 0.06); stoneAt(m, p, d, [long, 0.12 + r() * 0.1, 0.42 + r() * 0.14], 0.46); s += long }
     at(mid).city.block([mid[0], y(mid), mid[1]], d, l, 0.4, 0.62)
   }
   const rail = (line: Pt[]) => {
@@ -227,12 +232,13 @@ function buildings(top: Top, at: (p: Pt) => Tile, y: (p: Pt) => number) {
   }
   // --- The café: rough stone under a low slate roof, with glass towards the view.
   {
-    const m = at(middle(cafe)).city, base = low(cafe) - 0.6, eave = Math.max(...cafe.map(y)) + 3.1
-    shell(m, cafe, base, eave, PALE, LAYER.sandstone, { low: eave - 2.35, high: eave - 0.55, every: 2.6, wide: 1.9 })
+    const m = at(middle(cafe)).city, base = low(cafe) - 0.6, eave = Math.max(...cafe.map(y)) + 3.1, ends = [top.cafe.edge.a, top.cafe.edge.b]
+    shell(m, cafe, base, eave, PALE, LAYER.sandstone, { low: eave - 2.35, high: eave - 0.55, every: 2.6, wide: 1.9 }, (a, b) => ends.every((e) => Math.min(distance(a, e), distance(b, e)) < 0.01))
+    cafeFront(m, top.cafe, base, eave, PALE)
     lowRoof(m, cafe, eave, 0.7, 2.1, 1.35, hex(0x6a665f))
     for (const [x, z] of [[-1423, 3908.5], [-1411.5, 3932]]) { m.box([x, eave, z], [1, 0], [1.5, 3.4, 1.1], DARK, 'fblrt', LAYER.sandstone); m.box([x, eave + 3.4, z], [1, 0], [1.75, 0.18, 1.35], PALE, 'fblrtu', LAYER.concrete) }
     // Tables outside on the terrace.
-    for (const [x, z] of [[-1436.4, 3926.8], [-1433.6, 3929], [-1431.8, 3932.4], [-1429.8, 3936.2], [-1437.4, 3930.8]] as Pt[]) {
+    for (const [x, z] of [[-1436.4, 3926.8], [-1433.6, 3929], [-1431.8, 3932.4], [-1429.8, 3936.2], [-1437.4, 3930.8], [-1428.6, 3896.6], [-1417.4, 3898.6]] as Pt[]) {
       const p: Pt = [x, z], c = at(p).city, h = y(p)
       c.column([x, h, z], 0.05, 0.05, 0.72, STEEL, 6, false, LAYER.metal); c.box([x, h + 0.72, z], [0.8, 0.6], [1.5, 0.05, 0.75], hex(0x8a6a4b), 'fblrtu', LAYER.planks)
       for (const s of [-1, 1]) { const b: Pt = [x - 0.6 * s * 0.68, z + 0.8 * s * 0.68]; c.box([b[0], y(b) + 0.4, b[1]], [0.8, 0.6], [1.5, 0.05, 0.28], hex(0x7c5d42), 'fblrtu', LAYER.planks); c.box([b[0], y(b), b[1]], [0.8, 0.6], [1.1, 0.4, 0.06], STEEL, 'fblr', LAYER.metal) }

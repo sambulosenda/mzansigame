@@ -24,6 +24,12 @@ Up to three times a day someone stops you in the street, and passers-by and taxi
 | Bongi, on a Friday | “My aunt’s place in Langa. Everybody brings a chair.” |
 | Siya, the choir, Zee, Yusra, the match, the woman at sunset | Do they sound like people you know? |
 | Passers-by and passengers | “Yoh”, “shame”, “lekker”, “haai”, “how’s it?”, “sisi”, “did the gun go?” Is any of it dated, or put in the wrong mouth? |
+| Siyabonga at the cable car | Would staff talk about Van Hunks like this? |
+| Thandeka the guide | The Khoi name Hoerikwaggo, and Robben Island: is the tone right? |
+| Mrs Davids | “Sixty-eight years from my kitchen window”, and never been up. Does it ring true? |
+| Riedewaan off Platteklip Gorge | “My bru”, and two and a half hours. |
+| Emeka and Ngozi from Lagos | “Ah! See photographer!” A Nigerian should read this one. |
+| Zubeida and her sister | Tea with cardamom and condensed milk, samoosas, one sunset every summer. |
 
 And two bigger questions: who is missing from this street, and which scene would make you wince?
 
@@ -36,6 +42,10 @@ And two bigger questions: who is missing from this street, and which scene would
 | Koesisters: spice, coconut, and not the plaited koeksister | Wikipedia, “Koeksister” |
 | Van Hunks and the devil | capetownmagazine.com |
 | 50 litres a day, koesisters on Sundays, apricot jam on snoek | Only the titles of news pages, not read in full |
+| About 1,500 kinds of plants on Table Mountain, as many as in the United Kingdom; two and a half hours up Platteklip Gorge | Wikipedia, “Table Mountain” |
+| Hoerikwaggo, “mountain in the sea” | SANParks, natural and cultural history |
+
+Mandela’s eighteen years on Robben Island is general knowledge, not looked up here.
 
 The slang, the prices, and the scenes with the car guard, the braider, the poet and the taxi are written from general knowledge, with no source.
 

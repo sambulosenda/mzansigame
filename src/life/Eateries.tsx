@@ -28,7 +28,7 @@ export const guests: { busy: Record<number, boolean[]> } = { busy: {} }
 
 /** How full a room is through the day. Coffee and breakfast fill up early, the rest at lunch and supper. */
 const fullness = ({ spec }: EatRoom, minutes: number) => {
-  const h = minutes / 60, near = (at: number, wide: number) => Math.exp(-(((h - at) / wide) ** 2)), early = spec.kitchen === 'coffee' || spec.kitchen === 'brunch'
+  const h = minutes / 60, near = (at: number, wide: number) => Math.exp(-(((h - at) / wide) ** 2)), early = spec.kitchen === 'coffee' || spec.kitchen === 'brunch' || spec.kitchen === 'summit'
   return Math.min(0.75, 0.2 + (early ? 0.55 * near(9, 1.8) : 0) + 0.5 * near(13, 1.4) + (early ? 0 : 0.5 * near(19, 2)))
 }
 

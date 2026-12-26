@@ -161,20 +161,38 @@ export function rimOfTheWorld() {
 const everywhere = new Sphere(new Vector3(), 1e6)
 const inst = (g: InstancedBufferGeometry, name: string, size: number, data: Float32Array) => g.setAttribute(name, new InstancedBufferAttribute(data, size))
 
-/** Every building in one draw. The first of them show most, so phones stop early. */
-export function homesGeometry({ homes: h }: ViewFile, most: number) {
-  const g = new InstancedBufferGeometry(), n = Math.min(most, h.x.length)
-  // Four corners at the ground, four at the eaves, two along the ridge.
-  g.setAttribute('position', new BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1, -1, 1, -1, 1, 1, -1, 1, 1, 1, -1, 1, 1, -1, 2, 0, 1, 2, 0]), 3))
-  g.setIndex([0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0, 4, 8, 9, 4, 9, 5, 6, 9, 8, 6, 8, 7, 5, 9, 6, 7, 8, 4])
-  const at = new Float32Array(n * 4), size = new Float32Array(n * 4)
+/** What a corner of a home belongs to: its walls, a lean-to at the back, the chimney or a roof with eaves. */
+const PART = { walls: 0, room: 1, chimney: 2, roof: 3 }
+const BOX = [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1], [-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]], RIDGE = [[-1, 2, 0], [1, 2, 0]]
+const SIDES = [0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0], LID = [4, 7, 6, 4, 6, 5], PITCH = [0, 4, 5, 0, 5, 1, 2, 5, 4, 2, 4, 3, 1, 5, 2, 3, 4, 0]
+/** Where the cable car sets out. Homes this side of town are seen from close by. */
+const BELOW = [-1455, 2800]
+
+/**
+ * Every building in two draws: plain ones, and those within `close` metres of the cable car, which have eaves, chimneys and back rooms.
+ * The first in the file show most, so phones stop early.
+ */
+export function homesGeometry({ homes: h }: ViewFile, most: number, close: number) {
   // The cable stations and the café have proper models of their own.
   const own = (x: number, z: number) => (x > -1520 && x < -1395 && z > 2785 && z < 2870) || (x > -1510 && x < -1380 && z > 3780 && z < 3970)
-  for (let i = 0; i < n; i++) { if (own(h.x[i] / 2, h.z[i] / 2)) continue; at.set([h.x[i] / 2, h.base[i], h.z[i] / 2, (h.turn[i] * Math.PI) / 180], i * 4); size.set([h.long[i] / 2, h.high[i] / 2, h.wide[i] / 2, h.roof[i] / 10], i * 4) }
-  inst(g, 'at', 4, at); inst(g, 'size', 4, size)
-  g.instanceCount = n
-  g.boundingSphere = everywhere
-  return g
+  const all = Array.from({ length: Math.min(most, h.x.length) }, (_, i) => i).filter((i) => !own(h.x[i] / 2, h.z[i] / 2)), near = (i: number) => Math.hypot(h.x[i] / 2 - BELOW[0], h.z[i] / 2 - BELOW[1]) < close
+  const make = (list: number[], corners: number[][], part: number[], index: number[]) => {
+    const g = new InstancedBufferGeometry(), at = new Float32Array(list.length * 4), size = new Float32Array(list.length * 4)
+    g.setAttribute('position', new BufferAttribute(new Float32Array(corners.flat()), 3))
+    g.setAttribute('part', new BufferAttribute(new Float32Array(part), 1))
+    g.setIndex(index)
+    list.forEach((i, k) => { at.set([h.x[i] / 2, h.base[i], h.z[i] / 2, (h.turn[i] * Math.PI) / 180], k * 4); size.set([h.long[i] / 2, h.high[i] / 2, h.wide[i] / 2, h.roof[i] / 10], k * 4) })
+    inst(g, 'at', 4, at); inst(g, 'size', 4, size)
+    g.instanceCount = list.length
+    g.boundingSphere = everywhere
+    return g
+  }
+  const from = (n: number, index: number[]) => index.map((i) => i + n), eaves = BOX.slice(4)
+  return {
+    // Four corners at the ground, four at the eaves, two along the ridge.
+    plain: make(all.filter((i) => !near(i)), [...BOX, ...RIDGE], Array(10).fill(PART.walls), [...SIDES, ...from(4, PITCH)]),
+    close: make(all.filter(near), [...BOX, ...eaves, ...RIDGE, ...BOX, ...BOX], [...Array(8).fill(PART.walls), ...Array(6).fill(PART.roof), ...Array(8).fill(PART.room), ...Array(8).fill(PART.chimney)], [...SIDES, ...from(8, PITCH), ...from(14, [...SIDES, ...LID]), ...from(22, [...SIDES, ...LID])]),
+  }
 }
 
 export function homesMaterial(pics: Pictures) {
@@ -183,23 +201,37 @@ export function homesMaterial(pics: Pictures) {
     airUniforms(shader)
     Object.assign(shader.uniforms, { cityPicture: { value: pics.city }, nearPicture: { value: pics.near }, lampsOn: SKY.lamps, mainsOn: SKY.mains })
     shader.vertexShader = must(shader.vertexShader, '#include <common>', `#include <common>
-      attribute vec4 at, size; uniform sampler2D cityPicture, nearPicture; varying vec3 vPlace, vRoof; varying vec4 vWall; varying float vWho;
+      attribute vec4 at, size; attribute float part; uniform sampler2D cityPicture, nearPicture; varying vec3 vPlace, vRoof; varying vec4 vWall; varying float vWho, vPart;
       float hash1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }`)
     shader.vertexShader = must(shader.vertexShader, '#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
     shader.vertexShader = must(shader.vertexShader, '#include <begin_vertex>', `
       float ridge_ = step(1.5, position.y), top_ = step(0.5, position.y), c_ = cos(at.w), s_ = sin(at.w);
       // Hipped at the ends unless it is nearly square.
       vec2 flat_ = vec2(position.x * (size.x - ridge_ * min(size.x * 0.8, size.z * 0.8) * step(0.45, size.w)), position.z * size.z);
-      vec3 transformed = vec3(at.x + flat_.x * c_ - flat_.y * s_, at.y + top_ * size.y + ridge_ * size.w * size.z, at.z + flat_.x * s_ + flat_.y * c_);
-      vWho = hash1(at.x + at.z * 0.37);
+      vWho = hash1(at.x + at.z * 0.37); vPart = part;
+      float up_ = top_ * size.y + ridge_ * size.w * size.z, pitched_ = step(0.15, size.w);
+      vWall = vec4(position.x * size.x, position.y * size.y, position.z * size.z, size.y);
+      if (part > 2.5) { flat_ += sign(position.xz) * (1.0 - ridge_) * 0.4 * pitched_; up_ -= (1.0 - ridge_) * 0.22 * pitched_; }
+      else if (part > 1.5) {
+        // The chimney stands on the ridge, not on every house.
+        float is_ = pitched_ * step(0.45, hash1(vWho * 31.0)) * step(size.y, 12.0);
+        flat_ = vec2((vWho - 0.5) * size.x * 0.7, size.z * 0.22) + position.xz * vec2(0.45, 0.3) * is_;
+        up_ = size.y + top_ * is_ * (size.w * size.z + 0.55);
+      } else if (part > 0.5) {
+        // A lower room built on at one side, with its roof falling away from the house.
+        float is_ = step(0.3, hash1(vWho * 17.0)) * step(size.y, 12.0) * step(size.x, 14.0), side_ = step(0.5, hash1(vWho * 23.0)) * 2.0 - 1.0, deep_ = min(size.z * 0.5, 1.7);
+        flat_ = vec2((hash1(vWho * 41.0) - 0.5) * size.x * 0.9 + position.x * size.x * 0.46, side_ * (size.z - 0.05 + deep_) + position.z * deep_) * is_;
+        up_ = (top_ * (size.y - 0.9 - 0.8 * step(0.0, position.z * side_)) - (1.0 - top_)) * is_;
+        vWall = vec4(flat_.x, max(0.0, up_), flat_.y, size.y);
+      }
+      vec3 transformed = vec3(at.x + flat_.x * c_ - flat_.y * s_, at.y + up_, at.z + flat_.x * s_ + flat_.y * c_);
       vec2 a_ = (at.xz - ${boxes.city}.xy) / ${boxes.city}.zw, b_ = (at.xz - ${boxes.near}.xy) / ${boxes.near}.zw;
       bool in_ = a_.x > 0.01 && a_.y > 0.01 && a_.x < 0.99 && a_.y < 0.99;
       vRoof = in_ ? textureLod(cityPicture, a_, 0.0).rgb : textureLod(nearPicture, b_, 0.0).rgb;
-      vWall = vec4(position.x * size.x, position.y * size.y, position.z * size.z, size.y);
       vPlace = transformed;`)
     shader.vertexShader = must(shader.vertexShader, '#include <project_vertex>', `${CURVE}\n#include <project_vertex>`)
     let f = must(shader.fragmentShader, 'void main() {', `${AIR}
-      uniform float lampsOn, mainsOn; varying vec3 vPlace, vRoof; varying vec4 vWall; varying float vWho;
+      uniform float lampsOn, mainsOn; varying vec3 vPlace, vRoof; varying vec4 vWall; varying float vWho, vPart;
       float hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       vec3 facing_; float lit_;
       void main() {
@@ -217,7 +249,15 @@ export function homesMaterial(pics: Pictures) {
       vec3 wall_ = mix(paint_, vec3(0.035, 0.05, 0.065), dark_ * 0.82) * mix(0.62, 1.0, smoothstep(0.0, 5.0, vWall.y));
       float who_ = hash2(floor(cell_) + vWho * 77.0);
       lit_ = (1.0 - roof_) * mix(0.1, pane_ * step(0.62, who_), sharp_) * s_;
-      diffuseColor.rgb = mix(wall_, mix(vec3(dot(vRoof, vec3(0.33))), vRoof, 0.92) * vec3(0.84, 0.83, 0.79), roof_);`)
+      diffuseColor.rgb = mix(wall_, mix(vec3(dot(vRoof, vec3(0.33))), vRoof, 0.92) * vec3(0.84, 0.83, 0.79), roof_);
+      if (vPart > 0.5) {
+        // Close by, roofs have rows of tiles or sheets of iron, and every one its own age.
+        float rows_ = vPlace.y * 5.0, fine_ = 1.0 - smoothstep(0.25, 0.9, fwidth(rows_)), iron_ = step(0.62, hash2(vec2(vWho * 13.0, 8.0)));
+        vec3 aged_ = diffuseColor.rgb * mix(0.84, 1.14, hash2(vec2(vWho * 29.0, 4.0))) * (1.0 - 0.24 * fine_ * (1.0 - iron_) * smoothstep(0.25, 0.75, abs(fract(rows_) - 0.5) * 2.0));
+        if (vPart > 0.5 && vPart < 1.5) aged_ = mix(aged_, vec3(0.3, 0.31, 0.32), 0.45);
+        diffuseColor.rgb = mix(diffuseColor.rgb, aged_, roof_);
+        if (vPart > 1.5 && vPart < 2.5) { diffuseColor.rgb = mix(paint_, vec3(0.2, 0.1, 0.07), 0.35); lit_ = 0.0; }
+      }`)
     f = must(f, '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(facing_, 0.0)).xyz);')
     f = must(f, '#include <opaque_fragment>', `
       outgoingLight += mix(vec3(1.0, 0.62, 0.28), vec3(0.9, 0.85, 0.7), step(0.8, vWho)) * lit_ * lampsOn * mainsOn * 0.55;
