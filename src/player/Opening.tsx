@@ -12,8 +12,8 @@ import type { Shot } from './glide'
 const ACROSS = 54, WIDEST = 92
 /** Seconds from one end to the other. */
 const SLOW = 32
-/** Early afternoon, when the sun is on both the mountain's face and the street. */
-const TIME = 14 * 60
+/** Early on a summer evening, when low gold sun rakes across the mountain's cliffs and the roofs. */
+const TIME = 18 * 60
 /** How far from the street below someone can have wandered before coming back here. */
 const NEAR = 40
 

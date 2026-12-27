@@ -67,10 +67,12 @@ export const FINISH = /* glsl */ `
     c = clamp((log2(max(a * c, 1e-10)) + 12.47393) / 16.5, 0.0, 1.0);
     vec3 x2 = c * c, x4 = x2 * x2;
     c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
-    // A little more bite and colour than the plain curve.
+    // A little more bite and colour than the plain curve, but shade stays open enough to see into.
     c = pow(max(c, 0.0), vec3(1.42)) * 1.14;
     float g = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c = g + (c - g) * 1.14;
+    c = g + (c - g) * 1.2;
+    // Sunlit things lean to gold and shade to blue, as they do late in the day.
+    c *= mix(vec3(0.965, 0.995, 1.05), vec3(1.022, 1.0, 0.968), smoothstep(0.12, 0.72, g));
     return pow(max(b * c, 0.0), vec3(2.2));
   }
   void main() {
@@ -93,8 +95,10 @@ export const FINISH = /* glsl */ `
     c = mix(c, texture2D(bloom, at).rgb, glow);
     // The eye opens up in shade and narrows in full sun, but never all the way.
     float seen = exp(texture2D(pupil, vec2(0.5)).r), open = clamp(pow(0.42 / seen, 0.45), 0.7, 1.7);
-    // The camera is set for late afternoon sun, so white walls look white in it.
-    c = film(c * vec3(0.95, 1.0, 1.1) * exposure * mix(open, 1.5, lamps));
+    // Shade is filled a little, the way an eye sees into it and a plain camera doesn't. At night it stays dark.
+    c *= 1.0 + 0.85 * (1.0 - lamps) * (1.0 - smoothstep(0.02, 0.42, dot(c, vec3(0.3, 0.6, 0.1))));
+    // Afternoon sun keeps its warmth, and white walls keep their detail.
+    c = film(c * vec3(1.01, 1.0, 0.99) * exposure * 0.89 * mix(open, 1.6, lamps));
     vec2 v = at - 0.5;
     c *= 1.0 - dot(v, v) * 0.22;
     gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);

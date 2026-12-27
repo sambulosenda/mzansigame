@@ -46,7 +46,7 @@ const BRIGHT = /* glsl */ `
   }`
 
 const FINISH = /* glsl */ `
-  uniform sampler2D picture, creases, bloom; uniform vec2 pixel; uniform float exposure; varying vec2 at;
+  uniform sampler2D picture, creases, bloom; uniform vec2 pixel; uniform float exposure, lamps; varying vec2 at;
   vec3 aces(vec3 c) {
     const mat3 a = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
     const mat3 b = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
@@ -68,9 +68,11 @@ const FINISH = /* glsl */ `
     // Sunlit surfaces keep more of their light than shaded ones.
     c *= mix(ao, mix(1.0, ao, 0.45), smoothstep(0.35, 1.4, light));
     c += texture2D(bloom, at).rgb * 0.09;
+    // Shade is filled a little by day, and sunlit things lean to gold while shade leans to blue. The high-quality look does the same.
+    c *= 1.0 + 0.45 * (1.0 - lamps) * (1.0 - smoothstep(0.02, 0.42, light));
     c = aces(c * exposure);
     float g = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c = mix(vec3(g), c, 1.06);
+    c = mix(vec3(g), c, 1.12) * mix(vec3(0.965, 0.995, 1.05), vec3(1.022, 1.0, 0.968), smoothstep(0.03, 0.35, g));
     vec2 v = at - 0.5;
     c *= 1.0 - dot(v, v) * 0.28;
     gl_FragColor = vec4(c, 1.0);
@@ -95,7 +97,7 @@ export function Post({ phone }: { phone: boolean }) {
       scenePicture, creases, a, b,
       crease: quad(CREASES, { depth: { value: scenePicture.depthTexture }, back: { value: new Matrix4() }, pixel: { value: new Vector2() }, reach: { value: 0.5 } }),
       glow: quad(BRIGHT, { picture: { value: null }, pixel: { value: new Vector2() }, way: { value: new Vector2(1, 0) }, first: { value: 1 } }),
-      finish: quad(FINISH, { picture: { value: scenePicture.texture }, creases: { value: creases.texture }, bloom: { value: b.texture }, pixel: { value: new Vector2() }, exposure: SKY.exposure }),
+      finish: quad(FINISH, { picture: { value: scenePicture.texture }, creases: { value: creases.texture }, bloom: { value: b.texture }, pixel: { value: new Vector2() }, exposure: SKY.exposure, lamps: SKY.lamps }),
     }
   }, [])
   useEffect(() => () => {
