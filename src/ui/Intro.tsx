@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { DAYS, rand } from '../life/rules'
-import { begin, known, lookOf, make, useLife } from '../life/store'
+import { begin, known, lookOf, make, useLife, world } from '../life/store'
 import { anyLook } from '../life/things'
 import { SERVER, invited, useFriends } from '../friends/shared'
 import { useGame } from '../store'
@@ -51,7 +51,7 @@ export function Intro({ ready: loaded, progress, error, retry }: { ready: boolea
             <div className="mt-4 flex flex-wrap gap-3">
               {saved && <button className={other} onClick={() => setSure(true)}>Start again</button>}
               {SERVER && <button className={other} onClick={() => setFriends(true)}>Play with friends</button>}
-              <button className={other} onClick={() => useGame.getState().set({ started: true })}>Just look around</button>
+              <button className={other} onClick={() => { if (useLife.getState().area === 'town') world.arrive(); useGame.getState().set({ started: true }) }}>Just look around</button>
             </div>
           </>
         )}

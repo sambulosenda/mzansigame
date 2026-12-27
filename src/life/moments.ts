@@ -12,9 +12,11 @@ import type { Pt } from '../shared/geometry'
 
 /** Where they stand. `src/life/StreetMoments.tsx` puts each on the map. */
 export const CORNERS = {
-  hout: 'Long and Hout', shortmarket: 'Long and Shortmarket', longmarket: 'Long and Longmarket', square: 'Greenmarket Square', mall: 'Church Street', wale: 'Long and Wale', dorp: 'Long and Dorp', pepper: 'Long and Pepper', bloem: 'Long and Bloem', green: 'Long and Green',
+  hout: 'Long and Hout', shortmarket: 'Long and Shortmarket', longmarket: 'Long and Longmarket', square: 'Greenmarket Square', market: 'Greenmarket Square', mall: 'Church Street', wale: 'Long and Wale', dorp: 'Long and Dorp', pepper: 'Long and Pepper', bloem: 'Long and Bloem', green: 'Long and Green',
 } as const
 export type Corner = keyof typeof CORNERS
+/** On the cobbles rather than a pavement. */
+export const onCobbles = (at: Corner) => at === 'square' || at === 'market'
 
 export type Reply = {
   /** What you say or do. */
@@ -54,7 +56,7 @@ const any: Part[] = [0, 1, 2]
 
 export const MOMENTS: Moment[] = [
   {
-    id: 'greet', who: 'Mama Nosipho', kind: 'skirt', colour: '#2f8f83', pose: 'wait2', at: 'wale', part: [0], call: 'Molo!',
+    id: 'greet', who: 'Mama Nosipho', kind: 'skirt', colour: '#2f8f83', pose: 'wait2', at: 'market', part: [0], call: 'Molo!',
     lines: ['“Molo, my child. Unjani?”', 'She has all the time in the world. In this city you greet first, and then you talk.'],
     replies: [
       { text: '“Ndiphilile, enkosi, mama. Unjani wena?”', then: ['Her whole face changes. “Hayi! Listen to this one!” She tells the next person to walk past, and the one after that.', '“I’m well too. Now the day can start.”'], minutes: 5, mood: 9 },
@@ -63,7 +65,7 @@ export const MOMENTS: Moment[] = [
     ],
   },
   {
-    id: 'greet2', who: 'Mama Nosipho', kind: 'skirt', colour: '#2f8f83', pose: 'wait2', at: 'wale', part: [0], call: 'You again! Molo!', after: { id: 'greet', replies: [0, 1] },
+    id: 'greet2', who: 'Mama Nosipho', kind: 'skirt', colour: '#2f8f83', pose: 'wait2', at: 'market', part: [0], call: 'You again! Molo!', after: { id: 'greet', replies: [0, 1] },
     lines: ['“Good, you’re here. Lesson two.”', '“I’m staying on this corner, and you are walking away. So which one do you say to me? Hamba kakuhle, or sala kakuhle?”'],
     replies: [
       { text: '“Sala kakuhle, mama”', then: ['“Stay well. Yes! Because I’m the one who stays.” She presses a naartjie into your hand. “And I say to you: hamba kakuhle. Go well.”'], minutes: 5, mood: 10, food: 10 },

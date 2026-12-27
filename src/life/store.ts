@@ -399,7 +399,7 @@ export function begin(fresh: boolean) {
   if (fresh || !saved) {
     set({ life: { ...rules.newLife(Date.now()), ...(get().me ?? FIRST_LOOK) } })
     world.arrive()
-    say(`Your room is up the road. The rent, ${rules.rand(rules.RENT)}, is due on Sunday night.`)
+    say(`Your room is up Long Street. The rent, ${rules.rand(rules.RENT)}, is due on Sunday night.`)
   } else {
     const { shift, trip, bar } = saved.life
     set({ life: saved.life, panel: shift ? 'stall' : trip ? 'taxi' : bar ? 'coffee' : null })

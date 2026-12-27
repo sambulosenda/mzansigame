@@ -5,17 +5,11 @@ import type { City } from '../city/data'
 import { useLife } from '../life/store'
 import { daytime, player, view } from '../store'
 import type { Film } from '../store'
+import { GLIDE } from './glide'
+import type { Shot } from './glide'
 
-/** Metres east and south, and above the sea. `bearing` is in degrees. */
-type Shot = { at: [number, number]; up: number; bearing: number; fov: number; high: number }
-/**
- * Where the glide starts and turns round, for wide and for tall screens. On a tall one the start screen's words cover the lower half.
- * The pictures in `public/opening` are its first moment, so draw those again when this changes: see the README.
- */
-const GLIDE: Record<'wide' | 'tall', [Shot, Shot]> = {
-  wide: [{ at: [-263, 295], up: 36, bearing: 210, fov: 44, high: 0.49 }, { at: [-267, 300], up: 35.6, bearing: 209, fov: 46, high: 0.49 }],
-  tall: [{ at: [-241, 266], up: 42, bearing: 207, fov: 55, high: 0.29 }, { at: [-261, 289], up: 38, bearing: 211, fov: 55, high: 0.29 }],
-}
+/** Degrees from one side of a tall screen to the other: the flat top of Table Mountain, with a little to spare. */
+const ACROSS = 54, WIDEST = 92
 /** Seconds from one end to the other. */
 const SLOW = 32
 /** Early afternoon, when the sun is on both the mountain's face and the street. */
@@ -33,7 +27,7 @@ function along([a, b]: [Shot, Shot], k: number): Film {
 
 /** `start` is the spot on Long Street below, whose buildings are drawn in full. `drawn` runs once the view is really on the screen. */
 export function Opening({ city, start, drawn }: { city: City; start: () => void; drawn: () => void }) {
-  const wide = useThree((s) => s.size.width > s.size.height * 0.9), gone = useRef(0), frames = useRef(0)
+  const shape = useThree((s) => s.size.width / s.size.height), wide = shape > 0.9, gone = useRef(0), frames = useRef(0)
   const still = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, [])
   useEffect(() => {
     const was = daytime.minutes, { x, z } = player
@@ -50,6 +44,7 @@ export function Opening({ city, start, drawn }: { city: City; start: () => void;
   useFrame((_, dt) => {
     if (!still && frames.current > 3) gone.current += Math.min(dt, 0.05)
     view.film = along(GLIDE[wide ? 'wide' : 'tall'], (1 - Math.cos((gone.current / SLOW) * Math.PI)) / 2)
+    if (!wide) view.film.fov = Math.min(WIDEST, (Math.atan(Math.tan((ACROSS * Math.PI) / 360) / shape) * 360) / Math.PI)
     if (++frames.current === 4) drawn()
   }, -1.5)
   return null

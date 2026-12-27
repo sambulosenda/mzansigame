@@ -47,9 +47,9 @@ export function Business({ city, places, solid, crowd }: { city: City; places: P
 
 /** Where each of the five stands, how high the ground is there, and where to look at them from. */
 export function standsAt(city: City, places: Places, id: PersonId): { at: Pt; up: number; eye: Pt } {
-  const { heightAt } = city.ground, { work, fruit } = places
+  const { heightAt } = city.ground, { work, fruit, seller } = places
   if (id === 'joy') { const at = work.at(0.2, -0.55); return { at, up: heightAt(...at) + ROAD, eye: work.at(0.55, 1.2) } }
-  if (id === 'nomvula') { const at = fruit.at(0, -0.55); return { at, up: heightAt(...at) + ROAD, eye: fruit.at(0.35, 1.2) } }
+  if (id === 'nomvula') return { at: seller, up: heightAt(...seller) + ROAD, eye: fruit.at(-1.1, 3.1) }
   // From the end of the counter, where the coffee machine isn't in the way. She turns round for it.
   if (id === 'lindiwe') return { at: cartAt(-0.2, -0.85), up: cartFloor(city.ground), eye: cartAt(1.5, -0.7) }
   const door = places.spot('furniture'), { at: [x, z], face: [fx, fz] } = places.spot('crew'), adams = id === 'adams'

@@ -4,7 +4,7 @@ import { readCity } from '../src/city/data'
 import { WALKERS } from '../src/city/loft'
 import { ALL_LINES, inTaxi, overheard } from '../src/life/chatter'
 import { meet } from '../src/life/grow'
-import { CORNERS, MOMENTS, PARTS_OF_DAY, inFront, momentAt, stopMark } from '../src/life/moments'
+import { CORNERS, MOMENTS, PARTS_OF_DAY, inFront, momentAt, onCobbles, stopMark } from '../src/life/moments'
 import type { Corner, Part } from '../src/life/moments'
 import { isFirstThursday } from '../src/life/nights'
 import { findPlaces } from '../src/life/places'
@@ -100,7 +100,7 @@ it('stands everyone on open ground, clear of doors, stops and mosques', () => {
     expect(near).toEqual([])
     // A wall behind them on the street, so nobody waits in the mouth of a side road.
     const { at: [x, z], face } = places.corners[at]
-    if (at !== 'square' && at !== 'mall') expect([1, 2, 3].some((m) => city.collider.solidAt(x + face[0] * m, 0, z + face[1] * m)), `wall behind ${at}`).toBe(true)
+    if (!onCobbles(at) && at !== 'mall') expect([1, 2, 3].some((m) => city.collider.solidAt(x + face[0] * m, 0, z + face[1] * m)), `wall behind ${at}`).toBe(true)
   }
 })
 

@@ -25,17 +25,23 @@ export type Spot = {
   reach?: number
 }
 
-/** A market stall: `at(along, out)` measures from its middle, along the table and out towards the customer. */
-function stallFrame(stalls: number[], i: number) {
-  const x = stalls[i * 3] / 10, z = stalls[i * 3 + 1] / 10, a = (stalls[i * 3 + 2] * Math.PI) / 180
+/** A market stall: `at(along, out)` measures from its middle, along the table and out towards the customer. `turned` sells from the other side. */
+function stallFrame(stalls: number[], i: number, turned = false) {
+  const x = stalls[i * 3] / 10, z = stalls[i * 3 + 1] / 10, a = ((stalls[i * 3 + 2] + (turned ? 180 : 0)) * Math.PI) / 180
   const axis: Pt = [Math.cos(a), Math.sin(a)], out: Pt = [-axis[1], axis[0]]
   return { axis, out, at: (s: number, t: number): Pt => [x + axis[0] * s + out[0] * t, z + axis[1] * s + out[1] * t] }
 }
 export type StallFrame = ReturnType<typeof stallFrame>
 
-const WORK_STALL = 0, FRUIT_STALL = 8, /** The empty pitch, on the edge of the square. */ OWN_STALL = 26
+const WORK_STALL = 0, /** On the open side of the square, facing whoever has just arrived. */ FRUIT_STALL = 35, /** The empty pitch, on the edge of the square. */ OWN_STALL = 26
 /** Metres along the street to the shop that is to let. */
 const SHOP_DOOR = 814
+/** Where a new player first stands, and what they look towards: stalls, a church spire and Table Mountain. The only spot this near work that sees so much of the mountain. */
+const ARRIVE: { at: Pt; way: number } = { at: [121, -54], way: 199 }
+/** The taxi that fills up on the square, with its nose towards new players, and which way it points. */
+const FILLING: { at: Pt; way: number } = { at: [112.3, -38.6], way: 40 }
+const towards = (degrees: number): Pt => [Math.sin((degrees * Math.PI) / 180), -Math.cos((degrees * Math.PI) / 180)]
+
 /** The stop where a round as the gaatjie begins and ends: Long and Longmarket. */
 export const BASE = 1
 export const stopAt = (stop: number) => (BASE + stop) % STOPS.length
@@ -56,7 +62,9 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     while (out < 9 && !city.collider.solidAt(p.x + face[0] * (out + 0.9), 0, p.z + face[1] * (out + 0.9))) out += 0.1
     return { at: city.collider.resolve(p.x + face[0] * out, p.z + face[1] * out, 0.5), face }
   }
-  const loop = buildLoop(city), work = stallFrame(city.props.stalls, WORK_STALL), fruit = stallFrame(city.props.stalls, FRUIT_STALL), own = stallFrame(city.props.stalls, OWN_STALL)
+  const loop = buildLoop(city), work = stallFrame(city.props.stalls, WORK_STALL), fruit = stallFrame(city.props.stalls, FRUIT_STALL, true), own = stallFrame(city.props.stalls, OWN_STALL)
+  /** Sis Nomvula stands out in front, because clothes hang behind her. */
+  const seller = fruit.at(-1.3, 1.35)
   const { venue, rooms = [] } = city
   /** The driver looking for a gaatjie waits a little way up from his stop, on the same line as the people queueing. */
   const crew = (() => {
@@ -85,6 +93,8 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
   const corners: Record<Corner, Pick<Spot, 'at' | 'face'>> = {
     hout: up(494), shortmarket: up(574), longmarket: up(642), wale: up(797), dorp: up(886), pepper: up(1002), bloem: up(1086), green: up(1126),
     square: { at: work.at(1, 8), face: work.out }, mall: { at: mallAt(34, wall - 0.9), face: ACROSS },
+    // On the open side of the square, looking at whoever has just arrived.
+    market: { at: [118, -47.9], face: [-0.44, 0.898] },
   }
   const spots: Spot[] = [
     // Moved to a corner when someone is there.
@@ -124,9 +134,13 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     { mark: 'see:foot', at: [230, -240], within: 26 }, { mark: 'see:adderley', at: [320, 14], within: 24 }, { mark: 'see:georges', at: [169, 67], within: 14 },
     { mark: 'see:garden', at: [148, 212], within: 22 }, { mark: 'see:bokaap', at: [-388, -208], within: 34 },
   ]
-  /** Where a new player first stands: a short walk from the coffee cart, looking down Long Street. */
-  const arrive = door(829)
-  return { loop, corners, walls, sights, arrive, spots, rooms, music, work, fruit, own, spot: (id: SpotId) => spots.find((s) => s.id === id)! }
+  const arrive = { at: ARRIVE.at, way: towards(ARRIVE.way) }
+  /** The taxi filling up on the square. Its gaatjie stands by its nose, on the door's side. */
+  const filling = (() => {
+    const { at: [x, z] } = FILLING, way = towards(FILLING.way), left: Pt = [way[1], -way[0]], by = (on: number, out: number): Pt => [x + way[0] * on + left[0] * out, z + way[1] * on + left[1] * out]
+    return { at: FILLING.at, way, by, caller: by(3.2, 1.2) }
+  })()
+  return { loop, corners, walls, sights, arrive, filling, seller, spots, rooms, music, work, fruit, own, spot: (id: SpotId) => spots.find((s) => s.id === id)! }
 }
 export type Places = ReturnType<typeof findPlaces>
 

@@ -14,6 +14,7 @@ import { shared, useFriends } from '../friends/shared'
 import { aboard, inRoom, lookOf, say, tripOf, useLife } from '../life/store'
 import type { Panel } from '../life/store'
 import { farTaxi } from '../life/FarTaxi'
+import { hail } from '../life/Filling'
 import { fleet } from '../life/taxis'
 import { fright } from '../player/road'
 import { toWorld } from '../shared/projection'
@@ -33,7 +34,7 @@ const indoors = (panel: Panel) => panel === 'dorm' || inRoom(panel)
 
 export function Sound({ city, places }: { city: City; places: Places }) {
   const voices = useRef(new Map<string, Voice>())
-  const t = useRef({ next: 0, toot: 4, stuck: 0, bird: 5, foot: 0, fright: 0, call: 6 })
+  const t = useRef({ next: 0, toot: 4, stuck: 0, bird: 5, foot: 0, fright: 0, call: 6, hail: 0 })
   /** When each voice was last heard, so nobody says the same thing twice in a row. */
   const heard = useRef(new Map<VoiceName, number>())
   const crowd = useMemo(() => {
@@ -51,7 +52,7 @@ export function Sound({ city, places }: { city: City; places: Places }) {
   const talkers = useMemo(() => {
     const at = (x: number, z: number): At => ({ x, y: city.ground.heightAt(x, z) + 1.6, z }), all = bystanders(city)
     const sellers = all.filter((b) => b.sells).map((b) => ({ at: at(b.x, b.z), lines: CALLS[isMan(b.kind) ? 'man' : 'woman'], joy: false }))
-    const [jx, jz] = places.work.at(0.2, -0.55), [fx, fz] = places.fruit.at(0, -0.55)
+    const [jx, jz] = places.work.at(0.2, -0.55), [fx, fz] = places.seller
     return [...sellers, { at: at(jx, jz), lines: CALLS.woman, joy: true }, { at: at(fx, fz), lines: CALLS.woman, joy: false },
       ...all.filter((b) => !b.sells && b.does === 'talk2' && isMan(b.kind)).map((b) => ({ at: at(b.x, b.z), lines: ['lekker'] as VoiceName[], joy: false }))]
   }, [city, places])
@@ -211,6 +212,9 @@ export function Sound({ city, places }: { city: City; places: Places }) {
         c.toot = waiting >= 0 ? 9 : 14 + Math.random() * 16
       }
     }
+
+    // The gaatjie of the taxi filling up on the square, in time with the words over his head.
+    if (hail.count !== c.hail) { c.hail = hail.count; if (!panel && !aboard() && !dining && !view.shot && play(hail.line, { at: above(hail.x, hail.z, 1.6), near: 8, gain: 0.6 })) heard.current.set(hail.line, performance.now()) }
 
     // The nearest seller tries their luck as you walk past.
     if ((c.call -= gone) < 0) {

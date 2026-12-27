@@ -37,6 +37,7 @@ import { Wayfinder } from '../map/Wayfinder'
 import { picked, useAtlas } from '../map/atlas'
 import { createGuide } from './guide'
 import { FarTaxi } from './FarTaxi'
+import { Filling } from './Filling'
 import { Kombi, boardCab, cab } from './Kombi'
 import { Round } from './Round'
 import { eatingAt, findPlaces, nearestSpot, stopAt } from './places'
@@ -93,7 +94,7 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
       Object.assign(player, { x: px, z: pz, y: city.ground.heightAt(px, pz) })
       if (face) { player.facing = Math.atan2(face[0], -face[1]); input.yaw = player.facing }
     }
-    world.arrive = () => { const { at, face } = places.arrive; world.put(at, [face[1], -face[0]]) }
+    world.arrive = () => { world.put(places.arrive.at, places.arrive.way) }
     world.go = (id) => {
       const s = places.spot(id)
       // Come out of a door looking down the street, so the camera isn't pressed against the wall. The same goes for the coffee cart, and for the taxi at the kerb.
@@ -112,6 +113,7 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
       <Taxis city={city} places={places} material={solid} />
       <FarTaxi city={city} bay={bay} material={solid} signs={TO_SEA_POINT} />
       {!friends && <FarTaxi city={city} bay={climb} material={solid} signs={TO_MOUNTAIN} route="mountain" />}
+      <Filling city={city} filling={places.filling} solid={solid} crowd={crowd} />
       <Kombi solid={kombi} crowd={riders} />
       <Cars city={city} places={places} material={solid} />
       <Signs city={city} places={places} material={solid} />
@@ -440,7 +442,7 @@ function Sellers({ city, places, material }: { city: City; places: Places; mater
     const m = new Matrix4()
     const spots: [Pt, Pt, string][] = [
       [working ? places.work.at(-2.5, 0.2) : places.work.at(0.2, -0.55), places.work.out, '#7a4fa3'],
-      [places.fruit.at(0, -0.55), places.fruit.out, '#2f8f83'],
+      [places.seller, places.fruit.out, '#2f8f83'],
     ]
     stood.current = spots.map(([[x, z], [dx, dz]], i) => standersIn(city).stand('clerk', { x, z, dx, dz, y: city.ground.heightAt(x, z) + ROAD }, { figure: figures[i], steady: true, there: () => staffed() === working }))
     spots.forEach(([[x, z], [dx, dz], colour], i) => {

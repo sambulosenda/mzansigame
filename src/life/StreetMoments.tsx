@@ -13,7 +13,7 @@ import { readFor } from '../shared/reading'
 import { browsing, daytime, player, useGame, view } from '../store'
 import { Someone, before } from './Business'
 import { inTaxi, overheard } from './chatter'
-import { inFront, momentAt, standing } from './moments'
+import { inFront, momentAt, onCobbles, standing } from './moments'
 import type { Moment } from './moments'
 import type { Places } from './places'
 import { REACH } from './places'
@@ -27,7 +27,7 @@ const CALLS = 15
 /** Where the camera stands while they talk. */
 export function strangerAt(city: City, places: Places) {
   const { stranger } = useLife.getState(), { at, out } = standing(places.corners, stranger!.moment), here = city.walls.resolve(...at, 0.35)
-  return { at: here, up: city.ground.heightAt(...here) + (stranger!.moment.at === 'square' ? ROAD : PAVEMENT), eye: before(city, here, Math.atan2(out[1], out[0])) }
+  return { at: here, up: city.ground.heightAt(...here) + (onCobbles(stranger!.moment.at) ? ROAD : PAVEMENT), eye: before(city, here, Math.atan2(out[1], out[0])) }
 }
 
 export function Moments({ city, places, crowd }: { city: City; places: Places; crowd: Material }) {
@@ -51,7 +51,7 @@ export function Moments({ city, places, crowd }: { city: City; places: Places; c
 }
 
 function Standing({ city, places, crowd, moment }: { city: City; places: Places; crowd: Material; moment: Moment }) {
-  const all = standing(places.corners, moment), there = useCallback(() => useLife.getState().stranger?.moment === moment, [moment]), raised = moment.at !== 'square'
+  const all = standing(places.corners, moment), there = useCallback(() => useLife.getState().stranger?.moment === moment, [moment]), raised = !onCobbles(moment.at)
   return (
     <>
       <Someone city={city} material={crowd} kind={moment.kind} colour={moment.colour} at={all.at} way={all.out} pose={moment.pose} id="stranger" raised={raised} there={there} />

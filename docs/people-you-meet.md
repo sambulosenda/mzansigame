@@ -8,7 +8,8 @@ Up to three times a day someone stops you in the street, and passers-by and taxi
 
 | Who | Please check |
 | --- | --- |
-| Mama Nosipho, Long and Wale | Is the isiXhosa right and natural? “Molo”, “Unjani?”, “Ndiphilile, enkosi, mama. Unjani wena?”, and the lesson that you say “sala kakuhle” to the one who stays and “hamba kakuhle” to the one who goes. Would she say “my child”? |
+| Mama Nosipho, Greenmarket Square | Is the isiXhosa right and natural? “Molo”, “Unjani?”, “Ndiphilile, enkosi, mama. Unjani wena?”, and the lesson that you say “sala kakuhle” to the one who stays and “hamba kakuhle” to the one who goes. Would she say “my child”? |
+| The gaatjie of the taxi filling up on the square | “Kaap! Kaap! Kaap toe!” and “Still filling up, my bru! In a hurry? Catch one on Long Street.” Would a taxi in town call that, or where it is going? And do taxis ever wait on the square itself? |
 | Boeta Rashaad and his banjo | Is he drawn with respect? The klopse, the banjo, “the slaves’ own day”, colours kept secret until the day, and whether the march still comes down Wale Street. The route has been argued over and may have moved. |
 | Aunty Gadija’s koesisters | “My darling”, the spices, up at four on a Sunday, R6 each. |
 | The visitor looking for Bo-Kaap | Up Wale Street towards Signal Hill, Chiappini Street, and “ask before you take a photo of someone’s stoep”. |

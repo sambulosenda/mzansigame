@@ -135,7 +135,9 @@ Within 2.5 km of the cable (1.5 km on phones) homes have eaves, chimneys and bac
 
 ## The opening
 
-The start screen floats above Long Street with Table Mountain behind it: `src/player/Opening.tsx` glides the camera (`view.film`), and the player and their controls come in when someone starts. `index.html` shows a picture of the same view at once, before any of the game has loaded, and the game fades in over it. After changing the glide's first position, the kombis or anything else in that view, draw the pictures again with `npm run dev` going: `npx -p playwright node pipeline/opening.mjs`.
+The start screen floats above Long Street with Table Mountain behind it: `src/player/Opening.tsx` glides the camera (`view.film`), and the player and their controls come in when someone starts. `index.html` shows a picture of the same view at once, before any of the game has loaded, and the game fades in over it. On a tall screen the glide is wide enough for the whole flat top of the mountain, and `tests/guide.test.ts` fails if a building gets in the way (`src/player/glide.ts`). After changing the glide's first position, the kombis or anything else in that view, draw the pictures again with `npm run dev` going: `npx -p playwright node pipeline/opening.mjs`.
+
+A new player then stands on Greenmarket Square (`arrive` in `src/life/places.ts`), the only spot near work that sees most of the mountain. In front of them are Mama Nosipho, who greets them, Sis Nomvula's fruit stall, and a taxi whose gaatjie calls all day (`src/life/Filling.tsx`). That taxi never leaves.
 
 ## Photos
 
