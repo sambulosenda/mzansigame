@@ -4,6 +4,7 @@ import { arch, loft } from '../city/loft'
 import type { Axles } from '../city/loft'
 import { Mesher, hex } from '../city/mesher'
 import type { Rgb, V3 } from '../city/mesher'
+import { placePlate } from '../city/plates'
 import { LAYER } from '../city/surfaces'
 import type { Pt } from '../shared/geometry'
 
@@ -100,7 +101,9 @@ export function roadster() {
     const p = (z: number): V3 => [x - end * 0.24 * (Math.abs(z) / 0.74) ** 3, y, z]
     for (let z = -0.74; z < 0.73; z += 0.148) bar(m, p(z), p(z + 0.148), 0.04, CHROME, LAYER.metal, 10)
     for (const z of [-0.34, 0.34]) bar(m, [p(z)[0] + end * 0.03, y - 0.08, z], [p(z)[0] + end * 0.03, y + 0.1, z], 0.026, CHROME, LAYER.metal)
-    m.box([x + end * 0.045, y - 0.05 + (end < 0 ? 0.1 : -0.03), 0], AXIS, [0.012, 0.11, 0.44], hex(0xf1efe8), end > 0 ? 'r' : 'l')
+    const low = y - 0.05 + (end < 0 ? 0.1 : -0.03), face = x + end * 0.053, z = end * 0.24
+    m.box([x + end * 0.045, low, 0], AXIS, [0.012, 0.11, 0.5], hex(0xf1efe8), end > 0 ? 'rfbtu' : 'lfbtu')
+    m.quad([face, low + 0.003, z], [face, low + 0.003, -z], [face, low + 0.107, -z], [face, low + 0.107, z], [1, 1, 1], LAYER.plates, placePlate('CA 026·514'))
   }
   // The line of the boot and its handle.
   for (const s of [-1, 1]) bar(m, [-1.02, 0.884, 0.36 * s], [-1.82, 0.752, 0.33 * s], 0.003, BLACK, LAYER.plain, 4)
