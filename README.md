@@ -320,6 +320,7 @@ Files in `public/city`, `public/seapoint`, `public/mountain` and `public/coast` 
 | `public/coast/view.json`, pictures in `public/coast` | Copernicus GLO-30 and modified Copernicus Sentinel data 2026; homes and shore from Overture Maps | As above |
 | `public/looks/aerial.jpg` | Contains modified Copernicus Sentinel data 2026 | Free with attribution |
 | `public/fine`, everything else in `public/looks` | [Poly Haven](https://polyhaven.com) | CC0 |
+| `trees.json`, `trees.webp`, `bark.webp` in `public/fine` | [Poly Haven](https://polyhaven.com) models `jacaranda_tree`, `tree_small_02` and `island_tree_02`, thinned out by `pipeline/trees.py` | CC0 |
 | `public/people`, except `motion.json`, and `people*` in `public/fine` | [MakeHuman](https://static.makehumancommunity.org) base mesh, faces, clothes and hair | CC0, by MakeHuman's current licence. The Debian package of version 1.1.1 describes it differently, so this is on the list for the legal check |
 | `src/city/listing.ts` | Positions and kinds of places to eat: [Overture Maps Foundation](https://overturemaps.org) places, release 2026-12-16.0 | CDLA-Permissive-2.0 |
 | `public/people/motion.json` | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), created with funding from NSF EIA-0196217, converted by Bruce Hahne | Free for all uses, including in products that are sold. The recordings may not be resold by themselves |

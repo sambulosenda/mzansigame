@@ -39,6 +39,8 @@ export type FineParts = {
   kinds: readonly PersonKind[]
   walks: (city: City) => Walk[]
   talkers: (city: City) => Bystander[]
+  /** Turns true once finer trees stand where the plain ones do. */
+  trees: { here: boolean }
   /** What the scene gains: bounced light, finer shadows and the finishing passes. */
   Look: ComponentType<{ city: City; assets: Assets; near: NearTile[]; ground: BufferGeometry[]; fixtures: { solid: BufferGeometry; leaves: BufferGeometry | null }[]; street: { value: Texture | null } }>
 }

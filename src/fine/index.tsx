@@ -22,6 +22,7 @@ import { blankWall, drainpipe } from './walls'
 import { shore, water } from './shore'
 import { FINE } from './state'
 import { Suns } from './Suns'
+import { GROWN, Trees } from './Trees'
 
 /** The photographed sky leans to violet. Over the Cape in summer it is a clearer blue. */
 const CLEAR = new Color(0.92, 1.02, 1.07)
@@ -35,12 +36,12 @@ const Look: FineParts['Look'] = ({ city, assets, near, ground, fixtures, street 
   const rain = useGame((s) => s.rain)
   FINE.wet.value = rain ? 1 : 0
   const tones = useMemo(() => tonesOf(assets), [assets])
-  return <><Sky /><Grass ground={ground} tones={tones} /><Clutter city={city} /><Suns /><Glow city={city} assets={assets} near={near} ground={ground} fixtures={fixtures} /><Box city={city} street={street} /><Finish /></>
+  return <><Sky /><Grass ground={ground} tones={tones} /><Clutter city={city} /><Trees city={city} /><Suns /><Glow city={city} assets={assets} near={near} ground={ground} fixtures={fixtures} /><Box city={city} street={street} /><Finish /></>
 }
 
 export function prepare() {
   // Until they arrive, or if they don't, windows show the plain rooms phones have.
   loadRooms().catch(() => {})
   joinShadows()
-  finish.parts = { uniforms: FINE, vertex: VERTEX, fragment: FRAGMENT, plain, shore, water, mountain: mountainFor('computer'), car: fineCar, farCar, blankWall, drainpipe, person: PERSON, kinds: EXTRAS, along: ALONG, walks: moreWalks, talkers, Look }
+  finish.parts = { uniforms: FINE, vertex: VERTEX, fragment: FRAGMENT, plain, shore, water, mountain: mountainFor('computer'), car: fineCar, farCar, blankWall, drainpipe, trees: GROWN, person: PERSON, kinds: EXTRAS, along: ALONG, walks: moreWalks, talkers, Look }
 }
