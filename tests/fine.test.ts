@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { BoxGeometry, BufferAttribute, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import type { BufferGeometry } from 'three'
@@ -7,6 +8,7 @@ import type { CarShape } from '../src/city/loft'
 import { finish } from '../src/city/finish'
 import { fineCar } from '../src/fine/cars'
 import { farCar } from '../src/fine/far'
+import { car, distantCar, read } from '../src/fine/models'
 import { wallsRound } from '../src/fine/measure'
 import { NX, NY, NZ, Voxels, frameAt } from '../src/fine/voxels'
 
@@ -37,6 +39,29 @@ describe('the high-quality look', () => {
       const mesh = new Mesh(far, new MeshBasicMaterial()), full = new Mesh(near, new MeshBasicMaterial()), hits = (from: Vector3, way: Vector3, what = mesh) => new Raycaster(from, way).intersectObject(what).length > 0
       for (let x = b.min.x + 0.15; x < b.max.x - 0.1; x += 0.07) for (let k = 0.03; k < 0.6; k += 0.07) if ((x < b.max.x - 0.25 && x > b.min.x + 0.25) || hits(new Vector3(x + Math.sign(x) * 0.03, 5, k + 0.03), new Vector3(0, -1, 0), full)) expect(hits(new Vector3(x, 5, k), new Vector3(0, -1, 0))).toBe(true)
       for (let x = -0.7; x < -0.1; x += 0.07) for (let y = 0.45; y < 1.3; y += 0.07) expect(hits(new Vector3(x, y, 5), new Vector3(0, 0, -1))).toBe(true)
+    }
+  })
+
+  it('puts the real models where our own cars stood, with every side of them closed', () => {
+    for (const shape of ['hatch', 'sedan'] as CarShape[]) expect(car(shape, true).index!.count).toBe(fineCar(shape, true).index!.count)
+    read(JSON.parse(readFileSync('public/fine/cars.json', 'utf8')))
+    for (const shape of ['hatch', 'sedan'] as CarShape[]) {
+      const ours = box(fineCar(shape, true)), near = car(shape, true), far = distantCar(shape, true), a = box(near), b = box(far)
+      expect(near.index!.count).toBeGreaterThan(30000)
+      expect(far.index!.count).toBeLessThan(near.index!.count / 6)
+      for (const k of ['x', 'y', 'z'] as const) {
+        expect(Math.abs(a.max[k] - ours.max[k])).toBeLessThan(0.3)
+        expect(Math.abs(a.max[k] - b.max[k])).toBeLessThan(0.06)
+      }
+      expect(Math.abs(a.min.x - ours.min.x)).toBeLessThan(0.15)
+      expect(a.min.y).toBeGreaterThan(0)
+      for (const g of [near, far]) {
+        const mesh = new Mesh(g, new MeshBasicMaterial()), open: string[] = [], look = (from: Vector3, way: Vector3) => { if (!new Raycaster(from, way).intersectObject(mesh).length) open.push([shape, g === near ? 'near' : 'far', ...from.toArray().map((v) => v.toFixed(2))].join()) }
+        for (let x = a.min.x + 0.3; x < a.max.x - 0.3; x += 0.17) for (let k = -0.59; k < 0.6; k += 0.13) look(new Vector3(x, 5, k), new Vector3(0, -1, 0))
+        for (const side of [1, -1]) for (let x = -0.7; x < 0.3; x += 0.12) for (let y = 0.45; y < 1.1; y += 0.11) look(new Vector3(x, y, 5 * side), new Vector3(0, 0, -side))
+        for (const end of [1, -1]) for (let z = -0.45; z < 0.5; z += 0.15) for (let y = 0.4; y < 1.2; y += 0.13) look(new Vector3(5 * end, y, z), new Vector3(-end, 0, 0))
+        expect(open).toEqual([])
+      }
     }
   })
 

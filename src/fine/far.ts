@@ -11,8 +11,20 @@ const PAINT: Rgb = [1, 1, 1], GLASS = hex(0x0b0f12), RUBBER = hex(0x101112), RIM
 /** Where among the kept outlines the side windows start and end. */
 const SHOULDER = 3, GUTTER = 4
 
+/** The arches, and unless the car is moving, each wheel as two flat discs. */
+export function farWheels(m: Mesher, shape: CarShape, moving: boolean) {
+  const { front, back, out, r } = axlesOf(shape)
+  for (const x of [front, back]) for (const k of [-1, 1]) {
+    arch(m, x, out * k, r)
+    if (!moving) for (const [size, z, colour] of [[r, 0.02, RUBBER], [r * 0.66, 0.03, RIM]] as const) {
+      const at = (i: number): V3 => [x + Math.cos((i / 10) * Math.PI * 2) * size, r + Math.sin((i / 10) * Math.PI * 2) * size, (out + z) * k]
+      for (let i = 0; i < 10; i++) m.face([x, r, (out + z) * k], at(k > 0 ? i : i + 1), at(k > 0 ? i + 1 : i), colour)
+    }
+  }
+}
+
 export function farCar(shape: CarShape, moving: boolean) {
-  const m = new Mesher(), s = shell(shape), { front, back, out, r } = axlesOf(shape), { nose, tail, low, cabin: [fore, aft], peak, rear, side: stop, bumper, lamp, tailLamp } = s.plan, wide = r + 0.05
+  const m = new Mesher(), s = shell(shape), { front, back, r } = axlesOf(shape), { nose, tail, low, cabin: [fore, aft], peak, rear, side: stop, bumper, lamp, tailLamp } = s.plan, wide = r + 0.05
   const sides = [0.62, stop]
   const xs = new Set([nose, nose - 0.012, nose - 0.1, nose - 0.34, fore - 0.08, peak, ...sides, rear, aft + 0.06, tail + 0.34, tail + 0.1, tail + 0.012, tail])
   for (const at of [front, back]) for (let k = 0; k <= 6; k++) xs.add(at + Math.cos((k / 6) * Math.PI) * wide)
@@ -30,13 +42,7 @@ export function farCar(shape: CarShape, moving: boolean) {
     const pane = up >= GUTTER && ((x < fore - 0.08 && x > peak) || (x < rear && x > aft + 0.06))
     return up === 0 ? { colour: RUBBER } : { colour: side || pane ? GLASS : PAINT, layer: LAYER.gloss }
   }, false)
-  for (const x of [front, back]) for (const k of [-1, 1]) {
-    arch(m, x, out * k, r)
-    if (!moving) for (const [size, z, colour] of [[r, 0.02, RUBBER], [r * 0.66, 0.03, RIM]] as const) {
-      const at = (i: number): V3 => [x + Math.cos((i / 10) * Math.PI * 2) * size, r + Math.sin((i / 10) * Math.PI * 2) * size, (out + z) * k]
-      for (let i = 0; i < 10; i++) m.face([x, r, (out + z) * k], at(k > 0 ? i : i + 1), at(k > 0 ? i + 1 : i), colour)
-    }
-  }
+  farWheels(m, shape, moving)
   // Lamps, grille and plates, a little proud of the paint.
   const strip = (end: 1 | -1, zs: number[], y0: number, y1: number, colour: Rgb) => {
     const at = (z: number, y: number): V3 => [(end > 0 ? nose : tail) + end * (0.02 - corner(z, s.plan.wide, s.plan.deep[end > 0 ? 0 : 1])), y, z]

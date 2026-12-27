@@ -6,8 +6,7 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
 import { Color } from 'three'
 import { useGame } from '../store'
-import { fineCar } from './cars'
-import { farCar } from './far'
+import { car, distantCar, loadCars } from './models'
 import { Clutter } from './Clutter'
 import { Finish } from './Finish'
 import { Glow, tonesOf } from './Glow'
@@ -39,9 +38,11 @@ const Look: FineParts['Look'] = ({ city, assets, near, ground, fixtures, street 
   return <><Sky /><Grass ground={ground} tones={tones} /><Clutter city={city} /><Trees city={city} /><Suns /><Glow city={city} assets={assets} near={near} ground={ground} fixtures={fixtures} /><Box city={city} street={street} /><Finish /></>
 }
 
-export function prepare() {
+export async function prepare() {
   // Until they arrive, or if they don't, windows show the plain rooms phones have.
   loadRooms().catch(() => {})
   joinShadows()
-  finish.parts = { uniforms: FINE, vertex: VERTEX, fragment: FRAGMENT, plain, shore, water, mountain: mountainFor('computer'), car: fineCar, farCar, blankWall, drainpipe, trees: GROWN, person: PERSON, kinds: EXTRAS, along: ALONG, walks: moreWalks, talkers, Look }
+  finish.parts = { uniforms: FINE, vertex: VERTEX, fragment: FRAGMENT, plain, shore, water, mountain: mountainFor('computer'), car, farCar: distantCar, blankWall, drainpipe, trees: GROWN, person: PERSON, kinds: EXTRAS, along: ALONG, walks: moreWalks, talkers, Look }
+  // Cars are built once, so theirs have to be here before the street is. It comes in with the street's own files.
+  await loadCars().catch(() => {})
 }
