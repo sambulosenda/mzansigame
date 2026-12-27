@@ -133,6 +133,25 @@ The rules follow the real cableway in December: first car up 07:30, last up 20:0
 
 Within 2.5 km of the cable (1.5 km on phones) homes have eaves, chimneys and back rooms, all worked out in the shader from the same boxes: `homesGeometry` in `view.ts`. Dassies wear eight skins of fur, four on phones.
 
+## Chapman's Peak Drive
+
+A fourth place, and the only one with a car to drive. *Open Road Car Hire* on Long Street (invented) hires one out for R580, from 08:00 to 18:45, to someone who also has the R68 for the toll. That is the real toll for a light vehicle from June 2026. When just looking around, the menu goes there for nothing. The car starts at the Hout Bay end and can be given back at either end. It isn't open to friends: `AREAS` in `src/friends/protocol.ts` has no place for it. The car isn't kept in a saved week either, so whoever leaves halfway carries on at the hire office. `App.tsx` fetches `src/coast` and `public/coast` when someone goes there.
+
+| What | Where |
+| --- | --- |
+| Land, road, hills, 9,000 homes and pictures from space | `pipeline/coast.ts`, run with `PLACE=coast npx tsx pipeline/coast.ts` (add `road`, `land`, `pictures` or `view` for a part) |
+| The line of the road, its width, and measuring along it | `src/coast/road.ts` |
+| Rock, plants and sea | `src/coast/land.ts`, `bushes.ts`, `water.ts` |
+| Tar, lines, wall, canopy, half tunnel, catch fences, toll plaza and signs | `src/coast/built.ts` |
+| The car, which is no real make | `src/coast/car.ts` |
+| How it drives, and the other traffic | `src/coast/steering.ts` |
+| The camera, the booms, the clock and the sounds | `src/coast/Drive.tsx` |
+| Hire, toll, hours and what a visit does for the player | `src/life/coast.ts` |
+
+The road follows the map for all 9.7 km, 167 m up at its highest, with the half tunnel, the canopy, the toll plaza and the lookout where they really are. Everything is measured as metres along the road and metres towards the sea, so the car can't leave it. Its coordinates have an origin of their own, `COAST` in `src/shared/coast.ts`.
+
+`#coast:5300,3,0,0.1` parks the car 5,300 metres along and 3 metres towards the sea, with the view turned 0 degrees and a tilt, for screenshots. Add `?time=19.7` for the sunset.
+
 ## The opening
 
 The start screen floats above Long Street with Table Mountain behind it: `src/player/Opening.tsx` glides the camera (`view.film`), and the player and their controls come in when someone starts. `index.html` shows a picture of the same view at once, before any of the game has loaded, and the game fades in over it. On a tall screen the glide is wide enough for the whole flat top of the mountain, and `tests/guide.test.ts` fails if a building gets in the way (`src/player/glide.ts`). After changing the glide's first position, the kombis or anything else in that view, draw the pictures again with `npm run dev` going: `npx -p playwright node pipeline/opening.mjs`.
@@ -290,12 +309,14 @@ Walking, running, waiting, talking, sitting, eating and working are recordings o
 
 ## Map data licences
 
-Files in `public/city`, `public/seapoint` and `public/mountain` are data, not code, and carry their sources' terms.
+Files in `public/city`, `public/seapoint`, `public/mountain` and `public/coast` are data, not code, and carry their sources' terms.
 
 | File | Source | Licence |
 | --- | --- | --- |
 | `buildings.json`, `streets.json`, `props.json` | OpenStreetMap contributors via Overture Maps; some outlines from Google and Microsoft; heights from the City of Cape Town and Google Open Buildings 2.5D Temporal | ODbL 1.0; City data under the City's open data terms |
 | `ground.json`, `mountain.json` | Copernicus GLO-30, © DLR e.V. and Airbus Defence and Space GmbH, provided under COPERNICUS by the EU and ESA | Copernicus DEM licence |
+| `public/coast/land.bin`, `road.json` | Ground contours from the City of Cape Town; the road from OpenStreetMap contributors via Overture Maps | City data under the City's open data terms, with the same open question about selling the game as the building heights; ODbL 1.0 |
+| `public/coast/view.json`, pictures in `public/coast` | Copernicus GLO-30 and modified Copernicus Sentinel data 2026; homes and shore from Overture Maps | As above |
 | `public/looks/aerial.jpg` | Contains modified Copernicus Sentinel data 2026 | Free with attribution |
 | `public/fine`, everything else in `public/looks` | [Poly Haven](https://polyhaven.com) | CC0 |
 | `public/people`, except `motion.json`, and `people*` in `public/fine` | [MakeHuman](https://static.makehumancommunity.org) base mesh, faces, clothes and hair | CC0, by MakeHuman's current licence. The Debian package of version 1.1.1 describes it differently, so this is on the list for the legal check |

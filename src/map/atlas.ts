@@ -37,7 +37,7 @@ export function sortOf(id: SpotId): Sort {
   if (id === 'home' || id === 'dorm') return 'home'
   if (id === 'stall' || id === 'crew' || id === 'cart') return 'work'
   if (id.startsWith('food') || id === 'fruit' || id === 'eat' || id === 'braai') return 'food'
-  if (id === 'clothes' || id === 'furniture' || id === 'mine' || id === 'shop') return 'shop'
+  if (id === 'clothes' || id === 'furniture' || id === 'mine' || id === 'shop' || id === 'hire') return 'shop'
   return id === 'bench' ? 'night' : id === 'band' || id.startsWith('gallery') ? 'night' : 'taxi'
 }
 

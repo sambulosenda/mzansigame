@@ -75,6 +75,8 @@ export const usable = (s: Spot) => {
   if (s.id === 'shop') return !!life?.path.shop
   if (s.id === 'braai' || s.id === 'band' || s.id.startsWith('gallery')) return !!life && openNow(life)
   if (s.id === 'seapoint' || s.id === 'mountain') return !shared.now
+  // The road is only for someone living a week here, on their own.
+  if (s.id === 'hire') return !!life && !shared.now
   const eating = eatingAt(s.id)
   if (eating) return isServing(PLACES_TO_EAT[eating.place]) && (eating.kind !== 'seat' || !guests.busy[eating.place]?.[eating.table])
   return s.id.startsWith('table') ? !dining.busy[Number(s.id.slice(5))] : s.id !== 'dorm' || life?.lodging === 'dorm'
@@ -98,7 +100,7 @@ export function LifeWorld({ city, assets, solid, crowd, kombi, riders }: { city:
     world.go = (id) => {
       const s = places.spot(id)
       // Come out of a door looking down the street, so the camera isn't pressed against the wall. The same goes for the coffee cart, and for the taxi at the kerb.
-      world.put(s.at, id === 'home' || id === 'dorm' || id === 'cart' || id === 'mine' || id === 'shop' || id === 'seapoint' || id === 'mountain' ? [s.face[1], -s.face[0]] : [-s.face[0], -s.face[1]])
+      world.put(s.at, id === 'home' || id === 'dorm' || id === 'cart' || id === 'mine' || id === 'shop' || id === 'hire' || id === 'seapoint' || id === 'mountain' ? [s.face[1], -s.face[0]] : [-s.face[0], -s.face[1]])
     }
     shared.lengths = [places.loop.path.length, places.loop.cars.path.length]
     shared.waits = places.loop.stops.map((s) => s.wait)
@@ -403,8 +405,8 @@ function Signs({ city, places, material }: { city: City; places: Places; materia
           m.box(at(0.02, 2.27), s.face, [0.014, 0.06, 0.26], BLUE)
           for (const w of [-0.1, 0.1]) m.box(at(w, 2.155), s.face, [0.012, 0.06, 0.07], WHITE)
         }
-      } else if (s.id === 'dorm' || s.id === 'clothes' || s.id === 'furniture' || s.id === 'shop') {
-        const lean = 0.2, high = 0.95, c = hex(({ clothes: 0x7a2347, furniture: 0x8a4b1f, shop: 0x2c2a28 } as Record<string, number>)[s.id] ?? 0x274a66)
+      } else if (s.id === 'dorm' || s.id === 'clothes' || s.id === 'furniture' || s.id === 'shop' || s.id === 'hire') {
+        const lean = 0.2, high = 0.95, c = hex(({ clothes: 0x7a2347, furniture: 0x8a4b1f, shop: 0x2c2a28, hire: 0x1f7f7c } as Record<string, number>)[s.id] ?? 0x274a66)
         m.block([x, y, z], side, 0.64, 0.4, high)
         for (const k of [-1, 1]) {
           const at = (t: number, up: number, off = 0): [number, number, number] => [x - s.face[0] * k * (lean * (1 - up / high) + off) + side[0] * t, y + up, z - s.face[1] * k * (lean * (1 - up / high) + off) + side[1] * t]

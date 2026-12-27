@@ -109,11 +109,12 @@ export const BOOK: Page[] = [
     see('georges', 'St George’s Mall', 'Where Longmarket Street crosses it'), see('garden', 'The gate of the Company’s Garden', 'Top of Adderley, where Wale Street begins'),
     see('bokaap', 'The painted houses of Bo-Kaap', 'Wale Street and Chiappini Street'), see('sea', 'Sea Point Promenade', 'By taxi from Long and Castle'),
     see('table', 'The top of Table Mountain', 'By taxi from Long and Dorp, then the cable car or the steps'),
+    see('chapmans', 'Chapman’s Peak lookout', 'Hire a car on Long Street'),
   ] },
   { id: 'live', name: 'Only in Cape Town', gift: 'shirtNight', entries: [
     { id: 'gun', name: 'The noon gun', hint: 'Be outside at 12:00, but not on a Sunday' }, { id: 'live:wind', name: 'The south-easter', hint: 'Be out in the street on a windy day' },
     { id: 'live:dark', name: 'Load-shedding', hint: 'Be out in the street when the lights go' }, { id: 'live:dusk', name: 'Sunset at Sea Point', hint: 'Be on the promenade between 19:00 and 20:30' },
-    { id: 'live:peak', name: 'Sunset on Table Mountain', hint: 'The last car up is at 20:00, the last down at 21:00' }, { id: 'live:dassie', name: 'A dassie', hint: 'On top of Table Mountain. Walk up slowly' },
+    { id: 'live:peak', name: 'Sunset on Table Mountain', hint: 'The last car up is at 20:00, the last down at 21:00' }, { id: 'live:chapmans', name: 'Sunset on Chapman’s Peak', hint: 'Be at the lookout by about 20:00. The last car goes out at 18:45' }, { id: 'live:dassie', name: 'A dassie', hint: 'On top of Table Mountain. Walk up slowly' },
     { id: stampOf(PLACES_TO_EAT.indexOf(TOP_CAFE)), name: 'A meal above the city', hint: 'The Summit Café on Table Mountain, until 20:30' },
     { id: 'live:gorge', name: 'Platteklip Gorge on foot', hint: 'From the lower cable station, by 17:00. It’s free' },
     { id: 'live:night', name: 'First Thursdays', hint: 'Every fourth Thursday, from 17:00' }, { id: 'band', name: 'The marimba band', hint: 'Tip them on a First Thursday' },

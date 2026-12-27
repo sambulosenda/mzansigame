@@ -4,7 +4,8 @@ import { input } from '../store'
 
 const REACH = 52
 
-export function Joystick() {
+/** Behind the wheel, up is the accelerator and down the brake. */
+export function Joystick({ driving = false }: { driving?: boolean }) {
   const [knob, setKnob] = useState<[number, number]>([0, 0])
   const [run, setRun] = useState(false)
   useEffect(() => { input.run = run; return () => { input.run = false } }, [run])
@@ -31,7 +32,7 @@ export function Joystick() {
   }
   return (
     <>
-    <button
+    {!driving && <><button
       aria-pressed={run} onClick={() => setRun(!run)}
       className={`absolute bottom-[calc(max(2rem,env(safe-area-inset-bottom))+10rem)] left-6 h-12 w-[4.375rem] touch-none text-sm short:bottom-[max(2rem,env(safe-area-inset-bottom))] short:left-44 short:w-28 rounded-full border-2 font-bold ${run ? 'border-sun bg-sun text-ink' : 'border-white/60 bg-ink/45 text-white'}`}
     >
@@ -42,9 +43,9 @@ export function Joystick() {
       className="absolute bottom-[calc(max(2rem,env(safe-area-inset-bottom))+10rem)] left-[6.125rem] h-12 w-[4.375rem] touch-none text-sm short:bottom-[calc(max(2rem,env(safe-area-inset-bottom))+3.5rem)] short:left-44 short:w-28 rounded-full border-2 border-white/60 bg-ink/45 font-bold text-white active:bg-sun active:text-ink"
     >
       Jump
-    </button>
+    </button></>}
     <div
-      ref={base} aria-label="Walk"
+      ref={base} aria-label={driving ? 'Steer, go and brake' : 'Walk'}
       className="absolute bottom-[max(2rem,env(safe-area-inset-bottom))] left-6 size-36 touch-none rounded-full border-2 border-white/60 bg-ink/25"
       onPointerDown={(e) => { if (id.current !== -1) return; id.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); move(e) }}
       onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}

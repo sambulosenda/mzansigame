@@ -1,8 +1,8 @@
 /** The one place that says which part of the city is built. */
-import { MOUNTAIN_HORIZON, MOUNTAIN_VIEW, TERRAIN } from '../src/shared/terrain'
+import { COAST_VIEW, MOUNTAIN_HORIZON, MOUNTAIN_VIEW, TERRAIN } from '../src/shared/terrain'
 
-/** `PLACE=seapoint` before a pipeline command works on the Sea Point Promenade instead of the city centre, and `PLACE=mountain` on the top of Table Mountain. */
-export const PLACE = process.env.PLACE === 'seapoint' || process.env.PLACE === 'mountain' ? process.env.PLACE : 'city'
+/** `PLACE=seapoint` before a pipeline command works on the Sea Point Promenade instead of the city centre, `PLACE=mountain` on the top of Table Mountain, and `PLACE=coast` on Chapman's Peak Drive. */
+export const PLACE = process.env.PLACE === 'seapoint' || process.env.PLACE === 'mountain' || process.env.PLACE === 'coast' ? process.env.PLACE : 'city'
 export const RAW_DIR = PLACE === 'city' ? 'data/raw' : `data/raw-${PLACE}`
 
 const BOXES = {
@@ -23,6 +23,12 @@ const BOXES = {
     playable: { west: 18.395, south: -33.972, east: 18.432, north: -33.942 },
     /** What can be told apart from up there: from Hout Bay's hills to the harbour, and from Camps Bay to Salt River. */
     backdrop: MOUNTAIN_VIEW,
+  },
+  coast: {
+    /** Chapman's Peak Drive, from the edge of Hout Bay to the edge of Noordhoek. */
+    playable: { west: 18.338, south: -34.11, east: 18.386, north: -34.038 },
+    /** What can be told apart from the road: Hout Bay and the Sentinel to Long Beach and Kommetjie. */
+    backdrop: COAST_VIEW,
   },
 }
 
@@ -45,6 +51,8 @@ export const AREA = {
   },
   /** City of Cape Town 2D Building Footprints Low Detail, with heights from the 2023 laser survey. */
   cityHeights: 'https://citymaps.capetown.gov.za/agsext/rest/services/Theme_Based/ODP_SPLIT_12/MapServer/11/query',
+  /** City of Cape Town ground level, a line every two metres, from the 2018 to 2019 laser survey. */
+  contours: 'https://citymaps.capetown.gov.za/agsext/rest/services/Theme_Based/ODP_SPLIT_9/MapServer/1/query',
   /** Poly Haven sky (CC0). */
   sky: 'kloofendal_48d_partly_cloudy_puresky',
 }

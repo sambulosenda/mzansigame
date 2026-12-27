@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, DirectionalLight, Fog, InstancedMesh, MeshBasicMaterial, PMREMGenerator, Points, ShaderMaterial, Vector3,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, InstancedMesh, MeshBasicMaterial, PMREMGenerator, Points, ShaderMaterial, Vector3,
 } from 'three'
 import type { Pt } from '../shared/geometry'
 import { daytime, player, view } from '../store'
@@ -120,16 +120,17 @@ function Glow({ at, size = 900 }: { at: [number, number, number][]; size?: numbe
 /** Headlamps, tail lamps and the light they throw on the road. Follows the vehicles' own positions. */
 const BRAKING = new Color(3.4, 0.12, 0.06), RUNNING = new Color(1.1, 0.04, 0.02), OFF = new Color(0.2, 0.012, 0.012)
 /** Lamps on moving vehicles. The back ones also light up under braking, day or night. */
-export function Headlights({ of, units, nose, tail, high = 0.83, back: low = 1.1, out = 0.62, apart = 0.01, tall }: { of: RefObject<InstancedMesh | null>; units: Unit[]; nose: number; tail: number; high?: number; back?: number; out?: number; /** How much further out the back lamps sit. */ apart?: number; /** Height of a taxi's back lamps, which stand in its corners. */ tall?: number }) {
+export function Headlights({ of, units, nose, tail, high = 0.83, back: low = 1.1, out = 0.62, apart = 0.01, tall, round }: { of: RefObject<InstancedMesh | null>; units: Unit[]; nose: number; tail: number; high?: number; back?: number; out?: number; /** How much further out the back lamps sit. */ apart?: number; /** Height of a taxi's back lamps, which stand in its corners. */ tall?: number; /** Round lamps, as on older cars: the size of the front and the back ones. */ round?: [number, number] }) {
   const count = units.length
   const front = useRef<InstancedMesh>(null), back = useRef<InstancedMesh>(null), beam = useRef<InstancedMesh>(null)
   const kit = useMemo(() => {
     const pair = (x: number, y: number, z: number) => {
       // Two boxes in one shape, so each vehicle stays one instance.
-      const boxes = [-z, z].map((k) => new BoxGeometry(0.02, x < 0 && tall ? tall : 0.12, tall ? 0.1 : 0.2).translate(x, y, k).toNonIndexed()), g = new BufferGeometry()
+      const boxes = [-z, z].map((k) => round ? new CircleGeometry(round[x > 0 ? 0 : 1], 18).rotateY(x > 0 ? Math.PI / 2 : -Math.PI / 2).translate(x, y, k).toNonIndexed() : new BoxGeometry(0.02, x < 0 && tall ? tall : 0.12, tall ? 0.1 : 0.2).translate(x, y, k).toNonIndexed()), g = new BufferGeometry()
       g.setAttribute('position', new BufferAttribute(new Float32Array(boxes.flatMap((b) => [...b.attributes.position.array])), 3))
       const at = g.attributes.position
       // Lamps sit on corners that curve away. Rounder cars also have wider back ones.
+      if (round) return g
       if (tall) for (let i = 0; i < at.count; i++) at.setX(i, at.getX(i) - Math.sign(x) * corner(at.getZ(i), 0.94, x > 0 ? 0.36 : 0.17))
       else if (extra()) for (let i = 0; i < at.count; i++) {
         if (x < 0) at.setZ(i, at.getZ(i) + Math.sign(at.getZ(i)) * 0.11)
@@ -143,10 +144,10 @@ export function Headlights({ of, units, nose, tail, high = 0.83, back: low = 1.1
     const throwOn = new ShaderMaterial({
       transparent: true, depthWrite: false, blending: AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -16, uniforms: { lamps: SKY.lamps },
       vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform float lamps; varying vec2 at; void main() { float side = 1.0 - abs(at.y * 2.0 - 1.0); gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * smoothstep(0.0, 0.6, side) * pow(1.0 - at.x, 1.6) * smoothstep(0.0, 0.12, at.x) * 0.16 * lamps, 1.0); }',
+      fragmentShader: 'uniform float lamps; varying vec2 at; void main() { float side = 1.0 - abs(at.y * 2.0 - 1.0); gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * smoothstep(0.0, 0.6, side) * pow(max(0.0, 1.0 - at.x), 1.6) * smoothstep(0.0, 0.12, at.x) * 0.16 * lamps, 1.0); }',
     })
     return { front: pair(nose, high, out), back: pair(tail, low, out + apart), pool, throwOn, white: new MeshBasicMaterial({ color: new Color(6, 5, 3.6) }), red: new MeshBasicMaterial() }
-  }, [nose, tail, high, low, out, apart, tall])
+  }, [nose, tail, high, low, out, apart, tall, round])
   useEffect(() => { for (const r of [front, back, beam]) if (r.current && of.current) r.current.instanceMatrix = of.current.instanceMatrix }, [of])
   useFrame(() => {
     const dark = SKY.lamps.value > 0.2

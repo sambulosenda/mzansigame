@@ -17,6 +17,8 @@ import { browsing, useGame } from '../store'
 import { readFor } from '../shared/reading'
 import { picked, useAtlas } from '../map/atlas'
 import { Coach, TIP } from './Coach'
+import { DUE, HIRE, OUT, TOLL, cantHire, isSunset } from '../life/coast'
+import { DriveTip } from './Dash'
 import { LAST_DOWN, TICKET, byFoot, cantClimb, cantWalk, climbed, closed as cableShut, ridesDown } from '../life/peak'
 import { LifePanel } from './LifePanel'
 import { PhoneTop } from './PhoneTop'
@@ -36,7 +38,7 @@ export function LifeHud({ touch }: { touch: boolean }) {
   const today = !life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Today’s tasks, ${done} of ${tasks.length} done`} onClick={(e) => { e.currentTarget.blur(); if (!aboard()) open('today') }}>Today {tasks.map((t) => <span key={t.text} aria-hidden="true" className={`size-3 rounded-full border-2 border-[#2e7d4f] ${isDone(t, life.did) ? 'bg-[#2e7d4f]' : ''}`} />)}</button>
   const goals = !life.report && <button className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-ink shadow-md" aria-label={`Your goals, chapter ${Math.min(CHAPTERS.length, life.path.chapter + 1)} of ${CHAPTERS.length}`} onClick={(e) => { e.currentTarget.blur(); if (!aboard()) open('goals') }}>Goals {chapter && <span className="font-normal tabular-nums" aria-hidden="true">{chapter.steps.filter((s) => stepDone(life, s)).length} of {chapter.steps.length}</span>}</button>
   const events = <>{night && <span className="rounded bg-[#8c1f5c] px-2.5 py-1 text-white">{night}</span>}{news && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">{news}</span>}{windy && <span className="rounded bg-ink/80 px-2.5 py-1 text-white">South-easter blowing</span>}</>
-  const to = useAtlas((s) => picked(s)), place = to && labelOf(to, life), next = goal(life), peak = useLife((s) => s.area === 'mountain'), watching = useLife((s) => !!s.car || s.resting), free = !place && (peak ? !aim : !!next.free), text = watching ? '' : place ?? (peak && !aim ? 'Enjoy the view' : aimed(next, aim, life)), lesson = !panel && !riding && !life.report && (isNew(life) ? <Coach touch={touch} last={touch ? 'Follow the arrow to the yellow light. Tap Run to go faster.' : 'Follow the arrow to the yellow light. Hold Shift to run, and press Space to jump.'} /> : touch && firstDay(life) && life.shiftsToday && !peeked ? <p role="status" className={TIP}>Tap your money to see your goals and today’s tasks.</p> : null)
+  const to = useAtlas((s) => picked(s)), place = to && labelOf(to, life), next = goal(life), peak = useLife((s) => s.area === 'mountain' || s.area === 'coast'), road = useLife((s) => s.area === 'coast'), watching = useLife((s) => !!s.car || s.resting), free = !place && (peak ? !aim : !!next.free), text = watching ? '' : place ?? (peak && !aim ? (road ? 'Enjoy the drive' : 'Enjoy the view') : aimed(next, aim, life)), lesson = !panel && !riding && !life.report && (road ? !watching && <DriveTip touch={touch} /> : isNew(life) ? <Coach touch={touch} last={touch ? 'Follow the arrow to the yellow light. Tap Run to go faster.' : 'Follow the arrow to the yellow light. Hold Shift to run, and press Space to jump.'} /> : touch && firstDay(life) && life.shiftsToday && !peeked ? <p role="status" className={TIP}>Tap your money to see your goals and today’s tasks.</p> : null)
   return (
     <>
       {touch ? <PhoneTop life={life} target={panel ? '' : text} free={free} lesson={lesson} opened={() => { peeked = true }}>
@@ -82,6 +84,10 @@ function aimed({ text, spot, id }: Goal, aim: SpotId | null, life: Life) {
   if (aim === 'town') return 'Taxi back to Long Street'
   if (aim === 'up') return byFoot(life) ? 'Walk up the mountain' : 'Take the cable car up'
   if (aim === 'down') return 'The cable car down'
+  if (aim === 'booth') return 'The toll plaza'
+  if (aim === 'lookout') return life.time > OUT.to ? 'Watch the sunset at the lookout' : 'Chapman’s Peak lookout'
+  if (aim === 'noordhoek') return 'On to Noordhoek'
+  if (aim === 'hout') return 'Back to Hout Bay'
   if (aim === 'bench') return 'Watch the sun go down'
   if (id) return text
   const place = spot === 'work' ? { stall: 'Auntie Joy’s stall', crew: 'Uncle Faiez’s taxi', cart: 'the coffee cart' }[aim as string] : spot === 'cafe' ? aim === 'fruit' ? 'the fruit stall' : EATERIES[(aim && eatingAt(aim)?.place) ?? -1]?.name : undefined
@@ -121,7 +127,7 @@ export function Free({ text }: { text: string }) {
   return <button className="pointer-events-auto mt-2 flex min-h-9 w-fit items-center rounded-xl bg-sun px-3 py-1.5 text-left text-sm leading-tight font-semibold text-ink shadow-md" onClick={(e) => { e.currentTarget.blur(); if (!aboard()) open('today') }}><span>{text}. <span className="underline underline-offset-2">See ideas</span></span></button>
 }
 
-const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', bench: 'Sit and watch the view', dorm: 'Go into the dorm', clothes: 'Look at clothes', furniture: 'Look at furniture', fruit: 'Buy a snack', stall: 'Work a shift', crew: 'Work as the gaatjie', cart: 'Work as the barista', moment: 'Talk', braai: 'Buy something to eat', band: 'Tip the band R10', mine: 'Look at the pitch', shop: 'Look at the shop' }
+const VERBS: Partial<Record<SpotId, string>> = { home: 'Go to your room', bench: 'Sit and watch the view', dorm: 'Go into the dorm', clothes: 'Look at clothes', furniture: 'Look at furniture', fruit: 'Buy a snack', stall: 'Work a shift', crew: 'Work as the gaatjie', cart: 'Work as the barista', moment: 'Talk', braai: 'Buy something to eat', band: 'Tip the band R10', mine: 'Look at the pitch', shop: 'Look at the shop', lookout: 'Sit on the wall', booth: `Pay the toll, ${rand(TOLL)}`, hout: 'Give the car back', noordhoek: 'Give the car back' }
 
 /** Quieter than the others: most people will want to look out of the window. */
 export const SKIP = 'min-h-12 rounded-full bg-white px-5 font-bold text-ink shadow-md'
@@ -157,6 +163,9 @@ function Action({ touch }: { touch: boolean }) {
     if (near === 'crew') hint = 'Call people in, collect fares, give change'
     if (near.startsWith('gallery')) hint = life?.did.includes(near) ? 'You’ve been here tonight, but look as long as you like' : 'Two pictures, and the stories behind them'
     if (near === 'cart') hint = 'Take orders, make coffee, earn tips'
+    if (near === 'hire') { text = `Hire a car for ${rand(HIRE)}`; hint = (life && cantHire(life)) || `Chapman’s Peak Drive, and ${rand(TOLL)} for the toll. Back by ${clock(DUE)}` }
+    if (near === 'lookout' && life) hint = isSunset(life.time) ? 'The sun is going down' : life.time < OUT.to ? 'The sun goes down at about eight' : ''
+    if (near === 'hout' || near === 'noordhoek') hint = `You’re back on Long Street in ${near === 'hout' ? 35 : 50} minutes`
     if (near === 'furniture') hint = 'See each piece in your own room before you buy it'
     act = () => use(near)
   }

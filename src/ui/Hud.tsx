@@ -16,6 +16,8 @@ import { BEDTIME, FARE, RENT, STALL, clock, rand } from '../life/rules'
 import { aboard, leave, tripOf, useLife } from '../life/store'
 import { newBackCode } from '../friends/life'
 import { SERVER, useFriends } from '../friends/shared'
+import { HIRE, TOLL } from '../life/coast'
+import { Dash } from './Dash'
 import { FriendsHud } from './FriendsHud'
 import { Hands } from './Hands'
 import { Joystick } from './Joystick'
@@ -25,11 +27,12 @@ import { Photo, startPhoto } from './Photo'
 
 const ROUND = 'pointer-events-auto grid place-items-center rounded-full bg-white shadow-md'
 
-type Goes = { goTo: (v: Viewpoint) => void; /** Looks around Sea Point without playing. */ lookAtSea: () => void; /** The same from the top of Table Mountain. */ lookFromMountain: () => void }
-export function Hud({ city, goTo, lookAtSea, lookFromMountain }: Goes & { city: City }) {
+type Goes = { goTo: (v: Viewpoint) => void; /** Looks around Sea Point without playing. */ lookAtSea: () => void; /** The same from the top of Table Mountain. */ lookFromMountain: () => void; /** The coast road, with a car and nothing to pay. */ driveCoast: () => void }
+export function Hud({ city, goTo, lookAtSea, lookFromMountain, driveCoast }: Goes & { city: City }) {
   const { street, menu, map, photo, testing, stats: showStats, set } = useGame()
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
   const playing = useLife((s) => !!s.life), still = useLife((s) => !!s.panel || aboard(s) || s.resting || !!s.life?.report)
+  const driving = useLife((s) => s.area === 'coast' && !s.resting && !s.journey)
   const friends = useFriends((s) => !!SERVER && s.phase !== 'off'), riding = useLife((s) => aboard(s) && !s.car && tripOf(s)?.moving !== false)
   const mini = useAtlas((s) => s.mini), busy = useLife((s) => !!s.panel || !!s.life?.report || !!s.journey || !!s.car || s.resting || (!!s.far && s.far.leg !== 'wait'))
   useEffect(() => {
@@ -53,7 +56,7 @@ export function Hud({ city, goTo, lookAtSea, lookFromMountain }: Goes & { city: 
             ? <button className={`${ROUND} size-11`} aria-label="Menu" onClick={() => set({ menu: true })}><svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
             : <button className="pointer-events-auto h-12 rounded-full bg-white px-5 font-bold shadow-md" onClick={() => set({ menu: true })}>Menu</button>}
           {riding && !menu && <ViewButton touch={touch} />}
-          {!still && !menu && <button className={`${ROUND} ${touch ? 'size-11' : 'size-12'}`} aria-label="Take a photo" title="Take a photo" onClick={startPhoto}>
+          {!still && !driving && !menu && <button className={`${ROUND} ${touch ? 'size-11' : 'size-12'}`} aria-label="Take a photo" title="Take a photo" onClick={startPhoto}>
             <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z" /><circle cx="12" cy="13" r="3.6" /></svg>
           </button>}
         </div>
@@ -62,9 +65,10 @@ export function Hud({ city, goTo, lookAtSea, lookFromMountain }: Goes & { city: 
       </div>
       {map && !busy && <BigMap city={city} />}
       {showStats && <Speed />}
-      {touch && !still && <Joystick />}
-      {!still && !menu && <Hands touch={touch} friends={friends} />}
-      {menu && <Menu goTo={goTo} lookAtSea={lookAtSea} lookFromMountain={lookFromMountain} />}
+      {touch && !still && <Joystick driving={driving} />}
+      {driving && !menu && <Dash touch={touch} playing={playing} />}
+      {!still && !driving && !menu && <Hands touch={touch} friends={friends} />}
+      {menu && <Menu goTo={goTo} lookAtSea={lookAtSea} lookFromMountain={lookFromMountain} driveCoast={driveCoast} />}
     </>
   )
 }
@@ -101,7 +105,7 @@ function Speed() {
   )
 }
 
-function Menu({ goTo, lookAtSea, lookFromMountain }: Goes) {
+function Menu({ goTo, lookAtSea, lookFromMountain, driveCoast }: Goes) {
   const { stats: showStats, fine, rain, set } = useGame()
   const playing = useLife((s) => !!s.life), friends = useFriends((s) => !!SERVER && s.phase !== 'off')
   const [sound, setHeard] = useState(soundOn)
@@ -155,6 +159,7 @@ function Menu({ goTo, lookAtSea, lookFromMountain }: Goes) {
             <li>There’s a longer story too: six chapters, from finding your feet to a home and a shop of your own. Tap Goals to see where you are. On a phone it’s under your money.</li>
             <li>Chat to the people you work with. Each has a story, and good friends help you.</li>
             <li>For the sea, catch the Sea Point taxi at Long and Castle.</li>
+            <li>Save up {rand(HIRE + TOLL)} and hire a car further up Long Street. Chapman’s Peak Drive is yours for the day, and the sunset from the lookout is worth it.</li>
           </ul>
         </>}
         {!playing && !friends && <h3 className="mt-5 font-bold">Go to a viewpoint</h3>}
@@ -166,6 +171,7 @@ function Menu({ goTo, lookAtSea, lookFromMountain }: Goes) {
           ))}
           <li><button className="min-h-12 w-full border-b border-slate-200 py-2 text-left" onClick={() => { lookAtSea(); close() }}>Sea Point Promenade</button></li>
           <li><button className="min-h-12 w-full border-b border-slate-200 py-2 text-left" onClick={() => { lookFromMountain(); close() }}>The top of Table Mountain</button></li>
+          <li><button className="min-h-12 w-full border-b border-slate-200 py-2 text-left" onClick={() => { driveCoast(); close() }}>Drive Chapman’s Peak</button></li>
         </ul>}
         <button className={`${option} mt-4 w-full bg-slate-200`} onClick={() => set({ menu: false, bare: true })}>Hide controls for a screenshot</button>
         <p className="mt-1 text-sm text-slate-600">Tap the screen to bring them back.</p>
@@ -173,7 +179,7 @@ function Menu({ goTo, lookAtSea, lookFromMountain }: Goes) {
         <h3 className="mt-7 font-bold">Map credits</h3>
         <div className="mt-2 space-y-2 text-sm leading-relaxed text-slate-700">
           <p>Streets, building outlines, trees and place names © <a className="underline" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, under the Open Database Licence, via the <a className="underline" href="https://overturemaps.org">Overture Maps Foundation</a>.</p>
-          <p>Some building outlines from Google Open Buildings and Microsoft. Most building heights: City of Cape Town 2023 laser survey, shared out within terraces. The rest are estimates from <a className="underline" href="https://sites.research.google/gr/open-buildings/temporal">Google Open Buildings 2.5D Temporal</a>, under CC BY 4.0.</p>
+          <p>Some building outlines from Google Open Buildings and Microsoft. Most building heights: City of Cape Town 2023 laser survey, shared out within terraces. Heights along Chapman’s Peak: City of Cape Town ground contours. The rest are estimates from <a className="underline" href="https://sites.research.google/gr/open-buildings/temporal">Google Open Buildings 2.5D Temporal</a>, under CC BY 4.0.</p>
           <p>Mountain and ground: produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
           <p>Colours of the mountain: contains modified Copernicus Sentinel data 2026.</p>
           <p>Surface scans and sky from <a className="underline" href="https://polyhaven.com">Poly Haven</a> (CC0).</p>

@@ -8,4 +8,5 @@ dist-online
 dist-server
 data/raw-seapoint
 data/raw-mountain
+data/raw-coast
 .vitest
