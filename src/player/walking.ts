@@ -4,6 +4,8 @@
 const PULL = 9.5, STOP = 13, REEL = 3.4
 /** In the air there is nothing to push against, so a jump goes on the way it began. */
 const AIR = 1.8
+/** Someone who jumps up from standing right in front of a bench still gets onto it: up to a slow walk they can swing themselves forward. */
+const SWING = 7, SLOW = 1.5
 /** Never faster than this, or friends' streets would think you cheat. */
 const TOP = 6.3
 const ease = (a: number, b: number, v: number) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k) }
@@ -35,7 +37,7 @@ export function momentum(w: Walk, { dt, aim, hx, hz, climb, facing, blow, way, i
   if (fast > TOP) { tx *= TOP / fast; tz *= TOP / fast }
   w.reel = Math.max(0, w.reel - dt)
   let dx = tx - w.vx, dz = tz - w.vz
-  const gap = Math.hypot(dx, dz), most = (air ? AIR : w.reel > 0 ? REEL : aim < 0.05 ? STOP : PULL) * dt
+  const gap = Math.hypot(dx, dz), most = (air ? (aim > 0.05 && Math.hypot(w.vx, w.vz) < SLOW ? SWING : AIR) : w.reel > 0 ? REEL : aim < 0.05 ? STOP : PULL) * dt
   if (gap > most) { dx *= most / gap; dz *= most / gap }
   w.vx += dx; w.vz += dz
   if (aim < 0.05 && !drift && deep < 0.08 && Math.hypot(w.vx, w.vz) < 0.12) w.vx = w.vz = 0

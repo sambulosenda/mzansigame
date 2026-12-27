@@ -6,6 +6,10 @@ import type { Block, V3 } from './mesher'
 
 /** Above the ground: the most anyone steps over, and the lowest they walk under. */
 const SHIN = 0.32, OVERHEAD = 1.75
+/** Metres something has to rise above what it stands on to be in the way of someone up there. */
+const TALLER = 0.25
+/** The highest top anyone gets onto with a jump. */
+export const HOP = 0.7
 
 const round = (x: number, z: number, r: number) => Array.from({ length: 6 }, (_, i): Pt => [x + Math.cos((i * Math.PI) / 3) * r, z + Math.sin((i * Math.PI) / 3) * r])
 export const trunk = (at: V3, r: number): Block => ({ ring: round(at[0], at[2], r), y0: at[1], y1: at[1] + 4 })
@@ -21,7 +25,8 @@ export function footings(blocks: Block[], heightAt: (x: number, z: number) => nu
   for (const b of blocks.filter(({ ring, y0, y1 }) => { const ground = ring.map((p) => heightAt(...p)); return y1 > Math.min(...ground) + SHIN && y0 < Math.max(...ground) + OVERHEAD }).sort((a, b) => size(b) - size(a))) {
     if (walls && b.ring.every(([x, z]) => !walls.clear(x, z, 0.25))) continue
     const x = b.ring.reduce((s, p) => s + p[0], 0) / b.ring.length, z = b.ring.reduce((s, p) => s + p[1], 0) / b.ring.length, key = cell(x, z), near = cells.get(key) ?? []
-    if (near.some((k) => b.ring.every((p) => inside(p, k.ring)))) continue
+    // What stands well above the top of it stays, such as the back of a bench or a tree in its box, for whoever jumps up there.
+    if (near.some((k) => (k.lid > b.y1 - TALLER || k.lid > heightAt(k.x, k.z) + HOP) && b.ring.every((p) => inside(p, k.ring)))) continue
     const one = { ring: b.ring, x, z, r: size(b), lid: b.y1 }
     kept.push(one)
     cells.set(key, [...near, one])

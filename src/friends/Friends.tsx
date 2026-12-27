@@ -1,5 +1,6 @@
 /** The other players on a shared street, and its clock. */
 import { boundsOf } from '../player/bounds'
+import { jump } from '../player/jump'
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
@@ -12,7 +13,7 @@ import { rotate } from '../physics/solver'
 import type { V3 } from '../physics/solver'
 import { inHands, looseIn } from '../physics/street'
 import { KINDS } from '../physics/things'
-import { HAND, PALM } from '../player/me'
+import { HAND, PALM, me } from '../player/me'
 import { play } from '../sound/mixer'
 import { strideTurn } from '../city/gait'
 import { personGeometry } from '../city/loft'
@@ -64,7 +65,7 @@ function Clock({ city, rank, work }: Props) {
       const dx = player.x - w.x, dz = player.z - w.z, gap = Math.hypot(dx, dz)
       if (w.slot === slot || w.area !== area || gap >= APART) continue
       const by = Math.min(APART - gap, SHUFFLE * Math.min(raw, 0.05)), [ux, uz] = gap > 0.01 ? [dx / gap, dz / gap] : [Math.cos(slot), Math.sin(slot)]
-      ;[player.x, player.z] = boundsOf(city).step(player.x, player.z, ux * by, uz * by)
+      ;[player.x, player.z] = boundsOf(city).step(player.x, player.z, ux * by, uz * by, player.y + player.step + jump.up, me.on || jump.stage === 'air')
     }
   }, -3)
   return null

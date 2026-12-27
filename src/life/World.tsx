@@ -1,5 +1,5 @@
 import { boundsOf } from '../player/bounds'
-import { footings, person } from '../city/footing'
+import { footings } from '../city/footing'
 /** Everything the day in the life adds to the street: taxis, stalls' people, signs, the pointer and the room. */
 import { Html } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -18,6 +18,8 @@ import { cabinGeometry, taxiDoorGeometry, taxiGeometry } from '../city/minibus'
 import { Mesher, hex } from '../city/mesher'
 import { Headlights } from '../city/Lighting'
 import { Patches, place } from '../city/moving'
+import { standersIn } from '../city/standers'
+import type { Stander } from '../city/standers'
 import { Figure, manned } from '../city/poses'
 import { robotClock } from '../city/robots'
 import { sight } from '../city/sight'
@@ -51,7 +53,7 @@ import { PLACES_TO_EAT, isServing } from '../city/eateries'
 import { EATS } from './eats'
 import { Eateries, guests } from './Eateries'
 import { STALL, canMake, goal, hiring, rentOf, shopOpen } from './rules'
-import { Business, standsAt } from './Business'
+import { Business, follow, standsAt } from './Business'
 import { Moments, strangerAt } from './StreetMoments'
 import { labelOf } from './label'
 import { forecast } from './weather'
@@ -430,7 +432,8 @@ function Sellers({ city, places, material }: { city: City; places: Places; mater
   const mine = useLife(forJoy), working = useFriends((s) => s.people.some((p) => p.job === 'stall')) || mine
   const ref = useRef<InstancedMesh>(null)
   const { geometry, gait } = useMemo(() => manned(personGeometry('woman'), 2), []), figures = useMemo(() => [new Figure(1, 'talk2'), new Figure(5, 'wait0')], [])
-  useFrame(() => figures.forEach((f, i) => { if (!i) f.rest(working ? 'wait0' : 'talk2'); f.draw(gait, i) }), -0.5)
+  const stood = useRef<Stander[]>([])
+  useFrame(() => figures.forEach((f, i) => { if (!i) f.rest(working ? 'wait0' : 'talk2'); if (ref.current) follow(ref.current, i, stood.current[i]); f.draw(gait, i) }), -0.5)
   useEffect(() => {
     const mesh = ref.current
     if (!mesh) return
@@ -439,14 +442,14 @@ function Sellers({ city, places, material }: { city: City; places: Places; mater
       [working ? places.work.at(-2.5, 0.2) : places.work.at(0.2, -0.55), places.work.out, '#7a4fa3'],
       [places.fruit.at(0, -0.55), places.fruit.out, '#2f8f83'],
     ]
-    boundsOf(city).add(`clerks ${working}`, spots.map(([p]) => person(...p)), () => staffed() === working)
+    stood.current = spots.map(([[x, z], [dx, dz]], i) => standersIn(city).stand('clerk', { x, z, dx, dz, y: city.ground.heightAt(x, z) + ROAD }, { figure: figures[i], steady: true, there: () => staffed() === working }))
     spots.forEach(([[x, z], [dx, dz], colour], i) => {
       mesh.setMatrixAt(i, place(m, x, city.ground.heightAt(x, z) + ROAD, z, dx, dz, 0.95))
       mesh.setColorAt(i, new Color(colour))
     })
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-  }, [working, city, places])
+  }, [working, city, places, figures])
   return <><instancedMesh ref={ref} args={[geometry, material, 2]} frustumCulled={false} /><Patches of={ref} count={2} size={[1, 0.9]} /><Driver city={city} places={places} material={material} /></>
 }
 
@@ -455,15 +458,17 @@ function Driver({ city, places, material }: { city: City; places: Places; materi
   const driving = useLife((s) => !!tripOf(s))
   const ref = useRef<InstancedMesh>(null)
   const { geometry, gait } = useMemo(() => manned(personGeometry('jacket'), 1), []), figure = useMemo(() => new Figure(6, 'wait2'), [])
-  useFrame(() => { if (!driving) figure.draw(gait, 0) }, -0.5)
+  const stood = useRef<Stander | null>(null)
+  useFrame(() => { if (!driving) { if (ref.current) follow(ref.current, 0, stood.current, 1); figure.draw(gait, 0) } }, -0.5)
   useEffect(() => {
     if (!ref.current) return
     const { at, face } = places.spot('crew'), [x, z] = city.walls.resolve(at[0] + face[0] * 1.5 + face[1], at[1] + face[1] * 1.5 - face[0], 0.35)
-    boundsOf(city).add('driver', [person(x, z)], () => !tripOf())
+    const dx = at[0] - x, dz = at[1] - z, l = Math.hypot(dx, dz) || 1
+    stood.current = standersIn(city).stand('driver', { x, z, dx: dx / l, dz: dz / l, y: city.ground.heightAt(x, z) + PAVEMENT }, { figure, steady: true, there: () => !tripOf() })
     ref.current.setMatrixAt(0, place(new Matrix4(), x, city.ground.heightAt(x, z) + PAVEMENT, z, at[0] - x, at[1] - z))
     ref.current.setColorAt(0, new Color('#5d6b4a'))
     ref.current.instanceMatrix.needsUpdate = true
-  }, [city, places])
+  }, [city, places, figure])
   return <group visible={!driving}><instancedMesh ref={ref} args={[geometry, material, 1]} frustumCulled={false} /><Patches of={ref} count={1} size={[1, 0.9]} /></group>
 }
 

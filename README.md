@@ -255,6 +255,8 @@ A small engine of our own, instead of a physics library: it needs no extra downl
 | Building up speed, hills, the south-easter and wading | `src/player/walking.ts` |
 | Jumping, on the spot and from a run | `src/player/jump.ts` |
 | Passers-by who are knocked over, and heads that turn | `Crowd` in `src/city/Scene.tsx` |
+| People who stand somewhere: they stagger and look round, or go down and walk back to their place | `src/city/standers.ts` |
+| What feet can get onto and over | `topAt` and `clear` in `src/city/collider.ts` |
 | Parked cars that rock and set off their alarm | `src/city/rocking.ts`, `Parked` in `src/city/Scene.tsx` |
 | A view that trails, widens, swings round and shakes | `src/player/Player.tsx`, `jolt` in `src/player/me.ts` |
 | Picking up, carrying and throwing, and its buttons | `src/player/me.ts`, `src/ui/Hands.tsx` |
@@ -262,7 +264,11 @@ A small engine of our own, instead of a physics library: it needs no extra downl
 
 A car slower than `TRIPS` in `src/player/road.ts` only shoves; a faster one throws you. Falls are bloodless and everyone gets up. To add a thing, give it a weight, a shape and a `build` in `KINDS`, and place it in `scatter`. Everyone's list has to be the same and shorter than 255, because friends call things by their number in it; raise `VERSION` when it changes.
 
-Running into someone at more than `BOWLS`, or hitting them with something heavy, puts them on the ground; older people (`isElder` in `src/city/loft.ts`) and anyone near a mosque only stagger. A near miss gives no protection: the next car can still knock you down (`GRACE` in `src/player/road.ts`). The view does not shake or widen for people who asked their device for less movement.
+Running into someone at more than `TOPPLES`, or hitting them with something heavy, puts them on the ground; older people (`isElder` in `src/city/loft.ts`) and anyone near a mosque only stagger. A near miss gives no protection: the next car can still knock you down (`GRACE` in `src/player/road.ts`). The view does not shake or widen for people who asked their device for less movement.
+
+Anyone who stands still is made with `standersIn(city).stand`, which keeps others from walking through them and says where to draw them. Mark them `steady` if they are at work or near a drop: then they only stagger.
+
+A jump reaches anything whose top is up to about 75 cm above the ground: benches, dry-stone walls, rocks. Give a solid a `lid`, its real height, and people can get onto it; without one it is a wall. `footings` does that for everything drawn. Nobody can stand on people, cars or anything narrower than a hand.
 
 With friends, whoever is nearest to a thing works out how it moves and tells the others ten times a second. The server only checks and remembers. Friends see each other jump and fall, but a passer-by who is knocked over and a car alarm are only on the screen of whoever did it.
 

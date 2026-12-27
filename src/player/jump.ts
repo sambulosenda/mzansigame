@@ -18,6 +18,9 @@ export type Jump = { stage: Stage; t: number; /** Metres the feet are off the gr
 export const newJump = (): Jump => ({ stage: '', t: 0, up: 0, vy: 0, run: false, asked: false })
 export const jump = newJump()
 
+/** Walking off the edge of something `drop` metres high. */
+export const fallOff = (j: Jump, drop: number, speed: number) => { Object.assign(j, { stage: 'air', t: 0, up: drop, vy: 0, run: speed > FAST }) }
+
 export const stop = (j: Jump) => { Object.assign(j, newJump()) }
 
 /**
@@ -32,7 +35,8 @@ export function leap(j: Jump, dt: number, { able, speed, deep, rise }: { able: b
   else if (j.stage === 'air') {
     j.up += j.vy * dt - (PULL * dt * dt) / 2 - rise
     j.vy -= PULL * dt
-    if (j.up <= 0 && j.vy < 0) { const hard = -j.vy; Object.assign(j, { stage: 'land', t: 0, up: 0, vy: 0 }); return hard }
+    // Stepping onto something on the way up ends it too, or a bench would be a springboard.
+    if (j.up <= 0 && (j.vy < 0 || rise > 0.05)) { const hard = Math.max(0.1, -j.vy); Object.assign(j, { stage: 'land', t: 0, up: 0, vy: 0 }); return hard }
     j.up = Math.max(0, j.up)
   } else if (j.stage === 'land' && j.t >= (j.run ? RUNS : RISE)) j.stage = ''
   return 0

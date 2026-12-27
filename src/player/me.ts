@@ -13,6 +13,7 @@ export const me = {
   /** Radians leaning forwards and to the right, against the wind or into a turn. */ lean: 0, bank: 0,
   /** Seconds left of finding their feet after a shove. */ reel: 0,
   /** Metres of water they stand in, and how hard it blows on them, from 0 to 1. */ deep: 0, blow: 0,
+  /** Standing on top of something rather than on the ground. */ on: false,
   /** How every bone was turned when last drawn, for a fall to begin from. */ posed: null as Float32Array | null,
   /** The same, the way friends are told about it. */ moment: moment(),
 }

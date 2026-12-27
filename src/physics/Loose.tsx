@@ -5,6 +5,7 @@ import { DynamicDrawUsage, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStanda
 import type { Material } from 'three'
 import type { City } from '../city/data'
 import { patch } from '../city/moving'
+import { standersIn } from '../city/standers'
 import { traffic } from '../city/vehicles'
 import { AREAS } from '../friends/protocol'
 import { shared } from '../friends/shared'
@@ -63,6 +64,7 @@ export function Loose({ city, material }: { city: City; material: Material }) {
     if (hands.thing && useLife.getState().panel) letGo()
     useHands(loose, dt, player.y + player.step + jump.up)
     const back = loose.step(dt, { vx: me.vx, vz: me.vz, solid: !now && !out && !useGame.getState().hidden }, me.blow * GALE), bounds = boundsOf(city)
+    standersIn(city).update(dt)
     if (now) {
       now.update(dt, bounds.free, floor)
       player.x = now.x; player.z = now.z
@@ -71,7 +73,7 @@ export function Loose({ city, material }: { city: City; material: Material }) {
       if (now.done) { fall.now = null; recovered(now.hard) }
     } else if (back[0] || back[1]) {
       const l = Math.hypot(...back), k = Math.min(1, 0.09 / l)
-      ;[player.x, player.z] = bounds.step(player.x, player.z, back[0] * k, back[1] * k)
+      ;[player.x, player.z] = bounds.step(player.x, player.z, back[0] * k, back[1] * k, player.y + player.step + jump.up, me.on || jump.stage === 'air')
       const nx = back[0] / l, nz = back[1] / l, into = -(me.vx * nx + me.vz * nz), stop = Math.min(1, l / Math.max(0.01, into * dt))
       if (into > 0) { me.vx += nx * into * stop; me.vz += nz * into * stop }
       // Running into something heavy nearly takes your feet away.

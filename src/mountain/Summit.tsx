@@ -103,7 +103,7 @@ export function Summit({ place, assets }: { place: Mountain; assets: Assets }) {
           <mesh geometry={built.low.leaves} material={mats.leaves} castShadow receiveShadow />
           <mesh geometry={built.low.paint} material={mats.paint} receiveShadow />
           <mesh geometry={signs} material={built.sign} />
-          <Folk list={folk.looking} material={mats.crowd} seen={upHere} seed={11} on={city} />
+          <Folk list={folk.looking} material={mats.crowd} seen={upHere} seed={11} on={city} edge />
           <Folk list={folk.queue} material={mats.crowd} seen={() => !upHere() && !windy} seed={29} on={city} />
           <Eateries city={city} solid={mats.city} crowd={mats.crowd} phone={assets.phone} />
           {playing && <Locals city={city} ways={place.top.ways} crowd={mats.crowd} spots={spots} />}

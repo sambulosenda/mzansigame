@@ -618,7 +618,7 @@ function Body({ city, material }: { city: City; material: Material }) {
     // Each foot finds its own height, so one can stand on the kerb and the other in the road.
     const sin = Math.sin(player.facing), cos = Math.cos(player.facing)
     for (const i of [0, 1]) {
-      const f = soles[i * 2], r = soles[i * 2 + 1], to = s || now || STRIDE.speed.value > 3 || jump.stage === 'air' ? 0 : Math.max(-0.2, Math.min(0.2, floor(player.x + sin * f + cos * r, player.z - cos * f + sin * r) - y))
+      const f = soles[i * 2], r = soles[i * 2 + 1], to = s || now || STRIDE.speed.value > 3 || jump.stage === 'air' || me.on ? 0 : Math.max(-0.2, Math.min(0.2, floor(player.x + sin * f + cos * r, player.z - cos * f + sin * r) - y))
       feet[i] += Math.max(-1.6 * dt, Math.min(1.6 * dt, to - feet[i]))
     }
     pose.left = Math.abs(feet[0]) > 0.004 ? feet[0] : 0; pose.under = Math.abs(feet[1]) > 0.004 ? feet[1] : 0

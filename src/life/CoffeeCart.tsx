@@ -1,6 +1,4 @@
 /** The coffee cart in the 3D world: the people in the queue, the barista whose place you take, steam, and the camera. */
-import { boundsOf } from '../player/bounds'
-import { person } from '../city/footing'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { CircleGeometry, Color, DynamicDrawUsage, Matrix4, PlaneGeometry, ShaderMaterial } from 'three'
@@ -13,6 +11,9 @@ import { PAVEMENT } from '../city/streets'
 import { personGeometry } from '../city/loft'
 import type { PersonKind } from '../city/loft'
 import { Patches, place } from '../city/moving'
+import { standersIn } from '../city/standers'
+import type { Stander } from '../city/standers'
+import { follow } from './Business'
 import { Figure, manned, waits } from '../city/poses'
 import { player, useGame, view } from '../store'
 import { freePost, onlooker, useFriends } from '../friends/shared'
@@ -52,16 +53,18 @@ function Boss({ city, material }: { city: City; material: Material }) {
   const talking = useLife((s) => s.panel === 'talk' && s.talk?.id === 'lindiwe')
   const mine = useLife((s) => s.panel === 'coffee'), working = useFriends((s) => s.people.some((p) => p.job === 'cart')) || mine, ref = useRef<InstancedMesh>(null)
   const { geometry, gait } = useMemo(() => manned(personGeometry('woman', false), 1), []), figure = useMemo(() => new Figure(4, 'serve'), [])
-  useFrame(() => { if (Math.hypot(player.x - LINE[0], player.z - LINE[1]) < 120) { figure.rest(working || talking ? 'wait0' : 'serve'); figure.draw(gait, 0) } }, -0.5)
+  const stood = useRef<Stander | null>(null)
+  useFrame(() => { if (Math.hypot(player.x - LINE[0], player.z - LINE[1]) < 120) { figure.rest(working || talking ? 'wait0' : 'serve'); if (ref.current) follow(ref.current, 0, stood.current); figure.draw(gait, 0) } }, -0.5)
   useEffect(() => {
     if (!ref.current) return
     const [x, z] = working ? cartAt(1.95, -0.2) : cartAt(-0.2, -0.85), way = working ? [OUT[0] - AXIS[0], OUT[1] - AXIS[1]] : talking ? [AXIS[0] + OUT[0] * 0.25, AXIS[1] + OUT[1] * 0.25] : OUT
-    boundsOf(city).add(`lindiwe ${working}`, [person(x, z)], () => staffed() === working)
+    const l = Math.hypot(way[0], way[1])
+    stood.current = standersIn(city).stand('lindiwe', { x, z, dx: way[0] / l, dz: way[1] / l, y: cartFloor(city.ground) }, { figure, steady: true, there: () => staffed() === working })
     ref.current.setMatrixAt(0, place(new Matrix4(), x, cartFloor(city.ground), z, way[0], way[1], 0.95))
     ref.current.setColorAt(0, new Color('#c65a34'))
     ref.current.instanceMatrix.needsUpdate = true
     if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true
-  }, [working, talking, city])
+  }, [working, talking, city, figure])
   return <><instancedMesh ref={ref} args={[geometry, material, 1]} frustumCulled={false} /><Patches of={ref} count={1} size={[1, 0.9]} /></>
 }
 

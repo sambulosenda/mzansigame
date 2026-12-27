@@ -15,9 +15,9 @@ const TICK = 0.1
 const SELDOM = 3
 let wait = 0, ticks = 0, was: { x: number; y: number; z: number; facing: number } | null = null, part = 0, last: unknown = null
 
-/** Changes whenever the body is drawn from another direction, so that friends don't blend the two. Below 2, only the hands are busy. */
+/** Changes whenever the body is drawn from another direction, so that friends don't blend the two. Below 2, only the hands are busy, or they are off the ground. */
 function partOf(now: typeof fall.now) {
-  const at = now ? (now.doll ? now : now.at) : (hands.act || jump.stage) && 1
+  const at = now ? (now.doll ? now : now.at) : (hands.act || jump.stage || me.on) && 1
   if (at !== last) { last = at; part = at === 1 ? 1 : at ? 2 + ((part + 1) % 120) : 0 }
   return part
 }
@@ -38,7 +38,7 @@ export function tellFriends(loose: Loose, dt: number) {
   ticks++
 
   const now = fall.now
-  if (now || hands.act || jump.stage) {
+  if (now || hands.act || jump.stage || me.on) {
     was = now ? { ...now.at } : { x: player.x, y: player.y + player.step + jump.up, z: player.z, facing: player.facing }
     send('body', packBody({ slot, area, ...was, part: partOf(now), last: false, moment: me.moment }))
   } else if (was) { send('body', packBody({ slot, area, ...was, x: player.x, z: player.z, part, last: true, moment: me.moment })); was = null; last = null }

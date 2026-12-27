@@ -6,13 +6,14 @@ import type { InstancedMesh, Material } from 'three'
 import { cartAt, cartFloor } from '../city/cart'
 import type { City } from '../city/data'
 import { SKY } from '../city/daylight'
-import { person } from '../city/footing'
 import { personGeometry } from '../city/loft'
 import type { PersonKind } from '../city/loft'
 import { Mesher, hex, shade } from '../city/mesher'
 import type { V3 } from '../city/mesher'
 import { Patches, place } from '../city/moving'
 import { Figure, manned } from '../city/poses'
+import { standersIn } from '../city/standers'
+import type { Stander } from '../city/standers'
 import { PAVEMENT, ROAD } from '../city/streets'
 import { LAYER } from '../city/surfaces'
 import { boundsOf } from '../player/bounds'
@@ -70,22 +71,37 @@ const helperIn = ({ path, day, time }: Life) => !!path.shop?.helper && day !== 7
 /** Beside his door, on the side away from the pavement board. */
 const adamsAt = ({ at, face }: { at: Pt; face: Pt }): Pt => [at[0] + face[1] * 1.5 + face[0] * 0.4, at[1] - face[0] * 1.5 + face[1] * 0.4]
 
+const moving = new Matrix4()
+/** Draws someone where a push has sent them, until they stand as they did. */
+export function follow(mesh: InstancedMesh, slot: number, s: Stander | null | undefined, size = 0.95) {
+  if (!s?.stirred) return
+  const { x, y, z, dx, dz } = s.now
+  mesh.setMatrixAt(slot, place(moving, x, y, z, dx, dz, size))
+  mesh.instanceMatrix.needsUpdate = true
+}
+
 /** One person who stands and waits, and is only drawn when the player is near. */
 export function Someone({ city, material, kind, colour, at, way, pose, id, raised, there }: { city: City; material: Material; kind: PersonKind; colour: string; at: Pt; way: Pt; pose: string; id: string; /** On a pavement rather than the square. */ raised?: boolean; there: () => boolean }) {
   const ref = useRef<InstancedMesh>(null), { geometry, gait } = useMemo(() => manned(personGeometry(kind), 1), [kind]), figure = useMemo(() => new Figure(id.length, pose), [id, pose])
   const [x, z] = useMemo(() => city.walls.resolve(...at, 0.35), [city, at[0], at[1]])
   useEffect(() => () => geometry.dispose(), [geometry])
-  useFrame(() => { if (ref.current && (ref.current.visible = Math.hypot(player.x - x, player.z - z) < 90)) figure.draw(gait, 0) }, -0.5)
+  const stood = useRef<Stander | null>(null)
+  useFrame(() => {
+    if (!ref.current || !(ref.current.visible = Math.hypot(player.x - x, player.z - z) < 90)) return
+    follow(ref.current, 0, stood.current)
+    figure.draw(gait, 0)
+  }, -0.5)
   const [dx, dz] = way
   useEffect(() => {
     const mesh = ref.current
     if (!mesh) return
-    boundsOf(city).add(id, [person(x, z)], there)
-    mesh.setMatrixAt(0, place(new Matrix4(), x, city.ground.heightAt(x, z) + (raised ? PAVEMENT : ROAD), z, dx, dz, 0.95))
+    const l = Math.hypot(dx, dz) || 1, y = city.ground.heightAt(x, z) + (raised ? PAVEMENT : ROAD)
+    stood.current = standersIn(city).stand(id, { x, z, dx: dx / l, dz: dz / l, y }, { figure, steady: true, there })
+    mesh.setMatrixAt(0, place(new Matrix4(), x, y, z, dx, dz, 0.95))
     mesh.setColorAt(0, new Color(colour))
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-  }, [city, x, z, dx, dz, colour, id, raised, there])
+  }, [city, x, z, dx, dz, colour, id, raised, there, figure])
   return <><instancedMesh ref={ref} args={[geometry, material, 1]} frustumCulled={false} /><Patches of={ref} count={1} size={[1, 0.9]} /></>
 }
 
