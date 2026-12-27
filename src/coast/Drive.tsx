@@ -30,6 +30,7 @@ import { browsing, daytime, input, player, useGame, view } from '../store'
 import { boomGeometry } from './built'
 import { AXLES, SEAT, roadster, screenGeometry } from './car'
 import { Coastline } from './Coastline'
+import { Skids } from './Skids'
 import { FROM, atBooth, atLookout, crowd, flow, start, step, wayOf } from './steering'
 import type { Drive as Driving, Other } from './steering'
 import type { Coast } from './load'
@@ -38,9 +39,21 @@ import { wheel } from './wheel'
 
 /** How many times faster the clock runs on the wall at the lookout. */
 const FASTER = 12
-/** Nobody drives into a lay-by to sit on a wall that isn't there: metres along the road, from the lookout. */
-const WALL_SEAT = 0
-type Game = { road: Road; car: Driving; others: Other[]; /** 0 is down and 1 is up. */ booms: number; r: () => number; bump: number; scrape: number; /** They have driven off, so the way back is no longer where they stand. */ off: boolean }
+/** Which way the sun goes down from here, as a compass bearing in radians. */
+const WEST = (-114 * Math.PI) / 180
+/** The place on the wall by the lookout from which the least land stands in front of the sunset, in metres along the road. */
+function bestSeat({ road, ground }: Coast) {
+  let best = road.lookout, least = Infinity
+  for (let d = road.lookout - 40; d <= road.lookout + 40; d += 4) {
+    if (!road.walled(d)) continue
+    const b = road.at(d), eye = b.y + 1.62, [x, z] = road.beside(d, b.r + 0.6)
+    let high = -9
+    for (const turn of [-0.3, 0, 0.3]) for (let far = 3; far < 260; far *= 1.25) { const y = ground.heightAt(x + Math.sin(WEST + turn) * far, z - Math.cos(WEST + turn) * far); if (y !== null) high = Math.max(high, (y - eye) / far) }
+    if (high < least) { least = high; best = d }
+  }
+  return best
+}
+type Game = { road: Road; car: Driving; others: Other[]; /** 0 is down and 1 is up. */ booms: number; r: () => number; bump: number; scrape: number; /** How much the view still shakes from a knock. */ shake: number; /** They have driven off, so the way back is no longer where they stand. */ off: boolean }
 
 const ahead = new Vector3()
 /** Puts a vehicle's wheels on the road, `a` radians off the way to Noordhoek. */
@@ -56,7 +69,7 @@ function seat(u: Unit, road: Road, d: number, o: number, a: number, v: number, t
 
 export function Drive({ place, assets }: { place: Coast; assets: Assets }) {
   const { city, road } = place, r = useMemo(() => seeded(Date.now() % 9973, 3), [])
-  const game = useMemo<Game>(() => { const car = start(road); return { road, car, others: crowd(assets.phone ? 7 : 12, r, road, car), booms: 0, r, bump: 0, scrape: 0, off: false } }, [road, assets, r])
+  const game = useMemo<Game>(() => { const car = start(road); return { road, car, others: crowd(assets.phone ? 7 : 12, r, road, car), booms: 0, r, bump: 0, scrape: 0, shake: 0, off: false } }, [road, assets, r])
   useMemo(() => {
     // Before the first picture, so the camera never looks out from under the sea.
     const { x, z } = road.at(game.car.d)
@@ -74,9 +87,9 @@ export function Drive({ place, assets }: { place: Coast; assets: Assets }) {
     world.put = ([d, o]) => park(d, o)
     world.go = () => park(FROM, -road.lane(FROM))
     world.arrive = () => world.go('hire')
-    wheel.turn = () => { const { car } = game; if (Math.abs(car.v) > 1) return; car.v = 0; car.a = wayOf(car) > 0 ? Math.PI : 0; car.o = -Math.cos(car.a) * road.lane(car.d) }
+    wheel.turn = () => { const { car } = game; if (Math.abs(car.v) > 1) return; car.v = car.u = car.w = 0; car.a = wayOf(car) > 0 ? Math.PI : 0; car.o = -Math.cos(car.a) * road.lane(car.d) }
     arrived('coast')
-    return () => { wheel.turn = () => {}; useLife.setState({ ready: false }) }
+    return () => { wheel.turn = () => {}; wheel.hand = false; useLife.setState({ ready: false }) }
   }, [road, game])
   const spots = useMemo(() => {
     const at = (id: SpotId, label: string, d: number, o: number) => { const { dx, dz } = road.at(d); return { id, label, at: road.beside(d, o), face: [-dz, dx] as [number, number] } }
@@ -93,7 +106,7 @@ export function Drive({ place, assets }: { place: Coast; assets: Assets }) {
       {(mats) => (
         <>
           <Coastline place={place} assets={assets} mats={mats} />
-          <Motor game={game} solid={mats.city} crowd={mats.crowd} />
+          <Motor game={game} solid={mats.city} crowd={mats.crowd} phone={assets.phone} />
           <Others game={game} material={mats.city} />
           <Booms game={game} material={mats.city} />
           <Watching game={game} place={place} />
@@ -119,21 +132,33 @@ function aimOf({ car, road }: Game): SpotId | null {
 /** Metres across its lamps. */
 const ROUND: [number, number] = [0.1, 0.05]
 /** The hired car, with the player at the wheel. */
-function Motor({ game, solid, crowd }: { game: Game; solid: Material; crowd: Material }) {
+function Motor({ game, solid, crowd, phone }: { game: Game; solid: Material; crowd: Material; phone: boolean }) {
   const { road, car } = game, body = useRef<InstancedMesh>(null), driver = useRef<InstancedMesh>(null), glass = useRef<Mesh>(null), lamp = useRef<SpotLight>(null), outfit = useDressed()
-  const kit = useMemo(() => ({ units: [newUnit()], geometry: roadster(), screen: screenGeometry(), clear: new MeshStandardMaterial({ color: 0xbfd6d8, transparent: true, opacity: 0.13, roughness: 0.05, metalness: 0.2, depthWrite: false, side: 2 }), m: new Matrix4(), part: new Matrix4(), bed: {} as Bed }), [])
+  const kit = useMemo(() => ({ units: [newUnit()], geometry: roadster(), screen: screenGeometry(), springs: { at: 0, rate: 0, y: NaN, climb: 0 }, clear: new MeshStandardMaterial({ color: 0xbfd6d8, transparent: true, opacity: 0.13, roughness: 0.05, metalness: 0.2, depthWrite: false, side: 2 }), m: new Matrix4(), part: new Matrix4(), bed: {} as Bed }), [])
   const { geometry, gait } = useMemo(() => manned(seatedGeometry('player', outfit), 1), [outfit]), figure = useMemo(() => new Figure(3, 'ride'), [])
   useEffect(() => () => { kit.geometry.dispose(); kit.screen.dispose(); kit.clear.dispose() }, [kit])
   useEffect(() => () => geometry.dispose(), [geometry])
   useFrame((_, raw) => {
-    const { resting, journey, life } = useLife.getState(), still = browsing() || !!journey || resting || !useGame.getState().started, dt = still ? 0 : Math.min(raw, 0.05), feet = still || useGame.getState().bare ? { x: 0, y: 0 } : input
+    const { resting, journey, life } = useLife.getState(), still = browsing() || !!journey || resting || !useGame.getState().started, dt = still ? 0 : Math.min(raw, 0.05), feet = still || useGame.getState().bare ? { x: 0, y: 0 } : { x: input.x, y: input.y, hand: wheel.hand }
     if (dt) {
       const shut = !!life && !tollPaid(life)
       // Two short steps, so nothing passes through anything on a slow phone.
       for (let k = 0; k < 2; k++) { step(car, road, feet, game.others, shut, dt / 2); game.bump = Math.max(game.bump, car.hit); if (car.scrape) game.scrape = 0.15 }
       flow(game.others, car, road, game.r, dt)
     }
-    const at = seat(kit.units[0], road, car.d, car.o, car.a, still ? 0 : car.v, car.steer, AXLES, kit.bed)
+    const at = seat(kit.units[0], road, car.d, car.o, car.a, still ? 0 : car.v, car.wheels, AXLES, kit.bed)
+    if (dt) {
+      // The body keeps going up when the road stops climbing, and sinks in the dips.
+      const u = kit.units[0], s = kit.springs, y = road.at(car.d).y, climb = Number.isNaN(s.y) || Math.abs(y - s.y) > 1 ? 0 : (y - s.y) / dt, jolt = Math.max(-14, Math.min(14, (climb - s.climb) / dt))
+      u.inked = true; s.y = y; s.climb += (climb - s.climb) * Math.min(1, dt * 14)
+      s.rate += (-s.at * 95 - s.rate * 5.5 - jolt * 0.5) * dt
+      s.at = Math.max(-0.07, Math.min(0.09, s.at + s.rate * dt)); u.lift = s.at
+      if (game.bump > 1.2 && game.shake < game.bump * 0.02) {
+        // A knock throws the body about on its springs.
+        const hard = Math.min(1, game.bump / 12)
+        game.shake = Math.min(0.24, game.bump * 0.022); s.rate += hard * 1.1; u.pitchRate -= hard * 0.9; u.rollRate += hard * 1.1 * (car.o > 0 ? 1 : -1)
+      }
+    }
     Object.assign(player, { x: at.x, z: at.z, y: road.at(car.d).y, facing: Math.atan2(at.dx, -at.dz) })
     Object.assign(wheel, { speed: car.v, lookout: (road.lookout - car.d) * wayOf(car) })
   }, -2)
@@ -154,7 +179,8 @@ function Motor({ game, solid, crowd }: { game: Game; solid: Material; crowd: Mat
   }, -1.4)
   return (
     <>
-      <Vehicles units={kit.units} geometry={kit.geometry} axles={AXLES} material={solid} body={body} shadow={[4.3, 1.7]} />
+      <Vehicles units={kit.units} geometry={kit.geometry} axles={AXLES} material={solid} body={body} shadow={[4.3, 1.7]} spring={1.35} />
+      <Skids car={car} unit={kit.units[0]} road={road} phone={phone} scraping={() => game.scrape} />
       {/* Always there and only turned up at dusk, because a light that comes and goes would have every surface worked out again. */}
       <spotLight ref={lamp} color={0xffe2b0} intensity={0} angle={0.62} penumbra={0.85} distance={90} decay={1.35} />
       <mesh ref={glass} geometry={kit.screen} material={kit.clear} matrixAutoUpdate={false} frustumCulled={false} />
@@ -175,8 +201,8 @@ function Others({ game, material }: { game: Game; material: Material }) {
   const bed = useMemo(() => ({} as Bed), [])
   useFrame(({ camera }) => {
     for (const k of kinds) k.mine.forEach((i, n) => {
-      const c = others[i], u = k.units[n], a = c.way > 0 ? 0 : Math.PI
-      const { x, z } = seat(u, road, c.d, -c.way * road.lane(c.d), a, c.v, road.at(c.d + c.way * 5).bend * c.way * 5, k.axles, bed)
+      const c = others[i], u = k.units[n], a = (c.way > 0 ? 0 : Math.PI) + c.a
+      const { x, z } = seat(u, road, c.d, c.o - c.way * road.lane(c.d), a, c.v, road.at(c.d + c.way * 5).bend * c.way * 5, k.axles, bed)
       u.away = Math.hypot(x - camera.position.x, z - camera.position.z) > 900
     })
   }, -1.8)
@@ -214,11 +240,12 @@ function Watching({ game, place }: { game: Game; place: Coast }) {
     const eye = new Vector3(), to = new Vector3(), bed = {} as Bed
     useGame.getState().set({ hidden: true })
     if (resting) {
-      const b = road.at(road.lookout + WALL_SEAT), o = b.r + 0.6, [x, z] = road.beside(road.lookout + WALL_SEAT, o)
+      const d = bestSeat(place), b = road.at(d), o = b.r + 0.6, [x, z] = road.beside(d, o)
       eye.set(x, b.y + 1.62, z)
       // Towards the sun, wherever it stands.
       input.yaw = (Math.min(-90, -90 - 0.02 * (useLife.getState().life?.time ?? 0)) * Math.PI) / 180
-      input.pitch = 0.06
+      // On a tall screen the view is raised, to be filled with sky and sea instead of grass.
+      input.pitch = innerWidth < innerHeight ? -0.13 : 0.02
       view.hold = (camera) => { const k = Math.cos(input.pitch); camera.position.copy(eye); camera.lookAt(to.set(Math.sin(input.yaw) * k, -Math.sin(input.pitch), -Math.cos(input.yaw) * k).add(eye)) }
     } else {
       let lag = car.a, round = 0, tilt = 0, was = input.yaw, high = 0.12, began = false
@@ -239,6 +266,11 @@ function Watching({ game, place }: { game: Game; place: Coast }) {
         eye.set(x, Math.max(b.y + 0.7, y + 1.32 + Math.sin(high) * 5.2), z)
         const f = player.facing + round * 0.0
         to.set(player.x + Math.sin(f) * 1.2 * Math.cos(round), y + 1.12 + Math.max(0, -high) * 3, player.z - Math.cos(f) * 1.2 * Math.cos(round))
+        if (game.shake > 0.002) {
+          const t = performance.now() / 1000, k = game.shake
+          eye.x += Math.sin(t * 61) * k * 0.5; eye.y += Math.sin(t * 73 + 1) * k * 0.6; eye.z += Math.sin(t * 67 + 2) * k * 0.5
+          game.shake *= Math.exp(-dt * 5.5)
+        }
         camera.position.copy(eye); camera.lookAt(to)
         input.yaw = was = wrap(player.facing + round)
       }
@@ -280,6 +312,7 @@ function Day({ game }: { game: Game }) {
   return null
 }
 
+const still = (slide: number) => slide < 0.12 || browsing()
 function RoadSound({ game }: { game: Game }) {
   const { car, road } = game, voices = useRef(new Map<string, Voice>()), t = useRef({ next: 0, gull: 6 })
   useEffect(() => {
@@ -290,7 +323,11 @@ function RoadSound({ game }: { game: Game }) {
   useFrame((_, raw) => {
     const d = running(), c = t.current, all = voices.current
     if (!d) return
-    if (game.bump > 1) play('thud', { gain: Math.min(0.9, game.bump * 0.09), rate: 0.9 + Math.random() * 0.2 })
+    if (game.bump > 1) {
+      play('thud', { gain: Math.min(1, game.bump * 0.11), rate: (game.bump > 5 ? 0.7 : 0.9) + Math.random() * 0.2 })
+      // Metal and stone, for a hard one.
+      if (game.bump > 5) play('plate', { gain: Math.min(0.6, game.bump * 0.05), rate: 0.55 + Math.random() * 0.15 })
+    }
     game.bump = 0
     game.scrape = Math.max(0, game.scrape - raw)
     if ((c.next -= Math.min(raw, 0.2)) > 0) return
@@ -310,7 +347,9 @@ function RoadSound({ game }: { game: Game }) {
     keep('engine', 'engine', resting || browsing() ? 0 : 0.26 + 0.16 * push + fast * 0.006)?.rate(turn)
     keep('wind', 'wind', 0.12 + 0.5 * blow * blow + (fast / 22) ** 2 * 0.42)?.rate(0.85 + 0.35 * blow + fast * 0.012)
     keep('surf', 'surf', 0.14 + 0.34 * sea)
-    keep('skid', 'skid', game.scrape > 0 ? 0.3 : 0)?.rate(0.7)
+    keep('scrape', 'skid', game.scrape > 0 && fast > 1 ? 0.22 : 0)?.rate(0.5)
+    const slide = Math.max(car.front * 0.8, car.back)
+    keep('skid', 'squeal', still(slide) ? 0 : 0.1 + slide * 0.34)?.rate(0.82 + Math.min(0.3, fast * 0.012))
     if ((c.gull -= 0.05) < 0) { c.gull = 9 + Math.random() * 16; play('gull', { gain: 0.18, rate: 0.9 + Math.random() * 0.2 }) }
   })
   return null

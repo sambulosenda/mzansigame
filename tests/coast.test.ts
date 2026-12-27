@@ -18,6 +18,49 @@ const steady = (s: Drive): Feet => {
 }
 const drive = (s: Drive, seconds: number, feet: (s: Drive) => Feet, { others = [] as Other[], shut = false, each = (_: Drive) => {} } = {}) => { for (let t = 0; t < seconds; t += DT) { step(s, road, feet(s), others, shut, DT); each(s) } return s }
 
+/** A flat straight road without walls in reach, for how the car itself behaves. */
+const flat = { ...road, length: 9000, toll: -999, island: () => 0, lane: () => 2, at: (_: number, to: object = {}) => Object.assign(to, { x: 0, y: 0, z: 0, dx: 1, dz: 0, l: 300, r: 300, bend: 0 }) } as unknown as typeof road
+const run = (s: Drive, seconds: number, feet: Feet, each = (_: Drive) => {}, on = flat) => { for (let t = 0; t < seconds; t += DT) { step(s, on, feet, [], false, DT); each(s) } return s }
+const drift = (s: Drive) => Math.abs(Math.atan2(s.u, Math.max(1, s.v)))
+
+describe('how the car holds the road', () => {
+  it('goes where it is steered at town speed, without sliding', () => {
+    let most = 0
+    const s = run({ ...start(flat, 4000), v: 10 }, 1.5, { x: 0.6, y: 0.2 }, (c) => { most = Math.max(most, c.front, c.back) })
+    expect(s.a).toBeGreaterThan(0.4); expect(most).toBeLessThan(0.05)
+  })
+  it('slides when it is thrown into a corner too fast, and loses speed by it', () => {
+    const s = run({ ...start(flat, 4000), v: 21 }, 2, { x: 1, y: 0 })
+    expect(drift(s)).toBeGreaterThan(0.12); expect(Math.max(s.front, s.back)).toBeGreaterThan(0.3); expect(s.v).toBeLessThan(18)
+  })
+  it('swings its tail out on the handbrake, and comes straight again after a short one', () => {
+    let most = 0
+    const s = run({ ...start(flat, 4000), v: 16 }, 0.5, { x: 1, y: 0, hand: true }, (c) => { most = Math.max(most, drift(c)) })
+    expect(s.back).toBeGreaterThan(0.6)
+    run(s, 2.5, { x: 0, y: 0.4 }, (c) => { most = Math.max(most, drift(c)) })
+    expect(most).toBeGreaterThan(0.1); expect(drift(s)).toBeLessThan(0.03); expect(s.back).toBe(0)
+  })
+  it('behaves the same on a slow computer as on a fast one', () => {
+    const go = (dt: number) => { const s = { ...start(flat, 4000), v: 19 }; for (let t = 0; t < 1.5 - 1e-9; t += dt) step(s, flat, { x: 0.8, y: 0.3 }, [], false, dt); return s }
+    const slow = go(1 / 20), quick = go(1 / 100)
+    expect(Math.abs(slow.a - quick.a)).toBeLessThan(0.06); expect(Math.abs(slow.v - quick.v)).toBeLessThan(0.5)
+  })
+  it('bounces off the wall when it hits it hard, and only brushes along it when it does not', () => {
+    const at = 4000, hit = (a: number) => { let most = 0; const s = { ...start(road, at), o: road.at(at).r - 1.6, a, v: 15 }; run(s, 0.6, { x: 0, y: 0 }, (c) => { most = Math.max(most, c.hit) }, road); return { s, most } }
+    const hard = hit(0.7), soft = hit(0.08)
+    expect(hard.most).toBeGreaterThan(6); expect(hard.s.v).toBeLessThan(10); expect(hard.s.o).toBeLessThan(road.at(hard.s.d).r - SIDE)
+    expect(soft.most).toBeLessThan(3); expect(soft.s.v).toBeGreaterThan(12)
+  })
+  it('pushes the car it runs into, which stops for a while and then drives on in its lane', () => {
+    const s = { ...start(road, 4000), v: 16 }, c: Other = { d: 4012, o: 0, a: 0, stun: 0, way: 1, v: 4, cruise: 10, long: 4.3 }
+    let knock = 0
+    for (let t = 0; t < 1.5; t += DT) { step(s, road, { x: 0, y: 0 }, [c], false, DT); knock = Math.max(knock, s.hit) }
+    expect(knock).toBeGreaterThan(6); expect(c.stun).toBeGreaterThan(1); expect(c.v).toBeGreaterThan(5); expect(s.v).toBeLessThan(12)
+    for (let t = 0; t < 25; t += DT) flow([c], { ...s, d: 1000 }, road, () => 0.5, DT)
+    expect(c.stun).toBe(0); expect(c.v).toBeGreaterThan(5); expect(Math.abs(c.o)).toBeLessThan(0.1); expect(Math.abs(c.a)).toBeLessThan(0.05)
+  })
+})
+
 describe('Chapman’s Peak Drive', () => {
   it('is the real road: nine kilometres of it, with a bend about every eighty metres', () => {
     expect(road.length).toBeGreaterThan(9000); expect(road.length).toBeLessThan(10500)

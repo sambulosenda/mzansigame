@@ -40,7 +40,8 @@ const ROCK = /* glsl */ `
   /** One side of a cliff, \`q\` metres along and up it. \`old\` is nought for granite and one for sandstone. */
   vec3 cliffFace(vec2 q, float old, out float high) {
     vec3 scan = texture(surfaceColour, vec3(q / vec2(19.0, 13.0), ${LAYER.rock})).rgb * 2.0, scan2 = texture(surfaceColour, vec3(q.yx / vec2(4.3, 5.1), ${LAYER.rock})).rgb * 2.0;
-    float grain = dot(scan2, vec3(0.33)), rough_ = dot(scan, vec3(0.33));
+    // The light follows a smoother copy: every grain leaning its own way would look like gravel stuck to the cliff.
+    float rough_ = dot(texture(surfaceColour, vec3(q / vec2(19.0, 13.0), ${LAYER.rock}), 2.5).rgb, vec3(0.66)), grain = dot(texture(surfaceColour, vec3(q.yx / vec2(4.3, 5.1), ${LAYER.rock}), 2.0).rgb, vec3(0.66));
     // Beds a metre or two thick, each cracked across into blocks of its own width.
     float h = q.y + layered(q * vec2(0.021, 0.035)) * 5.0 + noise(q * vec2(0.16, 0.3)) * 1.1, thick = 1.5, row = floor(h / thick), f = fract(h / thick), wide = 1.3 + 3.4 * hash(vec2(row, 3.0));
     float across = q.x / wide + hash(vec2(row, 8.0)) * 7.0 + (noise(q * 0.7) - 0.5) * 0.55, own = hash(vec2(floor(across), row)), g = fract(across), blur = max(fwidth(h) / thick, fwidth(across)), clear_ = 1.0 - smoothstep(0.12, 0.6, blur);
@@ -55,7 +56,7 @@ const ROCK = /* glsl */ `
     red *= mix(1.0, 0.8 + 0.4 * own, clear_) * mix(0.4, 1.0, crack);
     float split = smoothstep(0.0, 0.05, abs(layered(vec2(q.x * 0.21 + 0.35 * layered(q * 0.13), q.y * 0.075)) - 0.5));
     vec3 grey = mix(vec3(0.24, 0.215, 0.185), vec3(0.5, 0.46, 0.39), layered(q * vec2(0.13, 0.08) + 3.0)) * mix(0.55, 1.0, split);
-    high = mix(split * 0.22 + rough_ * 0.3, crack * 0.3 + own * 0.22 * clear_ + rough_ * 0.1, old) + grain * 0.022;
+    high = mix(split * 0.22 + rough_ * 0.3, crack * 0.3 + own * 0.22 * clear_ + rough_ * 0.1, old) + grain * 0.03;
     return mix(grey, red, old) * mix(vec3(1.0), scan, 0.75) * mix(vec3(1.0), scan2, 0.6);
   }
   vec3 cliffs(vec3 p, vec3 n, float old, out float high) {
@@ -73,6 +74,12 @@ const ROCK = /* glsl */ `
     vec3 v = mix(vec3(layered(b * 0.37), layered(b * 2.3), noise(b * 11.0)), vec3(layered(a * 0.37), layered(a * 2.3), noise(a * 11.0)), t);
     vec2 c = t > 0.5 ? a : b;
     return mix(vec3(0.5), v, vec3(1.0, left_(c * 4.6), left_(c * 11.0)));
+  }
+  /** Blades and stalks from the scan of a lawn, as how much lighter or darker they are than the whole. For the bank beside the car. */
+  float stalks(vec3 p, vec3 n) {
+    vec3 k = pow(abs(n), vec3(4.0)); k /= k.x + k.y + k.z; float l = ${LAYER.grass}.0;
+    vec3 c = texture(surfaceColour, vec3(p.zy / 2.3, l)).rgb * k.x + texture(surfaceColour, vec3(p.xz / 2.3, l)).rgb * k.y + texture(surfaceColour, vec3(p.xy / 2.3, l)).rgb * k.z;
+    return dot(c, vec3(0.33)) / max(0.02, dot(textureLod(surfaceColour, vec3(0.5, 0.5, l), 8.0).rgb, vec3(0.33)));
   }
   /** Leans the light by how a height changes across the screen. Seen edge-on it changes too fast to follow. */
   vec3 leaning(vec3 n, vec3 seen, float high, float much) {
@@ -106,6 +113,8 @@ export function landMaterial(pics: Pictures, surfaces: Surfaces) {
       vec3 bush_ = mix(vec3(0.034, 0.048, 0.017), vec3(0.15, 0.142, 0.062), smoothstep(0.3, 0.68, scrub_)) * (0.72 + 0.5 * tiny_ * close_ + 1.5 * shine_);
       bush_ = mix(bush_, vec3(0.055, 0.075, 0.03) * (0.6 + scrub_), smoothstep(0.52, 0.72, wander_) * 0.6);
       vec3 cover_ = mix(seen_, bush_, 0.35 + 0.5 * close_);
+      float near_ = 1.0 - smoothstep(25.0, 110.0, far_), stalk_ = near_ > 0.0 ? stalks(vPlace, up_) : 1.0;
+      cover_ *= mix(1.0, 0.35 + 0.65 * stalk_ * stalk_, near_);
       // Loose sand and stones between them.
       cover_ = mix(cover_, vec3(0.3, 0.215, 0.14) * (0.55 + 0.7 * leaf_), smoothstep(0.62, 0.72, layered(p_ * 0.19 + 13.0)) * 0.55 * smoothstep(0.75, 0.9, up_.y));
       float bare_ = 1.0 - smoothstep(0.6, 0.84, lie_ + (wander_ - 0.5) * 0.24 + (fine_ - 0.5) * 0.3);
@@ -120,7 +129,8 @@ export function landMaterial(pics: Pictures, surfaces: Surfaces) {
       // Gravel beside the tar.
       float verge_ = (1.0 - smoothstep(0.15, 0.7, abs(vOver + 0.3))) * smoothstep(0.9, 0.97, up_.y) * close_;
       col_ = mix(col_, vec3(0.31, 0.25, 0.19) * (0.55 + 0.55 * leaf_ + 0.35 * tiny_), verge_);
-      high_ = mix(scrub_ * 0.24 + tiny_ * 0.02, high_, bare_);
+      // The light goes by the smooth lean of the hill, or every edge between two faces would show as a seam.
+      high_ = mix(scrub_ * 0.2 + stalk_ * 0.03 * near_, high_, max(1.0 - smoothstep(0.6, 0.84, up_.y + (wander_ - 0.5) * 0.24 + (fine_ - 0.5) * 0.3), spray_ * steep_));
       diffuseColor.rgb = col_;`)
     // A stone on the dark side of the hill can't lean into the sun, where the hill's own shadow would speckle it.
     f = must(f, '#include <normal_fragment_maps>', `vec3 flat_ = normal;

@@ -144,7 +144,8 @@ A fourth place, and the only one with a car to drive. *Open Road Car Hire* on Lo
 | Rock, plants and sea | `src/coast/land.ts`, `bushes.ts`, `water.ts` |
 | Tar, lines, wall, canopy, half tunnel, catch fences, toll plaza and signs | `src/coast/built.ts` |
 | The car, which is no real make | `src/coast/car.ts` |
-| How it drives, and the other traffic | `src/coast/steering.ts` |
+| How it drives: grip, slides, the handbrake (Space, or the button on a phone) and crashes. Also the other traffic | `src/coast/steering.ts` |
+| Tyre smoke, black marks and sparks | `src/coast/Skids.tsx` |
 | The camera, the booms, the clock and the sounds | `src/coast/Drive.tsx` |
 | Hire, toll, hours and what a visit does for the player | `src/life/coast.ts` |
 

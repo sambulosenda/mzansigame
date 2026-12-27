@@ -115,6 +115,19 @@ function skid(): Wave {
   return level(w, 0.7)
 }
 
+/** Tyres sliding for as long as they slide: the same shriek held, with its end folded into its start so it can go round. */
+function squeal(): Wave {
+  const long = blank(1.7), w = blank(1.4), r = dice(53), f = filter(), g = filter(), fold = long.length - w.length
+  let phase = 0
+  for (let i = 0; i < long.length; i++) {
+    const t = i / RATE, x = r() * 2 - 1
+    phase += (900 + 45 * Math.sin(TAU * 5.1 * t) + 30 * Math.sin(TAU * 31 * t) + x * 40) / RATE
+    long[i] = (saw(phase) * 0.22 + saw(phase * 1.49) * 0.14) * (0.8 + 0.2 * Math.sin(TAU * 8.3 * t)) + f(x, 1250, 2).band * 1.2 + g(x, 420, 1).low * 0.35
+  }
+  for (let i = 0; i < w.length; i++) { const k = Math.min(1, i / fold); w[i] = long[i] * Math.sqrt(k) + (i < fold ? long[w.length + i] * Math.sqrt(1 - k) : 0) }
+  return level(w, 0.6)
+}
+
 /** A dull bump against a bumper, kept soft on purpose. */
 function thud(): Wave {
   const w = blank(0.4), r = dice(52), f = filter()
@@ -356,7 +369,7 @@ export const SOUNDS = {
   steam,
   /** Talk in a room rather than in the street. */
   diners: chatter,
-  hum, wind, engine, whistle, slide, skid, thud, gun, hadeda, gull, chatter, coins, pay, plate, door, piano, goema, marimba,
+  hum, wind, engine, whistle, slide, skid, squeal, thud, gun, hadeda, gull, chatter, coins, pay, plate, door, piano, goema, marimba,
   toot: () => hooter(392, [[0, 0.1], [0.19, 0.17]]), hoot: () => hooter(370, [[0, 0.55], [0.7, 0.9]]),
   /** One round of a parked car's alarm. */
   alarm: () => hooter(455, [[0, 0.3], [0.7, 0.3]]),
