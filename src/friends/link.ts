@@ -2,6 +2,7 @@
 import { Client } from '@colyseus/sdk'
 import type { Room } from '@colyseus/sdk'
 import { stopAt } from '../life/places'
+import type { SpotId } from '../life/places'
 import { alight, boarded, calledText, changeText, crowd, haggleText, leave as leaveLife, lookOf, move, say as note, shoutFor, stopText, useLife, world } from '../life/store'
 import { answer } from '../life/coffee'
 import { STRIDE, daytime, input, player, useGame, view } from '../store'
@@ -115,7 +116,7 @@ function seat() {
   const { people, slot } = get(), { far, area, journey } = useLife.getState(), me = people.find((p) => p.slot === slot), to = 1 - AREAS.indexOf(area)
   if (journey || (far && far.leg !== 'wait')) return
   if (me?.aboard) useLife.setState({ far: { leg: 'wait', to: AREAS[to], text: WAY[to], mates: mates(), done: () => {}, lost: missed(room) } })
-  else if (far) { alight(); world.go(far.to) }
+  else if (far) { alight(); world.go(far.to as SpotId) }
 }
 /** The taxi leaves. The street already has everyone at the other end, so each player watches the ride for themselves. */
 function drive({ area, at, facing }: Put) {

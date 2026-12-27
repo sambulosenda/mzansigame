@@ -14,10 +14,10 @@ export const STOP_NAMES = [
   'Lower Loop', 'St George\'s',
 ]
 const SYMBOLS = ['oneway', 'parking'] as const
-/** Lettering on public places, and invented names for the kiosks. */
-const PLACES = ['TRAFALGAR PLACE', 'KAAPSE KIOSK', 'GATSBY & SLAP CHIPS', 'BANK'] as const
+/** Lettering on public places, invented names for the kiosks, and the number of the car for hire. Real numbers never start with a nought, so it belongs to nobody. */
+const PLACES = ['TRAFALGAR PLACE', 'KAAPSE KIOSK', 'GATSBY & SLAP CHIPS', 'BANK', 'CA 026·514'] as const
 
-const COLS = 4, ROWS = 17
+const COLS = 4, ROWS = 18
 const cell = (i: number): [number, number, number, number] => {
   const x = i % COLS, y = Math.floor(i / COLS)
   return [(x + 0.01) / COLS, 1 - (y + 0.96) / ROWS, (x + 0.99) / COLS, 1 - (y + 0.04) / ROWS]
@@ -54,7 +54,7 @@ export function paintPlates(c: CanvasRenderingContext2D, size: number) {
   c.textBaseline = 'middle'
   STREET_NAMES.forEach((n, i) => write(short(n), i, '#f4f3ee', '#16181a'))
   STOP_NAMES.forEach((n, i) => write(n, STREET_NAMES.length + i, '#1c4a86', '#ffffff'))
-  const boards = [['#16191b', '#e9e4d6'], ['#1b1d1f', '#f2c230'], ['#1f5a3a', '#ffffff'], ['#d8c698', '#4a3d28']]
+  const boards = [['#16191b', '#e9e4d6'], ['#1b1d1f', '#f2c230'], ['#1f5a3a', '#ffffff'], ['#d8c698', '#4a3d28'], ['#f6f5f0', '#16181a']]
   PLACES.forEach((n, i) => write(n, STREET_NAMES.length + STOP_NAMES.length + SYMBOLS.length + i, boards[i][0], boards[i][1]))
   const at = (k: number) => STREET_NAMES.length + STOP_NAMES.length + k, corner = (i: number) => [(i % COLS) * w, Math.floor(i / COLS) * h]
   // One way: white arrow pointing right on red.

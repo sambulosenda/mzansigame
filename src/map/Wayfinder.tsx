@@ -14,7 +14,7 @@ import { THERE, pick, picked, useAtlas, way } from './atlas'
 /** Seconds between looks at the way. */
 const EVERY = 0.2
 
-export function Wayfinder({ spots, goal, guide }: { spots: Spot[]; /** What the game suggests next. */ goal: () => Spot | null; /** Leads round the buildings. Without it the way is a straight line. */ guide?: Guide }) {
+export function Wayfinder({ spots, goal, guide }: { spots: Spot[]; /** What the game suggests next. */ goal: () => Spot | null; /** Leads round the buildings. Without it the way is a straight line. */ guide?: Pick<Guide, 'trail'> }) {
   const wait = useRef(0)
   useEffect(() => {
     useAtlas.setState({ spots, to: null })

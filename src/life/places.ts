@@ -13,7 +13,7 @@ import { ACROSS, BAND, BOARD, BRAAI, HANGS, mallAt, wallAt } from './mall'
 import { STOPS, buildLoop } from './route'
 import type { Corner } from './moments'
 
-export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cart' | 'fruit' | 'eat' | 'clothes' | 'furniture' | 'mine' | 'shop' | 'braai' | 'band' | /** Whoever is waiting to talk to you. It moves. */ 'moment' | 'seapoint' | 'mountain' | 'town' | 'up' | 'down' | 'bench' | `gallery${number}` | `table${number}` | `food${number}` | `till${number}` | `seat${number}_${number}` | `stop${number}`
+export type SpotId = 'home' | 'dorm' | 'stall' | 'crew' | 'cart' | 'fruit' | 'eat' | 'clothes' | 'furniture' | 'mine' | 'shop' | 'braai' | 'band' | /** Whoever is waiting to talk to you. It moves. */ 'moment' | 'seapoint' | 'mountain' | 'town' | 'up' | 'down' | 'bench' | /** Car hire, and along Chapman's Peak Drive the toll booth, the lookout and the two ends of the road. */ 'hire' | 'booth' | 'lookout' | 'hout' | 'noordhoek' | `gallery${number}` | `table${number}` | `food${number}` | `till${number}` | `seat${number}_${number}` | `stop${number}`
 export type Spot = {
   id: SpotId
   label: string
@@ -109,6 +109,7 @@ export function findPlaces(city: Pick<City, 'route' | 'collider' | 'streets'> & 
     { id: 'dorm', label: 'Backpackers dorm', ...door(1012) },
     { id: 'clothes', label: 'Langstraat Vintage', ...door(700) },
     { id: 'furniture', label: 'Second Time Around', ...door(915) },
+    { id: 'hire', label: 'Open Road Car Hire', ...door(960) },
     { id: 'mine', label: 'Pitch to let', at: own.at(0, 2.1), face: [-own.out[0], -own.out[1]] },
     { id: 'shop', label: 'Shop to let', ...door(SHOP_DOOR) },
     { id: 'stall', label: 'Auntie Joy’s stall', at: work.at(0, 2.1), face: [-work.out[0], -work.out[1]] },

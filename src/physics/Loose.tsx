@@ -146,7 +146,7 @@ export function Loose({ city, material }: { city: City; material: Material }) {
     // Wheels that stop faster than the car leave rubber behind.
     for (const c of traffic(player.x, player.z, 40)) {
       const was = kit.tyres.get(c.of), hard = was && raw > 0 ? (was.speed - c.speed) / Math.max(raw, 0.004) : 0
-      if (was && hard > 5 && c.speed > 1.5) {
+      if (was && hard > 5 && c.speed > 1.5 && !c.of.inked) {
         const long = Math.hypot(c.x - was.x, c.z - was.z)
         if (long < 1.2) for (const s of [-1, 1]) Object.assign(kit.lines[kit.line = (kit.line + 1) % MARKS], { x: c.x - c.dx * 1.25 - c.dz * s * (c.wide - 0.16), z: c.z - c.dz * 1.25 + c.dx * s * (c.wide - 0.16), dx: c.dx, dz: c.dz, long, left: 25 })
       }

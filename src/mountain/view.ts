@@ -14,16 +14,16 @@ import type { ViewFile } from '../shared/mountain'
 import type { Pictures } from './load'
 
 /** The earth curves away: thirty metres lower at twenty kilometres, a quarter of a kilometre at sixty. */
-const CURVE = 'vec4 toEye = modelMatrix * vec4(transformed, 1.0); { vec2 off_ = toEye.xz - cameraPosition.xz; transformed.y -= dot(off_, off_) / 1.478e7; }'
+export const CURVE = 'vec4 toEye = modelMatrix * vec4(transformed, 1.0); { vec2 off_ = toEye.xz - cameraPosition.xz; transformed.y -= dot(off_, off_) / 1.478e7; }'
 /** Air between here and there, thicker near the sea than up on the mountain. Blue goes first. */
-const AIR = /* glsl */ `
+export const AIR = /* glsl */ `
   uniform vec3 hazeTone, duskTone, sunWay2;
   vec3 through(vec3 c, float far, float low) {
     vec3 left = exp(-far * vec3(1.0 / 76000.0, 1.0 / 52000.0, 1.0 / 35000.0) * mix(0.8, 1.25, low));
     return c * left + (hazeTone + duskTone * 0.12) * (1.0 - left);
   }`
-const airUniforms = (shader: WebGLProgramParametersWithUniforms) => { Object.assign(shader.uniforms, { hazeTone: SKY.haze, duskTone: SKY.dusk, sunWay2: SKY.sun }) }
-const must = (code: string, was: string, now: string) => { if (!code.includes(was)) throw new Error(`The shader no longer has ${was.slice(0, 50)}`); return code.replace(was, () => now) }
+export const airUniforms = (shader: WebGLProgramParametersWithUniforms) => { Object.assign(shader.uniforms, { hazeTone: SKY.haze, duskTone: SKY.dusk, sunWay2: SKY.sun }) }
+export const must = (code: string, was: string, now: string) => { if (!code.includes(was)) throw new Error(`The shader no longer has ${was.slice(0, 50)}`); return code.replace(was, () => now) }
 
 const boxes = Object.fromEntries((['city', 'near', 'far'] as const).map((k) => { const b = PICTURES[k]; return [k, `vec4(${b.x0.toFixed(1)}, ${b.z0.toFixed(1)}, ${(b.x1 - b.x0).toFixed(1)}, ${(b.z1 - b.z0).toFixed(1)})`] })) as Record<'city' | 'near' | 'far', string>
 /** Looks the ground up in whichever picture is sharpest there. */
@@ -158,7 +158,7 @@ export function rimOfTheWorld() {
   return g
 }
 
-const everywhere = new Sphere(new Vector3(), 1e6)
+export const everywhere = new Sphere(new Vector3(), 1e6)
 const inst = (g: InstancedBufferGeometry, name: string, size: number, data: Float32Array) => g.setAttribute(name, new InstancedBufferAttribute(data, size))
 
 /** What a corner of a home belongs to: its walls, a lean-to at the back, the chimney or a roof with eaves. */
@@ -172,10 +172,10 @@ const BELOW = [-1455, 2800]
  * Every building in two draws: plain ones, and those within `close` metres of the cable car, which have eaves, chimneys and back rooms.
  * The first in the file show most, so phones stop early.
  */
-export function homesGeometry({ homes: h }: ViewFile, most: number, close: number) {
+export function homesGeometry({ homes: h }: Pick<ViewFile, 'homes'>, most: number, close: number, below = BELOW) {
   // The cable stations and the café have proper models of their own.
-  const own = (x: number, z: number) => (x > -1520 && x < -1395 && z > 2785 && z < 2870) || (x > -1510 && x < -1380 && z > 3780 && z < 3970)
-  const all = Array.from({ length: Math.min(most, h.x.length) }, (_, i) => i).filter((i) => !own(h.x[i] / 2, h.z[i] / 2)), near = (i: number) => Math.hypot(h.x[i] / 2 - BELOW[0], h.z[i] / 2 - BELOW[1]) < close
+  const own = (x: number, z: number) => below === BELOW && (x > -1520 && x < -1395 && z > 2785 && z < 2870 || x > -1510 && x < -1380 && z > 3780 && z < 3970)
+  const all = Array.from({ length: Math.min(most, h.x.length) }, (_, i) => i).filter((i) => !own(h.x[i] / 2, h.z[i] / 2)), near = (i: number) => Math.hypot(h.x[i] / 2 - below[0], h.z[i] / 2 - below[1]) < close
   const make = (list: number[], corners: number[][], part: number[], index: number[]) => {
     const g = new InstancedBufferGeometry(), at = new Float32Array(list.length * 4), size = new Float32Array(list.length * 4)
     g.setAttribute('position', new BufferAttribute(new Float32Array(corners.flat()), 3))
@@ -195,8 +195,10 @@ export function homesGeometry({ homes: h }: ViewFile, most: number, close: numbe
   }
 }
 
-export function homesMaterial(pics: Pictures) {
+/** `box` is what the near picture covers, where there is no sharper one of the town. */
+export function homesMaterial(pics: Pick<Pictures, 'city' | 'near'>, box = boxes.near) {
   const m = new MeshStandardMaterial({ roughness: 0.86 })
+  m.customProgramCacheKey = () => `homes ${box}`
   m.onBeforeCompile = (shader) => {
     airUniforms(shader)
     Object.assign(shader.uniforms, { cityPicture: { value: pics.city }, nearPicture: { value: pics.near }, lampsOn: SKY.lamps, mainsOn: SKY.mains })
@@ -225,8 +227,8 @@ export function homesMaterial(pics: Pictures) {
         vWall = vec4(flat_.x, max(0.0, up_), flat_.y, size.y);
       }
       vec3 transformed = vec3(at.x + flat_.x * c_ - flat_.y * s_, at.y + up_, at.z + flat_.x * s_ + flat_.y * c_);
-      vec2 a_ = (at.xz - ${boxes.city}.xy) / ${boxes.city}.zw, b_ = (at.xz - ${boxes.near}.xy) / ${boxes.near}.zw;
-      bool in_ = a_.x > 0.01 && a_.y > 0.01 && a_.x < 0.99 && a_.y < 0.99;
+      vec2 a_ = (at.xz - ${boxes.city}.xy) / ${boxes.city}.zw, b_ = (at.xz - ${box}.xy) / ${box}.zw;
+      bool in_ = ${box === boxes.near} && a_.x > 0.01 && a_.y > 0.01 && a_.x < 0.99 && a_.y < 0.99;
       vRoof = in_ ? textureLod(cityPicture, a_, 0.0).rgb : textureLod(nearPicture, b_, 0.0).rgb;
       vPlace = transformed;`)
     shader.vertexShader = must(shader.vertexShader, '#include <project_vertex>', `${CURVE}\n#include <project_vertex>`)

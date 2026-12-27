@@ -126,7 +126,7 @@ function chart({ wall, bedAt, onLand }: Shore) {
 }
 
 /** Slopes of small waves, as a tile that repeats without a seam. */
-function ripples() {
+export function ripples() {
   const n = 256, data = new Uint8Array(n * n * 4), waves: [number, number, number, number][] = []
   let s = 11
   const r = () => ((s = (s * 16807) % 2147483647) & 0xffff) / 0xffff

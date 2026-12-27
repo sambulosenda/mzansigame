@@ -53,7 +53,7 @@ function serveGame(app: express.Application) {
     // For people with the link, not for search engines.
     res.set('X-Robots-Tag', 'noindex')
     // Text was squeezed when the game was built, so sending it costs the street no time.
-    const path = req.path === '/' ? '/index.html' : req.path, type = /\.(html|js|css|json)$/.exec(path)?.[1]
+    const path = req.path === '/' ? '/index.html' : req.path, type = /\.(html|js|css|json|bin)$/.exec(path)?.[1]
     if (type) {
       res.vary('Accept-Encoding')
       if (req.acceptsEncodings('gzip')) { req.url = `${path}.gz`; res.set('Content-Encoding', 'gzip').type(type) }

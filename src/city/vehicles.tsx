@@ -24,6 +24,7 @@ export type Unit = {
   away: boolean
   /** Its place among those drawn, or -1. */
   slot: number
+  /** Metres its body has risen on its springs, for whoever works that out. */ lift?: number; /** Its tyre marks are drawn by whoever drives it. */ inked?: boolean
   was: number; spin: number; pitch: number; pitchRate: number; roll: number; rollRate: number; way: number
 }
 export const newUnit = (): Unit => ({ front: new Vector3(), back: new Vector3(), tip: 0, aim: new Vector3(), speed: 0, braking: false, blurred: false, away: false, slot: -1, was: 0, spin: 0, pitch: 0, pitchRate: 0, roll: 0, rollRate: 0, way: NaN })
@@ -110,7 +111,7 @@ export function Vehicles({ units, geometry, axles, material, body, shadow, sprin
       const bump = (Math.sin(k) * 0.006 + Math.sin(k * 2.3) * 0.003) * rough + Math.sin(t.time * 75 + i) * 0.0012
       // The shade stays on the road while the body moves on its springs.
       shades.current!.setMatrixAt(i, m.copy(base).multiply(part.makeTranslation(-mid, 0, 0)))
-      m.copy(base).multiply(part.makeTranslation(-mid, 0.45 + bump * spring, 0))
+      m.copy(base).multiply(part.makeTranslation(-mid, 0.45 + bump * spring + (u.lift ?? 0), 0))
         .multiply(part.makeRotationFromQuaternion(q.setFromAxisAngle(Z, (u.pitch + Math.sin(k * 1.4) * 0.0022 * rough) * spring).multiply(r.setFromAxisAngle(X, (u.roll + Math.sin(k * 0.9) * 0.0035 * rough) * spring))))
         .multiply(part.makeTranslation(0, -0.45, 0))
       body.current!.setMatrixAt(i, m)

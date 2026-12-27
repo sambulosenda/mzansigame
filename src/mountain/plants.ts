@@ -8,9 +8,9 @@ import type { Pt } from '../shared/geometry'
 import type { Mountain } from './load'
 import { gapTo } from './top'
 
-type Kind = 'restio' | 'bush' | 'crassula'
+export type Kind = 'restio' | 'bush' | 'crassula'
 /** One plant a metre high. The third number of `sway` is how light the leaf is. */
-function shape(kind: Kind, rich: boolean) {
+export function shape(kind: Kind, rich: boolean) {
   const r = seeded(kind.length, 23), pos: number[] = [], nor: number[] = [], tone: number[] = [], idx: number[] = []
   const leaf = (a: number[], b: number[], c: number[], d: number[] | null, n: number[], lo: number, hi: number) => {
     const i = pos.length / 3
