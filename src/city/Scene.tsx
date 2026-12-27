@@ -76,7 +76,7 @@ export function Stage({ city, assets, walks, own = NONE, children }: { city: Cit
   const all = useRef<Group>(null)
   // Computers can have more light and finer shadows.
   const fine = useGame((s) => s.fine) && extras.parts
-  const lit = useMemo(() => ({ ground: [...meshes.streets.base, ...meshes.streets.top, ...own.ground], fixtures: [...meshes.fixtures, ...own.fixtures] }), [meshes, own])
+  const lit = useMemo(() => ({ ground: [...meshes.streets.base, ...meshes.streets.top, ...own.ground], fixtures: [...meshes.fixtures, ...meshes.fixtures.flatMap((f) => f.plain ?? []), ...own.fixtures] }), [meshes, own])
   // Hands the graphics memory back when the player leaves for another part of the city.
   useLayoutEffect(() => { const g = all.current; return () => g?.traverse((o) => { if ('geometry' in o) (o as Mesh).geometry.dispose() }) }, [])
 
@@ -184,15 +184,22 @@ function Tile({ tile, city, solid, lace, reach }: { tile: NearTile; city: City; 
 const SMALL = 330
 /** One area's street furniture, left out while the player is far from all of it. */
 function Fixtures({ of, solid, leaves }: { of: ReturnType<typeof buildFixtures>[number]; solid: Material; leaves: Material }) {
-  const ref = useRef<Group>(null), box = useMemo(() => { of.solid.computeBoundingBox(); return of.solid.boundingBox! }, [of])
+  const ref = useRef<Group>(null), plain = useRef<Group>(null), box = useMemo(() => { of.solid.computeBoundingBox(); return of.solid.boundingBox! }, [of])
   useFrame(() => {
     const dx = Math.max(box.min.x - player.x, 0, player.x - box.max.x), dz = Math.max(box.min.z - player.z, 0, player.z - box.max.z)
     if (ref.current) ref.current.visible = Math.hypot(dx, dz) < SMALL
+    if (plain.current) plain.current.visible = !extras.parts?.trees.here
   }, -0.5)
   return (
     <group ref={ref}>
       <mesh geometry={of.solid} material={solid} castShadow receiveShadow />
       {of.leaves && <mesh geometry={of.leaves} material={leaves} castShadow receiveShadow />}
+      {of.plain && (
+        <group ref={plain}>
+          <mesh geometry={of.plain.solid} material={solid} castShadow receiveShadow />
+          <mesh geometry={of.plain.leaves} material={leaves} castShadow receiveShadow />
+        </group>
+      )}
     </group>
   )
 }

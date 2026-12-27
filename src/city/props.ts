@@ -3,6 +3,7 @@ import { distance, nearestOnSegment } from '../shared/geometry'
 import type { Pt } from '../shared/geometry'
 import { seeded } from './buildings'
 import type { City } from './data'
+import { finish } from './finish'
 import { lampPosts } from './lamps'
 import { addFurniture } from './furniture'
 import { addMall } from './mall'
@@ -29,9 +30,11 @@ export function card(leaves: Mesher, at: V3, heart: V3, size: number, r: () => n
   leaves.tri(i[0], i[2], i[3])
 }
 
-function tree(m: Mesher, leaves: Mesher, at: V3, r: () => number) {
-  const high = 5.5 + r() * 3.5, colour = hex(LEAF[Math.floor(r() * LEAF.length)]), lean = (r() - 0.5) * 0.6
-  m.blocks.push(trunk(at, 0.2))
+/** A tree on a pavement or a square: where it stands, how high it is, and a number of its own. */
+export type Tree = { at: V3; high: number; own: number }
+
+function tree(m: Mesher, leaves: Mesher, at: V3, r: () => number, high: number) {
+  const colour = hex(LEAF[Math.floor(r() * LEAF.length)]), lean = (r() - 0.5) * 0.6
   const fork = high * 0.36, wide = high * 0.36
   tube(m, [[at[0], at[1] - 0.1, at[2], 0.24, 0.24], [at[0], at[1] + 0.3, at[2], 0.17, 0.17], [at[0] + lean * 0.3, at[1] + fork * 0.6, at[2], 0.14, 0.14], [at[0] + lean, at[1] + fork, at[2], 0.13, 0.13]], TRUNK, LAYER.planks)
   const heart: V3 = [at[0] + lean, at[1] + high * 0.66, at[2]]
@@ -107,10 +110,11 @@ const built = new WeakMap<City, ReturnType<typeof build>>()
 export const buildFixtures = (city: City) => { const had = built.get(city) ?? build(city); built.set(city, had); return had }
 
 function build(city: City) {
-  const areas = new Map<string, { m: Mesher; leaves: Mesher }>()
+  // Computers swap these for finer ones once those have arrived, so there they are kept apart.
+  const apart = !!finish.parts, areas = new Map<string, { m: Mesher; leaves: Mesher; wood: Mesher; crowns: Mesher; trees: Tree[] }>()
   const area = (x: number, z: number) => {
     const key = `${Math.floor(x / 400)},${Math.floor(z / 400)}`
-    const m = areas.get(key) ?? { m: new Mesher(true), leaves: new Mesher() }
+    const m = areas.get(key) ?? { m: new Mesher(true), leaves: new Mesher(), wood: new Mesher(), crowns: new Mesher(), trees: [] }
     areas.set(key, m)
     return m
   }
@@ -118,7 +122,11 @@ function build(city: City) {
   const at = (list: number[], i: number): V3 => [list[i] / 10, ground.heightAt(list[i] / 10, list[i + 1] / 10), list[i + 1] / 10]
   for (let i = 0; i < props.trees.length; i += 2) {
     const p = at(props.trees, i)
-    if (!collider.solidAt(p[0], p[1] + 1, p[2])) { const a = area(p[0], p[2]); tree(a.m, a.leaves, p, seeded(p[0], p[2])) }
+    if (collider.solidAt(p[0], p[1] + 1, p[2])) continue
+    const a = area(p[0], p[2]), r = seeded(p[0], p[2]), high = 5.5 + r() * 3.5
+    a.m.blocks.push(trunk(p, 0.2))
+    a.trees.push({ at: p, high, own: seeded(p[2], p[0])() })
+    tree(apart ? a.wood : a.m, apart ? a.crowns : a.leaves, p, r, high)
   }
   addFurniture(city, area)
   addMall(city, area, seeded)
@@ -157,7 +165,7 @@ function build(city: City) {
     const px = kerb.at[0] + out[0] * 7 - out[1] * 3.5, pz = kerb.at[1] + out[1] * 7 + out[0] * 3.5, a = area(px, pz)
     palm(a.m, a.leaves, [px, ground.heightAt(px, pz), pz], 10.5)
   }
-  return [...areas.values()].map(({ m, leaves }) => ({ solid: m.build(), leaves: leaves.empty ? null : leaves.build(), footings: footings(m.blocks, ground.heightAt) }))
+  return [...areas.values()].map(({ m, leaves, wood, crowns, trees }) => ({ solid: m.build(), leaves: leaves.empty ? null : leaves.build(), trees, plain: wood.empty ? null : { solid: wood.build(), leaves: crowns.build() }, footings: footings(m.blocks, ground.heightAt) }))
 }
 
 function nearestOnRoute(route: Pt[], p: Pt) {
